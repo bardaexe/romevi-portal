@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { Download, Hammer, MonitorDown, Server } from 'lucide-react';
+import { Download, Gamepad2, Hammer, MonitorDown, Server } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -84,6 +84,7 @@ export function DownloadsPage() {
         <>
           <Section title="Launcher" icon={MonitorDown} releases={list.filter((r) => r.product === 'launcher')} />
           <Section title="Game builds" icon={Hammer} releases={list.filter((r) => r.product === 'build')} />
+          <Section title="Game client" icon={Gamepad2} releases={list.filter((r) => r.product === 'client')} />
           <Section title="Dedicated server" icon={Server} releases={list.filter((r) => r.product === 'server')} />
         </>
       ) : (

@@ -35,7 +35,7 @@ pub fn routes() -> Router<AppState> {
 }
 
 const CHANNELS: [&str; 4] = ["release", "beta", "alpha", "dev"];
-const PRODUCTS: [&str; 3] = ["launcher", "build", "server"];
+const PRODUCTS: [&str; 4] = ["launcher", "build", "client", "server"];
 const PLATFORMS: [&str; 4] = ["windows", "linux", "macos", "any"];
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -188,7 +188,7 @@ fn check_kind(product: &str, channel: &str, platform: &str) -> ApiResult<()> {
     if !PRODUCTS.contains(&product) || !CHANNELS.contains(&channel) || !PLATFORMS.contains(&platform) {
         return Err(ApiError::bad(
             "invalid_release",
-            "product is launcher, build or server; channel is release, beta, alpha or dev; platform is windows, linux, macos or any",
+            "product is launcher, build, client or server; channel is release, beta, alpha or dev; platform is windows, linux, macos or any",
         ));
     }
     Ok(())

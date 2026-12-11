@@ -115,7 +115,7 @@ export interface Subscription {
 
 export interface Release {
   id: string;
-  product: 'launcher' | 'build' | 'server';
+  product: 'launcher' | 'build' | 'client' | 'server';
   channel: 'release' | 'beta' | 'alpha' | 'dev';
   platform: 'windows' | 'linux' | 'macos' | 'any';
   version: string;

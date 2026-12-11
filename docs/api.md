@@ -169,7 +169,7 @@ are made.
 - `GET /plans` · `GET /subscription` → `{plan, usage}`
 - `GET /downloads` (newest per product, channel and platform; `dev` only for the developer role) ·
   `GET /downloads/history?product=&channel=&platform=` · `GET /downloads/{id}` → `{url}`
-- `POST /releases` (release token) `{product: launcher|build|server, channel, platform?: windows|linux|macos|any (default any), version, file_name, storage_key, size, sha256, notes?}`
+- `POST /releases` (release token) `{product: launcher|build|client|server, channel, platform?: windows|linux|macos|any (default any), version, file_name, storage_key, size, sha256, notes?}`
   after uploading the file to `storage_key` · `POST /releases/uploads {product, channel, platform, version, file_name}` →
   `{storage_key, url}` (a PUT link to storage for an hour) · `PATCH /releases/{id} {notes}` · `DELETE /releases/{id}`.
   All with the release token; `scripts/publish-release.py` does the upload, registration and notes.
