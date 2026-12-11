@@ -44,7 +44,7 @@ export function TicketPage() {
   const mine = me?.username === t.username;
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div>
       <Link to={staff && !mine ? '/staff/tickets' : '/support'} className="mb-6 inline-flex items-center gap-1.5 text-body text-fg-3 hover:text-fg">
         <ArrowLeft className="size-4" /> {staff && !mine ? 'Support queue' : 'Support'}
       </Link>

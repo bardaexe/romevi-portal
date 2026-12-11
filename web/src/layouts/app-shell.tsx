@@ -9,6 +9,7 @@ import { Menu, MenuItem, MenuLabel, MenuSeparator } from '@/components/ui/menu';
 import { Spinner } from '@/components/ui/spinner';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { PAGE_COLUMN } from '@/lib/layout';
 import { hasRole, useMe } from '@/lib/queries';
 import type { User } from '@/lib/types';
 
@@ -235,7 +236,8 @@ function VerifyBanner({ user }: { user: User }) {
   });
   if (user.email_verified_at || user.linked) return null;
   return (
-    <div className="flex items-center gap-2.5 border-b border-line px-6 py-3 text-secondary text-fg-2 sm:px-12">
+    <div className="border-b border-line">
+      <div className={cn(PAGE_COLUMN, 'flex items-center gap-2.5 py-3 text-secondary text-fg-2')}>
       <span aria-hidden className="size-2 shrink-0 rounded-full bg-warn" />
       {user.email ? (
         <span>
@@ -247,6 +249,7 @@ function VerifyBanner({ user }: { user: User }) {
       ) : (
         <span>Add an email or link a Google, Discord or Steam account to create servers and assets.</span>
       )}
+      </div>
     </div>
   );
 }
@@ -283,7 +286,7 @@ export function AppShell() {
       </header>
       <div className="border-line lg:border-t">
         <VerifyBanner user={user} />
-        <main className="max-w-[1120px] px-6 pb-16 sm:px-12">
+        <main className={cn(PAGE_COLUMN, 'pb-16')}>
           <div key={location.pathname} className="page-enter">
             <Outlet />
           </div>
@@ -299,7 +302,7 @@ export function PageHeader({ title, description, action }: { title: string; desc
     <div className="mb-8 flex flex-col gap-4 pt-10 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
         <h1 className="font-display text-section font-semibold text-fg">{title}</h1>
-        {description && <p className="mt-1 max-w-[640px] text-secondary text-fg-3">{description}</p>}
+        {description && <p className="mt-1 max-w-[680px] text-secondary text-fg-3">{description}</p>}
       </div>
       {action && <div className="flex shrink-0 gap-2">{action}</div>}
     </div>

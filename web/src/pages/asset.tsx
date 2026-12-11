@@ -171,7 +171,7 @@ function AssetView({ asset }: { asset: AssetDetail }) {
       </Link>
       <div className="mb-8">
         <h1 className="font-mono text-2xl font-semibold tracking-tight">{asset.name}</h1>
-        {asset.description && <p className="mt-1.5 max-w-2xl text-body text-fg-3">{asset.description}</p>}
+        {asset.description && <p className="mt-1.5 max-w-[680px] text-body text-fg-3">{asset.description}</p>}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">

@@ -77,7 +77,7 @@ function Email({ user }: { user: User }) {
         hint="For password resets and support replies."
       >
         <form
-          className="flex w-full flex-col gap-4"
+          className="flex w-full max-w-[480px] flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
             setError(null);
@@ -127,7 +127,7 @@ function Password({ user }: { user: User }) {
     <Group title="Password">
       <Row stacked label={user.has_password ? 'Change password' : 'Set a password'} hint={user.has_password ? 'Changing it signs you out everywhere else.' : 'Set one to sign in without Google, Discord or Steam.'}>
         <form
-          className="flex w-full flex-col gap-4"
+          className="flex w-full max-w-[480px] flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
             setError(null);
@@ -307,7 +307,7 @@ export function AccountPage() {
   return (
     <>
       <PageHeader title="Account" />
-      <FlatGroups className="max-w-[640px]">
+      <FlatGroups>
         <Profile user={user} />
         <Email user={user} />
         <Password user={user} />
