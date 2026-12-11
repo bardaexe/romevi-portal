@@ -431,6 +431,56 @@ async fn assets_reach_only_their_servers(env: &Env) {
     let r = owner.send(request).await;
     assert_eq!(r.code(), "invalid_package");
     assert!(r.body["error"]["message"].as_str().unwrap().contains("broken.lua"));
+
+    // The owner updates the script: a named version with notes becomes what the server gets.
+    let v2 = zip_of(&[
+        ("bank-heist/manifest.lua", "fx_version 'cerulean'\nserver_script 'server.lua'\n"),
+        ("bank-heist/server.lua", "print('v2')"),
+    ]);
+    let named = |label: &str, notes: &str, zip: &[u8]| {
+        let mut body = format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"version\"\r\n\r\n{label}\r\n\
+             --{boundary}\r\nContent-Disposition: form-data; name=\"notes\"\r\n\r\n{notes}\r\n\
+             --{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"v.zip\"\r\n\r\n"
+        )
+        .into_bytes();
+        body.extend(zip);
+        body.extend(format!("\r\n--{boundary}--\r\n").as_bytes());
+        body
+    };
+    let request = owner
+        .request(Method::POST, &format!("/api/v1/assets/{asset_id}/versions"))
+        .header("content-type", format!("multipart/form-data; boundary={boundary}"))
+        .body(Body::from(named("1.1.0", "Faster vault.", &v2)))
+        .unwrap();
+    let up = owner.send(request).await;
+    assert_eq!((up.status, up.body["version"].as_i64()), (StatusCode::CREATED, Some(2)), "{}", up.body);
+    let v2_id = up.body["version_id"].as_str().unwrap().to_owned();
+    let list = game.send(game.request(Method::GET, "/api/v1/game/assets").header("x-romevi-instance", instance.to_string()).body(Body::empty()).unwrap()).await;
+    assert_eq!(list.body[0]["version_id"], v2_id.as_str());
+    let detail = owner.get(&format!("/api/v1/assets/{asset_id}")).await;
+    assert_eq!((detail.body["versions"][0]["label"].as_str(), detail.body["versions"][0]["notes"].as_str()), (Some("1.1.0"), Some("Faster vault.")));
+    // A version name is used once per asset.
+    let request = owner
+        .request(Method::POST, &format!("/api/v1/assets/{asset_id}/versions"))
+        .header("content-type", format!("multipart/form-data; boundary={boundary}"))
+        .body(Body::from(named("1.1.0", "", &v2)))
+        .unwrap();
+    assert_eq!(owner.send(request).await.code(), "version_exists");
+
+    // Withdrawing a bad version sends servers back to the previous one; restoring undoes it.
+    let path = format!("/api/v1/assets/{asset_id}/versions/{v2_id}");
+    let r = owner.call(Method::PATCH, &path, Some(json!({ "withdrawn": true }))).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    let list = game.send(game.request(Method::GET, "/api/v1/game/assets").header("x-romevi-instance", instance.to_string()).body(Body::empty()).unwrap()).await;
+    assert_eq!(list.body[0]["version_id"], version_id.as_str());
+    assert_eq!(owner.get(&format!("/api/v1/assets/{asset_id}")).await.body["latest_version"], 1);
+    let gone = game.send(game.request(Method::GET, &format!("/api/v1/game/assets/{v2_id}/package")).header("x-romevi-instance", instance.to_string()).body(Body::empty()).unwrap()).await;
+    assert_eq!(gone.status, StatusCode::NOT_FOUND);
+    assert_eq!(other.call(Method::PATCH, &path, Some(json!({ "withdrawn": false }))).await.status, StatusCode::NOT_FOUND);
+    owner.call(Method::PATCH, &path, Some(json!({ "withdrawn": false, "notes": "Faster vault, fixed." }))).await;
+    let list = game.send(game.request(Method::GET, "/api/v1/game/assets").header("x-romevi-instance", instance.to_string()).body(Body::empty()).unwrap()).await;
+    assert_eq!(list.body[0]["version_id"], v2_id.as_str());
 }
 
 async fn support_and_admin(env: &Env) {
@@ -485,13 +535,28 @@ async fn downloads(env: &Env) {
     tool.post("/api/v1/releases", release("build", "dev", "0.1.0", "build.zip", "releases/build/dev/0.1.0/build.zip")).await;
     let r = tool.post("/api/v1/releases", release("build", "beta", "0.1.0", "x.zip", "releases/missing")).await;
     assert_eq!(r.code(), "missing_file");
+    // The dedicated server, one file per system; the same version may exist for each.
+    env.state.storage.put("releases/server/release/0.2.0/server-linux.zip", b"linux".to_vec()).await.unwrap();
+    env.state.storage.put("releases/server/release/0.2.0/server-windows.zip", b"windows".to_vec()).await.unwrap();
+    for (platform, file) in [("linux", "server-linux.zip"), ("windows", "server-windows.zip")] {
+        let mut body = release("server", "release", "0.2.0", file, &format!("releases/server/release/0.2.0/{file}"));
+        body["platform"] = platform.into();
+        let r = tool.post("/api/v1/releases", body).await;
+        assert_eq!((r.status, r.body["platform"].as_str()), (StatusCode::CREATED, Some(platform)), "{}", r.body);
+    }
+    let mut again = release("server", "release", "0.2.0", "server-linux.zip", "releases/server/release/0.2.0/server-linux.zip");
+    again["platform"] = "linux".into();
+    assert_eq!(tool.post("/api/v1/releases", again).await.code(), "release_exists");
+    let mut wrong = release("server", "release", "0.3.0", "x.zip", "releases/server/release/0.2.0/server-linux.zip");
+    wrong["platform"] = "amiga".into();
+    assert_eq!(tool.post("/api/v1/releases", wrong).await.code(), "invalid_release");
 
     // The dev channel only shows to developers.
     let mut anyone = Client::new(env, "10.0.6.2");
-    assert_eq!(anyone.get("/api/v1/downloads").await.body.as_array().unwrap().len(), 1);
+    assert_eq!(anyone.get("/api/v1/downloads").await.body.as_array().unwrap().len(), 3);
     let mut dev = verified(env, "10.0.6.3", "developer1", "dev@example.com").await;
     sqlx::query("UPDATE users SET roles = '{developer}' WHERE username = 'developer1'").execute(&env.state.db).await.unwrap();
-    assert_eq!(dev.get("/api/v1/downloads").await.body.as_array().unwrap().len(), 2);
+    assert_eq!(dev.get("/api/v1/downloads").await.body.as_array().unwrap().len(), 4);
 
     let link = anyone.get(&format!("/api/v1/downloads/{launcher}")).await;
     let url = link.body["url"].as_str().unwrap().to_owned();

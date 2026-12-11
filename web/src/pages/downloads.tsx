@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { Download, Hammer, MonitorDown } from 'lucide-react';
+import { Download, Hammer, MonitorDown, Server } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -15,6 +15,7 @@ import { useTitle } from '@/lib/use-title';
 
 const order = ['release', 'beta', 'alpha', 'dev'] as const;
 const tone = { release: 'ok', beta: 'accent', alpha: 'warn', dev: 'danger' } as const;
+const systems = { windows: 'Windows', linux: 'Linux', macos: 'macOS', any: null } as const;
 const blurb = {
   release: 'Stable. What most players should run.',
   beta: 'The next release, almost done.',
@@ -30,7 +31,10 @@ function ReleaseCard({ r }: { r: Release }) {
   return (
     <Card className="flex flex-col p-5">
       <div className="flex items-center justify-between">
-        <Badge tone={tone[r.channel]} className="capitalize">{r.channel}</Badge>
+        <span className="flex items-center gap-1.5">
+          <Badge tone={tone[r.channel]} className="capitalize">{r.channel}</Badge>
+          {systems[r.platform] && <Badge>{systems[r.platform]}</Badge>}
+        </span>
         <span className="text-caption text-fg-3">{date(r.published_at)}</span>
       </div>
       <div className="mt-4 font-mono text-lg font-semibold">{r.version}</div>
@@ -49,7 +53,10 @@ function ReleaseCard({ r }: { r: Release }) {
 
 function Section({ title, icon: Icon, releases }: { title: string; icon: typeof Download; releases: Release[] }) {
   if (!releases.length) return null;
-  const sorted = [...releases].sort((a, b) => order.indexOf(a.channel) - order.indexOf(b.channel));
+  const platforms = Object.keys(systems);
+  const sorted = [...releases].sort(
+    (a, b) => order.indexOf(a.channel) - order.indexOf(b.channel) || platforms.indexOf(a.platform) - platforms.indexOf(b.platform),
+  );
   return (
     <section className="mb-10">
       <h2 className="mb-4 flex items-center gap-2 text-lead font-semibold">
@@ -77,6 +84,7 @@ export function DownloadsPage() {
         <>
           <Section title="Launcher" icon={MonitorDown} releases={list.filter((r) => r.product === 'launcher')} />
           <Section title="Game builds" icon={Hammer} releases={list.filter((r) => r.product === 'build')} />
+          <Section title="Dedicated server" icon={Server} releases={list.filter((r) => r.product === 'server')} />
         </>
       ) : (
         <Card>

@@ -58,8 +58,8 @@ export const api = {
   delete: <T>(path: string, body?: unknown) => request<T>('DELETE', path, body),
 };
 
-/** Uploads a file as multipart `file`, reporting progress from 0 to 1. */
-export function upload<T>(path: string, file: File, onProgress: (fraction: number) => void): Promise<T> {
+/** Uploads a file as multipart `file` (with any text `fields`), reporting progress from 0 to 1. */
+export function upload<T>(path: string, file: File, onProgress: (fraction: number) => void, fields: Record<string, string> = {}): Promise<T> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', BASE + path);
@@ -75,6 +75,7 @@ export function upload<T>(path: string, file: File, onProgress: (fraction: numbe
       else reject(await failure(response));
     };
     const form = new FormData();
+    for (const [name, value] of Object.entries(fields)) form.append(name, value);
     form.append('file', file);
     xhr.send(form);
   });

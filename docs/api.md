@@ -73,8 +73,14 @@ top); check it against the `sha256` from `/game/assets` before loading it.
 ## Assets — `/assets`
 
 `GET /assets` · `POST /assets {name, description?}` · `GET/PATCH/DELETE /assets/{id}` ·
-`POST /assets/{id}/versions` (multipart field `file`: a zip with `manifest.lua`) ·
+`POST /assets/{id}/versions` (multipart: `file`, a zip with `manifest.lua`; optional `version`, the
+owner's name for it such as `1.2.0`, unique per asset; optional `notes`, what changed) ·
+`PATCH /assets/{id}/versions/{version_id} {notes?, withdrawn?}` ·
 `PUT /assets/{id}/servers {server_ids}`.
+
+Each upload is a new numbered version (`version`, plus `label` and `notes` when given); the last
+10 are kept. Servers get the newest version that is not withdrawn: withdrawing a bad release
+sends them back to the one before on their next start, and `withdrawn: false` restores it.
 
 ## OAuth 2.0 — `/oauth`
 
@@ -154,9 +160,9 @@ are made.
 ## Plans, downloads, support, admin
 
 - `GET /plans` · `GET /subscription` → `{plan, usage}`
-- `GET /downloads` (newest per product and channel; `dev` only for the developer role) ·
-  `GET /downloads/history?product=&channel=` · `GET /downloads/{id}` → `{url}`
-- `POST /releases` (release token) `{product: launcher|build, channel, version, file_name, storage_key, size, sha256, notes?}`
+- `GET /downloads` (newest per product, channel and platform; `dev` only for the developer role) ·
+  `GET /downloads/history?product=&channel=&platform=` · `GET /downloads/{id}` → `{url}`
+- `POST /releases` (release token) `{product: launcher|build|server, channel, platform?: windows|linux|macos|any (default any), version, file_name, storage_key, size, sha256, notes?}`
   after uploading the file to `storage_key` · `DELETE /releases/{id}`
 - `GET/POST /support/tickets` · `GET /support/tickets/{id}` · `POST /support/tickets/{id}/messages {body}` ·
   `POST /support/tickets/{id}/close` · `GET /support/staff/tickets?status=` (support role)

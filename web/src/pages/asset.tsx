@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, FileCode2, FileText, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, FileCode2, FileText, RotateCcw, Trash2, Undo2, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
@@ -7,6 +7,7 @@ import { Badge, LiveDot } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Confirm } from '@/components/ui/dialog';
+import { Field, Input, Textarea } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from '@/components/ui/switch';
 import { api, upload } from '@/lib/api';
@@ -36,11 +37,17 @@ function Dropzone({ assetId, maxBytes }: { assetId: string; maxBytes: number | n
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
+  const [label, setLabel] = useState('');
+  const [notes, setNotes] = useState('');
+  const labelError = label && !/^[A-Za-z0-9.+_-]{1,32}$/.test(label.trim()) ? 'Up to 32 letters, digits, dots, dashes, plus signs or underscores.' : null;
 
   const send = useMutation({
-    mutationFn: (file: File) => upload<{ version: number }>(`/assets/${assetId}/versions`, file, setProgress),
+    mutationFn: (file: File) =>
+      upload<{ version: number }>(`/assets/${assetId}/versions`, file, setProgress, { version: label.trim(), notes: notes.trim() }),
     onSuccess: (r) => {
-      toast.success(`Version ${r.version} is protected and ready.`);
+      toast.success(`${label.trim() || `Version ${r.version}`} is live. Your servers get it on their next start.`);
+      setLabel('');
+      setNotes('');
       queryClient.invalidateQueries({ queryKey: keys.asset(assetId) });
       queryClient.invalidateQueries({ queryKey: keys.assets });
       queryClient.invalidateQueries({ queryKey: keys.subscription });
@@ -52,11 +59,23 @@ function Dropzone({ assetId, maxBytes }: { assetId: string; maxBytes: number | n
     if (!file) return;
     if (!file.name.toLowerCase().endsWith('.zip')) return toast.error('Upload the resource as a .zip file.');
     if (maxBytes !== null && file.size > maxBytes) return toast.error(`Your plan allows uploads up to ${bytes(maxBytes)}.`);
+    if (labelError) return toast.error('Fix the version name first.');
     send.mutate(file);
   };
 
   const busy = send.isPending;
   return (
+    <Card>
+      <CardHeader title="Upload a new version" description="Name it and say what changed, then drop the zip. It goes live on your servers at their next start." />
+      <CardBody className="flex flex-col gap-4">
+        <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
+          <Field label="Version" hint="Optional, like 1.2.0." error={labelError}>
+            {(p) => <Input {...p} value={label} maxLength={32} placeholder="1.2.0" disabled={busy} onChange={(e) => setLabel(e.target.value)} />}
+          </Field>
+          <Field label="What changed" hint="Optional. Shown with the version.">
+            {(p) => <Textarea {...p} value={notes} maxLength={5000} className="min-h-9" rows={2} disabled={busy} onChange={(e) => setNotes(e.target.value)} />}
+          </Field>
+        </div>
     <div
       onDragOver={(e) => {
         e.preventDefault();
@@ -105,22 +124,43 @@ function Dropzone({ assetId, maxBytes }: { assetId: string; maxBytes: number | n
         }}
       />
     </div>
+      </CardBody>
+    </Card>
   );
 }
 
-function VersionRow({ v, latest }: { v: AssetVersion; latest: boolean }) {
-  const [open, setOpen] = useState(latest);
+function VersionRow({ assetId, v, live }: { assetId: string; v: AssetVersion; live: boolean }) {
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(live);
   const lua = (path: string) => path.toLowerCase().endsWith('.lua');
   const scripts = v.files.filter((f) => lua(f.path)).length;
+  const name = v.label ?? `v${v.version}`;
+  const withdrawn = v.withdrawn_at !== null;
+  const toggle = useMutation({
+    mutationFn: () => api.patch(`/assets/${assetId}/versions/${v.id}`, { withdrawn: !withdrawn }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: keys.asset(assetId) });
+      queryClient.invalidateQueries({ queryKey: keys.assets });
+      toast.success(withdrawn ? `${name} is back. Servers get the newest version on their next start.` : `${name} is withdrawn. Servers go back to the previous version on their next start.`);
+    },
+  });
   return (
     <li className="border-b border-line last:border-0">
-      <button className="flex w-full items-center gap-3 px-5 py-3 text-left transition-colors duration-150 hover:bg-fill-1" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span className="font-mono text-body font-medium">v{v.version}</span>
-        {latest && <Badge tone="ok">Live</Badge>}
-        <span className="tabular-nums flex-1 truncate text-secondary text-fg-3">
-          {v.files.length} files · {scripts} Lua · {bytes(v.size)} · {ago(v.created_at)}
-        </span>
-      </button>
+      <div className="flex items-center gap-2 pr-3 transition-colors duration-150 hover:bg-fill-1">
+        <button className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-5 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
+          <span className={cn('font-mono text-body font-medium', withdrawn && 'text-fg-4 line-through')}>{name}</span>
+          {v.label && <span className="font-mono text-caption text-fg-4">#{v.version}</span>}
+          {live && <Badge tone="ok">Live</Badge>}
+          {withdrawn && <Badge tone="warn">Withdrawn</Badge>}
+          <span className="tabular-nums flex-1 truncate text-secondary text-fg-3">
+            {v.files.length} files · {scripts} Lua · {bytes(v.size)} · {ago(v.created_at)}
+          </span>
+        </button>
+        <Button size="sm" variant="ghost" loading={toggle.isPending} onClick={() => toggle.mutate()} title={withdrawn ? 'Send this version to servers again' : 'Stop sending this version to servers'}>
+          {withdrawn ? <RotateCcw className="size-3.5" /> : <Undo2 className="size-3.5" />} {withdrawn ? 'Restore' : 'Withdraw'}
+        </Button>
+      </div>
+      {open && v.notes && <p className="whitespace-pre-line px-5 pb-2 text-secondary text-fg/80">{v.notes}</p>}
       {open && (
         <ul className="max-h-72 overflow-y-auto px-5 pb-3">
           {v.files.map((f) => (
@@ -178,11 +218,11 @@ function AssetView({ asset }: { asset: AssetDetail }) {
         <div className="flex flex-col gap-6">
           <Dropzone assetId={asset.id} maxBytes={subscription.data?.plan.max_asset_bytes ?? null} />
           <Card className="overflow-hidden">
-            <CardHeader title="Versions" description="Servers always get the newest. The last 10 are kept." />
+            <CardHeader title="Versions" description="Servers get the newest version that isn't withdrawn. Withdraw a bad one to send them back to the one before. The last 10 are kept." />
             {asset.versions.length ? (
               <ul>
-                {asset.versions.map((v, i) => (
-                  <VersionRow key={v.id} v={v} latest={i === 0} />
+                {asset.versions.map((v) => (
+                  <VersionRow key={v.id} assetId={asset.id} v={v} live={v.version === asset.latest_version} />
                 ))}
               </ul>
             ) : (
@@ -195,7 +235,7 @@ function AssetView({ asset }: { asset: AssetDetail }) {
 
         <div className="flex flex-col gap-6">
           <Card>
-            <CardHeader title="Servers" description="Only these can fetch and decrypt it." />
+            <CardHeader title="Servers" description="Only these can download it." />
             <CardBody className="flex flex-col gap-1">
               {servers.data?.length ? (
                 servers.data.map((s) => (

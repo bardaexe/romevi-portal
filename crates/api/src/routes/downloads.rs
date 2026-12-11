@@ -1,4 +1,5 @@
-//! Downloads: the launcher and the channel builds. The dev channel is for the developer role.
+//! Downloads: the launcher, the client builds and the dedicated server, per channel and system.
+//! The dev channel is for the developer role. Files live in storage (R2).
 //!
 //! Release tooling uploads a file to storage itself, then registers it here with the release
 //! token (`Authorization: Bearer …`). Registration checks the file is there.
@@ -32,12 +33,15 @@ pub fn routes() -> Router<AppState> {
 }
 
 const CHANNELS: [&str; 4] = ["release", "beta", "alpha", "dev"];
+const PRODUCTS: [&str; 3] = ["launcher", "build", "server"];
+const PLATFORMS: [&str; 4] = ["windows", "linux", "macos", "any"];
 
 #[derive(Serialize, sqlx::FromRow)]
 struct Release {
     id: Uuid,
     product: String,
     channel: String,
+    platform: String,
     version: String,
     file_name: String,
     size: i64,
@@ -47,20 +51,20 @@ struct Release {
     published_at: OffsetDateTime,
 }
 
-const SELECT: &str = "SELECT id, product, channel, version, file_name, size, encode(sha256, 'hex') AS sha256, notes, published_at FROM releases";
+const SELECT: &str = "SELECT id, product, channel, platform, version, file_name, size, encode(sha256, 'hex') AS sha256, notes, published_at FROM releases";
 
 fn channels_for(user: &MaybeAuth) -> Vec<&'static str> {
     let developer = user.0.as_ref().is_some_and(|u| u.has_role(role::DEVELOPER));
     CHANNELS.into_iter().filter(|c| *c != "dev" || developer).collect()
 }
 
-/// The newest release of each product on each channel the caller may see.
+/// The newest release of each product on each channel and system the caller may see.
 async fn latest(State(state): State<AppState>, user: MaybeAuth) -> ApiResult<Json<Vec<Release>>> {
     let channels = channels_for(&user);
     Ok(Json(
         sqlx::query_as::<_, Release>(&format!(
-            "SELECT DISTINCT ON (product, channel) * FROM ({SELECT}) r WHERE channel = ANY($1) \
-             ORDER BY product, channel, published_at DESC"
+            "SELECT DISTINCT ON (product, channel, platform) * FROM ({SELECT}) r WHERE channel = ANY($1) \
+             ORDER BY product, channel, platform, published_at DESC"
         ))
         .bind(&channels)
         .fetch_all(&state.db)
@@ -72,6 +76,7 @@ async fn latest(State(state): State<AppState>, user: MaybeAuth) -> ApiResult<Jso
 struct HistoryQuery {
     product: String,
     channel: String,
+    platform: Option<String>,
 }
 
 async fn history(State(state): State<AppState>, user: MaybeAuth, Query(q): Query<HistoryQuery>) -> ApiResult<Json<Vec<Release>>> {
@@ -80,10 +85,12 @@ async fn history(State(state): State<AppState>, user: MaybeAuth, Query(q): Query
     }
     Ok(Json(
         sqlx::query_as::<_, Release>(&format!(
-            "{SELECT} WHERE product = $1 AND channel = $2 ORDER BY published_at DESC LIMIT 50"
+            "{SELECT} WHERE product = $1 AND channel = $2 AND ($3::text IS NULL OR platform = $3) \
+             ORDER BY published_at DESC LIMIT 50"
         ))
         .bind(&q.product)
         .bind(&q.channel)
+        .bind(&q.platform)
         .fetch_all(&state.db)
         .await?,
     ))
@@ -154,6 +161,9 @@ impl FromRequestParts<AppState> for ReleaseTool {
 struct NewRelease {
     product: String,
     channel: String,
+    /// windows, linux, macos, or any (the default) when one file fits every system.
+    #[serde(default = "any_platform")]
+    platform: String,
     version: String,
     file_name: String,
     storage_key: String,
@@ -163,9 +173,16 @@ struct NewRelease {
     notes: String,
 }
 
+fn any_platform() -> String {
+    "any".into()
+}
+
 async fn register(State(state): State<AppState>, _: ReleaseTool, Json(body): Json<NewRelease>) -> ApiResult<(StatusCode, Json<Release>)> {
-    if !["launcher", "build"].contains(&body.product.as_str()) || !CHANNELS.contains(&body.channel.as_str()) {
-        return Err(ApiError::bad("invalid_release", "product is launcher or build; channel is release, beta, alpha or dev"));
+    if !PRODUCTS.contains(&body.product.as_str()) || !CHANNELS.contains(&body.channel.as_str()) || !PLATFORMS.contains(&body.platform.as_str()) {
+        return Err(ApiError::bad(
+            "invalid_release",
+            "product is launcher, build or server; channel is release, beta, alpha or dev; platform is windows, linux, macos or any",
+        ));
     }
     let sha = hex::decode(body.sha256.trim()).ok().filter(|b| b.len() == 32).ok_or(ApiError::bad("invalid_release", "sha256 must be 64 hex digits"))?;
     if !state.storage.exists(&body.storage_key).await.unwrap_or(false) {
@@ -173,12 +190,13 @@ async fn register(State(state): State<AppState>, _: ReleaseTool, Json(body): Jso
     }
     let id = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO releases (id, product, channel, version, file_name, storage_key, size, sha256, notes) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+        "INSERT INTO releases (id, product, channel, platform, version, file_name, storage_key, size, sha256, notes) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
     )
     .bind(id)
     .bind(&body.product)
     .bind(&body.channel)
+    .bind(&body.platform)
     .bind(body.version.trim())
     .bind(body.file_name.trim())
     .bind(&body.storage_key)
@@ -188,8 +206,8 @@ async fn register(State(state): State<AppState>, _: ReleaseTool, Json(body): Jso
     .execute(&state.db)
     .await
     .map_err(|e| {
-        if is_unique(&e, "releases_product_channel_version_key") {
-            ApiError::conflict("release_exists", "that version is already registered on this channel")
+        if is_unique(&e, "releases_product_channel_platform_version_key") {
+            ApiError::conflict("release_exists", "that version is already registered on this channel for this system")
         } else {
             e.into()
         }

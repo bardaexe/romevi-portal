@@ -33,6 +33,7 @@ pub fn routes() -> Router<AppState> {
         .route("/", get(list).post(create))
         .route("/{id}", get(one).patch(update).delete(remove))
         .route("/{id}/versions", post(upload).layer(DefaultBodyLimit::max(UPLOAD_CAP)))
+        .route("/{id}/versions/{version_id}", axum::routing::patch(update_version))
         .route("/{id}/servers", put(assign))
 }
 
@@ -50,7 +51,7 @@ struct Asset {
 }
 
 const SELECT: &str = "SELECT a.id, a.name, a.description, a.created_at, a.updated_at, \
-    (SELECT max(version) FROM asset_versions v WHERE v.asset_id = a.id) AS latest_version, \
+    (SELECT max(version) FROM asset_versions v WHERE v.asset_id = a.id AND v.withdrawn_at IS NULL) AS latest_version, \
     coalesce((SELECT array_agg(server_id ORDER BY server_id) FROM asset_servers x WHERE x.asset_id = a.id), '{}') AS server_ids \
     FROM assets a";
 
@@ -67,6 +68,12 @@ async fn list(State(state): State<AppState>, Auth(user): Auth) -> ApiResult<Json
 struct Version {
     id: Uuid,
     version: i32,
+    /// The owner's name for it ("1.2.0"); None: shown as v<version>.
+    label: Option<String>,
+    notes: String,
+    /// Withdrawn versions are not sent to servers.
+    #[serde(with = "time::serde::rfc3339::option")]
+    withdrawn_at: Option<OffsetDateTime>,
     size: i64,
     sha256: String,
     files: sqlx::types::Json<Vec<FileEntry>>,
@@ -93,7 +100,7 @@ async fn fetch(state: &AppState, owner: Uuid, id: Uuid) -> ApiResult<Asset> {
 async fn one(State(state): State<AppState>, Auth(user): Auth, Path(id): Path<Uuid>) -> ApiResult<Json<AssetDetail>> {
     let asset = fetch(&state, user.id, id).await?;
     let versions = sqlx::query_as::<_, Version>(
-        "SELECT id, version, size, encode(sha256, 'hex') AS sha256, files, created_at FROM asset_versions \
+        "SELECT id, version, label, notes, withdrawn_at, size, encode(sha256, 'hex') AS sha256, files, created_at FROM asset_versions \
          WHERE asset_id = $1 ORDER BY version DESC",
     )
     .bind(id)
@@ -203,11 +210,55 @@ async fn remove(State(state): State<AppState>, ip: ClientIp, Auth(user): Auth, P
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Reads the `file` field, stopping as soon as it passes `max` bytes.
-async fn read_upload(mut multipart: Multipart, max: u64) -> ApiResult<Vec<u8>> {
+/// An upload: the zip, and the owner's optional version name and notes.
+struct Upload {
+    zip: Vec<u8>,
+    label: Option<String>,
+    notes: String,
+}
+
+/// A version name: 1 to 32 letters, digits, `.`, `-`, `+` or `_`, like `1.2.0` or `2024-06-beta`.
+fn version_label(text: &str) -> ApiResult<Option<String>> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    if text.chars().count() > 32 || !text.chars().all(|c| c.is_ascii_alphanumeric() || ".-+_".contains(c)) {
+        return Err(ApiError::bad("invalid_version", "a version name is up to 32 letters, digits, dots, dashes, plus signs or underscores"));
+    }
+    Ok(Some(text.to_owned()))
+}
+
+fn version_notes(text: &str) -> ApiResult<String> {
+    let text = text.trim();
+    if text.chars().count() > 5000 {
+        return Err(ApiError::bad("invalid_notes", "notes are up to 5000 characters"));
+    }
+    Ok(text.to_owned())
+}
+
+/// Reads the `file` field (stopping as soon as it passes `max` bytes) and the optional
+/// `version` and `notes` fields, in any order.
+async fn read_upload(mut multipart: Multipart, max: u64) -> ApiResult<Upload> {
+    let mut zip = None;
+    let (mut label, mut notes) = (None, String::new());
     while let Some(mut field) = multipart.next_field().await.map_err(|e| ApiError::bad("invalid_upload", e.body_text()))? {
-        if field.name() != Some("file") {
-            continue;
+        match field.name() {
+            Some("version") | Some("notes") => {
+                let name = field.name().unwrap_or_default().to_owned();
+                let text = field.text().await.map_err(|e| ApiError::bad("invalid_upload", e.body_text()))?;
+                if text.len() > 32 * 1024 {
+                    return Err(ApiError::bad("invalid_upload", "that field is too long"));
+                }
+                if name == "version" {
+                    label = version_label(&text)?;
+                } else {
+                    notes = version_notes(&text)?;
+                }
+                continue;
+            }
+            Some("file") => {}
+            _ => continue,
         }
         let mut bytes = Vec::new();
         while let Some(chunk) = field.chunk().await.map_err(|e| ApiError::bad("invalid_upload", e.body_text()))? {
@@ -219,9 +270,10 @@ async fn read_upload(mut multipart: Multipart, max: u64) -> ApiResult<Vec<u8>> {
             }
             bytes.extend_from_slice(&chunk);
         }
-        return Ok(bytes);
+        zip = Some(bytes);
     }
-    Err(ApiError::bad("invalid_upload", "send the zip as the multipart field `file`"))
+    let zip = zip.ok_or(ApiError::bad("invalid_upload", "send the zip as the multipart field `file`"))?;
+    Ok(Upload { zip, label, notes })
 }
 
 #[derive(Serialize)]
@@ -243,7 +295,7 @@ async fn upload(
     fetch(&state, user.id, id).await?;
     let plan = plan_of(&state, user.id).await?;
     let max = plan.max_asset_bytes.map_or(UPLOAD_CAP as u64, |m| (m.max(0) as u64).min(UPLOAD_CAP as u64));
-    let bytes = read_upload(multipart, max).await?;
+    let Upload { zip: bytes, label, notes } = read_upload(multipart, max).await?;
 
     let packaged = tokio::task::spawn_blocking(move || package::package(&bytes))
         .await
@@ -272,18 +324,27 @@ async fn upload(
             .fetch_one(&mut *tx)
             .await?;
         sqlx::query(
-            "INSERT INTO asset_versions (id, asset_id, version, storage_key, size, sha256, files) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            "INSERT INTO asset_versions (id, asset_id, version, label, notes, storage_key, size, sha256, files) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
         )
         .bind(version_id)
         .bind(id)
         .bind(version)
+        .bind(&label)
+        .bind(&notes)
         .bind(&storage_key)
         .bind(size)
         .bind(&digest[..])
         .bind(sqlx::types::Json(&packaged.files))
         .execute(&mut *tx)
-        .await?;
+        .await
+        .map_err(|e| {
+            if is_unique(&e, "asset_versions_label") {
+                ApiError::conflict("version_exists", "this asset already has a version with that name")
+            } else {
+                e.into()
+            }
+        })?;
         let old: Vec<String> = sqlx::query_scalar(
             "DELETE FROM asset_versions WHERE asset_id = $1 AND version <= $2 - $3 RETURNING storage_key",
         )
@@ -307,6 +368,46 @@ async fn upload(
     delete_later(&state, old);
     session::audit(&state, Some(user.id), Some(ip), "asset.uploaded", json!({ "asset_id": id, "version": version })).await;
     Ok((StatusCode::CREATED, Json(Uploaded { version_id, version, files: packaged.files })))
+}
+
+#[derive(Deserialize)]
+struct VersionChange {
+    notes: Option<String>,
+    /// true: servers stop getting this version and fall back to the newest one not withdrawn.
+    withdrawn: Option<bool>,
+}
+
+/// Changes a version's notes, or withdraws it (a bad release) and brings it back.
+async fn update_version(
+    State(state): State<AppState>,
+    ip: ClientIp,
+    Auth(user): Auth,
+    Path((id, version_id)): Path<(Uuid, Uuid)>,
+    Json(body): Json<VersionChange>,
+) -> ApiResult<StatusCode> {
+    let notes = body.notes.as_deref().map(version_notes).transpose()?;
+    let changed = sqlx::query(
+        "UPDATE asset_versions v SET notes = coalesce($4, v.notes), \
+         withdrawn_at = CASE WHEN $5::boolean IS NULL THEN v.withdrawn_at WHEN $5 THEN coalesce(v.withdrawn_at, now()) ELSE NULL END \
+         FROM assets a WHERE v.id = $1 AND v.asset_id = $2 AND a.id = v.asset_id AND a.owner_id = $3",
+    )
+    .bind(version_id)
+    .bind(id)
+    .bind(user.id)
+    .bind(&notes)
+    .bind(body.withdrawn)
+    .execute(&state.db)
+    .await?
+    .rows_affected();
+    if changed == 0 {
+        return Err(ApiError::NotFound);
+    }
+    sqlx::query("UPDATE assets SET updated_at = now() WHERE id = $1").bind(id).execute(&state.db).await?;
+    if let Some(withdrawn) = body.withdrawn {
+        let action = if withdrawn { "asset.version_withdrawn" } else { "asset.version_restored" };
+        session::audit(&state, Some(user.id), Some(ip), action, json!({ "asset_id": id, "version_id": version_id })).await;
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]

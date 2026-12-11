@@ -273,7 +273,7 @@ async fn assets(
         sqlx::query_as::<_, AssignedAsset>(
             "SELECT a.id AS asset_id, a.name, v.id AS version_id, v.version, v.size, encode(v.sha256, 'hex') AS sha256 \
              FROM asset_servers x JOIN assets a ON a.id = x.asset_id \
-             JOIN LATERAL (SELECT * FROM asset_versions WHERE asset_id = a.id ORDER BY version DESC LIMIT 1) v ON true \
+             JOIN LATERAL (SELECT * FROM asset_versions WHERE asset_id = a.id AND withdrawn_at IS NULL ORDER BY version DESC LIMIT 1) v ON true \
              WHERE x.server_id = $1 ORDER BY a.name",
         )
         .bind(license.server_id)
@@ -287,7 +287,7 @@ async fn assigned_version(state: &AppState, server_id: Uuid, version_id: Uuid) -
     sqlx::query_scalar::<_, String>(
         "SELECT v.storage_key FROM asset_versions v JOIN asset_servers x ON x.asset_id = v.asset_id \
          WHERE v.id = $1 AND x.server_id = $2 \
-         AND v.version = (SELECT max(version) FROM asset_versions WHERE asset_id = v.asset_id)",
+         AND v.version = (SELECT max(version) FROM asset_versions WHERE asset_id = v.asset_id AND withdrawn_at IS NULL)",
     )
     .bind(version_id)
     .bind(server_id)

@@ -80,6 +80,11 @@ export interface AssetFile {
 export interface AssetVersion {
   id: string;
   version: number;
+  /** The owner's name for it ("1.2.0"); null: shown as v<version>. */
+  label: string | null;
+  notes: string;
+  /** Withdrawn versions are not sent to servers. */
+  withdrawn_at: string | null;
   size: number;
   sha256: string;
   files: AssetFile[];
@@ -108,8 +113,9 @@ export interface Subscription {
 
 export interface Release {
   id: string;
-  product: 'launcher' | 'build';
+  product: 'launcher' | 'build' | 'server';
   channel: 'release' | 'beta' | 'alpha' | 'dev';
+  platform: 'windows' | 'linux' | 'macos' | 'any';
   version: string;
   file_name: string;
   size: number;
