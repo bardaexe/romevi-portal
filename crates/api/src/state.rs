@@ -23,8 +23,6 @@ pub struct Inner {
     pub limits: Limits,
     pub storage: Storage,
     pub mailer: Mailer,
-    /// For OAuth providers. Short timeouts, no redirects followed.
-    pub http: reqwest::Client,
     pub server_list: ListCache,
     /// The benchmark aggregate as served.
     pub bench: crate::routes::bench::Cache,
@@ -64,11 +62,6 @@ impl AppState {
         names.reload(&db).await?;
         let state = Self::new(Inner {
             storage: Storage::new(&config.storage)?,
-            http: reqwest::Client::builder()
-                .timeout(Duration::from_secs(10))
-                .redirect(reqwest::redirect::Policy::none())
-                .user_agent("ROMEVI-Portal/1")
-                .build()?,
             names: names.clone(),
             limits: Limits::new(),
             mailer,

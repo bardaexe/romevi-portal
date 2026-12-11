@@ -119,7 +119,7 @@ async fn submit(State(state): State<AppState>, LauncherAuth(user): LauncherAuth,
         return Err(ApiError::refused("excluded", "this account's benchmark sessions are no longer accepted"));
     }
     if !user.trusted() {
-        return Err(ApiError::refused("untrusted", "confirm your email or link a Google, Discord or Steam account to share sessions"));
+        return Err(ApiError::refused("untrusted", "confirm your email to share sessions"));
     }
     if OffsetDateTime::now_utc() - user.created_at < time::Duration::days(MIN_ACCOUNT_DAYS) {
         return Err(ApiError::refused(

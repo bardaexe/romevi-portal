@@ -11,7 +11,6 @@ export interface User {
   roles: Role[];
   plan_id: string;
   has_password: boolean;
-  linked: boolean;
   created_at: string;
 }
 
@@ -76,7 +75,6 @@ export interface Asset {
 export interface AssetFile {
   path: string;
   size: number;
-  obfuscated: boolean;
 }
 
 export interface AssetVersion {
@@ -143,13 +141,6 @@ export interface TicketDetail extends Ticket {
   messages: TicketMessage[];
 }
 
-export interface LinkedIdentity {
-  provider: 'google' | 'discord' | 'steam';
-  display_name: string | null;
-  email: string | null;
-  created_at: string;
-}
-
 export interface SessionInfo {
   id: string;
   created_at: string;
@@ -190,10 +181,3 @@ export interface AdminUser {
   created_at: string;
 }
 
-export interface PendingSignup {
-  provider: string;
-  email: string | null;
-  email_verified: boolean;
-  display_name: string | null;
-  suggested_username: string | null;
-}

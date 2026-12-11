@@ -1,14 +1,14 @@
 # ROME VI Portal (Rage Online Modding Engine VI)
 
 The website and API where ROME VI players and server owners manage their account, servers,
-license keys, protected scripts (assets), subscription, downloads and support tickets. The
-launcher and game servers use the same API: the launcher to sign in, for the server list and the
-community benchmark, servers for their license.
+license keys, scripts (assets), subscription, downloads and support tickets. The launcher and
+game servers use the same API: the launcher signs in through the portal's own OAuth 2.0 server
+and uses it for the server list and the community benchmark; servers use it for their license
+and assets. Accounts sign in with a password; there is no third-party sign-in.
 
 | Folder | What it is |
 | --- | --- |
 | `crates/api` | The API (`portal-api`): Rust, axum, PostgreSQL. |
-| `crates/obfuscator` | `romevi-obfuscator`: the Lua 5.4 obfuscator assets go through. |
 | `migrations` | The database schema, applied by the API on start. |
 | `web` | The portal website: React, TypeScript, Tailwind, Base UI. A static build. |
 | `deploy` | Dockerfiles, `docker-compose.yml`, Caddyfile and `.env.example`. |
@@ -18,7 +18,7 @@ community benchmark, servers for their license.
 
 The website shares the launcher's look so the two feel like one product: the tokens, type, accent,
 sidebar, nav and component rules come from the launcher's `docs/DESIGN.md` and `src/styles.css`
-(in the vilauncher repo), and `web/src/index.css` repeats its tokens. When the launcher's design
+(in the romevi-client repo), and `web/src/index.css` repeats its tokens. When the launcher's design
 changes, change the portal with it.
 
 ## Run it locally
@@ -41,13 +41,10 @@ PORTAL_DATABASE_URL=postgres://postgres:dev@localhost:54329/portal cargo run -p 
 ## Test
 
 ```sh
-cargo test                          # unit tests, Lua 5.4 differential tests, API end to end (real PostgreSQL)
+cargo test                          # unit tests and the API end to end (real PostgreSQL)
 cargo clippy --all-targets
 cd web && npm test && npm run build
 ```
-
-`ROMEVI_LUA_CORPUS=<folder> cargo test -p romevi-obfuscator -- --ignored corpus` obfuscates every
-`.lua` file under a folder (a server's `resources`, say) and checks the result still compiles.
 
 ## CLI
 
@@ -57,7 +54,6 @@ portal-api migrate
 portal-api grant-role <username> <developer|support|admin>
 portal-api revoke-role <username> <role>
 portal-api set-plan <username> <plan-id>
-portal-api gen-master-key                 # prints a new PORTAL_MASTER_KEY
 ```
 
 ## How game servers use it

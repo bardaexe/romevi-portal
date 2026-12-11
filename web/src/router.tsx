@@ -14,8 +14,7 @@ export const router = createBrowserRouter([
       page('/forgot-password', () => import('./pages/password').then((m) => ({ Component: m.ForgotPasswordPage }))),
       page('/reset-password', () => import('./pages/password').then((m) => ({ Component: m.ResetPasswordPage }))),
       page('/verify-email', () => import('./pages/verify-email').then((m) => ({ Component: m.VerifyEmailPage }))),
-      page('/launcher/authorize', () => import('./pages/launcher-authorize').then((m) => ({ Component: m.LauncherAuthorizePage }))),
-      page('/signup/complete', () => import('./pages/signup-complete').then((m) => ({ Component: m.SignupCompletePage }))),
+      page('/oauth/authorize', () => import('./pages/oauth-authorize').then((m) => ({ Component: m.OAuthAuthorizePage }))),
     ],
   },
   {

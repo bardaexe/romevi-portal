@@ -83,7 +83,7 @@ export function OverviewPage() {
         </Group>
         <Group title="Shortcuts">
           <Shortcut to="/downloads" title="Get the launcher" text="Play, and keep builds up to date" />
-          <Shortcut to="/assets" title="Protect a script" text="Encrypted, and only for your servers" />
+          <Shortcut to="/assets" title="Upload a script" text="Only for the servers you pick" />
           <Shortcut to="/browse" title="Browse servers" text="Everything online right now" />
         </Group>
       </div>

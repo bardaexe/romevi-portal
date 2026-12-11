@@ -1,17 +1,16 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useState } from 'react';
+import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
-import { ProviderMark, providerName } from '@/components/providers';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { FlatGroups, Group, Row } from '@/components/ui/group';
 import { Confirm } from '@/components/ui/dialog';
 import { Field, Input } from '@/components/ui/input';
 import { PageHeader } from '@/layouts/app-shell';
-import { api, ApiError, navigateToApi } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { ago, date, device } from '@/lib/format';
-import { keys, useBenchSessions, useIdentities, useLaunchers, useMe, useProviders, useSessions } from '@/lib/queries';
+import { keys, useBenchSessions, useLaunchers, useMe, useSessions } from '@/lib/queries';
 import type { User } from '@/lib/types';
 import { useTitle } from '@/lib/use-title';
 import { emailError, passwordError } from '@/lib/validate';
@@ -125,7 +124,7 @@ function Password({ user }: { user: User }) {
   const local = passwordError(next, user.username);
   return (
     <Group title="Password">
-      <Row stacked label={user.has_password ? 'Change password' : 'Set a password'} hint={user.has_password ? 'Changing it signs you out everywhere else.' : 'Set one to sign in without Google, Discord or Steam.'}>
+      <Row stacked label={user.has_password ? 'Change password' : 'Set a password'} hint={user.has_password ? 'Changing it signs you out everywhere else.' : 'Set one to sign in.'}>
         <form
           className="flex w-full max-w-[480px] flex-col gap-4"
           onSubmit={(e) => {
@@ -147,53 +146,6 @@ function Password({ user }: { user: User }) {
           </div>
         </form>
       </Row>
-    </Group>
-  );
-}
-
-function Linked({ user }: { user: User }) {
-  const queryClient = useQueryClient();
-  const { data: providers } = useProviders();
-  const identities = useIdentities();
-  const unlink = useMutation({
-    mutationFn: (p: string) => api.delete(`/account/identities/${p}`),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: keys.identities });
-      queryClient.invalidateQueries({ queryKey: keys.me });
-    },
-  });
-  const all = [...new Set([...(providers ?? []), ...(identities.data?.map((i) => i.provider) ?? [])])];
-  if (!all.length) return null;
-  return (
-    <Group title="Sign-in methods" description="Link accounts to sign in with them. Linking never merges two ROME VI accounts.">
-        {all.map((p) => {
-          const linked = identities.data?.find((i) => i.provider === p);
-          const last = (identities.data?.length ?? 0) === 1 && !user.has_password;
-          return (
-            <Row
-              key={p}
-              label={
-                <span className="flex items-center gap-3">
-                  <ProviderMark provider={p} />
-                  {providerName(p)}
-                </span>
-              }
-              hint={linked ? `${linked.display_name ?? 'Linked'} · since ${date(linked.created_at)}` : 'Not linked'}
-            >
-              {linked ? (
-                <Button size="sm" variant="ghost" disabled={last} title={last ? 'Set a password first' : undefined} loading={unlink.isPending && unlink.variables === p} onClick={() => unlink.mutate(p)}>
-                  Unlink
-                </Button>
-              ) : (
-                providers?.includes(p) && (
-                  <Button size="sm" onClick={() => navigateToApi(`/auth/oauth/${p}/start?intent=link`)}>
-                    Link
-                  </Button>
-                )
-              )}
-            </Row>
-          );
-        })}
     </Group>
   );
 }
@@ -338,28 +290,9 @@ function DeleteAccount({ user }: { user: User }) {
   );
 }
 
-const linkErrors: Record<string, string> = {
-  taken: 'That account is already linked to another ROME VI account.',
-  already_linked: 'You already linked an account from that provider. Unlink it first.',
-};
-
 export function AccountPage() {
   useTitle('Account');
   const { data: user } = useMe();
-  const queryClient = useQueryClient();
-  const [params, setParams] = useSearchParams();
-  useEffect(() => {
-    const linked = params.get('linked');
-    const error = params.get('link_error');
-    if (!linked && !error) return;
-    if (linked) {
-      toast.success(`${providerName(linked)} is linked.`);
-      queryClient.invalidateQueries({ queryKey: keys.identities });
-      queryClient.invalidateQueries({ queryKey: keys.me });
-    }
-    if (error) toast.error(linkErrors[error] ?? 'Linking failed.');
-    setParams({}, { replace: true });
-  }, [params, setParams, queryClient]);
 
   if (!user) return null;
   return (
@@ -369,7 +302,6 @@ export function AccountPage() {
         <Profile user={user} />
         <Email user={user} />
         <Password user={user} />
-        <Linked user={user} />
         <Sessions />
         <Launchers />
         <BenchSessions />

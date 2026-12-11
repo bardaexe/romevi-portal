@@ -2,12 +2,11 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { AvailabilityMark, useAvailability } from '@/components/availability';
-import { ProviderButtons } from '@/components/providers';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/input';
 import { AuthCard } from '@/layouts/auth-layout';
 import { api, ApiError } from '@/lib/api';
-import { keys, useProviders } from '@/lib/queries';
+import { keys } from '@/lib/queries';
 import type { User } from '@/lib/types';
 import { useTitle } from '@/lib/use-title';
 import { emailError, passwordError, usernameError } from '@/lib/validate';
@@ -15,7 +14,6 @@ import { emailError, passwordError, usernameError } from '@/lib/validate';
 export function RegisterPage() {
   useTitle('Create an account');
   const queryClient = useQueryClient();
-  const { data: providers } = useProviders();
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [nickname, setNickname] = useState('');
@@ -43,12 +41,6 @@ export function RegisterPage() {
 
   return (
     <AuthCard title="Create your account" subtitle="One account for the portal, the launcher and every server.">
-      <ProviderButtons />
-      {!!providers?.length && (
-        <div className="my-6 flex items-center gap-3 text-caption text-fg-4">
-          <span className="h-px flex-1 bg-line" /> or with a password <span className="h-px flex-1 bg-line" />
-        </div>
-      )}
       <form
         className="flex flex-col gap-4"
         onSubmit={(e) => {

@@ -1,5 +1,5 @@
 //! `portal-api [serve | migrate | grant-role <username> <role> | revoke-role <username> <role> |
-//! set-plan <username> <plan> | gen-master-key]`
+//! set-plan <username> <plan>]`
 
 use anyhow::{bail, Context};
 use romevi_portal_api::config::Config;
@@ -42,13 +42,9 @@ async fn main() -> anyhow::Result<()> {
             println!("{username} is on plan {plan}");
             Ok(())
         }
-        ["gen-master-key"] => {
-            println!("{}", hex::encode(romevi_portal_api::crypto::random_bytes::<32>()));
-            Ok(())
-        }
         _ => bail!(
             "usage: portal-api [serve | migrate | grant-role <username> <role> | revoke-role <username> <role> | \
-             set-plan <username> <plan> | gen-master-key]"
+             set-plan <username> <plan>]"
         ),
     }
 }

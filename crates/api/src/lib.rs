@@ -43,7 +43,8 @@ const BODY_LIMIT: usize = 64 * 1024;
 
 pub fn router(state: AppState) -> Router {
     let api = Router::new()
-        .nest("/auth", auth::routes().merge(oauth::routes()))
+        .nest("/auth", auth::routes())
+        .nest("/oauth", oauth::routes())
         .nest("/account", account::routes())
         .nest("/servers", servers::routes())
         .nest("/assets", assets::routes())
@@ -61,6 +62,7 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .nest("/api/v1", api)
         .route("/api/health", get(health))
+        .route("/.well-known/oauth-authorization-server", get(oauth::metadata))
         .layer(middleware::from_fn_with_state(state.clone(), http::csrf))
         .layer(middleware::from_fn_with_state(state.clone(), http::client_ip))
         .layer(middleware::from_fn(http::api_headers))

@@ -1,10 +1,8 @@
-//! Assets: a user's scripts, obfuscated and encrypted by the portal, that only the servers they
-//! pick can run.
+//! Assets: a user's scripts, that only the servers they pick can run.
 //!
-//! Each upload becomes a version. Its package is encrypted with a fresh data key
-//! (XChaCha20-Poly1305); the data key is stored sealed with the portal's master key, and handed
-//! to a game server only sealed to a key that server process made (see `routes::game`). Storage
-//! holds only ciphertext.
+//! Each upload becomes a version: the zip is checked (sizes, paths, a manifest) and repacked
+//! with the resource's own files, unchanged. Servers download it with their license (see
+//! `routes::game`) and check it against its SHA-256.
 
 use axum::extract::{DefaultBodyLimit, Multipart, Path, State};
 use axum::http::StatusCode;
@@ -20,7 +18,6 @@ use crate::error::{is_unique, ApiError, ApiResult};
 use crate::http::ClientIp;
 use crate::limits::check;
 use crate::package::{self, FileEntry};
-use crate::routes::game::{key_context, package_context};
 use crate::routes::plans::{plan_for_update, plan_of, within};
 use crate::session::{self, Auth};
 use crate::state::AppState;
@@ -248,20 +245,16 @@ async fn upload(
     let max = plan.max_asset_bytes.map_or(UPLOAD_CAP as u64, |m| (m.max(0) as u64).min(UPLOAD_CAP as u64));
     let bytes = read_upload(multipart, max).await?;
 
-    let seed: u64 = u64::from_le_bytes(crypto::random_bytes::<8>());
-    let packaged = tokio::task::spawn_blocking(move || package::package(&bytes, seed))
+    let packaged = tokio::task::spawn_blocking(move || package::package(&bytes))
         .await
         .map_err(anyhow::Error::from)?
         .map_err(|e| ApiError::bad("invalid_package", e.to_string()))?;
 
     let version_id = Uuid::now_v7();
-    let data_key = zeroize::Zeroizing::new(crypto::random_bytes::<32>());
     let digest = crypto::sha256(&packaged.zip);
     let size = packaged.zip.len() as i64;
-    let sealed_package = crypto::seal(&data_key, &packaged.zip, package_context(version_id).as_bytes());
-    let wrapped_key = crypto::seal(&state.config.master_key, data_key.as_ref(), key_context(version_id).as_bytes());
-    let storage_key = format!("assets/{id}/{version_id}.rvpkg");
-    state.storage.put(&storage_key, sealed_package).await?;
+    let storage_key = format!("assets/{id}/{version_id}.zip");
+    state.storage.put(&storage_key, packaged.zip).await?;
 
     let inserted = async {
         let mut tx = state.db.begin().await?;
@@ -279,8 +272,8 @@ async fn upload(
             .fetch_one(&mut *tx)
             .await?;
         sqlx::query(
-            "INSERT INTO asset_versions (id, asset_id, version, storage_key, size, sha256, wrapped_key, files) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+            "INSERT INTO asset_versions (id, asset_id, version, storage_key, size, sha256, files) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
         )
         .bind(version_id)
         .bind(id)
@@ -288,7 +281,6 @@ async fn upload(
         .bind(&storage_key)
         .bind(size)
         .bind(&digest[..])
-        .bind(&wrapped_key)
         .bind(sqlx::types::Json(&packaged.files))
         .execute(&mut *tx)
         .await?;

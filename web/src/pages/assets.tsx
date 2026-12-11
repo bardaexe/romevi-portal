@@ -36,7 +36,7 @@ export function AssetsPage() {
     },
   });
 
-  const trusted = !!me && (!!me.email_verified_at || me.linked);
+  const trusted = !!me?.email_verified_at;
   const newButton = (
     <Button variant="primary" onClick={() => setOpen(true)} disabled={!trusted}>
       <Plus className="size-4" /> New asset
@@ -47,7 +47,7 @@ export function AssetsPage() {
     <>
       <PageHeader
         title="Assets"
-        description="Upload a resource and the portal obfuscates its Lua, encrypts the package, and hands its key only to the servers you pick."
+        description="Upload a resource and only the servers you pick download it, while they run with their license."
         action={newButton}
       />
       {assets.isPending ? (

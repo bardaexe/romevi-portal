@@ -6,8 +6,7 @@
 //! ```
 //!
 //! Downloads PostgreSQL once, keeps its data in `target/dev-postgres`, stores uploads in
-//! `target/dev-storage`, and logs emails (with their links) instead of sending them. Set
-//! `PORTAL_GOOGLE_CLIENT_ID` and friends in the environment to try provider sign-in.
+//! `target/dev-storage`, and logs emails (with their links) instead of sending them.
 
 #![allow(clippy::unwrap_used)]
 
@@ -41,13 +40,9 @@ async fn main() -> anyhow::Result<()> {
     let mut config = romevi_portal_api::config::Config::for_tests(url);
     config.public_url = "http://localhost:5173".parse()?;
     config.bind = "127.0.0.1:8080".parse()?;
-    config.master_key = zeroize::Zeroizing::new([0; 32]);
     config.storage = romevi_portal_api::config::StorageConfig::Local(root.join("dev-storage"));
     config.release_token = Some(zeroize::Zeroizing::new("dev-release-token".into()));
     config.database_max_connections = 10;
-    config.google = romevi_portal_api::config::oauth("PORTAL_GOOGLE")?;
-    config.discord = romevi_portal_api::config::oauth("PORTAL_DISCORD")?;
-    config.steam_enabled = std::env::var("PORTAL_STEAM_ENABLED").as_deref() == Ok("true");
     let result = romevi_portal_api::serve(config).await;
     pg.stop().await?;
     result

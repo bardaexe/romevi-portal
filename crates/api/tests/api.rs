@@ -10,7 +10,6 @@ use std::sync::{Arc, Mutex};
 use axum::body::Body;
 use axum::http::{HeaderMap, Method, Request, StatusCode};
 use axum::Router;
-use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use http_body_util::BodyExt;
 use romevi_portal_api::config::Config;
@@ -111,6 +110,19 @@ impl<'a> Client<'a> {
 
     async fn post(&mut self, path: &str, body: Value) -> Answer {
         self.call(Method::POST, path, Some(body)).await
+    }
+
+    /// A form-encoded POST, as OAuth clients send to the token and revocation endpoints.
+    async fn form(&mut self, path: &str, pairs: &[(&str, &str)]) -> Answer {
+        let body = url::form_urlencoded::Serializer::new(String::new()).extend_pairs(pairs).finish();
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri(path)
+            .header("x-real-ip", &self.ip)
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(Body::from(body))
+            .unwrap();
+        self.send(request).await
     }
 }
 
@@ -374,16 +386,7 @@ async fn assets_reach_only_their_servers(env: &Env) {
     let list = game.send(game.request(Method::GET, "/api/v1/game/assets").header("x-romevi-instance", instance.to_string()).body(Body::empty()).unwrap()).await;
     assert_eq!(list.body[0]["version_id"], version_id.as_str());
 
-    // The key, sealed to a key pair the server just made; then the package.
-    let secret = x25519_dalek::StaticSecret::random_from_rng(rand::rngs::OsRng);
-    let public = x25519_dalek::PublicKey::from(&secret);
-    let r = game
-        .post(&format!("/api/v1/game/assets/{version_id}/key"), json!({ "instance_id": instance, "public_key": STANDARD.encode(public.as_bytes()) }))
-        .await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
-    let sealed = STANDARD.decode(r.body["sealed_key"].as_str().unwrap()).unwrap();
-    let vid: uuid::Uuid = version_id.parse().unwrap();
-    let data_key = romevi_portal_api::crypto::open_from(&secret.to_bytes(), &sealed, romevi_portal_api::routes::game::key_context(vid).as_bytes()).unwrap();
+    // The package, as uploaded, matching the listed SHA-256.
     let response = env
         .app
         .clone()
@@ -391,15 +394,12 @@ async fn assets_reach_only_their_servers(env: &Env) {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    let encrypted = response.into_body().collect().await.unwrap().to_bytes();
-    assert!(!encrypted.windows(10).any(|w| w == b"top secret"));
-    let key: [u8; 32] = data_key.as_slice().try_into().unwrap();
-    let plain = romevi_portal_api::crypto::open(&key, &encrypted, romevi_portal_api::routes::game::package_context(vid).as_bytes()).unwrap();
-    assert_eq!(hex::encode(romevi_portal_api::crypto::sha256(&plain)), list.body[0]["sha256"].as_str().unwrap());
-    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(plain.to_vec())).unwrap();
+    let package = response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(hex::encode(romevi_portal_api::crypto::sha256(&package)), list.body[0]["sha256"].as_str().unwrap());
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(package.to_vec())).unwrap();
     let mut server_lua = String::new();
     std::io::Read::read_to_string(&mut zip.by_name("server.lua").unwrap(), &mut server_lua).unwrap();
-    assert!(!server_lua.contains("vaultCode") && !server_lua.contains("top secret"));
+    assert_eq!(server_lua, "local vaultCode = 'top secret 4471' print(vaultCode)");
 
     // Another user's license gets none of it, even knowing the version id.
     let mut other = verified(env, "10.0.4.2", "otherdev", "otherdev@example.com").await;
@@ -409,7 +409,7 @@ async fn assets_reach_only_their_servers(env: &Env) {
     let thief_instance = uuid::Uuid::new_v4();
     thief.post("/api/v1/game/session", json!({ "instance_id": thief_instance, "port": 30120 })).await;
     let r = thief
-        .post(&format!("/api/v1/game/assets/{version_id}/key"), json!({ "instance_id": thief_instance, "public_key": STANDARD.encode(public.as_bytes()) }))
+        .send(thief.request(Method::GET, &format!("/api/v1/game/assets/{version_id}/package")).header("x-romevi-instance", thief_instance.to_string()).body(Body::empty()).unwrap())
         .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
     // And they cannot assign servers they do not own.
@@ -419,7 +419,7 @@ async fn assets_reach_only_their_servers(env: &Env) {
     assert_eq!(r.code(), "invalid_servers");
 
     // A bad package is refused with the reason.
-    let bad = zip_of(&[("manifest.lua", ""), ("broken.lua", "local = 1")]);
+    let bad = zip_of(&[("manifest.lua", ""), ("../broken.lua", "print(1)")]);
     let mut body = format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"b.zip\"\r\n\r\n").into_bytes();
     body.extend(&bad);
     body.extend(format!("\r\n--{boundary}--\r\n").as_bytes());
@@ -500,27 +500,69 @@ async fn downloads(env: &Env) {
     assert_eq!(&response.into_body().collect().await.unwrap().to_bytes()[..], b"binary");
 }
 
-/// Signs `browser`'s account in to a launcher the way the launcher does (PKCE over loopback)
-/// and returns the launcher's token.
-async fn launcher_token(env: &Env, browser: &mut Client<'_>, ip: &str) -> String {
+const LAUNCHER: &str = "romevi-launcher";
+const CALLBACK: &str = "http://127.0.0.1:53682/callback";
+
+/// The address the launcher opens in the browser, without the page's path.
+fn authorize_query(challenge: &str, method: &str, redirect: &str, client: &str) -> String {
+    url::form_urlencoded::Serializer::new(String::new())
+        .extend_pairs([
+            ("response_type", "code"),
+            ("client_id", client),
+            ("redirect_uri", redirect),
+            ("code_challenge", challenge),
+            ("code_challenge_method", method),
+            ("state", "state-0123456789"),
+            ("scope", "launcher"),
+        ])
+        .finish()
+}
+
+fn query_of(url: &str) -> std::collections::HashMap<String, String> {
+    url::Url::parse(url).unwrap().query_pairs().into_owned().collect()
+}
+
+/// Approves a launcher sign-in in `browser` with `challenge` and returns the code.
+async fn approved_code(browser: &mut Client<'_>, challenge: &str) -> String {
+    let query = authorize_query(challenge, "S256", CALLBACK, LAUNCHER);
+    let asked = browser.get(&format!("/api/v1/oauth/authorize?{query}")).await;
+    assert_eq!(asked.body["status"], "ask", "{}", asked.body);
+    assert_eq!(asked.body["client_name"], "ROME VI launcher");
+    let mut answer: Value = query_of(&format!("http://x/?{query}")).into_iter().map(|(k, v)| (k, Value::String(v))).collect::<serde_json::Map<_, _>>().into();
+    answer["approve"] = true.into();
+    let a = browser.post("/api/v1/oauth/authorize", answer).await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+    let redirect = a.body["redirect"].as_str().unwrap();
+    assert!(redirect.starts_with(CALLBACK));
+    let pairs = query_of(redirect);
+    assert_eq!(pairs["state"], "state-0123456789");
+    assert_eq!(pairs["iss"], "http://localhost:5173");
+    pairs["code"].clone()
+}
+
+/// Signs `browser`'s account in to a launcher the way the launcher does (authorization code with
+/// PKCE over loopback) and returns its access and refresh tokens.
+async fn launcher_tokens(env: &Env, browser: &mut Client<'_>, ip: &str) -> (String, String) {
     let verifier = format!("v{}", "0123456789".repeat(5));
     let challenge = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(romevi_portal_api::crypto::sha256(verifier.as_bytes()));
-    let redirect = "http://127.0.0.1:53682/callback";
-    let a = browser.post("/api/v1/launcher/authorize", json!({ "challenge": challenge, "redirect": redirect, "state": "state-0123456789" })).await;
-    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
-    let back = url::Url::parse(a.body["redirect"].as_str().unwrap()).unwrap();
-    assert!(back.as_str().starts_with(redirect));
-    let pairs: std::collections::HashMap<_, _> = back.query_pairs().into_owned().collect();
-    assert_eq!(pairs["state"], "state-0123456789");
+    let code = approved_code(browser, &challenge).await;
     let mut launcher = Client::new(env, ip);
-    let t = launcher
-        .post("/api/v1/launcher/token", json!({ "code": pairs["code"], "verifier": verifier, "redirect": redirect, "device": "Test PC" }))
-        .await;
+    let exchange = [
+        ("grant_type", "authorization_code"),
+        ("client_id", LAUNCHER),
+        ("code", code.as_str()),
+        ("redirect_uri", CALLBACK),
+        ("code_verifier", verifier.as_str()),
+        ("device", "Test PC"),
+    ];
+    let t = launcher.form("/api/v1/oauth/token", &exchange).await;
     assert_eq!(t.status, StatusCode::OK, "{}", t.body);
+    assert_eq!((t.body["token_type"].as_str(), t.body["expires_in"].as_i64(), t.body["scope"].as_str()), (Some("Bearer"), Some(3600), Some("launcher")));
+    assert_eq!(t.headers.get("cache-control").unwrap(), "no-store");
     // A code works once.
-    let again = launcher.post("/api/v1/launcher/token", json!({ "code": pairs["code"], "verifier": verifier, "redirect": redirect })).await;
-    assert_eq!(again.code(), "invalid_grant");
-    t.body["token"].as_str().unwrap().to_owned()
+    let again = launcher.form("/api/v1/oauth/token", &exchange).await;
+    assert_eq!((again.status, again.body["error"].as_str()), (StatusCode::BAD_REQUEST, Some("invalid_grant")));
+    (t.body["access_token"].as_str().unwrap().to_owned(), t.body["refresh_token"].as_str().unwrap().to_owned())
 }
 
 fn bench_fixture(name: &str) -> Value {
@@ -531,33 +573,60 @@ fn bench_fixture(name: &str) -> Value {
 async fn launcher_and_bench(env: &Env) {
     let mut browser = verified(env, "10.0.9.1", "benchy", "benchy@example.com").await;
 
-    // Only a loopback address can receive a code, and a wrong verifier gets nothing.
-    let bad = browser
-        .post("/api/v1/launcher/authorize", json!({ "challenge": "c".repeat(43), "redirect": "https://evil.example/callback", "state": "state-0123456789" }))
-        .await;
-    assert_eq!(bad.code(), "invalid_redirect");
-    let a = browser
-        .post("/api/v1/launcher/authorize", json!({ "challenge": "c".repeat(43), "redirect": "http://127.0.0.1:50000/callback", "state": "state-0123456789" }))
-        .await;
-    let back = url::Url::parse(a.body["redirect"].as_str().unwrap()).unwrap();
-    let code = back.query_pairs().find(|(k, _)| k == "code").unwrap().1.into_owned();
+    // Clients find the endpoints at the standard address.
+    let meta = browser.get("/.well-known/oauth-authorization-server").await;
+    assert_eq!(meta.body["issuer"], "http://localhost:5173");
+    assert_eq!(meta.body["token_endpoint"], "http://localhost:5173/api/v1/oauth/token");
+    assert_eq!(meta.body["code_challenge_methods_supported"], json!(["S256"]));
+
+    // Unknown programs and non-loopback addresses are refused on the page, never redirected to.
+    let c = "c".repeat(43);
+    let r = browser.get(&format!("/api/v1/oauth/authorize?{}", authorize_query(&c, "S256", "https://evil.example/callback", LAUNCHER))).await;
+    assert_eq!((r.body["status"].as_str(), r.body["error"].as_str()), (Some("refused"), Some("invalid_redirect_uri")));
+    let r = browser.get(&format!("/api/v1/oauth/authorize?{}", authorize_query(&c, "S256", CALLBACK, "someone-else"))).await;
+    assert_eq!(r.body["error"], "invalid_client");
+    // Other mistakes go back to the program; PKCE is required.
+    let r = browser.get(&format!("/api/v1/oauth/authorize?{}", authorize_query(&c, "plain", CALLBACK, LAUNCHER))).await;
+    assert_eq!(r.body["status"], "redirect");
+    let back = query_of(r.body["redirect"].as_str().unwrap());
+    assert_eq!((back["error"].as_str(), back["state"].as_str()), ("invalid_request", "state-0123456789"));
+    // Declining tells the program so.
+    let mut no: Value = query_of(&format!("http://x/?{}", authorize_query(&c, "S256", CALLBACK, LAUNCHER))).into_iter().map(|(k, v)| (k, Value::String(v))).collect::<serde_json::Map<_, _>>().into();
+    no["approve"] = false.into();
+    let r = browser.post("/api/v1/oauth/authorize", no).await;
+    assert_eq!(query_of(r.body["redirect"].as_str().unwrap())["error"], "access_denied");
+    // Approving needs a signed-in browser.
+    let mut anon = Client::new(env, "10.0.9.8");
+    assert_eq!(anon.post("/api/v1/oauth/authorize", json!({ "approve": true })).await.status, StatusCode::UNAUTHORIZED);
+
+    // A stolen code is useless without the verifier.
+    let code = approved_code(&mut browser, &c).await;
     let mut stranger = Client::new(env, "10.0.9.9");
     let stolen = stranger
-        .post("/api/v1/launcher/token", json!({ "code": code, "verifier": "x".repeat(43), "redirect": "http://127.0.0.1:50000/callback" }))
+        .form("/api/v1/oauth/token", &[("grant_type", "authorization_code"), ("client_id", LAUNCHER), ("code", &code), ("redirect_uri", CALLBACK), ("code_verifier", &"x".repeat(43))])
         .await;
-    assert_eq!(stolen.code(), "invalid_grant");
+    assert_eq!(stolen.body["error"], "invalid_grant");
+    let r = stranger.form("/api/v1/oauth/token", &[("grant_type", "authorization_code"), ("code", &code)]).await;
+    assert_eq!((r.status, r.body["error"].as_str()), (StatusCode::UNAUTHORIZED, Some("invalid_client")));
 
-    let token = launcher_token(env, &mut browser, "10.0.9.1").await;
+    let (token, refresh) = launcher_tokens(env, &mut browser, "10.0.9.1").await;
     let mut launcher = Client::new(env, "10.0.9.1");
     launcher.auth = Some(format!("Bearer {token}"));
     let me = launcher.get("/api/v1/launcher/me").await;
     assert_eq!(me.body["username"], "benchy");
     assert_eq!(me.body["trusted"], true);
-    // The launcher's token is not a browser session.
+    // The access token is not a browser session.
     assert_eq!(launcher.get("/api/v1/auth/me").await.body["user"], Value::Null);
     assert_eq!(launcher.call(Method::DELETE, "/api/v1/account", None).await.status, StatusCode::UNAUTHORIZED);
     let signins = browser.get("/api/v1/launcher/signins").await;
     assert_eq!(signins.body[0]["device"], "Test PC");
+
+    // Refreshing rotates the refresh token; the new access token works.
+    let r = launcher.form("/api/v1/oauth/token", &[("grant_type", "refresh_token"), ("client_id", LAUNCHER), ("refresh_token", &refresh)]).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let refresh = r.body["refresh_token"].as_str().unwrap().to_owned();
+    launcher.auth = Some(format!("Bearer {}", r.body["access_token"].as_str().unwrap()));
+    assert_eq!(launcher.get("/api/v1/launcher/me").await.status, StatusCode::OK);
 
     // A new account cannot share yet.
     let payload = bench_fixture("limits.json");
@@ -585,7 +654,7 @@ async fn launcher_and_bench(env: &Env) {
     // Someone else's identical readings are refused.
     let mut other = verified(env, "10.0.9.2", "copycat", "copycat@example.com").await;
     sqlx::query("UPDATE users SET created_at = now() - interval '8 days'").execute(&env.state.db).await.unwrap();
-    let other_token = launcher_token(env, &mut other, "10.0.9.2").await;
+    let (other_token, _) = launcher_tokens(env, &mut other, "10.0.9.2").await;
     let mut copycat = Client::new(env, "10.0.9.2");
     copycat.auth = Some(format!("Bearer {other_token}"));
     assert_eq!(copycat.post("/api/v1/bench", payload.clone()).await.code(), "duplicate");
@@ -608,11 +677,23 @@ async fn launcher_and_bench(env: &Env) {
     let request = anyone.request(Method::GET, "/api/v1/bench/aggregate").header("if-none-match", etag).body(Body::empty()).unwrap();
     assert_eq!(anyone.send(request).await.status, StatusCode::NOT_MODIFIED);
 
-    // A player removes what they shared; signing out ends the token.
+    // A player removes what they shared; revoking the refresh token signs the launcher out.
     assert_eq!(launcher.get("/api/v1/bench/mine").await.body.as_array().unwrap().len(), 1);
     assert_eq!(launcher.call(Method::DELETE, "/api/v1/bench/mine", None).await.body["removed"], 1);
-    assert_eq!(launcher.call(Method::POST, "/api/v1/launcher/logout", None).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(launcher.form("/api/v1/oauth/revoke", &[("token", &refresh), ("client_id", LAUNCHER)]).await.status, StatusCode::OK);
     assert_eq!(launcher.get("/api/v1/launcher/me").await.status, StatusCode::UNAUTHORIZED);
+
+    // A refresh token used twice was copied: the grant ends for everyone holding it.
+    let (token, refresh) = launcher_tokens(env, &mut browser, "10.0.9.1").await;
+    let mut fresh = Client::new(env, "10.0.9.1");
+    let rotated = fresh.form("/api/v1/oauth/token", &[("grant_type", "refresh_token"), ("client_id", LAUNCHER), ("refresh_token", &refresh)]).await;
+    fresh.auth = Some(format!("Bearer {}", rotated.body["access_token"].as_str().unwrap()));
+    let replay = fresh.form("/api/v1/oauth/token", &[("grant_type", "refresh_token"), ("client_id", LAUNCHER), ("refresh_token", &refresh)]).await;
+    assert_eq!(replay.body["error"], "invalid_grant");
+    assert_eq!(fresh.get("/api/v1/launcher/me").await.status, StatusCode::UNAUTHORIZED);
+    fresh.auth = Some(format!("Bearer {token}"));
+    assert_eq!(fresh.get("/api/v1/launcher/me").await.status, StatusCode::UNAUTHORIZED);
+
     // Changing the password signs every launcher out.
     let r = other
         .post("/api/v1/account/password", json!({ "current_password": "a long enough password", "new_password": "another long password" }))

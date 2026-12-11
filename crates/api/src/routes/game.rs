@@ -11,8 +11,8 @@
 //! **Listing.** A live lease is what the server list shows. The address is where the request came
 //! from, never one the server names, so the list cannot be pointed at someone else's machine.
 //!
-//! **Assets.** A server with a live lease gets the assets assigned to it: an encrypted package and,
-//! on request, the package key sealed to a one-time X25519 key the server process just made.
+//! **Assets.** A server with a live lease downloads the newest version of each asset assigned to
+//! it, a zip it checks against the SHA-256 listed here.
 
 use axum::extract::{FromRequestParts, Path, State};
 use axum::http::header::{self, HeaderValue};
@@ -21,8 +21,6 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use base64::engine::general_purpose::STANDARD;
-use base64::Engine;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -43,7 +41,6 @@ pub fn routes() -> Router<AppState> {
         .route("/heartbeat", post(heartbeat))
         .route("/release", post(release))
         .route("/assets", get(assets))
-        .route("/assets/{version}/key", post(asset_key))
         .route("/assets/{version}/package", get(asset_package))
 }
 
@@ -262,7 +259,7 @@ struct AssignedAsset {
     version_id: Uuid,
     version: i32,
     size: i64,
-    /// SHA-256 of the decrypted package (hex), to check it after decryption.
+    /// SHA-256 of the package (hex), to check it after download.
     sha256: String,
 }
 
@@ -286,9 +283,9 @@ async fn assets(
 }
 
 /// The newest version of an asset assigned to this server (older versions are not served).
-async fn assigned_version(state: &AppState, server_id: Uuid, version_id: Uuid) -> ApiResult<(String, Vec<u8>)> {
-    sqlx::query_as::<_, (String, Vec<u8>)>(
-        "SELECT v.storage_key, v.wrapped_key FROM asset_versions v JOIN asset_servers x ON x.asset_id = v.asset_id \
+async fn assigned_version(state: &AppState, server_id: Uuid, version_id: Uuid) -> ApiResult<String> {
+    sqlx::query_scalar::<_, String>(
+        "SELECT v.storage_key FROM asset_versions v JOIN asset_servers x ON x.asset_id = v.asset_id \
          WHERE v.id = $1 AND x.server_id = $2 \
          AND v.version = (SELECT max(version) FROM asset_versions WHERE asset_id = v.asset_id)",
     )
@@ -299,46 +296,7 @@ async fn assigned_version(state: &AppState, server_id: Uuid, version_id: Uuid) -
     .ok_or(ApiError::NotFound)
 }
 
-#[derive(Deserialize)]
-struct KeyRequest {
-    instance_id: Uuid,
-    /// The server's one-time X25519 public key, base64 (32 bytes).
-    public_key: String,
-}
-
-#[derive(Serialize)]
-struct SealedKey {
-    /// The package key, sealed to `public_key` (see `crypto::seal_to`), base64.
-    sealed_key: String,
-}
-
-pub fn key_context(version_id: Uuid) -> String {
-    format!("romevi-asset-key:{version_id}")
-}
-
-pub fn package_context(version_id: Uuid) -> String {
-    format!("romevi-asset-package:{version_id}")
-}
-
-async fn asset_key(
-    State(state): State<AppState>,
-    license: License,
-    Path(version_id): Path<Uuid>,
-    Json(body): Json<KeyRequest>,
-) -> ApiResult<Json<SealedKey>> {
-    require_lease(&state, license.server_id, body.instance_id).await?;
-    let public: [u8; 32] = STANDARD
-        .decode(body.public_key.trim())
-        .ok()
-        .and_then(|b| b.try_into().ok())
-        .ok_or_else(|| ApiError::bad("invalid_public_key", "public_key must be 32 bytes, base64"))?;
-    let (_, wrapped) = assigned_version(&state, license.server_id, version_id).await?;
-    let data_key = crypto::open(&state.config.master_key, &wrapped, key_context(version_id).as_bytes())?;
-    let sealed = crypto::seal_to(&public, &data_key, key_context(version_id).as_bytes());
-    Ok(Json(SealedKey { sealed_key: STANDARD.encode(sealed) }))
-}
-
-/// The encrypted package: a redirect to a short-lived storage URL, or the bytes.
+/// The package: a redirect to a short-lived storage URL, or the bytes.
 async fn asset_package(
     State(state): State<AppState>,
     license: License,
@@ -346,7 +304,7 @@ async fn asset_package(
     Path(version_id): Path<Uuid>,
 ) -> ApiResult<Response> {
     require_lease(&state, license.server_id, instance_header(&headers)?).await?;
-    let (storage_key, _) = assigned_version(&state, license.server_id, version_id).await?;
+    let storage_key = assigned_version(&state, license.server_id, version_id).await?;
     if let Some(url) = state.storage.signed_get(&storage_key, std::time::Duration::from_secs(300)).await? {
         let mut response = StatusCode::FOUND.into_response();
         response.headers_mut().insert(header::LOCATION, HeaderValue::from_str(&url).map_err(anyhow::Error::from)?);

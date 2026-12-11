@@ -10,7 +10,7 @@ import { useMe } from '@/lib/queries';
 export function AuthLayout() {
   const { data: user, isPending } = useMe();
   const { pathname, search } = useLocation();
-  const either = pathname === '/verify-email' || pathname === '/reset-password' || pathname === '/launcher/authorize';
+  const either = pathname === '/verify-email' || pathname === '/reset-password' || pathname === '/oauth/authorize';
   if (!isPending && user && !either) {
     const next = new URLSearchParams(search).get('next');
     return <Navigate to={next?.startsWith('/') && !next.startsWith('//') ? next : '/'} replace />;

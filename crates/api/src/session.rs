@@ -34,8 +34,6 @@ pub struct User {
     pub roles: Vec<String>,
     pub plan_id: String,
     pub has_password: bool,
-    /// Signed in through Google, Discord or Steam at least once (linked).
-    pub linked: bool,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
     #[serde(skip)]
@@ -47,17 +45,17 @@ impl User {
         self.roles.iter().any(|r| r == role || r == role::ADMIN)
     }
 
-    /// Proved they own something: a confirmed email or a linked provider account. Needed for
-    /// anything that costs us resources (servers, assets).
+    /// Proved they own something: a confirmed email. Needed for anything that costs us
+    /// resources (servers, assets, benchmark sessions).
     pub fn trusted(&self) -> bool {
-        self.email_verified_at.is_some() || self.linked
+        self.email_verified_at.is_some()
     }
 
     pub fn require_trusted(&self) -> ApiResult<()> {
         if self.trusted() {
             Ok(())
         } else {
-            Err(ApiError::Forbidden("confirm your email or link a Google, Discord or Steam account first"))
+            Err(ApiError::Forbidden("confirm your email first"))
         }
     }
 
@@ -72,8 +70,7 @@ impl User {
 
 /// The user's columns, as `User` reads them (`u` is `users`).
 pub const USER_COLUMNS: &str = "u.id, u.username::text AS username, u.email::text AS email, \
-    u.email_verified_at, u.nickname, u.roles, u.plan_id, (u.password_hash IS NOT NULL) AS has_password, \
-    EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id) AS linked, u.created_at";
+    u.email_verified_at, u.nickname, u.roles, u.plan_id, (u.password_hash IS NOT NULL) AS has_password, u.created_at";
 
 /// A signed-in user; rejects the request with 401 otherwise.
 pub struct Auth(pub User);

@@ -1,5 +1,5 @@
-//! Turns an uploaded resource (a zip) into the package a server runs: checked, Lua obfuscated,
-//! repacked, then encrypted with a key of its own.
+//! Turns an uploaded resource (a zip) into the package a server runs: checked and repacked with
+//! only the resource's own files, contents unchanged.
 //!
 //! Untrusted input, so: entry count, per-file and total sizes are capped while reading (a
 //! declared size is never trusted: zip bombs lie), paths must stay inside the resource (no `..`,
@@ -9,8 +9,6 @@ use std::io::{Cursor, Read, Write};
 
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
-
-use romevi_obfuscator::{obfuscate, Options};
 
 pub const MAX_ENTRIES: usize = 2000;
 pub const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
@@ -35,8 +33,6 @@ pub enum PackageError {
     NoManifest,
     #[error("{0} is not UTF-8 text")]
     NotText(String),
-    #[error("{0}: {1}")]
-    Lua(String, String),
     #[error("the zip could not be read: {0}")]
     Corrupt(String),
 }
@@ -45,7 +41,6 @@ pub enum PackageError {
 pub struct FileEntry {
     pub path: String,
     pub size: u64,
-    pub obfuscated: bool,
 }
 
 pub struct Packaged {
@@ -57,7 +52,7 @@ fn junk(path: &str) -> bool {
     path.split('/').any(|part| part == "__MACOSX" || part == ".git" || part == ".DS_Store" || part == "Thumbs.db")
 }
 
-pub fn package(upload: &[u8], seed: u64) -> Result<Packaged, PackageError> {
+pub fn package(upload: &[u8]) -> Result<Packaged, PackageError> {
     let mut archive = ZipArchive::new(Cursor::new(upload)).map_err(|_| PackageError::NotZip)?;
     if archive.len() > MAX_ENTRIES {
         return Err(PackageError::TooManyEntries);
@@ -118,22 +113,13 @@ pub fn package(upload: &[u8], seed: u64) -> Result<Packaged, PackageError> {
         .last_modified_time(zip::DateTime::default());
     let mut listing = Vec::new();
     files.sort_by(|a, b| a.0.cmp(&b.0));
-    for (n, (path, bytes)) in files.into_iter().enumerate() {
-        let lua = path.to_ascii_lowercase().ends_with(".lua");
-        let (bytes, obfuscated) = if lua && path != MANIFEST {
-            let source = String::from_utf8(bytes).map_err(|_| PackageError::NotText(path.clone()))?;
-            let options = Options { seed: seed ^ (n as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15), ..Options::default() };
-            let out = obfuscate(&source, &options).map_err(|e| PackageError::Lua(path.clone(), e.to_string()))?;
-            (out.into_bytes(), true)
-        } else {
-            if path == MANIFEST {
-                std::str::from_utf8(&bytes).map_err(|_| PackageError::NotText(path.clone()))?;
-            }
-            (bytes, false)
-        };
+    for (path, bytes) in files {
+        if path.to_ascii_lowercase().ends_with(".lua") {
+            std::str::from_utf8(&bytes).map_err(|_| PackageError::NotText(path.clone()))?;
+        }
         out.start_file(path.as_str(), options).map_err(|e| PackageError::Corrupt(e.to_string()))?;
         out.write_all(&bytes).map_err(|e| PackageError::Corrupt(e.to_string()))?;
-        listing.push(FileEntry { path, size: bytes.len() as u64, obfuscated });
+        listing.push(FileEntry { path, size: bytes.len() as u64 });
     }
     let zip = out.finish().map_err(|e| PackageError::Corrupt(e.to_string()))?.into_inner();
     Ok(Packaged { zip, files: listing })
@@ -160,7 +146,7 @@ pub mod tests {
     }
 
     #[test]
-    fn lua_is_obfuscated_and_the_manifest_kept() {
+    fn files_are_kept_as_uploaded_without_junk() {
         let manifest = "fx_version 'cerulean'\nserver_script 'server.lua'\n";
         let upload = zip_of(&[
             ("myres/manifest.lua", manifest),
@@ -168,26 +154,23 @@ pub mod tests {
             ("myres/ui/index.html", "<p>hi</p>"),
             ("myres/.git/config", "x"),
         ]);
-        let p = package(&upload, 1).unwrap();
+        let p = package(&upload).unwrap();
         let paths: Vec<_> = p.files.iter().map(|f| f.path.as_str()).collect();
         assert_eq!(paths, ["manifest.lua", "server.lua", "ui/index.html"]);
         assert_eq!(read(&p.zip, "manifest.lua"), manifest);
-        let server = read(&p.zip, "server.lua");
-        assert!(!server.contains("secretName") && !server.contains("hidden value"));
+        assert_eq!(read(&p.zip, "server.lua"), "local secretName = 'hidden value' print(secretName)");
         assert_eq!(read(&p.zip, "ui/index.html"), "<p>hi</p>");
     }
 
     #[test]
     fn bad_uploads_are_refused() {
-        assert!(matches!(package(b"not a zip", 1), Err(PackageError::NotZip)));
-        assert!(matches!(package(&zip_of(&[("a.lua", "print(1)")]), 1), Err(PackageError::NoManifest)));
-        assert!(matches!(
-            package(&zip_of(&[("manifest.lua", ""), ("../evil.lua", "x")]), 1),
-            Err(PackageError::UnsafePath(_))
-        ));
-        assert!(matches!(
-            package(&zip_of(&[("manifest.lua", ""), ("bad.lua", "local = 1")]), 1),
-            Err(PackageError::Lua(..))
-        ));
+        assert!(matches!(package(b"not a zip"), Err(PackageError::NotZip)));
+        assert!(matches!(package(&zip_of(&[("a.lua", "print(1)")])), Err(PackageError::NoManifest)));
+        assert!(matches!(package(&zip_of(&[("manifest.lua", ""), ("../evil.lua", "x")])), Err(PackageError::UnsafePath(_))));
+        let mut w = ZipWriter::new(Cursor::new(Vec::new()));
+        w.start_file("manifest.lua", SimpleFileOptions::default()).unwrap();
+        w.start_file("bad.lua", SimpleFileOptions::default()).unwrap();
+        w.write_all(&[0xff, 0xfe, 0x00]).unwrap();
+        assert!(matches!(package(&w.finish().unwrap().into_inner()), Err(PackageError::NotText(_))));
     }
 }

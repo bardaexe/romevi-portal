@@ -1,613 +1,569 @@
-//! Sign in with Google, Discord or Steam, and linking those to an account.
+//! The portal's own OAuth 2.0 authorization server. Other ROME VI programs (the launcher first)
+//! sign in to an account through it; the portal itself signs in with nothing but passwords.
 //!
-//! - Google and Discord: OAuth 2 authorization code flow; Google also with PKCE.
-//! - Steam: OpenID 2.0, each answer checked back with Steam (`check_authentication`).
+//! Standards followed:
+//! - RFC 6749: the authorization code grant, refresh tokens, and the error responses.
+//! - RFC 7636: PKCE, required, S256 only.
+//! - RFC 8252: native apps; a public client (no secret) receiving the code on a loopback address
+//!   on any port it chose (`http://127.0.0.1:<port>/callback`).
+//! - RFC 7009: revocation. RFC 8414: server metadata. RFC 9207: `iss` on the authorization
+//!   response, so a client can tell the answer came from this server.
+//! - OAuth 2.0 Security BCP (RFC 9700): refresh tokens rotate on every use, and a used one
+//!   presented again ends the grant (it was copied).
 //!
-//! The `state` value is random, stored (hashed) with what the round trip is for, single use, and
-//! also put in a cookie: a callback is accepted only in the browser that started it, which stops
-//! an attacker from signing someone into the attacker's account.
+//! The flow:
+//! 1. The client opens `/oauth/authorize?response_type=code&client_id=…&redirect_uri=…&
+//!    code_challenge=…&code_challenge_method=S256&state=…&scope=…` in the browser. That page
+//!    (the web app) checks the request with `GET /api/v1/oauth/authorize`, has the person sign
+//!    in, and sends their answer with `POST /api/v1/oauth/authorize`.
+//! 2. The browser goes to the client's `redirect_uri` with `code`, `state` and `iss`, or with
+//!    `error=access_denied`.
+//! 3. The client calls `POST /api/v1/oauth/token` (form-encoded) with the code and its verifier,
+//!    and gets a one-hour access token and a refresh token.
 //!
-//! A provider account is never joined to an existing account because the emails match (that
-//! would let whoever controls a provider account with your address take over yours). A new
-//! provider sign-in picks a username first; linking is done from a signed-in account.
+//! Access tokens are accepted only by the endpoints of the scopes granted (`launcher`: see
+//! `routes::launcher`), never by the browser API: a stolen token cannot change a password,
+//! an email or delete an account.
 
-use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::extract::{Query, State};
+use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
-use axum::{Json, Router};
+use axum::routing::{get, post};
+use axum::{Form, Json, Router};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use subtle::ConstantTimeEq;
 use uuid::Uuid;
-use zeroize::Zeroizing;
 
 use crate::crypto;
-use crate::error::{is_unique, ApiError, ApiResult};
-use crate::http::{self, ClientIp};
+use crate::error::{ApiError, ApiResult};
+use crate::http::ClientIp;
 use crate::limits::check;
-use crate::routes::auth::{self as auth_routes, Me};
-use crate::session::{self, Auth, MaybeAuth};
+use crate::session::{self, Auth, User, USER_COLUMNS};
 use crate::state::AppState;
-use crate::validate;
 
-const STATE_COOKIE: &str = "__Host-romevi_oauth";
-const SIGNUP_COOKIE: &str = "__Host-romevi_signup";
+/// Access tokens start with this, refresh tokens with [`REFRESH_PREFIX`], so a leaked one is
+/// recognisable (and scannable).
+pub const ACCESS_PREFIX: &str = "romevi_at_";
+pub const REFRESH_PREFIX: &str = "romevi_rt_";
+pub const ACCESS_SECONDS: i64 = 3600;
+/// A grant lapses after this long without its refresh token being used.
+pub const GRANT_IDLE_DAYS: i64 = 90;
+const CODE_SECONDS: i64 = 300;
+/// The most grants one account keeps per client (one per signed-in device); the oldest goes.
+const MAX_GRANTS: i64 = 20;
+
+/// What a client may ask for. `launcher`: who the person is, their benchmark sessions, and later
+/// joining servers as them.
+pub const SCOPE_LAUNCHER: &str = "launcher";
+
+/// A registered client. All are public clients (RFC 6749 §2.1): programs on people's computers
+/// cannot keep a secret, so PKCE is what binds a code to the program that asked for it.
+pub struct Client {
+    pub id: &'static str,
+    /// Shown on the approval page.
+    pub name: &'static str,
+    pub scopes: &'static [&'static str],
+}
+
+pub const CLIENTS: &[Client] = &[Client { id: "romevi-launcher", name: "ROME VI launcher", scopes: &[SCOPE_LAUNCHER] }];
+
+fn client(id: &str) -> Option<&'static Client> {
+    CLIENTS.iter().find(|c| c.id == id)
+}
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route("/oauth/providers", get(providers))
-        .route("/oauth/{provider}/start", get(start))
-        .route("/oauth/{provider}/callback", get(callback))
-        .route("/signup", get(pending_signup).post(complete_signup))
+        .route("/authorize", get(check_request).post(answer))
+        .route("/token", post(token))
+        .route("/revoke", post(revoke))
+        .route("/metadata", get(metadata))
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Provider {
-    Google,
-    Discord,
-    Steam,
+/// RFC 8414 server metadata, also served at `/.well-known/oauth-authorization-server`.
+pub async fn metadata(State(state): State<AppState>) -> Json<serde_json::Value> {
+    let c = &state.config;
+    Json(json!({
+        "issuer": c.link(""),
+        "authorization_endpoint": c.link("/oauth/authorize"),
+        "token_endpoint": c.link("/api/v1/oauth/token"),
+        "revocation_endpoint": c.link("/api/v1/oauth/revoke"),
+        "response_types_supported": ["code"],
+        "response_modes_supported": ["query"],
+        "grant_types_supported": ["authorization_code", "refresh_token"],
+        "code_challenge_methods_supported": ["S256"],
+        "token_endpoint_auth_methods_supported": ["none"],
+        "revocation_endpoint_auth_methods_supported": ["none"],
+        "scopes_supported": [SCOPE_LAUNCHER],
+        "authorization_response_iss_parameter_supported": true,
+    }))
 }
 
-impl Provider {
-    fn parse(s: &str) -> ApiResult<Self> {
-        match s {
-            "google" => Ok(Self::Google),
-            "discord" => Ok(Self::Discord),
-            "steam" => Ok(Self::Steam),
-            _ => Err(ApiError::NotFound),
-        }
-    }
+// ---- The authorization request -------------------------------------------------------------
 
-    fn id(self) -> &'static str {
-        match self {
-            Self::Google => "google",
-            Self::Discord => "discord",
-            Self::Steam => "steam",
-        }
-    }
-
-    fn enabled(self, state: &AppState) -> bool {
-        match self {
-            Self::Google => state.config.google.is_some(),
-            Self::Discord => state.config.discord.is_some(),
-            Self::Steam => state.config.steam_enabled,
-        }
-    }
-}
-
-fn callback_url(state: &AppState, provider: Provider) -> String {
-    state.config.link(&format!("/api/v1/auth/oauth/{}/callback", provider.id()))
-}
-
-async fn providers(State(state): State<AppState>) -> Json<Vec<&'static str>> {
-    Json(
-        [Provider::Google, Provider::Discord, Provider::Steam]
-            .into_iter()
-            .filter(|p| p.enabled(&state))
-            .map(Provider::id)
-            .collect(),
-    )
-}
-
+/// The authorization request's parameters, as the client put them in the page's address.
 #[derive(Deserialize)]
-struct StartQuery {
-    #[serde(default)]
-    intent: Option<String>,
+pub struct AuthorizeRequest {
+    response_type: Option<String>,
+    client_id: Option<String>,
+    redirect_uri: Option<String>,
+    code_challenge: Option<String>,
+    code_challenge_method: Option<String>,
+    state: Option<String>,
+    scope: Option<String>,
 }
 
-async fn start(
-    State(state): State<AppState>,
-    Path(provider): Path<String>,
-    ip: ClientIp,
-    MaybeAuth(user): MaybeAuth,
-    Query(q): Query<StartQuery>,
-) -> ApiResult<Response> {
-    check(&state.limits.auth, &ip.0)?;
-    let provider = Provider::parse(&provider)?;
-    if !provider.enabled(&state) {
-        return Err(ApiError::Unavailable("this sign-in method"));
-    }
-    let link = q.intent.as_deref() == Some("link");
-    let user_id = match (link, &user) {
-        (true, Some(u)) => Some(u.id),
-        (true, None) => return Err(ApiError::Unauthorized),
-        (false, _) => None,
-    };
-    let (raw_state, state_hash) = crypto::token("");
-    let verifier = (provider == Provider::Google).then(|| URL_SAFE_NO_PAD.encode(crypto::random_bytes::<32>()));
-    sqlx::query(
-        "INSERT INTO oauth_states (state_hash, provider, intent, user_id, pkce_verifier, expires_at) \
-         VALUES ($1, $2, $3, $4, $5, now() + interval '10 minutes')",
-    )
-    .bind(&state_hash[..])
-    .bind(provider.id())
-    .bind(if link { "link" } else { "login" })
-    .bind(user_id)
-    .bind(&verifier)
-    .execute(&state.db)
-    .await?;
+/// A request that checked out.
+struct Valid {
+    client: &'static Client,
+    redirect_uri: String,
+    challenge: String,
+    state: String,
+    scope: String,
+}
 
-    let redirect = callback_url(&state, provider);
-    let mut url = match provider {
-        Provider::Google => url::Url::parse("https://accounts.google.com/o/oauth2/v2/auth"),
-        Provider::Discord => url::Url::parse("https://discord.com/oauth2/authorize"),
-        Provider::Steam => url::Url::parse("https://steamcommunity.com/openid/login"),
-    }
-    .map_err(anyhow::Error::from)?;
+/// Why a request was refused. With no trustworthy client and redirect URI the person is told
+/// on the page; otherwise the client is told at its redirect URI (RFC 6749 §4.1.2.1).
+enum Refusal {
+    Shown(&'static str, &'static str),
+    Redirected { redirect: String },
+}
+
+/// The loopback address a code may be sent to (RFC 8252 §7.3): `http://127.0.0.1:<port>/callback`
+/// or the IPv6 form, on a port a program may open without privileges. Not `localhost`, which a
+/// hosts file can point elsewhere.
+pub fn loopback(redirect: &str) -> bool {
+    let Ok(url) = url::Url::parse(redirect) else { return false };
+    let host_ok = matches!(url.host_str(), Some("127.0.0.1") | Some("[::1]"));
+    redirect.len() <= 255
+        && url.scheme() == "http"
+        && host_ok
+        && url.port().is_some_and(|p| p >= 1024)
+        && url.path() == "/callback"
+        && url.query().is_none()
+        && url.fragment().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
+}
+
+fn url_safe(text: &str, min: usize, max: usize, extra: &[u8]) -> bool {
+    (min..=max).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || extra.contains(&b))
+}
+
+/// The client's redirect URI with the answer's parameters, and `iss` (RFC 9207).
+fn answer_url(state: &AppState, redirect_uri: &str, params: &[(&str, &str)], client_state: Option<&str>) -> ApiResult<String> {
+    let mut url = url::Url::parse(redirect_uri).map_err(|e| ApiError::Internal(e.into()))?;
     {
-        let mut p = url.query_pairs_mut();
-        match provider {
-            Provider::Google | Provider::Discord => {
-                let client = if provider == Provider::Google { &state.config.google } else { &state.config.discord };
-                let client = client.as_ref().ok_or(ApiError::Unavailable("this sign-in method"))?;
-                p.append_pair("response_type", "code")
-                    .append_pair("client_id", &client.id)
-                    .append_pair("redirect_uri", &redirect)
-                    .append_pair("state", &raw_state);
-                if provider == Provider::Google {
-                    let challenge = URL_SAFE_NO_PAD.encode(crypto::sha256(verifier.as_deref().unwrap_or_default().as_bytes()));
-                    p.append_pair("scope", "openid email profile")
-                        .append_pair("code_challenge", &challenge)
-                        .append_pair("code_challenge_method", "S256")
-                        .append_pair("prompt", "select_account");
-                } else {
-                    p.append_pair("scope", "identify email").append_pair("prompt", "none");
-                }
-            }
-            Provider::Steam => {
-                p.append_pair("openid.ns", "http://specs.openid.net/auth/2.0")
-                    .append_pair("openid.mode", "checkid_setup")
-                    .append_pair("openid.return_to", &format!("{redirect}?state={raw_state}"))
-                    .append_pair("openid.realm", &state.config.origin())
-                    .append_pair("openid.identity", "http://specs.openid.net/auth/2.0/identifier_select")
-                    .append_pair("openid.claimed_id", "http://specs.openid.net/auth/2.0/identifier_select");
-            }
+        let mut q = url.query_pairs_mut();
+        for (k, v) in params {
+            q.append_pair(k, v);
         }
+        if let Some(s) = client_state {
+            q.append_pair("state", s);
+        }
+        q.append_pair("iss", &state.config.link(""));
     }
-    let mut response = StatusCode::SEE_OTHER.into_response();
-    let headers = response.headers_mut();
-    headers.insert(axum::http::header::LOCATION, url.as_str().parse().map_err(anyhow::Error::from)?);
-    headers.append(axum::http::header::SET_COOKIE, http::set_cookie(STATE_COOKIE, &raw_state, 600));
-    Ok(response)
+    Ok(url.into())
 }
 
-/// Who the provider says signed in.
-struct Identity {
-    subject: String,
-    email: Option<String>,
-    email_verified: bool,
-    display_name: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct TokenAnswer {
-    access_token: Zeroizing<String>,
-}
-
-async fn exchange_code(
-    state: &AppState,
-    provider: Provider,
-    code: &str,
-    verifier: Option<String>,
-) -> anyhow::Result<Identity> {
-    let (client, token_url) = match provider {
-        Provider::Google => (&state.config.google, "https://oauth2.googleapis.com/token"),
-        Provider::Discord => (&state.config.discord, "https://discord.com/api/oauth2/token"),
-        Provider::Steam => anyhow::bail!("steam has no code"),
+fn validate(state: &AppState, q: &AuthorizeRequest) -> ApiResult<Result<Valid, Refusal>> {
+    let Some(client) = q.client_id.as_deref().and_then(client) else {
+        return Ok(Err(Refusal::Shown("invalid_client", "This program is not one the portal knows.")));
     };
-    let client = client.as_ref().ok_or_else(|| anyhow::anyhow!("provider not configured"))?;
-    let redirect = callback_url(state, provider);
-    // Built in a block: the serializer is not Send and must not live across an await.
-    let form = {
-        let mut form = url::form_urlencoded::Serializer::new(String::new());
-        form.append_pair("grant_type", "authorization_code")
-            .append_pair("code", code)
-            .append_pair("redirect_uri", &redirect)
-            .append_pair("client_id", &client.id)
-            .append_pair("client_secret", &client.secret);
-        if let Some(v) = &verifier {
-            form.append_pair("code_verifier", v);
-        }
-        form.finish()
+    let Some(redirect_uri) = q.redirect_uri.as_deref().filter(|r| loopback(r)) else {
+        return Ok(Err(Refusal::Shown("invalid_redirect_uri", "A program can only be signed in on this computer.")));
     };
-    let token: TokenAnswer = state
-        .http
-        .post(token_url)
-        .header("content-type", "application/x-www-form-urlencoded")
-        .body(form)
-        .send()
-        .await?
-        .error_for_status()?
-        .json()
-        .await?;
-    match provider {
-        Provider::Google => {
-            #[derive(Deserialize)]
-            struct Info {
-                sub: String,
-                email: Option<String>,
-                #[serde(default)]
-                email_verified: bool,
-                name: Option<String>,
-            }
-            let info: Info = state
-                .http
-                .get("https://openidconnect.googleapis.com/v1/userinfo")
-                .bearer_auth(token.access_token.as_str())
-                .send()
-                .await?
-                .error_for_status()?
-                .json()
-                .await?;
-            Ok(Identity { subject: info.sub, email: info.email, email_verified: info.email_verified, display_name: info.name })
-        }
-        Provider::Discord => {
-            #[derive(Deserialize)]
-            struct Info {
-                id: String,
-                username: String,
-                global_name: Option<String>,
-                email: Option<String>,
-                #[serde(default)]
-                verified: bool,
-            }
-            let info: Info = state
-                .http
-                .get("https://discord.com/api/users/@me")
-                .bearer_auth(token.access_token.as_str())
-                .send()
-                .await?
-                .error_for_status()?
-                .json()
-                .await?;
-            Ok(Identity {
-                subject: info.id,
-                email: info.email,
-                email_verified: info.verified,
-                display_name: info.global_name.or(Some(info.username)),
-            })
-        }
-        Provider::Steam => unreachable!("handled above"),
+    // From here on the client is told at its own address.
+    let client_state = q.state.as_deref().filter(|s| url_safe(s, 1, 128, b".~"));
+    let redirect = |error: &str, description: &str| -> ApiResult<Result<Valid, Refusal>> {
+        Ok(Err(Refusal::Redirected {
+            redirect: answer_url(state, redirect_uri, &[("error", error), ("error_description", description)], client_state)?,
+        }))
+    };
+    if q.response_type.as_deref() != Some("code") {
+        return redirect("unsupported_response_type", "only response_type=code is supported");
     }
-}
-
-/// Checks a Steam OpenID answer with Steam itself and returns the SteamID64.
-async fn verify_steam(state: &AppState, params: &[(String, String)], raw_state: &str) -> anyhow::Result<Identity> {
-    let get = |k: &str| params.iter().find(|(key, _)| key == k).map(|(_, v)| v.as_str());
-    anyhow::ensure!(get("openid.mode") == Some("id_res"), "not an id_res answer");
-    anyhow::ensure!(get("openid.op_endpoint") == Some("https://steamcommunity.com/openid/login"), "wrong endpoint");
-    let expected_return = format!("{}?state={raw_state}", callback_url(state, Provider::Steam));
-    anyhow::ensure!(get("openid.return_to") == Some(expected_return.as_str()), "wrong return_to");
-    let claimed = get("openid.claimed_id").unwrap_or_default();
-    anyhow::ensure!(get("openid.identity") == Some(claimed), "identity mismatch");
-    let steam_id = claimed
-        .strip_prefix("https://steamcommunity.com/openid/id/")
-        .filter(|id| id.len() == 17 && id.bytes().all(|b| b.is_ascii_digit()))
-        .ok_or_else(|| anyhow::anyhow!("not a Steam id"))?
-        .to_owned();
-    let form = {
-        let mut form = url::form_urlencoded::Serializer::new(String::new());
-        for (k, v) in params.iter().filter(|(k, _)| k.starts_with("openid.")) {
-            form.append_pair(k, if k == "openid.mode" { "check_authentication" } else { v });
-        }
-        form.finish()
-    };
-    let answer = state
-        .http
-        .post("https://steamcommunity.com/openid/login")
-        .header("content-type", "application/x-www-form-urlencoded")
-        .body(form)
-        .send()
-        .await?
-        .error_for_status()?
-        .text()
-        .await?;
-    anyhow::ensure!(answer.lines().any(|l| l.trim() == "is_valid:true"), "Steam did not confirm the sign-in");
-    let mut display_name = None;
-    if let Some(key) = &state.config.steam_api_key {
-        #[derive(Deserialize)]
-        struct Summary {
-            response: Players,
-        }
-        #[derive(Deserialize)]
-        struct Players {
-            players: Vec<Player>,
-        }
-        #[derive(Deserialize)]
-        struct Player {
-            personaname: String,
-        }
-        let url = format!(
-            "https://api.steampowered.com/ISteamUser/GetPlayerSummaries/v2/?key={}&steamids={steam_id}",
-            key.as_str()
-        );
-        if let Ok(response) = state.http.get(url).send().await
-            && let Ok(s) = response.json::<Summary>().await {
-                display_name = s.response.players.into_iter().next().map(|p| p.personaname);
-            }
+    if q.code_challenge_method.as_deref() != Some("S256") {
+        return redirect("invalid_request", "PKCE with code_challenge_method=S256 is required");
     }
-    Ok(Identity { subject: steam_id, email: None, email_verified: false, display_name })
-}
-
-async fn callback(
-    State(state): State<AppState>,
-    Path(provider): Path<String>,
-    ip: ClientIp,
-    headers: HeaderMap,
-    MaybeAuth(current): MaybeAuth,
-    Query(params): Query<Vec<(String, String)>>,
-) -> ApiResult<Response> {
-    let provider = Provider::parse(&provider)?;
-    let get = |k: &str| params.iter().find(|(key, _)| key == k).map(|(_, v)| v.clone());
-    let fail = |code: &str| {
-        session::with_cookie(http::redirect(&state, &format!("/login?error={code}")), http::clear_cookie(STATE_COOKIE))
+    let Some(challenge) = q.code_challenge.as_deref().filter(|c| url_safe(c, 43, 43, &[])) else {
+        return redirect("invalid_request", "code_challenge must be a base64url SHA-256 (43 characters)");
     };
-    let Some(raw_state) = get("state") else { return Ok(fail("oauth_state")) };
-    let cookie = http::cookie(&headers, STATE_COOKIE).unwrap_or_default();
-    if !crypto::same(cookie.as_bytes(), raw_state.as_bytes()) {
-        return Ok(fail("oauth_state"));
+    let Some(client_state) = client_state.filter(|s| s.len() >= 16) else {
+        return redirect("invalid_request", "state is required: at least 16 random characters");
+    };
+    let requested: Vec<&str> = match q.scope.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(scope) => scope.split(' ').filter(|s| !s.is_empty()).collect(),
+        None => client.scopes.to_vec(),
+    };
+    if requested.iter().any(|s| !client.scopes.contains(s)) {
+        return redirect("invalid_scope", "a requested scope is not available to this client");
     }
-    let stored: Option<(String, Option<Uuid>, Option<String>)> = sqlx::query_as(
-        "DELETE FROM oauth_states WHERE state_hash = $1 AND provider = $2 AND expires_at > now() \
-         RETURNING intent, user_id, pkce_verifier",
-    )
-    .bind(&crypto::sha256(raw_state.as_bytes())[..])
-    .bind(provider.id())
-    .fetch_optional(&state.db)
-    .await?;
-    let Some((intent, link_user, verifier)) = stored else { return Ok(fail("oauth_state")) };
-    if get("error").is_some() {
-        return Ok(fail("oauth_cancelled"));
-    }
-    let identity = match provider {
-        Provider::Steam => verify_steam(&state, &params, &raw_state).await,
-        _ => match get("code") {
-            Some(code) => exchange_code(&state, provider, &code, verifier).await,
-            None => return Ok(fail("oauth_failed")),
-        },
-    };
-    let identity = match identity {
-        Ok(i) => i,
-        Err(error) => {
-            tracing::warn!(%error, provider = provider.id(), "provider sign-in failed");
-            return Ok(fail("oauth_failed"));
-        }
-    };
-
-    let response = if intent == "link" {
-        // The same person must still be signed in.
-        match (link_user, current) {
-            (Some(expected), Some(user)) if user.id == expected => link(&state, ip, provider, &identity, user.id).await?,
-            _ => http::redirect(&state, "/login?error=oauth_state"),
-        }
-    } else {
-        sign_in(&state, ip, &headers, provider, identity).await?
-    };
-    Ok(session::with_cookie(response, http::clear_cookie(STATE_COOKIE)))
-}
-
-async fn link(state: &AppState, ip: ClientIp, provider: Provider, identity: &Identity, user_id: Uuid) -> ApiResult<Response> {
-    let result = sqlx::query(
-        "INSERT INTO identities (provider, subject, user_id, email, display_name) VALUES ($1, $2, $3, $4, $5)",
-    )
-    .bind(provider.id())
-    .bind(&identity.subject)
-    .bind(user_id)
-    .bind(&identity.email)
-    .bind(&identity.display_name)
-    .execute(&state.db)
-    .await;
-    let target = match result {
-        Ok(_) => {
-            session::audit(state, Some(user_id), Some(ip), "identity.linked", json!({ "provider": provider.id() })).await;
-            format!("/account?linked={}", provider.id())
-        }
-        Err(e) if is_unique(&e, "identities_pkey") => "/account?link_error=taken".into(),
-        Err(e) if is_unique(&e, "identities_user_id_provider_key") => "/account?link_error=already_linked".into(),
-        Err(e) => return Err(e.into()),
-    };
-    Ok(http::redirect(state, &target))
-}
-
-async fn sign_in(
-    state: &AppState,
-    ip: ClientIp,
-    headers: &HeaderMap,
-    provider: Provider,
-    identity: Identity,
-) -> ApiResult<Response> {
-    let existing: Option<(Uuid, bool)> = sqlx::query_as(
-        "SELECT u.id, u.disabled_at IS NOT NULL FROM identities i JOIN users u ON u.id = i.user_id \
-         WHERE i.provider = $1 AND i.subject = $2",
-    )
-    .bind(provider.id())
-    .bind(&identity.subject)
-    .fetch_optional(&state.db)
-    .await?;
-    match existing {
-        Some((_, true)) => Ok(http::redirect(state, "/login?error=disabled")),
-        Some((user_id, false)) => {
-            let cookie = session::start(state, user_id, ip, headers).await?;
-            session::audit(state, Some(user_id), Some(ip), "login", json!({ "method": provider.id() })).await;
-            Ok(session::with_cookie(http::redirect(state, "/"), cookie))
-        }
-        None => {
-            let (token, hash) = crypto::token("");
-            sqlx::query(
-                "INSERT INTO oauth_signups (token_hash, provider, subject, email, email_verified, display_name, expires_at) \
-                 VALUES ($1, $2, $3, $4, $5, $6, now() + interval '30 minutes')",
-            )
-            .bind(&hash[..])
-            .bind(provider.id())
-            .bind(&identity.subject)
-            .bind(identity.email.as_deref().map(str::to_lowercase))
-            .bind(identity.email_verified)
-            .bind(&identity.display_name)
-            .execute(&state.db)
-            .await?;
-            Ok(session::with_cookie(
-                http::redirect(state, "/signup/complete"),
-                http::set_cookie(SIGNUP_COOKIE, &token, 1800),
-            ))
-        }
-    }
+    let mut scopes: Vec<&str> = requested;
+    scopes.sort_unstable();
+    scopes.dedup();
+    Ok(Ok(Valid {
+        client,
+        redirect_uri: redirect_uri.to_owned(),
+        challenge: challenge.to_owned(),
+        state: client_state.to_owned(),
+        scope: scopes.join(" "),
+    }))
 }
 
 #[derive(Serialize)]
-struct Pending {
-    provider: String,
-    email: Option<String>,
-    email_verified: bool,
-    display_name: Option<String>,
-    suggested_username: Option<String>,
+#[serde(tag = "status", rename_all = "snake_case")]
+enum Checked {
+    /// Show the approval page.
+    Ask { client_id: &'static str, client_name: &'static str, scope: Vec<String> },
+    /// Refused: tell the person, with no link back to the program.
+    Refused { error: &'static str, message: &'static str },
+    /// Refused: send the browser back to the program, which shows why.
+    Redirect { redirect: String },
 }
 
-fn suggest(display_name: Option<&str>) -> Option<String> {
-    let base: String = display_name?
-        .to_lowercase()
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-        .collect::<String>()
-        .split('_')
-        .filter(|p| !p.is_empty())
-        .collect::<Vec<_>>()
-        .join("_");
-    let base: String = base.chars().take(20).collect();
-    (base.len() >= 3).then_some(base)
+/// What the approval page shows for a request. Needs no sign-in: it only reads the request.
+async fn check_request(State(state): State<AppState>, Query(q): Query<AuthorizeRequest>) -> ApiResult<Json<Checked>> {
+    Ok(Json(match validate(&state, &q)? {
+        Ok(v) => Checked::Ask { client_id: v.client.id, client_name: v.client.name, scope: v.scope.split(' ').map(str::to_owned).collect() },
+        Err(Refusal::Shown(error, message)) => Checked::Refused { error, message },
+        Err(Refusal::Redirected { redirect }) => Checked::Redirect { redirect },
+    }))
 }
-
-async fn pending_signup(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Json<Pending>> {
-    let token = http::cookie(&headers, SIGNUP_COOKIE).ok_or(ApiError::NotFound)?;
-    let row: Option<(String, Option<String>, bool, Option<String>)> = sqlx::query_as(
-        "SELECT provider, email::text, email_verified, display_name FROM oauth_signups WHERE token_hash = $1 AND expires_at > now()",
-    )
-    .bind(&crypto::sha256(token.as_bytes())[..])
-    .fetch_optional(&state.db)
-    .await?;
-    let (provider, email, email_verified, display_name) = row.ok_or(ApiError::NotFound)?;
-    let mut suggested = suggest(display_name.as_deref());
-    if let Some(s) = &suggested
-        && state.names.may_have_username(s) {
-            suggested = None;
-        }
-    Ok(Json(Pending { provider, email, email_verified, display_name, suggested_username: suggested }))
-}
-
-/// provider, subject, email, email verified, display name
-type PendingRow = (String, String, Option<String>, bool, Option<String>);
 
 #[derive(Deserialize)]
-struct Complete {
-    username: String,
-    nickname: String,
-    #[serde(default)]
-    email: Option<String>,
-    #[serde(default)]
-    password: Option<Zeroizing<String>>,
+struct Answer {
+    #[serde(flatten)]
+    request: AuthorizeRequest,
+    approve: bool,
 }
 
-async fn complete_signup(
-    State(state): State<AppState>,
-    ip: ClientIp,
-    headers: HeaderMap,
-    Json(body): Json<Complete>,
-) -> ApiResult<Response> {
-    check(&state.limits.auth, &ip.0)?;
-    let token = http::cookie(&headers, SIGNUP_COOKIE).ok_or(ApiError::bad("signup_expired", "start again from the sign-in page"))?;
-    let username = validate::username(&body.username)?;
-    let nickname = validate::nickname(&body.nickname)?;
-    let email = body.email.as_deref().filter(|e| !e.trim().is_empty()).map(validate::email).transpose()?;
-    let password_hash = match body.password.filter(|p| !p.is_empty()) {
-        Some(p) => {
-            validate::password(&p, &username)?;
-            Some(crypto::hash_password(p).await?)
-        }
-        None => None,
-    };
+#[derive(Serialize)]
+struct Answered {
+    /// Where the page sends the browser: the client's redirect URI with the answer.
+    redirect: String,
+}
 
-    let mut tx = state.db.begin().await?;
-    let pending: Option<PendingRow> = sqlx::query_as(
-        "DELETE FROM oauth_signups WHERE token_hash = $1 AND expires_at > now() \
-         RETURNING provider, subject, email::text, email_verified, display_name",
+/// The signed-in person's answer. Approving issues a one-time code for the client.
+async fn answer(State(state): State<AppState>, Auth(user): Auth, ip: ClientIp, Json(body): Json<Answer>) -> ApiResult<Json<Answered>> {
+    check(&state.limits.oauth, &ip.0)?;
+    let v = match validate(&state, &body.request)? {
+        Ok(v) => v,
+        Err(Refusal::Shown(error, message)) => return Err(ApiError::bad(error, message)),
+        Err(Refusal::Redirected { redirect }) => return Ok(Json(Answered { redirect })),
+    };
+    if !body.approve {
+        let redirect = answer_url(&state, &v.redirect_uri, &[("error", "access_denied"), ("error_description", "the person declined")], Some(&v.state))?;
+        return Ok(Json(Answered { redirect }));
+    }
+    let (code, hash) = crypto::token("");
+    sqlx::query(
+        "INSERT INTO oauth_codes (code_hash, client_id, user_id, challenge, redirect_uri, scope, expires_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(secs => $7))",
     )
-    .bind(&crypto::sha256(token.as_bytes())[..])
+    .bind(&hash[..])
+    .bind(v.client.id)
+    .bind(user.id)
+    .bind(&v.challenge)
+    .bind(&v.redirect_uri)
+    .bind(&v.scope)
+    .bind(CODE_SECONDS as f64)
+    .execute(&state.db)
+    .await?;
+    Ok(Json(Answered { redirect: answer_url(&state, &v.redirect_uri, &[("code", &code)], Some(&v.state))? }))
+}
+
+// ---- The token endpoint --------------------------------------------------------------------
+
+/// An error as RFC 6749 §5.2 shapes it.
+pub struct OAuthError {
+    status: StatusCode,
+    error: &'static str,
+    description: &'static str,
+}
+
+impl OAuthError {
+    fn new(error: &'static str, description: &'static str) -> Self {
+        Self { status: StatusCode::BAD_REQUEST, error, description }
+    }
+
+    fn grant(description: &'static str) -> Self {
+        Self::new("invalid_grant", description)
+    }
+}
+
+impl IntoResponse for OAuthError {
+    fn into_response(self) -> Response {
+        let mut response = (self.status, Json(json!({ "error": self.error, "error_description": self.description }))).into_response();
+        if self.status == StatusCode::UNAUTHORIZED {
+            response.headers_mut().insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Basic realm=\"romevi\""));
+        }
+        response
+    }
+}
+
+impl From<ApiError> for OAuthError {
+    fn from(e: ApiError) -> Self {
+        match e {
+            ApiError::RateLimited => Self { status: StatusCode::TOO_MANY_REQUESTS, error: "slow_down", description: "too many requests; try again shortly" },
+            other => {
+                tracing::error!(error = ?other, "token request failed");
+                Self { status: StatusCode::INTERNAL_SERVER_ERROR, error: "server_error", description: "the portal could not answer; try again" }
+            }
+        }
+    }
+}
+
+impl From<sqlx::Error> for OAuthError {
+    fn from(e: sqlx::Error) -> Self {
+        ApiError::from(e).into()
+    }
+}
+
+#[derive(Deserialize)]
+struct TokenForm {
+    grant_type: Option<String>,
+    client_id: Option<String>,
+    code: Option<String>,
+    redirect_uri: Option<String>,
+    code_verifier: Option<String>,
+    refresh_token: Option<String>,
+    /// An extension: what the client calls this computer, shown in the account's list
+    /// ("ROME VI launcher on Windows"). Only on the first exchange.
+    device: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct TokenResponse {
+    access_token: String,
+    token_type: &'static str,
+    expires_in: i64,
+    refresh_token: String,
+    scope: String,
+}
+
+fn no_store(body: TokenResponse) -> Response {
+    let mut response = Json(body).into_response();
+    let h = response.headers_mut();
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    h.insert(header::PRAGMA, HeaderValue::from_static("no-cache"));
+    response
+}
+
+async fn token(State(state): State<AppState>, ip: ClientIp, Form(form): Form<TokenForm>) -> Result<Response, OAuthError> {
+    check(&state.limits.oauth, &ip.0)?;
+    let Some(client) = form.client_id.as_deref().and_then(client) else {
+        return Err(OAuthError { status: StatusCode::UNAUTHORIZED, error: "invalid_client", description: "unknown client_id" });
+    };
+    match form.grant_type.as_deref() {
+        Some("authorization_code") => exchange_code(&state, ip, client, form).await,
+        Some("refresh_token") => refresh(&state, client, form).await,
+        Some(_) => Err(OAuthError::new("unsupported_grant_type", "use authorization_code or refresh_token")),
+        None => Err(OAuthError::new("invalid_request", "grant_type is required")),
+    }
+}
+
+async fn enabled_user(state: &AppState, id: Uuid) -> Result<Option<User>, OAuthError> {
+    Ok(sqlx::query_as::<_, User>(&format!(
+        "SELECT {USER_COLUMNS}, u.id AS session_id FROM users u WHERE u.id = $1 AND u.disabled_at IS NULL"
+    ))
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?)
+}
+
+/// A new access token for a grant.
+async fn access_token<'e>(db: impl sqlx::PgExecutor<'e>, grant: Uuid) -> Result<String, OAuthError> {
+    let (token, hash) = crypto::token(ACCESS_PREFIX);
+    sqlx::query("INSERT INTO oauth_access_tokens (token_hash, grant_id, expires_at) VALUES ($1, $2, now() + make_interval(secs => $3))")
+        .bind(&hash[..])
+        .bind(grant)
+        .bind(ACCESS_SECONDS as f64)
+        .execute(db)
+        .await?;
+    Ok(token)
+}
+
+async fn exchange_code(state: &AppState, ip: ClientIp, client: &'static Client, form: TokenForm) -> Result<Response, OAuthError> {
+    let (Some(code), Some(verifier), Some(redirect_uri)) = (form.code.as_deref(), form.code_verifier.as_deref(), form.redirect_uri.as_deref()) else {
+        return Err(OAuthError::new("invalid_request", "code, code_verifier and redirect_uri are required"));
+    };
+    let expired = || OAuthError::grant("this sign-in has expired; sign in again");
+    if code.len() > 128 || !url_safe(verifier, 43, 128, b".~") {
+        return Err(expired());
+    }
+    let hash = crypto::sha256(code.as_bytes());
+    // Taken in one statement, so a code works once even when two requests race.
+    let row: Option<(String, Uuid, String, String, String)> = sqlx::query_as(
+        "DELETE FROM oauth_codes WHERE code_hash = $1 AND expires_at > now() \
+         RETURNING client_id, user_id, challenge, redirect_uri, scope",
+    )
+    .bind(&hash[..])
+    .fetch_optional(&state.db)
+    .await?;
+    let (client_id, user_id, challenge, expected_redirect, scope) = row.ok_or_else(expired)?;
+    let expected = URL_SAFE_NO_PAD.encode(crypto::sha256(verifier.as_bytes()));
+    if client_id != client.id || expected_redirect != redirect_uri || !bool::from(expected.as_bytes().ct_eq(challenge.as_bytes())) {
+        return Err(expired());
+    }
+    let user = enabled_user(state, user_id).await?.ok_or_else(expired)?;
+    let device: Option<String> = form
+        .device
+        .map(|d| d.chars().filter(|c| !c.is_control()).take(64).collect::<String>())
+        .filter(|d| !d.trim().is_empty());
+
+    let grant = Uuid::now_v7();
+    let (refresh_token, refresh_hash) = crypto::token(REFRESH_PREFIX);
+    let mut tx = state.db.begin().await?;
+    sqlx::query(
+        "INSERT INTO oauth_grants (id, user_id, client_id, scope, device, refresh_hash, expires_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(days => $7))",
+    )
+    .bind(grant)
+    .bind(user.id)
+    .bind(client.id)
+    .bind(&scope)
+    .bind(&device)
+    .bind(&refresh_hash[..])
+    .bind(GRANT_IDLE_DAYS as i32)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "DELETE FROM oauth_grants WHERE id IN (SELECT id FROM oauth_grants WHERE user_id = $1 AND client_id = $2 \
+         ORDER BY last_seen_at DESC OFFSET $3)",
+    )
+    .bind(user.id)
+    .bind(client.id)
+    .bind(MAX_GRANTS)
+    .execute(&mut *tx)
+    .await?;
+    let access_token = access_token(&mut *tx, grant).await?;
+    tx.commit().await?;
+    session::audit(state, Some(user.id), Some(ip), "oauth.granted", json!({ "client": client.id, "scope": scope, "device": device })).await;
+    Ok(no_store(TokenResponse { access_token, token_type: "Bearer", expires_in: ACCESS_SECONDS, refresh_token, scope }))
+}
+
+async fn refresh(state: &AppState, client: &'static Client, form: TokenForm) -> Result<Response, OAuthError> {
+    let Some(presented) = form.refresh_token.as_deref() else {
+        return Err(OAuthError::new("invalid_request", "refresh_token is required"));
+    };
+    let signed_out = || OAuthError::grant("this sign-in has ended; sign in again");
+    if !presented.starts_with(REFRESH_PREFIX) || presented.len() > 128 {
+        return Err(signed_out());
+    }
+    let old = crypto::sha256(presented.as_bytes());
+    let (new_token, new_hash) = crypto::token(REFRESH_PREFIX);
+    let mut tx = state.db.begin().await?;
+    // Rotated in one statement: of two requests with the same token, one wins.
+    let rotated: Option<(Uuid, Uuid, String)> = sqlx::query_as(
+        "UPDATE oauth_grants SET previous_refresh_hash = refresh_hash, refresh_hash = $2, last_seen_at = now(), \
+         expires_at = now() + make_interval(days => $4) \
+         WHERE refresh_hash = $1 AND client_id = $3 AND expires_at > now() RETURNING id, user_id, scope",
+    )
+    .bind(&old[..])
+    .bind(&new_hash[..])
+    .bind(client.id)
+    .bind(GRANT_IDLE_DAYS as i32)
     .fetch_optional(&mut *tx)
     .await?;
-    let (provider, subject, provider_email, provider_verified, display_name) =
-        pending.ok_or(ApiError::bad("signup_expired", "start again from the sign-in page"))?;
-    // The address counts as confirmed only if it is the one the provider vouched for.
-    let verified = provider_verified && email.is_some() && email == provider_email;
-    let id = Uuid::now_v7();
-    sqlx::query(
-        "INSERT INTO users (id, username, email, email_verified_at, nickname, password_hash) \
-         VALUES ($1, $2, $3, CASE WHEN $4 THEN now() END, $5, $6)",
-    )
-    .bind(id)
-    .bind(&username)
-    .bind(&email)
-    .bind(verified)
-    .bind(&nickname)
-    .bind(&password_hash)
-    .execute(&mut *tx)
-    .await
-    .map_err(auth_routes::taken)?;
-    sqlx::query("INSERT INTO identities (provider, subject, user_id, email, display_name) VALUES ($1, $2, $3, $4, $5)")
-        .bind(&provider)
-        .bind(&subject)
-        .bind(id)
-        .bind(&provider_email)
-        .bind(&display_name)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| {
-            if is_unique(&e, "identities_pkey") {
-                ApiError::conflict("identity_taken", "that account was just linked elsewhere; sign in instead")
-            } else {
-                e.into()
-            }
-        })?;
-    tx.commit().await?;
-    state.names.add(Some(&username), email.as_deref());
-    if let (Some(email), false) = (&email, verified) {
-        auth_routes::send_verification(&state, id, email).await?;
+    let Some((grant, user_id, scope)) = rotated else {
+        // A refresh token that was already used: someone else has a copy. End the grant.
+        let ended: Option<Uuid> = sqlx::query_scalar("DELETE FROM oauth_grants WHERE previous_refresh_hash = $1 RETURNING user_id")
+            .bind(&old[..])
+            .fetch_optional(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        if let Some(user_id) = ended {
+            session::audit(state, Some(user_id), None, "oauth.reused_refresh_token", json!({ "client": client.id })).await;
+        }
+        return Err(signed_out());
+    };
+    if enabled_user(state, user_id).await?.is_none() {
+        return Err(signed_out());
     }
-    session::audit(&state, Some(id), Some(ip), "account.created", json!({ "method": provider })).await;
-    let cookie = session::start(&state, id, ip, &headers).await?;
-    let user = auth_routes::user_by_id(&state, id).await?;
-    let response = (StatusCode::CREATED, Json(Me { user: Some(user) })).into_response();
-    let response = session::with_cookie(response, cookie);
-    Ok(session::with_cookie(response, http::clear_cookie(SIGNUP_COOKIE)))
+    let access_token = access_token(&mut *tx, grant).await?;
+    tx.commit().await?;
+    Ok(no_store(TokenResponse { access_token, token_type: "Bearer", expires_in: ACCESS_SECONDS, refresh_token: new_token, scope }))
 }
 
-/// `DELETE /account/identities/{provider}`, here because it shares the provider rules.
-pub async fn unlink(
-    State(state): State<AppState>,
-    ip: ClientIp,
-    Auth(user): Auth,
-    Path(provider): Path<String>,
-) -> ApiResult<StatusCode> {
-    let provider = Provider::parse(&provider)?;
-    let mut tx = state.db.begin().await?;
-    let others: i64 = sqlx::query_scalar("SELECT count(*) FROM identities WHERE user_id = $1 AND provider <> $2")
-        .bind(user.id)
-        .bind(provider.id())
-        .fetch_one(&mut *tx)
-        .await?;
-    if others == 0 && !user.has_password {
-        return Err(ApiError::conflict("last_sign_in", "set a password or link another account first, or you could not sign in"));
+#[derive(Deserialize)]
+struct RevokeForm {
+    token: Option<String>,
+}
+
+/// RFC 7009. Either token ends the whole grant. The answer is 200 whether or not the token was
+/// live, so it tells nothing about tokens.
+async fn revoke(State(state): State<AppState>, ip: ClientIp, Form(form): Form<RevokeForm>) -> Result<StatusCode, OAuthError> {
+    check(&state.limits.oauth, &ip.0)?;
+    let Some(token) = form.token.filter(|t| t.len() <= 128) else {
+        return Err(OAuthError::new("invalid_request", "token is required"));
+    };
+    let hash = crypto::sha256(token.as_bytes());
+    sqlx::query(
+        "DELETE FROM oauth_grants WHERE refresh_hash = $1 \
+         OR id = (SELECT grant_id FROM oauth_access_tokens WHERE token_hash = $1)",
+    )
+    .bind(&hash[..])
+    .execute(&state.db)
+    .await?;
+    Ok(StatusCode::OK)
+}
+
+// ---- Using an access token -----------------------------------------------------------------
+
+/// The access token in `Authorization: Bearer …`, if the request carries one.
+pub fn bearer(headers: &axum::http::HeaderMap) -> Option<&str> {
+    headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .map(str::trim)
+        .filter(|t| t.starts_with(ACCESS_PREFIX) && t.len() <= 128)
+}
+
+/// The person an access token speaks for, if it is live and was granted `scope`. `session_id`
+/// is the grant's id.
+pub async fn user_for(headers: &axum::http::HeaderMap, state: &AppState, scope: &str) -> ApiResult<Option<User>> {
+    let Some(token) = bearer(headers) else { return Ok(None) };
+    let hash = crypto::sha256(token.as_bytes());
+    Ok(sqlx::query_as::<_, User>(&format!(
+        "SELECT {USER_COLUMNS}, g.id AS session_id FROM oauth_access_tokens a \
+         JOIN oauth_grants g ON g.id = a.grant_id JOIN users u ON u.id = g.user_id \
+         WHERE a.token_hash = $1 AND a.expires_at > now() AND g.expires_at > now() AND u.disabled_at IS NULL \
+         AND $2 = ANY(string_to_array(g.scope, ' '))"
+    ))
+    .bind(&hash[..])
+    .bind(scope)
+    .fetch_optional(&state.db)
+    .await?)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn only_loopback_callbacks_are_taken() {
+        assert!(super::loopback("http://127.0.0.1:53682/callback"));
+        assert!(super::loopback("http://[::1]:53682/callback"));
+        for bad in [
+            "https://127.0.0.1:53682/callback",
+            "http://localhost:53682/callback",
+            "http://127.0.0.1/callback",
+            "http://127.0.0.1:80/callback",
+            "http://127.0.0.1:53682/other",
+            "http://127.0.0.1:53682/callback?x=1",
+            "http://evil.example:53682/callback",
+            "http://user@127.0.0.1:53682/callback",
+        ] {
+            assert!(!super::loopback(bad), "{bad}");
+        }
     }
-    let gone = sqlx::query("DELETE FROM identities WHERE user_id = $1 AND provider = $2")
-        .bind(user.id)
-        .bind(provider.id())
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
-    if gone == 0 {
-        return Err(ApiError::NotFound);
+
+    #[test]
+    fn every_client_has_a_known_scope() {
+        for c in super::CLIENTS {
+            assert!(!c.scopes.is_empty() && c.scopes.iter().all(|s| *s == super::SCOPE_LAUNCHER), "{}", c.id);
+        }
     }
-    tx.commit().await?;
-    session::audit(&state, Some(user.id), Some(ip), "identity.unlinked", json!({ "provider": provider.id() })).await;
-    Ok(StatusCode::NO_CONTENT)
 }

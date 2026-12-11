@@ -79,8 +79,3 @@ export function upload<T>(path: string, file: File, onProgress: (fraction: numbe
     xhr.send(form);
   });
 }
-
-/** Full-page navigation to an API route (OAuth starts). */
-export function navigateToApi(path: string) {
-  window.location.assign(BASE + path);
-}

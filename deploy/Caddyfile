@@ -15,6 +15,13 @@
 		-Server
 	}
 
+	# RFC 8414: where OAuth clients find the portal's endpoints.
+	handle /.well-known/oauth-authorization-server {
+		reverse_proxy api:8080 {
+			header_up X-Real-IP {client_ip}
+		}
+	}
+
 	handle /api/* {
 		# The API trusts this header for rate limits, sessions and server addresses, so Caddy
 		# always overwrites it and the API port is never published.

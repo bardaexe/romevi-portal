@@ -7,8 +7,9 @@ with a fitting status; `code` is stable, `message` is for people.
 `X-ROMEVI-CSRF: 1` on anything that is not a GET (see [security](security.md#cross-site-requests)).
 **Game servers** send `Authorization: License <key>`. **Release tooling** sends
 `Authorization: Bearer <PORTAL_RELEASE_TOKEN>`. **The launcher** sends
-`Authorization: Bearer romevi_lt_…`, a token it gets by [signing in](#launcher--launcher); that
-token works only on the launcher's endpoints, never on the browser API.
+`Authorization: Bearer romevi_at_…`, an access token it gets through the portal's
+[OAuth 2.0 server](#oauth-20--oauth); it works only on the launcher's endpoints, never on the
+browser API.
 
 ## Accounts — `/auth`
 
@@ -23,11 +24,6 @@ token works only on the launcher's endpoints, never on the browser API.
 | POST | `/auth/email/resend` | signed in |
 | POST | `/auth/password/forgot` | `{email}`, always 204 |
 | POST | `/auth/password/reset` | `{token, password}`, ends every session |
-| GET | `/auth/oauth/providers` | the providers that are configured |
-| GET | `/auth/oauth/{google,discord,steam}/start?intent=login\|link` | redirects to the provider |
-| GET | `/auth/oauth/{provider}/callback` | the provider redirects here |
-| GET | `/auth/signup` | after a first provider sign-in: what the provider told us |
-| POST | `/auth/signup` | `{username, nickname, email?, password?}` creates the account |
 
 Usernames: 3–20 of `a-z 0-9 _`, case-insensitive. Usernames and emails are each unique on their
 own. Passwords: 10–128 characters, not containing the username.
@@ -35,7 +31,7 @@ own. Passwords: 10–128 characters, not containing the username.
 ## Your account — `/account`
 
 `PATCH /profile {nickname}` · `POST /email {email, password?}` · `POST /password {current_password?, new_password}` ·
-`GET /identities` · `DELETE /identities/{provider}` · `GET /sessions` · `DELETE /sessions/{id}` ·
+`GET /sessions` · `DELETE /sessions/{id}` ·
 `DELETE /sessions/others` · `DELETE / {confirm: username, password?}` (deletes the account and everything in it).
 
 ## Servers — `/servers`
@@ -65,22 +61,14 @@ All with `Authorization: License <key>`.
 | POST | `/game/heartbeat` | `{instance_id, players, max_players}` every `heartbeat_seconds`; `409 lease_lost` means start a new session |
 | POST | `/game/release` | `{instance_id}` on shutdown |
 | GET | `/game/assets` | header `X-ROMEVI-Instance`; the newest version of each assigned asset |
-| POST | `/game/assets/{version_id}/key` | `{instance_id, public_key}` (X25519, base64) → `{sealed_key}` |
-| GET | `/game/assets/{version_id}/package` | header `X-ROMEVI-Instance`; the encrypted package (or a redirect to it) |
+| GET | `/game/assets/{version_id}/package` | header `X-ROMEVI-Instance`; the package zip (or a redirect to a five-minute storage link) |
 
 `instance_id` is a random UUID the server process makes once at startup. The listed address is
 the address the request came from; `port` is the game port players connect to. `max_players` is
 capped by the owner's plan.
 
-**Opening an asset.** Make an X25519 key pair for the request, send its public key, then:
-
-1. `sealed_key` = ephemeral public key (32 bytes) ‖ nonce (24) ‖ ciphertext. Shared secret =
-   X25519(your private key, ephemeral public key). Key = HKDF-SHA256(salt = ephemeral public ‖
-   your public, ikm = shared secret, info = `romevi-asset-key-1`, 32 bytes). Open with
-   XChaCha20-Poly1305, associated data `romevi-asset-key:{version_id}`. The result is the package key.
-2. The package = nonce (24) ‖ ciphertext; open with the package key, associated data
-   `romevi-asset-package:{version_id}`. The result is a zip of the resource; its SHA-256 is the
-   `sha256` from `/game/assets`.
+The package is a zip of the resource as uploaded (only its own files, a `manifest.lua` at the
+top); check it against the `sha256` from `/game/assets` before loading it.
 
 ## Assets — `/assets`
 
@@ -88,28 +76,49 @@ capped by the owner's plan.
 `POST /assets/{id}/versions` (multipart field `file`: a zip with `manifest.lua`) ·
 `PUT /assets/{id}/servers {server_ids}`.
 
+## OAuth 2.0 — `/oauth`
+
+The portal is an OAuth 2.0 authorization server; other ROME VI programs sign in to an account
+through it. Metadata (RFC 8414): `GET /.well-known/oauth-authorization-server` (also
+`/api/v1/oauth/metadata`).
+
+| Client | `client_id` | Redirect URI | Scopes |
+| --- | --- | --- | --- |
+| ROME VI launcher | `romevi-launcher` | `http://127.0.0.1:<port>/callback` or `http://[::1]:<port>/callback`, any port from 1024 | `launcher` |
+
+Clients are public (no secret), so PKCE with S256 is required (RFC 7636, RFC 8252):
+
+1. The client makes a random `code_verifier` (43–128 characters), listens on its loopback
+   address and opens the website's
+   `/oauth/authorize?response_type=code&client_id=…&redirect_uri=…&code_challenge=<base64url(SHA-256(verifier))>&code_challenge_method=S256&state=<16+ random characters>&scope=launcher`.
+2. The page checks the request with `GET /oauth/authorize?<the same query>` →
+   `{status: "ask", client_id, client_name, scope}`, `{status: "refused", error, message}` (an
+   unknown client or redirect URI: shown, never redirected to) or `{status: "redirect", redirect}`
+   (any other mistake: sent back to the client as `error`, `error_description`, `state`).
+   The person signs in and answers; the page calls `POST /oauth/authorize {…the query, approve}`
+   with the browser session and sends the browser to the returned `redirect`: the client's
+   address with `code`, `state` and `iss`, or `error=access_denied`.
+3. The client checks `state` and `iss` (the portal's address), then calls `POST /oauth/token`,
+   form-encoded: `grant_type=authorization_code&client_id&code&redirect_uri&code_verifier`, and
+   optionally `device` (shown in the account's list) → `{access_token, token_type: "Bearer",
+   expires_in: 3600, refresh_token, scope}`. A code is good for five minutes and once.
+4. Before the hour is up (or on a `401`), `POST /oauth/token`
+   `grant_type=refresh_token&client_id&refresh_token` → the same shape, with a **new** refresh
+   token: keep it and drop the old one. A refresh token used twice ends the sign-in.
+5. Signing out: `POST /oauth/revoke` `token=<either token>&client_id` → 200 (RFC 7009). It ends
+   the whole sign-in.
+
+Token errors follow RFC 6749: `{error, error_description}` with `invalid_request`,
+`invalid_client` (401), `invalid_grant`, `unsupported_grant_type`, `slow_down` (429). A sign-in
+lapses after 90 days without a refresh. Changing or resetting the password, signing out
+everywhere else, and an admin disabling the account end every one; an account keeps at most 20
+per client.
+
 ## Launcher — `/launcher`
 
-Sign-in follows OAuth 2.0 for native apps (RFC 8252) with PKCE (S256):
-
-1. The launcher makes a random `verifier` (43–128 characters), listens on
-   `http://127.0.0.1:<port>/callback` and opens the website's
-   `/launcher/authorize?challenge=<base64url(SHA-256(verifier))>&redirect=<that address>&state=<random>`.
-2. The player signs in there (any method) and approves. The page calls
-   `POST /launcher/authorize {challenge, redirect, state}` with the browser session and sends
-   the browser to the returned `redirect`: the loopback address with `code` and `state`.
-   Only `http://127.0.0.1:<port>/callback` and `http://[::1]:<port>/callback` (port 1024 and up)
-   are taken (`invalid_redirect`).
-3. The launcher checks `state` and calls `POST /launcher/token {code, verifier, redirect, device?}`
-   → `{token, expires_at, user: {id, username, nickname, roles, trusted}}`. A code is good for
-   five minutes and once; a wrong verifier or address gets `401 invalid_grant` and uses it up.
-
-A launcher token lapses after 90 days without use (use extends it). Changing or resetting the
-password, signing out everywhere else, and an admin disabling the account end every launcher
-sign-in; an account keeps at most 20.
-
-`GET /launcher/me` (launcher) · `POST /launcher/logout` (launcher) ·
-`GET /launcher/signins` · `DELETE /launcher/signins/{id}` (browser: the account page's list).
+`GET /launcher/me` (launcher) → `{id, username, nickname, roles, trusted}` ·
+`GET /launcher/signins` · `DELETE /launcher/signins/{id}` (browser: the account page's list of
+signed-in launchers).
 
 ## Benchmark — `/bench`
 

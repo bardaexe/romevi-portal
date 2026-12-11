@@ -1,5 +1,4 @@
-//! The signed-in person's own account: profile, email, password, linked sign-ins, sessions,
-//! deletion.
+//! The signed-in person's own account: profile, email, password, sessions, deletion.
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -17,7 +16,6 @@ use crate::error::{ApiError, ApiResult};
 use crate::http::{self, ClientIp};
 use crate::limits::check;
 use crate::routes::auth::{self as auth_routes, taken};
-use crate::routes::oauth;
 use crate::session::{self, Auth, User};
 use crate::state::AppState;
 use crate::validate;
@@ -27,8 +25,6 @@ pub fn routes() -> Router<AppState> {
         .route("/profile", patch(update_profile))
         .route("/email", post(change_email))
         .route("/password", post(change_password))
-        .route("/identities", get(identities))
-        .route("/identities/{provider}", delete(oauth::unlink))
         .route("/sessions", get(sessions))
         .route("/sessions/{id}", delete(end_session))
         .route("/sessions/others", delete(end_other_sessions))
@@ -126,30 +122,10 @@ async fn change_password(
         .bind(user.session_id)
         .execute(&mut *tx)
         .await?;
-    sqlx::query("DELETE FROM launcher_tokens WHERE user_id = $1").bind(user.id).execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM oauth_grants WHERE user_id = $1").bind(user.id).execute(&mut *tx).await?;
     tx.commit().await?;
     session::audit(&state, Some(user.id), Some(ip), "password.changed", json!({})).await;
     Ok(StatusCode::NO_CONTENT)
-}
-
-#[derive(Serialize, sqlx::FromRow)]
-struct Linked {
-    provider: String,
-    display_name: Option<String>,
-    email: Option<String>,
-    #[serde(with = "time::serde::rfc3339")]
-    created_at: OffsetDateTime,
-}
-
-async fn identities(State(state): State<AppState>, Auth(user): Auth) -> ApiResult<Json<Vec<Linked>>> {
-    Ok(Json(
-        sqlx::query_as::<_, Linked>(
-            "SELECT provider, display_name, email::text AS email, created_at FROM identities WHERE user_id = $1 ORDER BY created_at",
-        )
-        .bind(user.id)
-        .fetch_all(&state.db)
-        .await?,
-    ))
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -198,7 +174,7 @@ async fn end_other_sessions(State(state): State<AppState>, Auth(user): Auth) -> 
         .execute(&state.db)
         .await?;
     // Signing out everywhere else includes launchers.
-    sqlx::query("DELETE FROM launcher_tokens WHERE user_id = $1").bind(user.id).execute(&state.db).await?;
+    sqlx::query("DELETE FROM oauth_grants WHERE user_id = $1").bind(user.id).execute(&state.db).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

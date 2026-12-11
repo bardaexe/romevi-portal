@@ -39,6 +39,10 @@ pub struct Limits {
     pub support: DefaultKeyedRateLimiter<uuid::Uuid>,
     /// Benchmark sessions shared, by user.
     pub bench: DefaultKeyedRateLimiter<uuid::Uuid>,
+    /// OAuth approvals, token exchanges and revocations, by address. Looser than `auth`: codes
+    /// and tokens are 256-bit random (nothing to guess), and many launchers behind one address
+    /// refresh every hour.
+    pub oauth: DefaultKeyedRateLimiter<IpAddr>,
 }
 
 impl Limits {
@@ -53,6 +57,7 @@ impl Limits {
             uploads: RateLimiter::keyed(quota(Duration::from_secs(120), 10)),
             support: RateLimiter::keyed(quota(Duration::from_secs(30), 5)),
             bench: RateLimiter::keyed(quota(Duration::from_secs(60), 10)),
+            oauth: RateLimiter::keyed(quota(Duration::from_secs(1), 60)),
         }
     }
 
@@ -67,6 +72,7 @@ impl Limits {
         self.uploads.retain_recent();
         self.support.retain_recent();
         self.bench.retain_recent();
+        self.oauth.retain_recent();
     }
 }
 

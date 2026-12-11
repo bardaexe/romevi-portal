@@ -11,7 +11,7 @@ import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { PAGE_COLUMN } from '@/lib/layout';
 import { hasRole, useMe } from '@/lib/queries';
-import { PENDING_LAUNCHER } from '@/lib/launcher';
+import { PENDING_AUTHORIZE } from '@/lib/oauth';
 import type { User } from '@/lib/types';
 
 /*
@@ -235,7 +235,7 @@ function VerifyBanner({ user }: { user: User }) {
     mutationFn: () => api.post('/auth/email/resend'),
     onSuccess: () => toast.success(`We sent a new link to ${user.email}.`),
   });
-  if (user.email_verified_at || user.linked) return null;
+  if (user.email_verified_at) return null;
   return (
     <div className="border-b border-line">
       <div className={cn(PAGE_COLUMN, 'flex items-center gap-2.5 py-3 text-secondary text-fg-2')}>
@@ -248,7 +248,7 @@ function VerifyBanner({ user }: { user: User }) {
           </button>
         </span>
       ) : (
-        <span>Add an email or link a Google, Discord or Steam account to create servers and assets.</span>
+        <span>Add an email on your account page and confirm it to create servers and assets.</span>
       )}
       </div>
     </div>
@@ -274,11 +274,11 @@ export function AppShell() {
     const next = location.pathname === '/' ? '' : `?next=${encodeURIComponent(location.pathname + location.search)}`;
     return <Navigate to={`/login${next}`} replace />;
   }
-  // A launcher sign-in started before a provider sign-in, which returns here.
-  const pending = sessionStorage.getItem(PENDING_LAUNCHER);
+  // A program's sign-in request that was waiting while this account was made.
+  const pending = sessionStorage.getItem(PENDING_AUTHORIZE);
   if (pending) {
-    sessionStorage.removeItem(PENDING_LAUNCHER);
-    return <Navigate to={`/launcher/authorize?${pending}`} replace />;
+    sessionStorage.removeItem(PENDING_AUTHORIZE);
+    return <Navigate to={`/oauth/authorize?${pending}`} replace />;
   }
 
   const list = areas(user);

@@ -13,24 +13,34 @@
 - Username/email availability: per-instance bloom filters, so typing in the sign-up form rarely
   touches the database; a "maybe taken" is confirmed in the database, and the unique indexes stay
   the authority. Instances learn new names through `LISTEN/NOTIFY` and rebuild after reconnects.
-- Provider sign-in: `state` is random, stored hashed, single use, 10 minutes, and also bound to
-  the browser by a cookie. Google uses PKCE. Steam answers are confirmed with Steam
-  (`check_authentication`) and the `return_to` must match exactly. A provider account is never
-  attached to an existing account by matching email: new provider sign-ins choose a username,
-  and linking happens only from a signed-in account.
+- No third-party sign-in: accounts sign in to the portal with a password only.
+
+## OAuth 2.0 (programs signing in)
+
+The portal is its own OAuth 2.0 authorization server ([api](api.md#oauth-20--oauth)); the launcher
+is its first client. Clients are registered in code and are public (no secret). PKCE (S256) is
+required, codes go only to a loopback `redirect_uri` on the person's computer (RFC 8252), are
+single use, hashed, five minutes, and bound to the client, the redirect URI and the challenge.
+The authorization response carries `iss` (RFC 9207). Access tokens last an hour; refresh tokens
+rotate on every use and a used one presented again ends the grant (RFC 9700). Tokens are stored
+as SHA-256 only. An access token works only on its scope's endpoints (`launcher`), never on the
+browser API, so it cannot change a password, an email or delete an account. A password change
+or reset, signing out everywhere else, and an admin disabling the account end every grant.
 
 ## Cross-site requests
 
 Every state-changing browser request needs `X-ROMEVI-CSRF: 1`, which a cross-site page cannot add
 without a CORS preflight the API never grants; `Origin` and `Sec-Fetch-Site`, when present, must
-be the portal. Cookies are `SameSite=Lax`. Game and release endpoints use header credentials, not
-cookies, and are exempt.
+be the portal. Cookies are `SameSite=Lax`. Game, release and launcher endpoints use header
+credentials, not cookies, and are exempt; so are the OAuth token and revocation endpoints, which
+take no cookie.
 
 ## Rate limits
 
 Per address: every request, sign-in/up/reset, availability checks. Per account: sign-in attempts
 (slows distributed guessing). Per email address: emails sent. Per license: game API. Per user:
-uploads and support messages. Limits are kept in memory per instance (GCRA).
+uploads, support messages and benchmark sessions. Per address, looser: OAuth approvals, token
+exchanges and revocations. Limits are kept in memory per instance (GCRA).
 
 ## License keys
 
@@ -44,17 +54,15 @@ third party.
 ## Assets
 
 Uploads are untrusted: entry count, per-file and total sizes are capped while unpacking (declared
-sizes are ignored), paths must stay inside the resource, links are refused. Lua files are
-obfuscated (locals renamed with exact Lua 5.4 scoping, strings encoded, layout removed); the
-output is parsed again before it is kept.
+sizes are ignored), paths must stay inside the resource, links are refused, Lua files must be
+UTF-8. The files are stored as uploaded; obfuscation is not part of the portal yet.
 
-Each version is encrypted with its own random key (XChaCha20-Poly1305, bound to the version id).
-That key is stored sealed with `PORTAL_MASTER_KEY`. A game server gets it only while it holds the
-lease of a server the asset is assigned to, sealed to an X25519 key it made for that request, so
-neither storage, a proxy nor a log sees a usable key.
+A game server downloads an asset only while it holds the live lease of a server the asset is
+assigned to, over HTTPS, and checks the zip against the SHA-256 the portal lists. Storage is a
+private bucket; a download is the API's answer or a signed link valid for five minutes.
 
-Limits worth knowing: scripts that run on players' machines can be obfuscated, not hidden; a
-server operator's own machine necessarily sees decrypted server scripts while they run.
+Limits worth knowing: client scripts run on players' machines, so players can read them; a
+server's operator can read its server scripts.
 
 ## Transport and headers
 

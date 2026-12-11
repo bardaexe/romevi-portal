@@ -67,7 +67,7 @@ export function ServersPage() {
     },
   });
 
-  const trusted = !!me && (!!me.email_verified_at || me.linked);
+  const trusted = !!me?.email_verified_at;
   const newButton = (
     <Button variant="primary" onClick={() => setOpen(true)} disabled={!trusted} title={trusted ? undefined : 'Confirm your email first'}>
       <Plus className="size-4" /> New server

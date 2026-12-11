@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, FileCode2, FileText, Lock, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, FileCode2, FileText, Trash2, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
@@ -78,7 +78,7 @@ function Dropzone({ assetId, maxBytes }: { assetId: string; maxBytes: number | n
       </div>
       {busy ? (
         <>
-          <p className="text-body font-medium">{progress !== null && progress < 1 ? 'Uploading' : 'Obfuscating and encrypting'}</p>
+          <p className="text-body font-medium">{progress !== null && progress < 1 ? 'Uploading' : 'Checking the package'}</p>
           <div className="mt-3 h-1.5 w-56 overflow-hidden rounded-full bg-fill-2">
             <div className="h-full origin-left rounded-full bg-accent transition-transform duration-200 ease-out" style={{ transform: `scaleX(${progress ?? 0})` }} />
           </div>
@@ -110,23 +110,23 @@ function Dropzone({ assetId, maxBytes }: { assetId: string; maxBytes: number | n
 
 function VersionRow({ v, latest }: { v: AssetVersion; latest: boolean }) {
   const [open, setOpen] = useState(latest);
-  const lua = v.files.filter((f) => f.obfuscated).length;
+  const lua = (path: string) => path.toLowerCase().endsWith('.lua');
+  const scripts = v.files.filter((f) => lua(f.path)).length;
   return (
     <li className="border-b border-line last:border-0">
       <button className="flex w-full items-center gap-3 px-5 py-3 text-left transition-colors duration-150 hover:bg-fill-1" onClick={() => setOpen(!open)} aria-expanded={open}>
         <span className="font-mono text-body font-medium">v{v.version}</span>
         {latest && <Badge tone="ok">Live</Badge>}
         <span className="tabular-nums flex-1 truncate text-secondary text-fg-3">
-          {v.files.length} files · {lua} obfuscated · {bytes(v.size)} · {ago(v.created_at)}
+          {v.files.length} files · {scripts} Lua · {bytes(v.size)} · {ago(v.created_at)}
         </span>
       </button>
       {open && (
         <ul className="max-h-72 overflow-y-auto px-5 pb-3">
           {v.files.map((f) => (
             <li key={f.path} className="flex items-center gap-2 py-1 text-secondary">
-              {f.obfuscated ? <FileCode2 className="size-3.5 text-accent-fg" /> : <FileText className="size-3.5 text-fg-4" />}
+              {lua(f.path) ? <FileCode2 className="size-3.5 text-accent-fg" /> : <FileText className="size-3.5 text-fg-4" />}
               <span className="min-w-0 flex-1 truncate font-mono text-fg/85">{f.path}</span>
-              {f.obfuscated && <Lock className="size-3 text-accent-fg/70" aria-label="Obfuscated" />}
               <span className="tabular-nums text-fg-4">{bytes(f.size)}</span>
             </li>
           ))}
@@ -222,11 +222,10 @@ function AssetView({ asset }: { asset: AssetDetail }) {
             </CardBody>
           </Card>
           <Card>
-            <CardHeader title="How it is protected" />
+            <CardHeader title="Who gets it" />
             <CardBody className="flex flex-col gap-2 text-secondary leading-relaxed text-fg-3">
-              <p>Lua files are obfuscated: local names, strings and layout are gone, behaviour is the same.</p>
-              <p>The package is encrypted with its own key. A server gets that key only while it holds its license, sealed to a key the server makes for that one request.</p>
-              <p className="text-fg-4">Client scripts still run on players' machines, so obfuscation makes them hard to reuse, not impossible to read.</p>
+              <p>Only the servers you pick download this asset, and only while they run with their license. Each checks the package against its fingerprint before loading it.</p>
+              <p className="text-fg-4">The files are kept as you uploaded them. Client scripts run on players' machines, so players can read those.</p>
             </CardBody>
           </Card>
           <Button variant="danger" onClick={() => setDeleting(true)}>

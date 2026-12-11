@@ -7,10 +7,9 @@ use crate::state::AppState;
 
 const STEPS: &[(&str, &str)] = &[
     ("sessions", "DELETE FROM sessions WHERE expires_at < now()"),
-    ("launcher tokens", "DELETE FROM launcher_tokens WHERE expires_at < now()"),
-    ("launcher codes", "DELETE FROM launcher_codes WHERE expires_at < now()"),
-    ("oauth states", "DELETE FROM oauth_states WHERE expires_at < now()"),
-    ("oauth signups", "DELETE FROM oauth_signups WHERE expires_at < now()"),
+    ("oauth codes", "DELETE FROM oauth_codes WHERE expires_at < now()"),
+    ("oauth access tokens", "DELETE FROM oauth_access_tokens WHERE expires_at < now()"),
+    ("oauth grants", "DELETE FROM oauth_grants WHERE expires_at < now()"),
     ("email tokens", "DELETE FROM email_tokens WHERE expires_at < now() - interval '7 days'"),
     ("server leases", "DELETE FROM server_leases WHERE expires_at < now() - interval '10 minutes'"),
     ("audit log", "DELETE FROM audit_log WHERE created_at < now() - interval '400 days'"),

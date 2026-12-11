@@ -67,8 +67,9 @@ pub async fn client_ip(State(state): State<AppState>, mut request: Request, next
 /// that must be the portal too. Session cookies are `SameSite=Lax` on top of this.
 ///
 /// Game servers, release tooling and the launcher authenticate with a header credential, not a
-/// cookie, so they cannot be forged this way and are exempt. The launcher's code exchange
-/// carries no credential at all; it is useless without the verifier only the launcher holds.
+/// cookie, so they cannot be forged this way and are exempt. The OAuth token and revocation
+/// endpoints use no cookie either: a code is useless without the verifier only its client holds,
+/// and a token is its own credential.
 pub async fn csrf(State(state): State<AppState>, request: Request, next: Next) -> Response {
     let safe = matches!(*request.method(), Method::GET | Method::HEAD | Method::OPTIONS);
     let path = request.uri().path();
@@ -76,7 +77,8 @@ pub async fn csrf(State(state): State<AppState>, request: Request, next: Next) -
         && (path.starts_with("/api/v1/launcher/") || path.starts_with("/api/v1/bench"));
     let exempt = path.starts_with("/api/v1/game/")
         || path.starts_with("/api/v1/releases")
-        || path == "/api/v1/launcher/token"
+        || path == "/api/v1/oauth/token"
+        || path == "/api/v1/oauth/revoke"
         || launcher;
     if !safe && !exempt
         && let Err(e) = check_csrf(&state, request.headers()) {

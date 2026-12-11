@@ -4,7 +4,6 @@ import type {
   AdminUser,
   Asset,
   AssetDetail,
-  LinkedIdentity,
   ListingPage,
   Plan,
   Release,
@@ -20,7 +19,6 @@ import type {
 
 export const keys = {
   me: ['me'] as const,
-  providers: ['providers'] as const,
   servers: ['servers'] as const,
   server: (id: string) => ['servers', id] as const,
   assets: ['assets'] as const,
@@ -31,7 +29,6 @@ export const keys = {
   tickets: ['tickets'] as const,
   ticket: (id: string) => ['tickets', id] as const,
   staffTickets: (status: string) => ['staff-tickets', status] as const,
-  identities: ['identities'] as const,
   sessions: ['sessions'] as const,
   launchers: ['launchers'] as const,
   bench: ['bench-mine'] as const,
@@ -45,14 +42,6 @@ export function useMe() {
     queryKey: keys.me,
     queryFn: ({ signal }) => api.get<{ user: User | null }>('/auth/me', signal).then((r) => r.user),
     staleTime: 60_000,
-  });
-}
-
-export function useProviders() {
-  return useQuery({
-    queryKey: keys.providers,
-    queryFn: ({ signal }) => api.get<string[]>('/auth/oauth/providers', signal),
-    staleTime: Infinity,
   });
 }
 
@@ -111,10 +100,6 @@ export function useStaffTickets(status: string) {
     queryFn: ({ signal }) => api.get<Ticket[]>(`/support/staff/tickets${status ? `?status=${status}` : ''}`, signal),
     placeholderData: keepPreviousData,
   });
-}
-
-export function useIdentities() {
-  return useQuery({ queryKey: keys.identities, queryFn: ({ signal }) => api.get<LinkedIdentity[]>('/account/identities', signal) });
 }
 
 export function useSessions() {

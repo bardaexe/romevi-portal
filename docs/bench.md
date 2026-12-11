@@ -56,7 +56,7 @@ Around the payload, for the account (403 unless noted):
 | A launcher sign-in sent the payload (a browser session does not) | 401 |
 | No more than 10 sessions a minute per account | 429 |
 | A moderator has not excluded the account | `excluded` |
-| The account has a confirmed email or a linked Google, Discord or Steam account | `untrusted` |
+| The account has a confirmed email | `untrusted` |
 | The account is at least 7 days old | `account-age` |
 | Dev sessions come from developer accounts | `channel` |
 | No other account shared exactly the same `fps` for this channel and build (409) | `duplicate` |
