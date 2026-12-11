@@ -275,9 +275,6 @@ struct EditRelease {
 
 /// Replaces a release's notes (written by CI, corrected afterwards).
 async fn edit(State(state): State<AppState>, _: ReleaseTool, Path(id): Path<Uuid>, Json(body): Json<EditRelease>) -> ApiResult<Json<Release>> {
-    if body.notes.len() > 8000 {
-        return Err(ApiError::bad("invalid_release", "notes are at most 8000 characters"));
-    }
     let changed = sqlx::query("UPDATE releases SET notes = $2 WHERE id = $1").bind(id).bind(&body.notes).execute(&state.db).await?.rows_affected();
     if changed == 0 {
         return Err(ApiError::NotFound);
