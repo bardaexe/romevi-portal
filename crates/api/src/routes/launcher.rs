@@ -4,18 +4,26 @@
 //! access token, so a stolen one cannot change a password or delete an account.
 //!
 //! The account page lists and ends the launcher sign-ins (grants) with the browser session.
+//!
+//! `POST /join` gives the launcher a join ticket for one game server (`crate::signing`): the
+//! server checks the portal's signature and signs the player in, and never sees a token that
+//! works on the portal.
 
 use axum::extract::{FromRequestParts, Path, State};
 use axum::http::header::HeaderMap;
 use axum::http::request::Parts;
 use axum::http::StatusCode;
-use axum::routing::{delete, get};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::error::{ApiError, ApiResult};
+use crate::http::ClientIp;
+use crate::limits::check;
+use crate::signing::{ticket_id, TICKET_SECONDS};
 use crate::routes::oauth::{self, SCOPE_LAUNCHER};
 use crate::session::{Auth, User};
 use crate::state::AppState;
@@ -25,6 +33,7 @@ pub fn routes() -> Router<AppState> {
         .route("/me", get(me))
         .route("/signins", get(signins))
         .route("/signins/{id}", delete(revoke))
+        .route("/join", post(join))
 }
 
 /// A launcher signed in for this user (an access token with the `launcher` scope); 401 otherwise.
@@ -66,6 +75,46 @@ impl From<&User> for LauncherUser {
 
 async fn me(LauncherAuth(user): LauncherAuth) -> Json<LauncherUser> {
     Json(LauncherUser::from(&user))
+}
+
+#[derive(Deserialize)]
+struct JoinRequest {
+    /// The game server's sign-in key (64 hex), as the server publishes it.
+    audience: String,
+}
+
+#[derive(Serialize)]
+struct JoinTicket {
+    ticket: String,
+    expires_in: i64,
+}
+
+/// A join ticket for the game server with sign-in key `audience`.
+async fn join(
+    State(state): State<AppState>,
+    LauncherAuth(user): LauncherAuth,
+    ip: ClientIp,
+    Json(body): Json<JoinRequest>,
+) -> ApiResult<Json<JoinTicket>> {
+    check(&state.limits.oauth, &ip.0)?;
+    let audience = body.audience.trim().to_ascii_lowercase();
+    if audience.len() != 64 || !audience.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(ApiError::bad("audience", "audience must be the server's 64-character sign-in key"));
+    }
+    let now = OffsetDateTime::now_utc().unix_timestamp();
+    let ticket = state.signer.sign(&json!({
+        "iss": state.config.link(""),
+        "aud": audience,
+        "sub": user.id,
+        "name": user.username,
+        "nickname": user.nickname,
+        "roles": user.roles,
+        "trusted": user.trusted(),
+        "iat": now,
+        "exp": now + TICKET_SECONDS,
+        "jti": ticket_id(),
+    }));
+    Ok(Json(JoinTicket { ticket, expires_in: TICKET_SECONDS }))
 }
 
 #[derive(Serialize, sqlx::FromRow)]

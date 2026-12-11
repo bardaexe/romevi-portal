@@ -26,6 +26,8 @@ pub struct Inner {
     pub server_list: ListCache,
     /// The benchmark aggregate as served.
     pub bench: crate::routes::bench::Cache,
+    /// Signs server join tickets.
+    pub signer: crate::signing::Signer,
 }
 
 impl Deref for AppState {
@@ -60,7 +62,9 @@ impl AppState {
     pub async fn with(config: Config, db: PgPool, mailer: Mailer) -> anyhow::Result<Self> {
         let names = Arc::new(NameFilter::empty());
         names.reload(&db).await?;
+        let signer = crate::signing::Signer::load(&db).await?;
         let state = Self::new(Inner {
+            signer,
             storage: Storage::new(&config.storage)?,
             names: names.clone(),
             limits: Limits::new(),

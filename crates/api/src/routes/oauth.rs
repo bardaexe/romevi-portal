@@ -80,6 +80,14 @@ pub fn routes() -> Router<AppState> {
         .route("/token", post(token))
         .route("/revoke", post(revoke))
         .route("/metadata", get(metadata))
+        .route("/jwks", get(jwks))
+}
+
+/// The keys server join tickets are signed with (RFC 7517; see `crate::signing`).
+async fn jwks(State(state): State<AppState>) -> Response {
+    let mut response = Json(state.signer.jwks()).into_response();
+    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=300"));
+    response
 }
 
 /// RFC 8414 server metadata, also served at `/.well-known/oauth-authorization-server`.
@@ -90,6 +98,7 @@ pub async fn metadata(State(state): State<AppState>) -> Json<serde_json::Value> 
         "authorization_endpoint": c.link("/oauth/authorize"),
         "token_endpoint": c.link("/api/v1/oauth/token"),
         "revocation_endpoint": c.link("/api/v1/oauth/revoke"),
+        "jwks_uri": c.link("/api/v1/oauth/jwks"),
         "response_types_supported": ["code"],
         "response_modes_supported": ["query"],
         "grant_types_supported": ["authorization_code", "refresh_token"],

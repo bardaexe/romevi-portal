@@ -120,6 +120,21 @@ per client.
 `GET /launcher/signins` · `DELETE /launcher/signins/{id}` (browser: the account page's list of
 signed-in launchers).
 
+### Joining a game server
+
+`POST /launcher/join {audience}` (launcher) → `{ticket, expires_in: 60}`. `audience` is the game
+server's sign-in key (64 hex), which the server publishes in its `PUBLIC 1` answer. The launcher
+sends the ticket to that server, encrypted to the same key (the server's `AUTH` request); the
+server checks it and signs the player in. Game servers never receive an access token.
+
+The ticket is a compact JWS (RFC 7515), `alg` `EdDSA` (Ed25519, RFC 8037), `typ`
+`romevi-join+jwt`, `kid` naming the key. Claims: `iss` (the portal's address, as in the OAuth
+metadata), `aud`, `sub` (account id), `name` (username), `nickname`, `roles`, `trusted`, `iat`,
+`exp` (one minute later) and `jti`. A server takes a ticket only if the signature checks against
+`GET /oauth/jwks` (RFC 7517, `OKP`/`Ed25519` keys, also the metadata's `jwks_uri`), `iss` and
+`aud` are its own, it has not run out, and its `jti` is new. The signing key is made on the
+first start and kept in the database (`signing_keys`); nothing needs configuring.
+
 ## Benchmark — `/bench`
 
 The community benchmark: [bench.md](bench.md) has the payload, the checks and how the numbers

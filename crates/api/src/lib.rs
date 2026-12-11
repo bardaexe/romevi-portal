@@ -15,6 +15,7 @@ pub mod package;
 pub mod bench;
 pub mod routes;
 pub mod session;
+pub mod signing;
 pub mod state;
 pub mod storage;
 pub mod validate;

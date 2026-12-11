@@ -621,6 +621,27 @@ async fn launcher_and_bench(env: &Env) {
     let signins = browser.get("/api/v1/launcher/signins").await;
     assert_eq!(signins.body[0]["device"], "Test PC");
 
+    // A join ticket for one game server, signed with a key from the published set.
+    let server_key = "ab".repeat(32);
+    let joined = launcher.post("/api/v1/launcher/join", json!({ "audience": server_key })).await;
+    assert_eq!(joined.status, StatusCode::OK, "{}", joined.body);
+    assert_eq!(joined.body["expires_in"], 60);
+    let ticket = joined.body["ticket"].as_str().unwrap();
+    let parts: Vec<&str> = ticket.split('.').collect();
+    let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    let claims: Value = serde_json::from_slice(&b64.decode(parts[1]).unwrap()).unwrap();
+    assert_eq!((claims["aud"].as_str(), claims["name"].as_str()), (Some(server_key.as_str()), Some("benchy")));
+    assert_eq!(claims["iss"], "http://localhost:5173");
+    assert_eq!(claims["exp"].as_i64().unwrap() - claims["iat"].as_i64().unwrap(), 60);
+    let header: Value = serde_json::from_slice(&b64.decode(parts[0]).unwrap()).unwrap();
+    let keys = anon.get("/api/v1/oauth/jwks").await;
+    let jwk = keys.body["keys"].as_array().unwrap().iter().find(|k| k["kid"] == header["kid"]).expect("the signing key is published");
+    let x: [u8; 32] = b64.decode(jwk["x"].as_str().unwrap()).unwrap().try_into().unwrap();
+    let signature = ed25519_dalek::Signature::from_slice(&b64.decode(parts[2]).unwrap()).unwrap();
+    ed25519_dalek::VerifyingKey::from_bytes(&x).unwrap().verify_strict(format!("{}.{}", parts[0], parts[1]).as_bytes(), &signature).unwrap();
+    assert_eq!(anon.post("/api/v1/launcher/join", json!({ "audience": server_key })).await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(launcher.post("/api/v1/launcher/join", json!({ "audience": "nope" })).await.status, StatusCode::BAD_REQUEST);
+
     // Refreshing rotates the refresh token; the new access token works.
     let r = launcher.form("/api/v1/oauth/token", &[("grant_type", "refresh_token"), ("client_id", LAUNCHER), ("refresh_token", &refresh)]).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);

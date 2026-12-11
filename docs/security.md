@@ -27,6 +27,12 @@ as SHA-256 only. An access token works only on its scope's endpoints (`launcher`
 browser API, so it cannot change a password, an email or delete an account. A password change
 or reset, signing out everywhere else, and an admin disabling the account end every grant.
 
+Game servers sign players in with join tickets ([api](api.md#joining-a-game-server)): Ed25519
+signed, one minute, naming one server's sign-in key (`aud`), single use on that server. A server
+checks them offline against the published keys, so it never holds anything that works on the
+portal, and a ticket a server receives cannot be used at another one. The signing key lives in
+the database; anyone with database access could make tickets, as they could change accounts.
+
 ## Cross-site requests
 
 Every state-changing browser request needs `X-ROMEVI-CSRF: 1`, which a cross-site page cannot add
