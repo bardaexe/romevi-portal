@@ -340,7 +340,7 @@ async fn assets_reach_only_their_servers(env: &Env) {
     let asset_id = asset.body["id"].as_str().unwrap().to_owned();
 
     let package = zip_of(&[
-        ("bank-heist/fxmanifest.lua", "fx_version 'cerulean'\ngame 'darner'\nserver_script 'server.lua'\n"),
+        ("bank-heist/fxmanifest.lua", "fx_version 'cerulean'\ngame 'romevi'\nserver_script 'server.lua'\n"),
         ("bank-heist/server.lua", "local vaultCode = 'top secret 4471' print(vaultCode)"),
     ]);
     let boundary = "lmpboundary";
