@@ -1,12 +1,11 @@
 import { Avatar } from '@/components/ui/avatar';
 import { Dialog } from '@base-ui/react/dialog';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { LogOut, Menu as MenuIcon, UserRound, X } from 'lucide-react';
+import { useMutation } from '@tanstack/react-query';
+import { Menu as MenuIcon, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { Navigate, NavLink, Outlet, useLocation } from 'react-router';
 import { toast } from 'sonner';
 import { Wordmark } from '@/components/brand';
-import { Menu, MenuItem, MenuLabel, MenuSeparator } from '@/components/ui/menu';
 import { Spinner } from '@/components/ui/spinner';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -110,39 +109,27 @@ function SectionLink({ section, onNavigate }: { section: Section; onNavigate?: (
   );
 }
 
-function UserMenu({ user }: { user: User }) {
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  const logout = useMutation({
-    mutationFn: () => api.post('/auth/logout'),
-    onSuccess: () => {
-      queryClient.clear();
-      navigate('/login');
-    },
-  });
+/** The signed-in person at the foot of the sidebar: a link to their account. */
+function UserLink({ user, onNavigate }: { user: User; onNavigate?: () => void }) {
   return (
-    <Menu
-      align="start"
-      trigger={
-        <button className="relative flex h-[52px] w-full cursor-pointer items-center gap-3 pr-[14px] pl-4 text-left">
-          <span aria-hidden className="absolute inset-y-[4px] right-[10px] left-[10px] rounded-lg transition-colors duration-150 hover:bg-fill-1" />
+    <NavLink to="/account" onClick={onNavigate} className="group relative flex h-[52px] w-full items-center gap-3 pr-[14px] pl-4 text-left">
+      {({ isActive }) => (
+        <>
+          <span
+            aria-hidden
+            className={cn(
+              'absolute inset-y-[4px] right-[10px] left-[10px] rounded-lg transition-colors duration-150',
+              isActive ? 'bg-fill-2' : 'group-hover:bg-fill-1',
+            )}
+          />
           <Avatar name={user.nickname} url={user.avatar_url} className="relative ml-[2px]" />
           <span className="relative min-w-0">
             <span className="block truncate text-body font-semibold text-fg">{user.nickname}</span>
             <span className="block truncate text-[12px] leading-[16px] text-fg-3">@{user.username}</span>
           </span>
-        </button>
-      }
-    >
-      <MenuLabel>Signed in as @{user.username}</MenuLabel>
-      <MenuItem onClick={() => navigate('/account')}>
-        <UserRound className="size-4 text-fg-3" /> Account
-      </MenuItem>
-      <MenuSeparator />
-      <MenuItem onClick={() => logout.mutate()}>
-        <LogOut className="size-4 text-fg-3" /> Sign out
-      </MenuItem>
-    </Menu>
+        </>
+      )}
+    </NavLink>
   );
 }
 
@@ -159,7 +146,7 @@ function Sidebar({ user, area }: { user: User; area: Area }) {
         ))}
       </nav>
       <div className="pt-[22px] pb-[14px]">
-        <UserMenu user={user} />
+        <UserLink user={user} />
       </div>
     </aside>
   );
@@ -220,7 +207,7 @@ function MobileBar({ user, list }: { user: User; list: Area[] }) {
               ))}
             </nav>
             <div className="border-t border-line py-2">
-              <UserMenu user={user} />
+              <UserLink user={user} onNavigate={() => setOpen(false)} />
             </div>
           </Dialog.Popup>
         </Dialog.Portal>

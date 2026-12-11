@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { LogOut } from 'lucide-react';
 import { toast } from 'sonner';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -363,6 +364,23 @@ function DeleteAccount({ user }: { user: User }) {
   );
 }
 
+function SignOut() {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const logout = useMutation({
+    mutationFn: () => api.post('/auth/logout'),
+    onSuccess: () => {
+      queryClient.clear();
+      navigate('/login');
+    },
+  });
+  return (
+    <Button variant="secondary" loading={logout.isPending} onClick={() => logout.mutate()}>
+      <LogOut /> Sign out
+    </Button>
+  );
+}
+
 export function AccountPage() {
   useTitle('Account');
   const { data: user } = useMe();
@@ -370,7 +388,7 @@ export function AccountPage() {
   if (!user) return null;
   return (
     <>
-      <PageHeader title="Account" />
+      <PageHeader title="Account" description={`Signed in as @${user.username}.`} action={<SignOut />} />
       <FlatGroups>
         <Profile user={user} />
         <Email user={user} />

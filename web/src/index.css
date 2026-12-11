@@ -193,3 +193,56 @@
     transition-duration: 1ms !important;
   }
 }
+
+/*
+ * Notifications (sonner), drawn like the portal's menus and the launcher's toasts: the glass
+ * panel, a hairline border, 12 px corners, 13 px text, and the status colours on the icon only.
+ * The selectors outrank sonner's own styles, which it adds at run time.
+ */
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
+  background: var(--color-glass);
+  backdrop-filter: blur(28px) saturate(170%);
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-float);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  font-size: var(--text-secondary);
+  line-height: var(--text-secondary--line-height);
+  padding: 12px 14px;
+  gap: 10px;
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-title] {
+  font-weight: 500;
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-description] {
+  color: var(--color-fg-3);
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-icon] {
+  color: var(--color-fg-3);
+}
+[data-sonner-toaster] [data-sonner-toast][data-type='success'] [data-icon] {
+  color: var(--color-ok);
+}
+[data-sonner-toaster] [data-sonner-toast][data-type='error'] [data-icon] {
+  color: var(--color-bad);
+}
+[data-sonner-toaster] [data-sonner-toast][data-type='warning'] [data-icon] {
+  color: var(--color-warn);
+}
+[data-sonner-toaster] [data-sonner-toast][data-type='info'] [data-icon] {
+  color: var(--color-accent-fg);
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-button] {
+  background: var(--color-accent);
+  color: #fff;
+  border-radius: var(--radius-md);
+  font-size: var(--text-caption);
+  font-weight: 600;
+}
+[data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-close-button] {
+  background: var(--color-raised);
+  border-color: var(--color-line-2);
+  color: var(--color-fg-3);
+}

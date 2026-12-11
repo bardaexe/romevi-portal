@@ -39,7 +39,7 @@ createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
-      <Toaster theme="dark" position="bottom-right" toastOptions={{ className: 'font-sans' }} />
+      <Toaster theme="dark" position="bottom-right" offset={24} gap={8} visibleToasts={4} containerAriaLabel="Notifications" />
       {onVercel && (
         <>
           <Analytics />
