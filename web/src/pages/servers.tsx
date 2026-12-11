@@ -88,7 +88,7 @@ export function ServersPage() {
       ) : (
         <Card>
           <Empty icon={ServerIcon} title="No servers yet" action={newButton}>
-            Create one to get its license key, then start your LeonidaMP server with it.
+            Create one to get its license key, then start your ROME VI server with it.
           </Empty>
         </Card>
       )}

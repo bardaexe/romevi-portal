@@ -161,7 +161,7 @@ pub mod tests {
 
     #[test]
     fn lua_is_obfuscated_and_the_manifest_kept() {
-        let manifest = "fx_version 'cerulean'\ngame 'leonida'\nserver_script 'server.lua'\n";
+        let manifest = "fx_version 'cerulean'\ngame 'darner'\nserver_script 'server.lua'\n";
         let upload = zip_of(&[
             ("myres/fxmanifest.lua", manifest),
             ("myres/server.lua", "local secretName = 'hidden value' print(secretName)"),

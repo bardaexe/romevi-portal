@@ -126,7 +126,7 @@ fn derive(shared: &[u8; 32], sender: &[u8; 32], recipient: &[u8; 32]) -> Zeroizi
     extract.update(shared);
     let prk = extract.finalize().into_bytes();
     let mut expand = <H as Mac>::new_from_slice(&prk).expect("hmac key");
-    expand.update(b"leonidamp-asset-key-1");
+    expand.update(b"romevi-asset-key-1");
     expand.update(&[1]);
     let okm: [u8; 32] = expand.finalize().into_bytes().into();
     Zeroizing::new(okm)

@@ -43,7 +43,7 @@ export function LoginPage() {
   });
 
   return (
-    <AuthCard title="Sign in" subtitle="Manage your servers, assets and subscription.">
+    <AuthCard title="Sign in" subtitle="Rage Online Modding Engine VI: manage your servers, assets and subscription.">
       <ProviderButtons />
       {!!providers?.length && (
         <div className="my-6 flex items-center gap-3 text-caption text-fg-4">
@@ -77,7 +77,7 @@ export function LoginPage() {
         </Button>
       </form>
       <p className="mt-6 text-center text-body text-fg-3">
-        New to LeonidaMP?{' '}
+        New to ROME VI?{' '}
         <Link to="/register" className="font-medium text-fg hover:text-accent-fg">
           Create an account
         </Link>

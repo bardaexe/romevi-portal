@@ -1,6 +1,6 @@
-# LeonidaMP Portal
+# ROME VI Portal (Rage Online Modding Engine VI)
 
-The website and API where LeonidaMP players and server owners manage their account, servers,
+The website and API where ROME VI players and server owners manage their account, servers,
 license keys, protected scripts (assets), subscription, downloads and support tickets. The
 launcher and game servers use the same API: the launcher for the server list, servers for their
 license.
@@ -66,7 +66,7 @@ A server owner creates a server in the portal and gets a license key once. In `s
 
 ```cfg
 set license_key "lmp_sk_..."
-set portal_url "https://portal.example.com"
+set portal_url "https://portal.romevi.net"
 ```
 
 The server starts a lease, renews it every 30 seconds and releases it on shutdown. A key runs one

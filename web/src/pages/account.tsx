@@ -165,7 +165,7 @@ function Linked({ user }: { user: User }) {
   const all = [...new Set([...(providers ?? []), ...(identities.data?.map((i) => i.provider) ?? [])])];
   if (!all.length) return null;
   return (
-    <Group title="Sign-in methods" description="Link accounts to sign in with them. Linking never merges two LeonidaMP accounts.">
+    <Group title="Sign-in methods" description="Link accounts to sign in with them. Linking never merges two ROME VI accounts.">
         {all.map((p) => {
           const linked = identities.data?.find((i) => i.provider === p);
           const last = (identities.data?.length ?? 0) === 1 && !user.has_password;
@@ -281,7 +281,7 @@ function DeleteAccount({ user }: { user: User }) {
 }
 
 const linkErrors: Record<string, string> = {
-  taken: 'That account is already linked to another LeonidaMP account.',
+  taken: 'That account is already linked to another ROME VI account.',
   already_linked: 'You already linked an account from that provider. Unlink it first.',
 };
 

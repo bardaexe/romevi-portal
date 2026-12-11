@@ -31,7 +31,7 @@ function StaffTicketsPageInner() {
   const tickets = useStaffTickets(status);
   return (
     <>
-      <PageHeader title="Support queue" description="Oldest waiting first. Replies are signed as LeonidaMP Support." />
+      <PageHeader title="Support queue" description="Oldest waiting first. Replies are signed as ROME VI Support." />
       <div className="mb-4 flex gap-1.5">
         {filters.map(([value, label]) => (
           <button

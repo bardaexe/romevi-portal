@@ -1,5 +1,5 @@
 # The portal API. Build from the repository root:
-#   docker build -f deploy/api.Dockerfile -t leonidamp-portal-api .
+#   docker build -f deploy/api.Dockerfile -t romevi-portal-api .
 FROM rust:1-bookworm AS build
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./

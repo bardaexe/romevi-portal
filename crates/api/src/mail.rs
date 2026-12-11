@@ -65,9 +65,9 @@ fn build(from: &str, mail: &Mail) -> anyhow::Result<Message> {
 
 pub fn verify_email(link: &str) -> (String, String) {
     (
-        "Confirm your LeonidaMP email".into(),
+        "Confirm your ROME VI email".into(),
         format!(
-            "Confirm this address for your LeonidaMP account:\n\n{link}\n\n\
+            "Confirm this address for your ROME VI account:\n\n{link}\n\n\
              The link works once and expires in 24 hours. If you did not ask for this, ignore this email."
         ),
     )
@@ -75,9 +75,9 @@ pub fn verify_email(link: &str) -> (String, String) {
 
 pub fn reset_password(link: &str) -> (String, String) {
     (
-        "Reset your LeonidaMP password".into(),
+        "Reset your ROME VI password".into(),
         format!(
-            "Someone asked to reset the password of the LeonidaMP account with this email:\n\n{link}\n\n\
+            "Someone asked to reset the password of the ROME VI account with this email:\n\n{link}\n\n\
              The link works once and expires in 1 hour. If it was not you, ignore this email: \
              your password stays as it is."
         ),

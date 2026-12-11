@@ -1,4 +1,4 @@
-//! Lua 5.4 obfuscation for LeonidaMP assets.
+//! Lua 5.4 obfuscation for ROME VI assets.
 //!
 //! Three transforms, each one semantics-preserving:
 //!

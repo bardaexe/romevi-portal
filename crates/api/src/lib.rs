@@ -1,4 +1,4 @@
-//! The LeonidaMP portal API. See `docs/api.md` for the endpoints and `docs/security.md` for the
+//! The ROME VI portal API. See `docs/api.md` for the endpoints and `docs/security.md` for the
 //! design of sessions, license leases and asset protection.
 
 #![cfg_attr(test, allow(clippy::unwrap_used))]

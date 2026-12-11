@@ -1,4 +1,4 @@
-//! The API a LeonidaMP game server calls, authenticated by its license key:
+//! The API a ROME VI game server calls, authenticated by its license key:
 //! `Authorization: License lmp_sk_…`.
 //!
 //! **One server per license, enforced.** A server process starts a lease (`POST /session`) with
@@ -67,7 +67,7 @@ impl FromRequestParts<AppState> for License {
             .or_else(|| value.strip_prefix("Bearer "))
             .map(str::trim)
             .filter(|k| k.starts_with(LICENSE_PREFIX) && k.len() <= 96)
-            .ok_or_else(|| ApiError::denied("license_invalid", "that is not a LeonidaMP license key"))?;
+            .ok_or_else(|| ApiError::denied("license_invalid", "that is not a ROME VI license key"))?;
         let hash = crypto::sha256(key.as_bytes());
         check(&state.limits.game, &hash.to_vec())?;
         let row: Option<(Uuid, Option<i32>, bool)> = sqlx::query_as(

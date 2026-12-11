@@ -139,14 +139,14 @@ impl Config {
             steam_enabled: var("PORTAL_STEAM_ENABLED").as_deref() == Some("true"),
             steam_api_key: secret("PORTAL_STEAM_API_KEY"),
             smtp_url,
-            mail_from: var("PORTAL_MAIL_FROM").unwrap_or_else(|| "LeonidaMP <no-reply@localhost>".into()),
+            mail_from: var("PORTAL_MAIL_FROM").unwrap_or_else(|| "ROME VI <no-reply@romevi.net>".into()),
             storage,
             release_token: secret("PORTAL_RELEASE_TOKEN"),
             production,
         })
     }
 
-    /// The portal's own origin (`https://portal.example.com`), as browsers send it in `Origin`.
+    /// The portal's own origin (`https://portal.romevi.net`), as browsers send it in `Origin`.
     pub fn origin(&self) -> String {
         self.public_url.origin().ascii_serialization()
     }
@@ -171,7 +171,7 @@ impl Config {
             steam_enabled: false,
             steam_api_key: None,
             smtp_url: None,
-            mail_from: "LeonidaMP <test@localhost>".into(),
+            mail_from: "ROME VI <test@localhost>".into(),
             storage: StorageConfig::Memory,
             release_token: Some(Zeroizing::new("release-token-for-tests".into())),
             production: false,

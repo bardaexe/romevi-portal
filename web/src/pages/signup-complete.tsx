@@ -52,7 +52,7 @@ export function SignupCompletePage() {
   }
   const p = pending.data;
   return (
-    <AuthCard title="Pick your username" subtitle="Last step: how LeonidaMP will know you.">
+    <AuthCard title="Pick your username" subtitle="Last step: how ROME VI will know you.">
       <div className="mb-5 flex items-center gap-3 rounded-lg border border-line bg-fill-2 px-3 py-2.5 text-body">
         <ProviderMark provider={p.provider} />
         <span className="text-fg-3">

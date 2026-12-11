@@ -1,6 +1,6 @@
 //! The signed-in user's game servers and their license keys.
 //!
-//! A license key (`lmp_sk_…`) is what a LeonidaMP server runs with. It is shown once, when made
+//! A license key (`lmp_sk_…`) is what a ROME VI server runs with. It is shown once, when made
 //! or rotated; the portal keeps only its SHA-256 and the first characters to recognise it by.
 
 use axum::extract::{Path, State};

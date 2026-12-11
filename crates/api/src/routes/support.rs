@@ -123,7 +123,7 @@ async fn detail(state: &AppState, user: &User, id: Uuid) -> ApiResult<TicketDeta
         .fetch_optional(&state.db)
         .await?
         .ok_or(ApiError::NotFound)?;
-    // Staff names are not shown to users: replies come from "LeonidaMP Support".
+    // Staff names are not shown to users: replies come from "ROME VI Support".
     let messages = sqlx::query_as::<_, Message>(
         "SELECT m.id, m.staff, CASE WHEN m.staff AND NOT $2 THEN NULL ELSE u.username::text END AS author, m.body, m.created_at \
          FROM ticket_messages m LEFT JOIN users u ON u.id = m.author_id WHERE m.ticket_id = $1 ORDER BY m.created_at",

@@ -340,7 +340,7 @@ async fn assets_reach_only_their_servers(env: &Env) {
     let asset_id = asset.body["id"].as_str().unwrap().to_owned();
 
     let package = zip_of(&[
-        ("bank-heist/fxmanifest.lua", "fx_version 'cerulean'\ngame 'leonida'\nserver_script 'server.lua'\n"),
+        ("bank-heist/fxmanifest.lua", "fx_version 'cerulean'\ngame 'darner'\nserver_script 'server.lua'\n"),
         ("bank-heist/server.lua", "local vaultCode = 'top secret 4471' print(vaultCode)"),
     ]);
     let boundary = "lmpboundary";
@@ -469,16 +469,16 @@ async fn support_and_admin(env: &Env) {
 }
 
 async fn downloads(env: &Env) {
-    env.state.storage.put("releases/launcher/release/1.0.0/LeonidaMP-Setup.exe", b"binary".to_vec()).await.unwrap();
+    env.state.storage.put("releases/launcher/release/1.0.0/ROME-VI-Setup.exe", b"binary".to_vec()).await.unwrap();
     env.state.storage.put("releases/build/dev/0.1.0/build.zip", b"dev build".to_vec()).await.unwrap();
     let mut tool = Client::new(env, "10.0.6.1");
     let release = |product: &str, channel: &str, version: &str, file: &str, key: &str| {
         json!({ "product": product, "channel": channel, "version": version, "file_name": file, "storage_key": key, "size": 6, "sha256": "00".repeat(32) })
     };
-    let r = tool.post("/api/v1/releases", release("launcher", "release", "1.0.0", "LeonidaMP-Setup.exe", "releases/launcher/release/1.0.0/LeonidaMP-Setup.exe")).await;
+    let r = tool.post("/api/v1/releases", release("launcher", "release", "1.0.0", "ROME-VI-Setup.exe", "releases/launcher/release/1.0.0/ROME-VI-Setup.exe")).await;
     assert_eq!(r.status, StatusCode::UNAUTHORIZED);
     tool.auth = Some("Bearer release-token-for-tests".into());
-    let r = tool.post("/api/v1/releases", release("launcher", "release", "1.0.0", "LeonidaMP-Setup.exe", "releases/launcher/release/1.0.0/LeonidaMP-Setup.exe")).await;
+    let r = tool.post("/api/v1/releases", release("launcher", "release", "1.0.0", "ROME-VI-Setup.exe", "releases/launcher/release/1.0.0/ROME-VI-Setup.exe")).await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
     let launcher = r.body["id"].as_str().unwrap().to_owned();
     tool.post("/api/v1/releases", release("build", "dev", "0.1.0", "build.zip", "releases/build/dev/0.1.0/build.zip")).await;
@@ -495,6 +495,6 @@ async fn downloads(env: &Env) {
     let link = anyone.get(&format!("/api/v1/downloads/{launcher}")).await;
     let url = link.body["url"].as_str().unwrap().to_owned();
     let response = env.app.clone().oneshot(anyone.request(Method::GET, &url).body(Body::empty()).unwrap()).await.unwrap();
-    assert!(response.headers().get("content-disposition").unwrap().to_str().unwrap().contains("LeonidaMP-Setup.exe"));
+    assert!(response.headers().get("content-disposition").unwrap().to_str().unwrap().contains("ROME-VI-Setup.exe"));
     assert_eq!(&response.into_body().collect().await.unwrap().to_bytes()[..], b"binary");
 }

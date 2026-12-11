@@ -5,14 +5,14 @@ export function Logo({ className = 'size-7 rounded-[7px]' }: { className?: strin
   return <img src="/logo.svg" alt="" draggable={false} className={className} />;
 }
 
-/** "LeonidaMP" set as the launcher sets its name: the name heavy, then "Portal" in pink script. */
+/** "ROME VI" set as the launcher sets its name: the name heavy, then "Portal" in pink script. */
 export function Wordmark({ size = 'md' }: { size?: 'md' | 'lg' }) {
   const lg = size === 'lg';
   return (
     <span className={cn('flex items-center', lg ? 'gap-3' : 'gap-2.5')}>
       <Logo className={lg ? 'size-10 rounded-[10px] shadow-[0_0_24px_rgb(255_61_154/0.35)]' : 'size-7 rounded-[7px]'} />
       <span className="flex items-baseline leading-none">
-        <span className={cn('font-display font-extrabold tracking-[-0.02em] text-fg', lg ? 'text-[24px]' : 'text-[19px]')}>LeonidaMP</span>
+        <span className={cn('font-display font-extrabold tracking-[-0.02em] text-fg', lg ? 'text-[24px]' : 'text-[19px]')}>ROME VI</span>
         <span className={cn('ml-1 font-script text-accent-fg', lg ? 'text-[28px]' : 'text-[22px]')}>Portal</span>
       </span>
     </span>

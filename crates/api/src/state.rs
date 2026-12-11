@@ -65,7 +65,7 @@ impl AppState {
             http: reqwest::Client::builder()
                 .timeout(Duration::from_secs(10))
                 .redirect(reqwest::redirect::Policy::none())
-                .user_agent("LeonidaMP-Portal/1")
+                .user_agent("ROMEVI-Portal/1")
                 .build()?,
             names: names.clone(),
             limits: Limits::new(),

@@ -74,7 +74,7 @@ capped by the owner's plan.
 
 1. `sealed_key` = ephemeral public key (32 bytes) ‖ nonce (24) ‖ ciphertext. Shared secret =
    X25519(your private key, ephemeral public key). Key = HKDF-SHA256(salt = ephemeral public ‖
-   your public, ikm = shared secret, info = `leonidamp-asset-key-1`, 32 bytes). Open with
+   your public, ikm = shared secret, info = `romevi-asset-key-1`, 32 bytes). Open with
    XChaCha20-Poly1305, associated data `lmp-asset-key:{version_id}`. The result is the package key.
 2. The package = nonce (24) ‖ ciphertext; open with the package key, associated data
    `lmp-asset-package:{version_id}`. The result is a zip of the resource; its SHA-256 is the

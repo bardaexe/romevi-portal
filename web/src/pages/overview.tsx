@@ -54,7 +54,7 @@ export function OverviewPage() {
         <Stat value={servers.data ? online.length : undefined} of={maxServers != null ? `/${maxServers}` : undefined} label="Servers online" />
         <Stat value={servers.data ? players : undefined} label="Players on your servers" />
         <Stat value={assets.data?.length} of={maxAssets != null ? `/${maxAssets}` : undefined} label="Protected assets" />
-        <Stat value={network.data?.players} label={`On LeonidaMP · ${network.data?.servers ?? 0} servers`} />
+        <Stat value={network.data?.players} label={`On ROME VI · ${network.data?.servers ?? 0} servers`} />
       </div>
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
         <Group

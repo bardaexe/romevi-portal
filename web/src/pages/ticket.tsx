@@ -59,7 +59,7 @@ export function TicketPage() {
             <Card className={cn('p-4', m.staff && 'border-accent/25 bg-accent/[0.04]')}>
               <div className="mb-2 flex items-center gap-2 text-secondary">
                 {m.staff ? <Logo className="size-4" /> : null}
-                <span className="font-medium">{m.staff ? (m.author ? `${m.author} (staff)` : 'LeonidaMP Support') : `@${m.author ?? t.username}`}</span>
+                <span className="font-medium">{m.staff ? (m.author ? `${m.author} (staff)` : 'ROME VI Support') : `@${m.author ?? t.username}`}</span>
                 <span className="text-fg-4">{dateTime(m.created_at)}</span>
               </div>
               <p className="text-body leading-relaxed whitespace-pre-wrap text-fg/90">{m.body}</p>
