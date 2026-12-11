@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 // one origin, exactly as behind Caddy in production.
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // Vercel sets VERCEL=1 while building: the page then loads Vercel's analytics and BotID.
+  define: { 'import.meta.env.VITE_ON_VERCEL': JSON.stringify(process.env.VERCEL === '1' ? '1' : '') },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
     port: 5173,

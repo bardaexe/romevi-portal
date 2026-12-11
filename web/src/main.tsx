@@ -3,6 +3,10 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router';
 import { Toaster, toast } from 'sonner';
+import { Analytics } from '@vercel/analytics/react';
+import { SpeedInsights } from '@vercel/speed-insights/react';
+import { initBotId } from 'botid/client/core';
+import { PROTECTED_ROUTES } from './lib/protected-routes';
 import { ApiError } from './lib/api';
 import { router } from './router';
 import './index.css';
@@ -24,6 +28,10 @@ const queryClient = new QueryClient({
   }),
 });
 
+// Vercel's Web Analytics, Speed Insights and BotID: only on a Vercel build (vite.config.ts).
+const onVercel = import.meta.env.VITE_ON_VERCEL === '1';
+if (onVercel) initBotId({ protect: PROTECTED_ROUTES });
+
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
 
@@ -32,6 +40,12 @@ createRoot(root).render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
       <Toaster theme="dark" position="bottom-right" toastOptions={{ className: 'font-sans' }} />
+      {onVercel && (
+        <>
+          <Analytics />
+          <SpeedInsights />
+        </>
+      )}
     </QueryClientProvider>
   </StrictMode>,
 );

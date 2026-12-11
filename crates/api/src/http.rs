@@ -31,7 +31,22 @@ impl<S: Send + Sync> FromRequestParts<S> for ClientIp {
     }
 }
 
+/// The visitor's address as the website's proxy reports it, when the request proves it came
+/// through that proxy (`Config::proxy_secret`).
+fn proxied_ip(state: &AppState, headers: &HeaderMap) -> Option<IpAddr> {
+    use subtle::ConstantTimeEq;
+    let secret = state.config.proxy_secret.as_ref()?;
+    let given = headers.get("x-romevi-proxy")?.as_bytes();
+    if !bool::from(given.ct_eq(secret.as_bytes())) {
+        return None;
+    }
+    headers.get("x-romevi-client-ip")?.to_str().ok()?.trim().parse().ok()
+}
+
 fn resolve_ip(state: &AppState, request: &Request) -> IpAddr {
+    if let Some(ip) = proxied_ip(state, request.headers()) {
+        return ip;
+    }
     if let Some(name) = &state.config.client_ip_header
         && let Some(ip) = request
             .headers()

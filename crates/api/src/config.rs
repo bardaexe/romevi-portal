@@ -37,6 +37,10 @@ pub struct Config {
     /// The header the reverse proxy puts the client's address in (`x-real-ip`,
     /// `cf-connecting-ip`). None: the socket's peer (no proxy).
     pub client_ip_header: Option<String>,
+    /// Shared with the website's proxy (the Vercel Function that forwards `/api/*`): a request
+    /// carrying it in `X-ROMEVI-Proxy` is believed about the visitor's address in
+    /// `X-ROMEVI-Client-IP`. At least 32 characters.
+    pub proxy_secret: Option<Zeroizing<String>>,
     pub session_lifetime: Duration,
     /// `smtps://user:password@host:465` or `smtp://...` (STARTTLS). None: emails are logged
     /// (development only; production refuses to start without it).
@@ -103,6 +107,10 @@ impl Config {
                 .unwrap_or(20),
             public_url,
             client_ip_header: var("PORTAL_CLIENT_IP_HEADER").map(|h| h.to_ascii_lowercase()),
+            proxy_secret: match secret("PORTAL_PROXY_SECRET") {
+                Some(s) if s.len() < 32 => anyhow::bail!("PORTAL_PROXY_SECRET must be at least 32 characters"),
+                other => other,
+            },
             session_lifetime: Duration::from_secs(session_days.clamp(1, 90) * 86_400),
             smtp_url,
             mail_from: var("PORTAL_MAIL_FROM").unwrap_or_else(|| "ROME VI <no-reply@romevi.net>".into()),
@@ -130,6 +138,7 @@ impl Config {
             database_max_connections: 5,
             public_url: "http://localhost:5173".parse().expect("url"),
             client_ip_header: None,
+            proxy_secret: Some(Zeroizing::new("proxy-secret-for-tests-0123456789abcdef".into())),
             session_lifetime: Duration::from_secs(86_400),
             smtp_url: None,
             mail_from: "ROME VI <test@localhost>".into(),

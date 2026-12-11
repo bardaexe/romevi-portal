@@ -12,6 +12,26 @@ PostgreSQL, the API and Caddy from `deploy/docker-compose.yml`, files in an S3-c
 5. Sign up on the portal, then make yourself admin:
    `docker compose -f deploy/docker-compose.yml exec api portal-api grant-role <username> admin`
 
+## Website on Vercel
+
+The website (`web/`) can run on Vercel while the API runs on the server above:
+
+- Vercel project: Root Directory `web`, framework Vite (build `npm run build`, output `dist`).
+  `web/vercel.json` sends every page address to `index.html` (so reloading any page works),
+  `/api/*` to the proxy Function `web/api/forward.ts`, and asset uploads and launcher
+  downloads (too big for a Function) straight to `https://api.romevi.net`. Change that host
+  in `web/vercel.json` if the API lives elsewhere.
+- Vercel environment variables: `PORTAL_API_ORIGIN` (default `https://api.romevi.net`) and
+  `PORTAL_PROXY_SECRET` (the same value as in `deploy/.env`).
+- In the Vercel dashboard turn on Web Analytics and Speed Insights; BotID needs nothing more
+  (Deep Analysis is a Firewall setting on paid plans). The page loads them only on a Vercel
+  build. BotID guards sign-up, sign-in, password reset, resending the confirmation email and
+  new support tickets (`web/src/lib/protected-routes.ts`); the proxy refuses those requests
+  when they look automated.
+- The API server: `PORTAL_DOMAIN=api.romevi.net` (DNS A/AAAA to it), `PORTAL_PUBLIC_URL`
+  stays `https://portal.romevi.net`, and `PORTAL_PROXY_SECRET` set. The API believes the
+  visitor address the proxy reports only with that secret.
+
 ## Scaling out
 
 The API keeps no state between requests beyond per-instance caches (rate limits, name filters,
