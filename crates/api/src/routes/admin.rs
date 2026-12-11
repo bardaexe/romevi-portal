@@ -110,6 +110,7 @@ async fn update_user(
     }
     if body.disabled == Some(true) {
         sqlx::query("DELETE FROM sessions WHERE user_id = $1").bind(id).execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM launcher_tokens WHERE user_id = $1").bind(id).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM server_leases l USING servers s WHERE l.server_id = s.id AND s.owner_id = $1")
             .bind(id)
             .execute(&mut *tx)

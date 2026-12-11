@@ -159,6 +159,25 @@ export interface SessionInfo {
   current: boolean;
 }
 
+/** A launcher signed in to the account. */
+export interface LauncherSignIn {
+  id: string;
+  device: string | null;
+  created_at: string;
+  last_seen_at: string;
+}
+
+/** A benchmark session the account shared from the launcher. */
+export interface BenchSession {
+  id: string;
+  channel: string;
+  build: string;
+  version: string | null;
+  gpu: string | null;
+  seconds: number | null;
+  created_at: string;
+}
+
 export interface AdminUser {
   id: string;
   username: string;

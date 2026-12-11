@@ -6,7 +6,9 @@ with a fitting status; `code` is stable, `message` is for people.
 **Browser requests** authenticate with the `__Host-lmp_session` cookie and must send
 `X-LMP-CSRF: 1` on anything that is not a GET (see [security](security.md#cross-site-requests)).
 **Game servers** send `Authorization: License <key>`. **Release tooling** sends
-`Authorization: Bearer <PORTAL_RELEASE_TOKEN>`.
+`Authorization: Bearer <PORTAL_RELEASE_TOKEN>`. **The launcher** sends
+`Authorization: Bearer romevi_lt_…`, a token it gets by [signing in](#launcher--launcher); that
+token works only on the launcher's endpoints, never on the browser API.
 
 ## Accounts — `/auth`
 
@@ -85,6 +87,45 @@ capped by the owner's plan.
 `GET /assets` · `POST /assets {name, description?}` · `GET/PATCH/DELETE /assets/{id}` ·
 `POST /assets/{id}/versions` (multipart field `file`: a zip with `manifest.lua`) ·
 `PUT /assets/{id}/servers {server_ids}`.
+
+## Launcher — `/launcher`
+
+Sign-in follows OAuth 2.0 for native apps (RFC 8252) with PKCE (S256):
+
+1. The launcher makes a random `verifier` (43–128 characters), listens on
+   `http://127.0.0.1:<port>/callback` and opens the website's
+   `/launcher/authorize?challenge=<base64url(SHA-256(verifier))>&redirect=<that address>&state=<random>`.
+2. The player signs in there (any method) and approves. The page calls
+   `POST /launcher/authorize {challenge, redirect, state}` with the browser session and sends
+   the browser to the returned `redirect`: the loopback address with `code` and `state`.
+   Only `http://127.0.0.1:<port>/callback` and `http://[::1]:<port>/callback` (port 1024 and up)
+   are taken (`invalid_redirect`).
+3. The launcher checks `state` and calls `POST /launcher/token {code, verifier, redirect, device?}`
+   → `{token, expires_at, user: {id, username, nickname, roles, trusted}}`. A code is good for
+   five minutes and once; a wrong verifier or address gets `401 invalid_grant` and uses it up.
+
+A launcher token lapses after 90 days without use (use extends it). Changing or resetting the
+password, signing out everywhere else, and an admin disabling the account end every launcher
+sign-in; an account keeps at most 20.
+
+`GET /launcher/me` (launcher) · `POST /launcher/logout` (launcher) ·
+`GET /launcher/signins` · `DELETE /launcher/signins/{id}` (browser: the account page's list).
+
+## Benchmark — `/bench`
+
+The community benchmark: [bench.md](bench.md) has the payload, the checks and how the numbers
+are made.
+
+- `POST /bench` (launcher) with a `bench-v2` payload as the body → `201 {id, row, replaced}`:
+  `row` is where the session counts (`channel, build, gpu, n, pcs, level`). Refusals: a payload
+  check's code (400), `excluded`, `untrusted`, `account-age`, `channel` (403), `duplicate` (409).
+- `GET /bench/aggregate` → the published numbers (`v: 2`), with `ETag`; `If-None-Match` gets
+  304. Public and cacheable; with a developer's launcher token it also has Dev.
+- `GET /bench/schema` → the JSON Schema.
+- `GET /bench/mine` · `DELETE /bench/mine` → `{removed}` (browser or launcher): what the account
+  shared, and removing all of it.
+- `PUT /bench/exclusions/{user_id}` → `{removed}` · `DELETE /bench/exclusions/{user_id}` (admin):
+  remove an account's sessions and refuse its future ones, or allow them again.
 
 ## Plans, downloads, support, admin
 

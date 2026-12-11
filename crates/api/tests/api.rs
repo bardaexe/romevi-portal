@@ -158,6 +158,7 @@ async fn api() {
     assets_reach_only_their_servers(&env(&pg, "assets").await).await;
     support_and_admin(&env(&pg, "support").await).await;
     downloads(&env(&pg, "downloads").await).await;
+    launcher_and_bench(&env(&pg, "bench").await).await;
 
     pg.stop().await.unwrap();
 }
@@ -497,4 +498,125 @@ async fn downloads(env: &Env) {
     let response = env.app.clone().oneshot(anyone.request(Method::GET, &url).body(Body::empty()).unwrap()).await.unwrap();
     assert!(response.headers().get("content-disposition").unwrap().to_str().unwrap().contains("ROME-VI-Setup.exe"));
     assert_eq!(&response.into_body().collect().await.unwrap().to_bytes()[..], b"binary");
+}
+
+/// Signs `browser`'s account in to a launcher the way the launcher does (PKCE over loopback)
+/// and returns the launcher's token.
+async fn launcher_token(env: &Env, browser: &mut Client<'_>, ip: &str) -> String {
+    let verifier = format!("v{}", "0123456789".repeat(5));
+    let challenge = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(lmp_api::crypto::sha256(verifier.as_bytes()));
+    let redirect = "http://127.0.0.1:53682/callback";
+    let a = browser.post("/api/v1/launcher/authorize", json!({ "challenge": challenge, "redirect": redirect, "state": "state-0123456789" })).await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+    let back = url::Url::parse(a.body["redirect"].as_str().unwrap()).unwrap();
+    assert!(back.as_str().starts_with(redirect));
+    let pairs: std::collections::HashMap<_, _> = back.query_pairs().into_owned().collect();
+    assert_eq!(pairs["state"], "state-0123456789");
+    let mut launcher = Client::new(env, ip);
+    let t = launcher
+        .post("/api/v1/launcher/token", json!({ "code": pairs["code"], "verifier": verifier, "redirect": redirect, "device": "Test PC" }))
+        .await;
+    assert_eq!(t.status, StatusCode::OK, "{}", t.body);
+    // A code works once.
+    let again = launcher.post("/api/v1/launcher/token", json!({ "code": pairs["code"], "verifier": verifier, "redirect": redirect })).await;
+    assert_eq!(again.code(), "invalid_grant");
+    t.body["token"].as_str().unwrap().to_owned()
+}
+
+fn bench_fixture(name: &str) -> Value {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/bench/valid").join(name);
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+async fn launcher_and_bench(env: &Env) {
+    let mut browser = verified(env, "10.0.9.1", "benchy", "benchy@example.com").await;
+
+    // Only a loopback address can receive a code, and a wrong verifier gets nothing.
+    let bad = browser
+        .post("/api/v1/launcher/authorize", json!({ "challenge": "c".repeat(43), "redirect": "https://evil.example/callback", "state": "state-0123456789" }))
+        .await;
+    assert_eq!(bad.code(), "invalid_redirect");
+    let a = browser
+        .post("/api/v1/launcher/authorize", json!({ "challenge": "c".repeat(43), "redirect": "http://127.0.0.1:50000/callback", "state": "state-0123456789" }))
+        .await;
+    let back = url::Url::parse(a.body["redirect"].as_str().unwrap()).unwrap();
+    let code = back.query_pairs().find(|(k, _)| k == "code").unwrap().1.into_owned();
+    let mut stranger = Client::new(env, "10.0.9.9");
+    let stolen = stranger
+        .post("/api/v1/launcher/token", json!({ "code": code, "verifier": "x".repeat(43), "redirect": "http://127.0.0.1:50000/callback" }))
+        .await;
+    assert_eq!(stolen.code(), "invalid_grant");
+
+    let token = launcher_token(env, &mut browser, "10.0.9.1").await;
+    let mut launcher = Client::new(env, "10.0.9.1");
+    launcher.auth = Some(format!("Bearer {token}"));
+    let me = launcher.get("/api/v1/launcher/me").await;
+    assert_eq!(me.body["username"], "benchy");
+    assert_eq!(me.body["trusted"], true);
+    // The launcher's token is not a browser session.
+    assert_eq!(launcher.get("/api/v1/auth/me").await.body["user"], Value::Null);
+    assert_eq!(launcher.call(Method::DELETE, "/api/v1/account", None).await.status, StatusCode::UNAUTHORIZED);
+    let signins = browser.get("/api/v1/launcher/signins").await;
+    assert_eq!(signins.body[0]["device"], "Test PC");
+
+    // A new account cannot share yet.
+    let payload = bench_fixture("limits.json");
+    let early = launcher.post("/api/v1/bench", payload.clone()).await;
+    assert_eq!((early.status, early.code()), (StatusCode::FORBIDDEN, "account-age"));
+    sqlx::query("UPDATE users SET created_at = now() - interval '8 days'").execute(&env.state.db).await.unwrap();
+
+    let ok = launcher.post("/api/v1/bench", payload.clone()).await;
+    assert_eq!(ok.status, StatusCode::CREATED, "{}", ok.body);
+    assert_eq!(ok.body["row"]["level"], "none");
+    assert_eq!(ok.body["replaced"], false);
+    // The same setup again replaces it.
+    let again = launcher.post("/api/v1/bench", payload.clone()).await;
+    assert_eq!(again.body["replaced"], true);
+
+    let mut broken = payload.clone();
+    broken["fps"]["bands"] = json!([90, 0, 0, 0, 0, 0]);
+    assert_eq!(launcher.post("/api/v1/bench", broken).await.code(), "bands-sum");
+    let mut dev = payload.clone();
+    dev["ch"] = "dev".into();
+    assert_eq!(launcher.post("/api/v1/bench", dev).await.code(), "channel");
+    // Without a launcher token nothing is taken, even with a browser session.
+    assert_eq!(browser.post("/api/v1/bench", payload.clone()).await.status, StatusCode::UNAUTHORIZED);
+
+    // Someone else's identical readings are refused.
+    let mut other = verified(env, "10.0.9.2", "copycat", "copycat@example.com").await;
+    sqlx::query("UPDATE users SET created_at = now() - interval '8 days'").execute(&env.state.db).await.unwrap();
+    let other_token = launcher_token(env, &mut other, "10.0.9.2").await;
+    let mut copycat = Client::new(env, "10.0.9.2");
+    copycat.auth = Some(format!("Bearer {other_token}"));
+    assert_eq!(copycat.post("/api/v1/bench", payload.clone()).await.code(), "duplicate");
+    let mut own = payload.clone();
+    own["fps"]["med"] = json!(own["fps"]["med"].as_f64().unwrap() + 0.1);
+    let second = copycat.post("/api/v1/bench", own).await;
+    assert_eq!(second.status, StatusCode::CREATED, "{}", second.body);
+    assert_eq!(second.body["row"]["n"], 2);
+    assert_eq!(second.body["row"]["level"], "early");
+
+    // Everyone reads the aggregate; it has no account in it.
+    let mut anyone = Client::new(env, "10.0.9.3");
+    let agg = anyone.get("/api/v1/bench/aggregate").await;
+    assert_eq!(agg.body["v"], 2);
+    let build = &agg.body["channels"]["release"]["builds"][payload["b"].as_str().unwrap()];
+    assert_eq!(build["version"], payload["bv"]);
+    assert_eq!(build["buckets"][0]["n"], 2);
+    assert!(!agg.body.to_string().contains("benchy"));
+    let etag = agg.headers.get("etag").unwrap().to_str().unwrap().to_owned();
+    let request = anyone.request(Method::GET, "/api/v1/bench/aggregate").header("if-none-match", etag).body(Body::empty()).unwrap();
+    assert_eq!(anyone.send(request).await.status, StatusCode::NOT_MODIFIED);
+
+    // A player removes what they shared; signing out ends the token.
+    assert_eq!(launcher.get("/api/v1/bench/mine").await.body.as_array().unwrap().len(), 1);
+    assert_eq!(launcher.call(Method::DELETE, "/api/v1/bench/mine", None).await.body["removed"], 1);
+    assert_eq!(launcher.call(Method::POST, "/api/v1/launcher/logout", None).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(launcher.get("/api/v1/launcher/me").await.status, StatusCode::UNAUTHORIZED);
+    // Changing the password signs every launcher out.
+    let r = other
+        .post("/api/v1/account/password", json!({ "current_password": "a long enough password", "new_password": "another long password" }))
+        .await;
+    assert!(r.status.is_success(), "{}", r.body);
+    assert_eq!(copycat.get("/api/v1/launcher/me").await.status, StatusCode::UNAUTHORIZED);
 }

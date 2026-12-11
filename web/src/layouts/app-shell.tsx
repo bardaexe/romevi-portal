@@ -11,6 +11,7 @@ import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { PAGE_COLUMN } from '@/lib/layout';
 import { hasRole, useMe } from '@/lib/queries';
+import { PENDING_LAUNCHER } from '@/lib/launcher';
 import type { User } from '@/lib/types';
 
 /*
@@ -272,6 +273,12 @@ export function AppShell() {
   if (!user) {
     const next = location.pathname === '/' ? '' : `?next=${encodeURIComponent(location.pathname + location.search)}`;
     return <Navigate to={`/login${next}`} replace />;
+  }
+  // A launcher sign-in started before a provider sign-in, which returns here.
+  const pending = sessionStorage.getItem(PENDING_LAUNCHER);
+  if (pending) {
+    sessionStorage.removeItem(PENDING_LAUNCHER);
+    return <Navigate to={`/launcher/authorize?${pending}`} replace />;
   }
 
   const list = areas(user);

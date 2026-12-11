@@ -26,6 +26,8 @@ pub struct Inner {
     /// For OAuth providers. Short timeouts, no redirects followed.
     pub http: reqwest::Client,
     pub server_list: ListCache,
+    /// The benchmark aggregate as served.
+    pub bench: crate::routes::bench::Cache,
 }
 
 impl Deref for AppState {
@@ -71,6 +73,7 @@ impl AppState {
             limits: Limits::new(),
             mailer,
             server_list: ListCache::default(),
+            bench: Default::default(),
             config,
             db: db.clone(),
         });

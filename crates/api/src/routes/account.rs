@@ -126,6 +126,7 @@ async fn change_password(
         .bind(user.session_id)
         .execute(&mut *tx)
         .await?;
+    sqlx::query("DELETE FROM launcher_tokens WHERE user_id = $1").bind(user.id).execute(&mut *tx).await?;
     tx.commit().await?;
     session::audit(&state, Some(user.id), Some(ip), "password.changed", json!({})).await;
     Ok(StatusCode::NO_CONTENT)
@@ -196,6 +197,8 @@ async fn end_other_sessions(State(state): State<AppState>, Auth(user): Auth) -> 
         .bind(user.session_id)
         .execute(&state.db)
         .await?;
+    // Signing out everywhere else includes launchers.
+    sqlx::query("DELETE FROM launcher_tokens WHERE user_id = $1").bind(user.id).execute(&state.db).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

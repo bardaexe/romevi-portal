@@ -17,6 +17,9 @@ pub enum ApiError {
     Denied(&'static str, String),
     #[error("{0}")]
     Forbidden(&'static str),
+    /// Refused for a reason the client acts on (403 with a specific code).
+    #[error("{1}")]
+    Refused(&'static str, String),
     #[error("not found")]
     NotFound,
     #[error("{1}")]
@@ -44,6 +47,10 @@ impl ApiError {
         Self::Denied(code, message.into())
     }
 
+    pub fn refused(code: &'static str, message: impl Into<String>) -> Self {
+        Self::Refused(code, message.into())
+    }
+
     pub fn conflict(code: &'static str, message: impl Into<String>) -> Self {
         Self::Conflict(code, message.into())
     }
@@ -54,6 +61,7 @@ impl ApiError {
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized"),
             Self::Denied(code, _) => (StatusCode::UNAUTHORIZED, code),
             Self::Forbidden(_) => (StatusCode::FORBIDDEN, "forbidden"),
+            Self::Refused(code, _) => (StatusCode::FORBIDDEN, code),
             Self::NotFound => (StatusCode::NOT_FOUND, "not_found"),
             Self::Conflict(code, _) => (StatusCode::CONFLICT, code),
             Self::PlanLimit(_) => (StatusCode::PAYMENT_REQUIRED, "plan_limit"),

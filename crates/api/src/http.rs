@@ -66,12 +66,18 @@ pub async fn client_ip(State(state): State<AppState>, mut request: Request, next
 /// grants. When the browser says where the request came from (`Origin`, `Sec-Fetch-Site`),
 /// that must be the portal too. Session cookies are `SameSite=Lax` on top of this.
 ///
-/// Game servers and release tooling authenticate with a header credential, not a cookie, so
-/// they cannot be forged this way and are exempt.
+/// Game servers, release tooling and the launcher authenticate with a header credential, not a
+/// cookie, so they cannot be forged this way and are exempt. The launcher's code exchange
+/// carries no credential at all; it is useless without the verifier only the launcher holds.
 pub async fn csrf(State(state): State<AppState>, request: Request, next: Next) -> Response {
     let safe = matches!(*request.method(), Method::GET | Method::HEAD | Method::OPTIONS);
     let path = request.uri().path();
-    let exempt = path.starts_with("/api/v1/game/") || path.starts_with("/api/v1/releases");
+    let launcher = crate::routes::launcher::bearer(request.headers()).is_some()
+        && (path.starts_with("/api/v1/launcher/") || path.starts_with("/api/v1/bench"));
+    let exempt = path.starts_with("/api/v1/game/")
+        || path.starts_with("/api/v1/releases")
+        || path == "/api/v1/launcher/token"
+        || launcher;
     if !safe && !exempt
         && let Err(e) = check_csrf(&state, request.headers()) {
             return e.into_response();

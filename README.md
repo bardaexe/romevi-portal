@@ -2,8 +2,8 @@
 
 The website and API where ROME VI players and server owners manage their account, servers,
 license keys, protected scripts (assets), subscription, downloads and support tickets. The
-launcher and game servers use the same API: the launcher for the server list, servers for their
-license.
+launcher and game servers use the same API: the launcher to sign in, for the server list and the
+community benchmark, servers for their license.
 
 | Folder | What it is |
 | --- | --- |
@@ -12,7 +12,7 @@ license.
 | `migrations` | The database schema, applied by the API on start. |
 | `web` | The portal website: React, TypeScript, Tailwind, Base UI. A static build. |
 | `deploy` | Dockerfiles, `docker-compose.yml`, Caddyfile and `.env.example`. |
-| `docs` | [API](docs/api.md), [security design](docs/security.md), [deployment](docs/deploy.md). |
+| `docs` | [API](docs/api.md), [community benchmark](docs/bench.md), [security design](docs/security.md), [deployment](docs/deploy.md). |
 
 ## Design
 

@@ -37,6 +37,8 @@ pub struct Limits {
     pub uploads: DefaultKeyedRateLimiter<uuid::Uuid>,
     /// Support messages, by user.
     pub support: DefaultKeyedRateLimiter<uuid::Uuid>,
+    /// Benchmark sessions shared, by user.
+    pub bench: DefaultKeyedRateLimiter<uuid::Uuid>,
 }
 
 impl Limits {
@@ -50,6 +52,7 @@ impl Limits {
             game: RateLimiter::keyed(quota(Duration::from_secs(1), 30)),
             uploads: RateLimiter::keyed(quota(Duration::from_secs(120), 10)),
             support: RateLimiter::keyed(quota(Duration::from_secs(30), 5)),
+            bench: RateLimiter::keyed(quota(Duration::from_secs(60), 10)),
         }
     }
 
@@ -63,6 +66,7 @@ impl Limits {
         self.game.retain_recent();
         self.uploads.retain_recent();
         self.support.retain_recent();
+        self.bench.retain_recent();
     }
 }
 

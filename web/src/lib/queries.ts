@@ -10,6 +10,8 @@ import type {
   Release,
   Server,
   SessionInfo,
+  LauncherSignIn,
+  BenchSession,
   Subscription,
   Ticket,
   TicketDetail,
@@ -31,6 +33,8 @@ export const keys = {
   staffTickets: (status: string) => ['staff-tickets', status] as const,
   identities: ['identities'] as const,
   sessions: ['sessions'] as const,
+  launchers: ['launchers'] as const,
+  bench: ['bench-mine'] as const,
   adminUsers: (q: string) => ['admin-users', q] as const,
   publicServers: ['public-servers'] as const,
   publicStats: ['public-stats'] as const,
@@ -115,6 +119,14 @@ export function useIdentities() {
 
 export function useSessions() {
   return useQuery({ queryKey: keys.sessions, queryFn: ({ signal }) => api.get<SessionInfo[]>('/account/sessions', signal) });
+}
+
+export function useLaunchers() {
+  return useQuery({ queryKey: keys.launchers, queryFn: ({ signal }) => api.get<LauncherSignIn[]>('/launcher/signins', signal) });
+}
+
+export function useBenchSessions() {
+  return useQuery({ queryKey: keys.bench, queryFn: ({ signal }) => api.get<BenchSession[]>('/bench/mine', signal) });
 }
 
 export function useAdminUsers(q: string) {

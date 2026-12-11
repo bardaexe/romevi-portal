@@ -1,9 +1,11 @@
 pub mod account;
 pub mod admin;
 pub mod assets;
+pub mod bench;
 pub mod auth;
 pub mod downloads;
 pub mod game;
+pub mod launcher;
 pub mod oauth;
 pub mod plans;
 pub mod public;

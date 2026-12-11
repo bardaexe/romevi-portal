@@ -11,7 +11,7 @@ import { Field, Input } from '@/components/ui/input';
 import { PageHeader } from '@/layouts/app-shell';
 import { api, ApiError, navigateToApi } from '@/lib/api';
 import { ago, date, device } from '@/lib/format';
-import { keys, useIdentities, useMe, useProviders, useSessions } from '@/lib/queries';
+import { keys, useBenchSessions, useIdentities, useLaunchers, useMe, useProviders, useSessions } from '@/lib/queries';
 import type { User } from '@/lib/types';
 import { useTitle } from '@/lib/use-title';
 import { emailError, passwordError } from '@/lib/validate';
@@ -240,6 +240,64 @@ function Sessions() {
   );
 }
 
+function Launchers() {
+  const queryClient = useQueryClient();
+  const launchers = useLaunchers();
+  const end = useMutation({
+    mutationFn: (id: string) => api.delete(`/launcher/signins/${id}`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.launchers }),
+  });
+  const list = launchers.data ?? [];
+  return (
+    <Group title="Launchers" description="ROME VI launchers signed in to your account. Changing your password signs them all out.">
+      {list.length === 0 && <Row label="None" hint="Sign in from the launcher's Account settings." />}
+      {list.map((l) => (
+        <Row key={l.id} label={l.device ?? 'Launcher'} hint={<span className="tabular-nums">signed in {date(l.created_at)} · active {ago(l.last_seen_at)}</span>}>
+          <Button size="sm" variant="ghost" loading={end.isPending && end.variables === l.id} onClick={() => end.mutate(l.id)}>
+            Sign out
+          </Button>
+        </Row>
+      ))}
+    </Group>
+  );
+}
+
+function BenchSessions() {
+  const queryClient = useQueryClient();
+  const sessions = useBenchSessions();
+  const [open, setOpen] = useState(false);
+  const remove = useMutation({
+    mutationFn: () => api.delete<{ removed: number }>('/bench/mine'),
+    onSuccess: (r) => {
+      queryClient.invalidateQueries({ queryKey: keys.bench });
+      setOpen(false);
+      toast.success(`Removed ${r.removed} shared ${r.removed === 1 ? 'session' : 'sessions'}.`);
+    },
+  });
+  const count = sessions.data?.length ?? 0;
+  const latest = sessions.data?.[0];
+  return (
+    <Group title="Benchmark" description="Play sessions you shared from the launcher. They count, without your name, in the published numbers.">
+      <Row label={`${count} shared ${count === 1 ? 'session' : 'sessions'}`} hint={latest ? `Latest ${ago(latest.created_at)}` : undefined}>
+        {count > 0 && (
+          <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>
+            Remove all
+          </Button>
+        )}
+      </Row>
+      <Confirm
+        open={open}
+        onOpenChange={setOpen}
+        title="Remove your shared sessions?"
+        description="They leave the published numbers at the next update. You can share new sessions later."
+        confirmLabel="Remove"
+        loading={remove.isPending}
+        onConfirm={() => remove.mutate()}
+      />
+    </Group>
+  );
+}
+
 function DeleteAccount({ user }: { user: User }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -313,6 +371,8 @@ export function AccountPage() {
         <Password user={user} />
         <Linked user={user} />
         <Sessions />
+        <Launchers />
+        <BenchSessions />
         <DeleteAccount user={user} />
       </FlatGroups>
     </>
