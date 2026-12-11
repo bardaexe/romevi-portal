@@ -21,8 +21,8 @@ import { useTitle } from '@/lib/use-title';
 function Stat({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <dt className="text-xs text-muted">{label}</dt>
-      <dd className="tabular mt-1 truncate text-sm">{children}</dd>
+      <dt className="text-caption text-fg-3">{label}</dt>
+      <dd className="tabular-nums mt-1 truncate text-body">{children}</dd>
     </div>
   );
 }
@@ -34,8 +34,8 @@ export function ServerPage() {
   if (server.isPending) return <Skeleton className="h-96 w-full" />;
   if (server.isError || !server.data) {
     return (
-      <p className="text-muted">
-        This server does not exist or is not yours. <Link to="/servers" className="text-accent">Back to servers</Link>
+      <p className="text-fg-3">
+        This server does not exist or is not yours. <Link to="/servers" className="text-accent-fg">Back to servers</Link>
       </p>
     );
   }
@@ -88,7 +88,7 @@ function ServerView({ server }: { server: Server }) {
 
   return (
     <>
-      <Link to="/servers" className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted hover:text-fg">
+      <Link to="/servers" className="mb-6 inline-flex items-center gap-1.5 text-body text-fg-3 hover:text-fg">
         <ArrowLeft className="size-4" /> Servers
       </Link>
       <div className="mb-8 flex flex-wrap items-center gap-3">
@@ -137,10 +137,10 @@ function ServerView({ server }: { server: Server }) {
           <Card>
             <CardHeader title="License key" description={`Rotated ${ago(server.license_rotated_at)}`} />
             <CardBody className="flex flex-col gap-4">
-              <div className="flex items-center gap-2 rounded-lg border border-line bg-bg px-3 py-2 font-mono text-[13px] text-muted">
+              <div className="flex items-center gap-2 rounded-lg border border-line bg-page px-3 py-2 font-mono text-secondary text-fg-3">
                 <KeyRound className="size-3.5 shrink-0" /> {server.license_prefix}
               </div>
-              <p className="text-[13px] leading-relaxed text-muted">
+              <p className="text-secondary leading-relaxed text-fg-3">
                 The full key was shown once, when it was made. Rotating makes a new one and stops the old one at once.
               </p>
               <Button onClick={() => setRotating(true)}>
@@ -150,28 +150,28 @@ function ServerView({ server }: { server: Server }) {
           </Card>
 
           <Card>
-            <CardHeader title="Assets on this server" action={<Link to="/assets" className="text-[13px] text-muted hover:text-fg">Manage</Link>} />
+            <CardHeader title="Assets on this server" action={<Link to="/assets" className="text-secondary text-fg-3 hover:text-fg">Manage</Link>} />
             <CardBody>
               {assigned.length ? (
                 <ul className="flex flex-col gap-2">
                   {assigned.map((a) => (
                     <li key={a.id}>
-                      <Link to={`/assets/${a.id}`} className="flex items-center gap-2 text-sm hover:text-accent">
-                        <Package className="size-4 text-muted" /> {a.name}
-                        {a.latest_version && <span className="text-xs text-faint">v{a.latest_version}</span>}
+                      <Link to={`/assets/${a.id}`} className="flex items-center gap-2 text-body hover:text-accent-fg">
+                        <Package className="size-4 text-fg-3" /> {a.name}
+                        {a.latest_version && <span className="text-caption text-fg-4">v{a.latest_version}</span>}
                       </Link>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="text-[13px] text-muted">None yet. Assign assets from their page.</p>
+                <p className="text-secondary text-fg-3">None yet. Assign assets from their page.</p>
               )}
             </CardBody>
           </Card>
 
           <Card>
             <CardHeader title="Running it" />
-            <CardBody className="flex flex-col gap-3 text-[13px] text-muted">
+            <CardBody className="flex flex-col gap-3 text-secondary text-fg-3">
               <p>
                 In <code className="font-mono text-fg">server.cfg</code>, set the key and the portal; the server reports itself and keeps the license while it runs.
               </p>

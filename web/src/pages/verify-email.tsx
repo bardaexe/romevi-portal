@@ -30,10 +30,10 @@ export function VerifyEmailPage() {
   if (verify.isSuccess) {
     return (
       <AuthCard title="Email confirmed">
-        <p className="flex gap-3 text-sm text-muted">
+        <p className="flex gap-3 text-body text-fg-3">
           <CircleCheck className="size-5 shrink-0 text-ok" /> You can now create servers and assets.
         </p>
-        <Link to="/" className="mt-6 block text-center text-sm font-medium text-accent hover:text-accent-strong">
+        <Link to="/" className="mt-6 block text-center text-body font-medium text-accent-fg hover:text-accent-hover">
           Go to the portal
         </Link>
       </AuthCard>
@@ -42,11 +42,11 @@ export function VerifyEmailPage() {
   if (verify.isError || !token) {
     return (
       <AuthCard title="This link did not work">
-        <p className="flex gap-3 text-sm text-muted">
-          <CircleX className="size-5 shrink-0 text-danger" />
+        <p className="flex gap-3 text-body text-fg-3">
+          <CircleX className="size-5 shrink-0 text-bad" />
           {verify.error?.message ?? 'The link is incomplete.'} Sign in and ask for a new one from the banner at the top.
         </p>
-        <Link to="/" className="mt-6 block text-center text-sm font-medium text-accent hover:text-accent-strong">
+        <Link to="/" className="mt-6 block text-center text-body font-medium text-accent-fg hover:text-accent-hover">
           Go to the portal
         </Link>
       </AuthCard>
@@ -54,7 +54,7 @@ export function VerifyEmailPage() {
   }
   return (
     <AuthCard title="Confirming your email">
-      <Spinner className="text-muted" />
+      <Spinner className="text-fg-3" />
     </AuthCard>
   );
 }

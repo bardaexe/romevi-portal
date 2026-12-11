@@ -14,7 +14,7 @@ export function CopyButton({ value, label = 'Copy', className }: { value: string
     <button
       type="button"
       aria-label={label}
-      className={cn('pressable grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-white/6 hover:text-fg', className)}
+      className={cn('pressable grid size-8 shrink-0 place-items-center rounded-md text-fg-3 hover:bg-fill-2 hover:text-fg', className)}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(value);
@@ -36,8 +36,8 @@ export function CopyButton({ value, label = 'Copy', className }: { value: string
 /** A secret or a command in a mono box, with a copy button. */
 export function CodeLine({ value, masked = false }: { value: string; masked?: boolean }) {
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-line-strong bg-bg py-1 pr-1 pl-3">
-      <code className={cn('min-w-0 flex-1 truncate font-mono text-[13px]', masked && 'blur-[3px] hover:blur-none transition-[filter] duration-200')}>{value}</code>
+    <div className="flex items-center gap-2 rounded-md border border-line bg-fill-1 py-0.5 pr-0.5 pl-3">
+      <code className={cn('min-w-0 flex-1 truncate font-mono text-secondary text-fg', masked && 'blur-[3px] hover:blur-none transition-[filter] duration-200')}>{value}</code>
       <CopyButton value={value} />
     </div>
   );

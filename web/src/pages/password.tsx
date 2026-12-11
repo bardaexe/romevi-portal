@@ -17,13 +17,13 @@ export function ForgotPasswordPage() {
   if (send.isSuccess) {
     return (
       <AuthCard title="Check your inbox">
-        <div className="flex gap-3 text-sm leading-relaxed text-muted">
-          <MailCheck className="mt-0.5 size-5 shrink-0 text-accent" />
+        <div className="flex gap-3 text-body leading-relaxed text-fg-3">
+          <MailCheck className="mt-0.5 size-5 shrink-0 text-accent-fg" />
           <p>
             If an account uses <span className="text-fg">{email}</span>, a reset link is on its way. It works once and expires in an hour.
           </p>
         </div>
-        <Link to="/login" className="mt-6 block text-center text-sm text-muted hover:text-fg">
+        <Link to="/login" className="mt-6 block text-center text-body text-fg-3 hover:text-fg">
           Back to sign in
         </Link>
       </AuthCard>
@@ -43,7 +43,7 @@ export function ForgotPasswordPage() {
           Send reset link
         </Button>
       </form>
-      <Link to="/login" className="mt-6 block text-center text-sm text-muted hover:text-fg">
+      <Link to="/login" className="mt-6 block text-center text-body text-fg-3 hover:text-fg">
         Back to sign in
       </Link>
     </AuthCard>
@@ -76,7 +76,7 @@ export function ResetPasswordPage() {
   if (!token) {
     return (
       <AuthCard title="Link incomplete" subtitle="Open the link from the email again, or ask for a new one.">
-        <Link to="/forgot-password" className="text-sm text-accent hover:text-accent-strong">
+        <Link to="/forgot-password" className="text-body text-accent-fg hover:text-accent-hover">
           Send a new link
         </Link>
       </AuthCard>

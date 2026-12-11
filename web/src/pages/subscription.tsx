@@ -37,16 +37,16 @@ export function SubscriptionPage() {
           <Meter label="Servers" used={usage.servers} max={plan.max_servers} />
           <Meter label="Assets" used={usage.assets} max={plan.max_assets} />
           <div>
-            <div className="mb-2 flex items-baseline justify-between text-sm">
-              <span className="text-muted">Player slots</span>
-              <span className="tabular">{plan.max_slots ?? '∞'} <span className="text-faint">per server</span></span>
+            <div className="mb-2 flex items-baseline justify-between text-body">
+              <span className="text-fg-3">Player slots</span>
+              <span className="tabular-nums">{plan.max_slots ?? '∞'} <span className="text-fg-4">per server</span></span>
             </div>
-            <p className="text-xs text-muted">{usage.online_servers} of your servers online now · {bytes(usage.asset_bytes)} of assets stored</p>
+            <p className="text-caption text-fg-3">{usage.online_servers} of your servers online now · {bytes(usage.asset_bytes)} of assets stored</p>
           </div>
         </CardBody>
       </Card>
 
-      <h2 className="mb-4 text-[15px] font-semibold">Plans</h2>
+      <h2 className="mb-4 text-lead font-semibold">Plans</h2>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {(plans.data ?? []).map((p) => {
           const current = p.id === plan.id;
@@ -58,11 +58,11 @@ export function SubscriptionPage() {
               </div>
               <div className="mt-3 text-2xl font-semibold tracking-tight">
                 {price(p.price_cents)}
-                {p.price_cents > 0 && <span className="text-sm font-normal text-muted"> / month</span>}
+                {p.price_cents > 0 && <span className="text-body font-normal text-fg-3"> / month</span>}
               </div>
               <ul className="mt-5 flex flex-1 flex-col gap-2.5">
                 {features(p).map((f) => (
-                  <li key={f} className="flex gap-2 text-[13px] text-fg/85">
+                  <li key={f} className="flex gap-2 text-secondary text-fg/85">
                     <Check className="mt-0.5 size-3.5 shrink-0 text-ok" /> {f}
                   </li>
                 ))}
@@ -74,7 +74,7 @@ export function SubscriptionPage() {
           );
         })}
       </div>
-      <p className="mt-6 text-[13px] text-muted">Paid plans open soon. Until then, support can move you to another plan.</p>
+      <p className="mt-6 text-secondary text-fg-3">Paid plans open soon. Until then, support can move you to another plan.</p>
     </>
   );
 }

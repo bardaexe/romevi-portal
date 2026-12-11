@@ -23,8 +23,8 @@ export function AssetPage() {
   if (asset.isPending) return <Skeleton className="h-96 w-full" />;
   if (asset.isError || !asset.data) {
     return (
-      <p className="text-muted">
-        This asset does not exist or is not yours. <Link to="/assets" className="text-accent">Back to assets</Link>
+      <p className="text-fg-3">
+        This asset does not exist or is not yours. <Link to="/assets" className="text-accent-fg">Back to assets</Link>
       </p>
     );
   }
@@ -69,24 +69,24 @@ function Dropzone({ assetId, maxBytes }: { assetId: string; maxBytes: number | n
         if (!busy) pick(e.dataTransfer.files[0]);
       }}
       className={cn(
-        'relative flex flex-col items-center rounded-xl border border-dashed px-6 py-10 text-center transition-[border-color,background-color] duration-150',
-        over ? 'border-accent bg-accent-soft' : 'border-line-strong bg-bg/40',
+        'relative flex flex-col items-center rounded-lg border border-dashed px-6 py-10 text-center transition-[border-color,background-color] duration-150',
+        over ? 'border-accent bg-accent-soft' : 'border-line-2 bg-page/40',
       )}
     >
-      <div className="mb-3 grid size-10 place-items-center rounded-xl bg-raised text-muted">
+      <div className="mb-3 grid size-10 place-items-center rounded-lg bg-fill-2 text-fg-3">
         <Upload className="size-5" />
       </div>
       {busy ? (
         <>
-          <p className="text-sm font-medium">{progress !== null && progress < 1 ? 'Uploading' : 'Obfuscating and encrypting'}</p>
-          <div className="mt-3 h-1.5 w-56 overflow-hidden rounded-full bg-white/6">
+          <p className="text-body font-medium">{progress !== null && progress < 1 ? 'Uploading' : 'Obfuscating and encrypting'}</p>
+          <div className="mt-3 h-1.5 w-56 overflow-hidden rounded-full bg-fill-2">
             <div className="h-full origin-left rounded-full bg-accent transition-transform duration-200 ease-out" style={{ transform: `scaleX(${progress ?? 0})` }} />
           </div>
         </>
       ) : (
         <>
-          <p className="text-sm font-medium">Drop the resource zip here</p>
-          <p className="mt-1 text-[13px] text-muted">
+          <p className="text-body font-medium">Drop the resource zip here</p>
+          <p className="mt-1 text-secondary text-fg-3">
             With its fxmanifest.lua{maxBytes !== null && <>, up to {bytes(maxBytes)}</>}. Each upload is a new version.
           </p>
           <Button className="mt-4" size="sm" onClick={() => input.current?.click()}>
@@ -113,21 +113,21 @@ function VersionRow({ v, latest }: { v: AssetVersion; latest: boolean }) {
   const lua = v.files.filter((f) => f.obfuscated).length;
   return (
     <li className="border-b border-line last:border-0">
-      <button className="flex w-full items-center gap-3 px-5 py-3 text-left transition-colors duration-150 hover:bg-white/[0.02]" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span className="font-mono text-sm font-medium">v{v.version}</span>
+      <button className="flex w-full items-center gap-3 px-5 py-3 text-left transition-colors duration-150 hover:bg-fill-1" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <span className="font-mono text-body font-medium">v{v.version}</span>
         {latest && <Badge tone="ok">Live</Badge>}
-        <span className="tabular flex-1 truncate text-[13px] text-muted">
+        <span className="tabular-nums flex-1 truncate text-secondary text-fg-3">
           {v.files.length} files · {lua} obfuscated · {bytes(v.size)} · {ago(v.created_at)}
         </span>
       </button>
       {open && (
         <ul className="max-h-72 overflow-y-auto px-5 pb-3">
           {v.files.map((f) => (
-            <li key={f.path} className="flex items-center gap-2 py-1 text-[13px]">
-              {f.obfuscated ? <FileCode2 className="size-3.5 text-accent" /> : <FileText className="size-3.5 text-faint" />}
+            <li key={f.path} className="flex items-center gap-2 py-1 text-secondary">
+              {f.obfuscated ? <FileCode2 className="size-3.5 text-accent-fg" /> : <FileText className="size-3.5 text-fg-4" />}
               <span className="min-w-0 flex-1 truncate font-mono text-fg/85">{f.path}</span>
-              {f.obfuscated && <Lock className="size-3 text-accent/70" aria-label="Obfuscated" />}
-              <span className="tabular text-faint">{bytes(f.size)}</span>
+              {f.obfuscated && <Lock className="size-3 text-accent-fg/70" aria-label="Obfuscated" />}
+              <span className="tabular-nums text-fg-4">{bytes(f.size)}</span>
             </li>
           ))}
         </ul>
@@ -166,12 +166,12 @@ function AssetView({ asset }: { asset: AssetDetail }) {
 
   return (
     <>
-      <Link to="/assets" className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted hover:text-fg">
+      <Link to="/assets" className="mb-6 inline-flex items-center gap-1.5 text-body text-fg-3 hover:text-fg">
         <ArrowLeft className="size-4" /> Assets
       </Link>
       <div className="mb-8">
         <h1 className="font-mono text-2xl font-semibold tracking-tight">{asset.name}</h1>
-        {asset.description && <p className="mt-1.5 max-w-2xl text-sm text-muted">{asset.description}</p>}
+        {asset.description && <p className="mt-1.5 max-w-2xl text-body text-fg-3">{asset.description}</p>}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
@@ -187,7 +187,7 @@ function AssetView({ asset }: { asset: AssetDetail }) {
               </ul>
             ) : (
               <CardBody>
-                <p className="text-[13px] text-muted">Nothing uploaded yet.</p>
+                <p className="text-secondary text-fg-3">Nothing uploaded yet.</p>
               </CardBody>
             )}
           </Card>
@@ -199,19 +199,19 @@ function AssetView({ asset }: { asset: AssetDetail }) {
             <CardBody className="flex flex-col gap-1">
               {servers.data?.length ? (
                 servers.data.map((s) => (
-                  <label key={s.id} className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 hover:bg-white/[0.03]">
+                  <label key={s.id} className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 hover:bg-fill-1">
                     <Checkbox
                       label={s.name}
                       checked={selected.includes(s.id)}
                       onCheckedChange={(on) => setSelected((list) => (on ? [...list, s.id] : list.filter((x) => x !== s.id)))}
                     />
-                    <span className="min-w-0 flex-1 truncate text-sm">{s.name}</span>
+                    <span className="min-w-0 flex-1 truncate text-body">{s.name}</span>
                     <LiveDot live={s.online} />
                   </label>
                 ))
               ) : (
-                <p className="text-[13px] text-muted">
-                  <Link to="/servers" className="text-accent">Create a server</Link> first.
+                <p className="text-secondary text-fg-3">
+                  <Link to="/servers" className="text-accent-fg">Create a server</Link> first.
                 </p>
               )}
               {!!servers.data?.length && (
@@ -223,10 +223,10 @@ function AssetView({ asset }: { asset: AssetDetail }) {
           </Card>
           <Card>
             <CardHeader title="How it is protected" />
-            <CardBody className="flex flex-col gap-2 text-[13px] leading-relaxed text-muted">
+            <CardBody className="flex flex-col gap-2 text-secondary leading-relaxed text-fg-3">
               <p>Lua files are obfuscated: local names, strings and layout are gone, behaviour is the same.</p>
               <p>The package is encrypted with its own key. A server gets that key only while it holds its license, sealed to a key the server makes for that one request.</p>
-              <p className="text-faint">Client scripts still run on players' machines, so obfuscation makes them hard to reuse, not impossible to read.</p>
+              <p className="text-fg-4">Client scripts still run on players' machines, so obfuscation makes them hard to reuse, not impossible to read.</p>
             </CardBody>
           </Card>
           <Button variant="danger" onClick={() => setDeleting(true)}>

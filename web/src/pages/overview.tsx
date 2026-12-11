@@ -1,35 +1,36 @@
 import NumberFlow from '@number-flow/react';
-import { ArrowRight, Download, Globe, Package, Server } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { Card, CardHeader } from '@/components/ui/card';
+import { buttonClass } from '@/components/ui/button';
+import { Group } from '@/components/ui/group';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/layouts/app-shell';
 import { useAssets, useMe, usePublicStats, useServers, useSubscription } from '@/lib/queries';
 import { useTitle } from '@/lib/use-title';
 import { ServerRow } from './servers';
 
-function Tile({ label, value, sub, to }: { label: string; value: number | undefined; sub: ReactNode; to: string }) {
+/** One figure of the stats row, as the launcher's hero stats: a number over a small label. */
+function Stat({ value, label, of }: { value: number | undefined; label: string; of?: ReactNode }) {
   return (
-    <Link to={to} className="group rounded-xl border border-line bg-surface p-5 transition-colors duration-150 hover:border-line-strong">
-      <div className="text-[13px] text-muted">{label}</div>
-      <div className="mt-2 text-3xl font-semibold tracking-tight">{value === undefined ? <Skeleton className="h-9 w-12" /> : <NumberFlow value={value} />}</div>
-      <div className="mt-1 text-[13px] text-faint">{sub}</div>
-    </Link>
+    <div className="min-w-0 px-[22px] first:pl-0 last:pr-0">
+      <div className="text-[20px] leading-[24px] font-semibold text-fg tabular-nums">
+        {value === undefined ? <Skeleton className="h-6 w-10" /> : <NumberFlow value={value} />}
+        {of !== undefined && value !== undefined && <span className="text-[14px] font-medium text-fg-4">{of}</span>}
+      </div>
+      <div className="mt-0.5 truncate text-[12.5px] text-fg-3">{label}</div>
+    </div>
   );
 }
 
-function Shortcut({ to, icon: Icon, title, text }: { to: string; icon: typeof Server; title: string; text: string }) {
+function Shortcut({ to, title, text }: { to: string; title: string; text: string }) {
   return (
-    <Link to={to} className="group flex items-center gap-4 rounded-xl border border-line bg-surface p-4 transition-colors duration-150 hover:border-line-strong">
-      <div className="grid size-10 place-items-center rounded-lg bg-raised text-muted transition-colors group-hover:text-accent">
-        <Icon className="size-5" strokeWidth={1.75} />
-      </div>
+    <Link to={to} className="group flex min-h-16 items-center gap-6 px-4 py-3 transition-colors duration-150 hover:bg-fill-1">
       <div className="min-w-0 flex-1">
-        <div className="text-sm font-medium">{title}</div>
-        <div className="truncate text-[13px] text-muted">{text}</div>
+        <div className="text-body text-fg">{title}</div>
+        <div className="mt-0.5 text-secondary text-fg-3">{text}</div>
       </div>
-      <ArrowRight className="size-4 text-faint transition-transform duration-200 ease-out group-hover:translate-x-0.5 group-hover:text-muted" />
+      <ChevronRight className="size-4 text-fg-4 transition-colors group-hover:text-fg-3" />
     </Link>
   );
 }
@@ -43,40 +44,48 @@ export function OverviewPage() {
   const network = usePublicStats();
   const online = servers.data?.filter((s) => s.online) ?? [];
   const players = online.reduce((n, s) => n + (s.players ?? 0), 0);
+  const maxServers = sub.data?.plan.max_servers;
+  const maxAssets = sub.data?.plan.max_assets;
 
   return (
     <>
       <PageHeader title={`Hey, ${me?.nickname ?? ''}`} description="Your servers, assets and plan at a glance." />
-      <div className="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Tile label="Servers online" value={servers.data ? online.length : undefined} sub={`of ${servers.data?.length ?? 0} · plan allows ${sub.data?.plan.max_servers ?? '∞'}`} to="/servers" />
-        <Tile label="Players on your servers" value={servers.data ? players : undefined} sub="right now" to="/servers" />
-        <Tile label="Protected assets" value={assets.data?.length} sub={`plan allows ${sub.data?.plan.max_assets ?? '∞'}`} to="/assets" />
-        <Tile label="Players on LeonidaMP" value={network.data?.players} sub={`on ${network.data?.servers ?? 0} servers`} to="/browse" />
+      <div className="mb-10 flex flex-wrap gap-y-4 divide-x divide-white/20">
+        <Stat value={servers.data ? online.length : undefined} of={maxServers != null ? `/${maxServers}` : undefined} label="Servers online" />
+        <Stat value={servers.data ? players : undefined} label="Players on your servers" />
+        <Stat value={assets.data?.length} of={maxAssets != null ? `/${maxAssets}` : undefined} label="Protected assets" />
+        <Stat value={network.data?.players} label={`On LeonidaMP · ${network.data?.servers ?? 0} servers`} />
       </div>
-      <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-        <Card className="overflow-hidden">
-          <CardHeader title="Your servers" action={<Link to="/servers" className="text-[13px] text-muted hover:text-fg">All servers</Link>} />
+      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <Group
+          title="Your servers"
+          action={
+            <Link to="/servers" className={buttonClass({ variant: 'ghost', size: 'sm' })}>
+              All servers
+            </Link>
+          }
+        >
           {servers.isPending ? (
-            <div className="p-5">
+            <div className="p-4">
               <Skeleton className="h-12 w-full" />
             </div>
           ) : servers.data?.length ? (
-            <div className="divide-y divide-line">
-              {servers.data.slice(0, 5).map((s) => (
-                <ServerRow key={s.id} server={s} />
-              ))}
-            </div>
+            servers.data.slice(0, 5).map((s) => <ServerRow key={s.id} server={s} />)
           ) : (
-            <p className="px-5 py-6 text-sm text-muted">
-              No servers yet. <Link to="/servers" className="text-accent hover:text-accent-strong">Create one</Link> to get a license key.
+            <p className="px-4 py-5 text-body text-fg-3">
+              No servers yet.{' '}
+              <Link to="/servers" className="text-accent-fg hover:underline">
+                Create one
+              </Link>{' '}
+              to get a license key.
             </p>
           )}
-        </Card>
-        <div className="flex flex-col gap-3">
-          <Shortcut to="/downloads" icon={Download} title="Get the launcher" text="Play, and keep builds up to date" />
-          <Shortcut to="/assets" icon={Package} title="Protect a script" text="Obfuscated, encrypted, yours only" />
-          <Shortcut to="/browse" icon={Globe} title="Browse servers" text="Everything online right now" />
-        </div>
+        </Group>
+        <Group title="Shortcuts">
+          <Shortcut to="/downloads" title="Get the launcher" text="Play, and keep builds up to date" />
+          <Shortcut to="/assets" title="Protect a script" text="Encrypted, and only for your servers" />
+          <Shortcut to="/browse" title="Browse servers" text="Everything online right now" />
+        </Group>
       </div>
     </>
   );

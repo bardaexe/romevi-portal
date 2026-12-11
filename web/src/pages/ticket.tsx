@@ -38,18 +38,18 @@ export function TicketPage() {
   const close = useMutation({ mutationFn: () => api.post<TicketDetail>(`/support/tickets/${id}/close`), onSuccess: done });
 
   if (ticket.isPending) return <Skeleton className="h-96 w-full" />;
-  if (!ticket.data) return <p className="text-muted">This ticket does not exist.</p>;
+  if (!ticket.data) return <p className="text-fg-3">This ticket does not exist.</p>;
   const t = ticket.data;
   const staff = hasRole(me, 'support');
   const mine = me?.username === t.username;
 
   return (
     <div className="mx-auto max-w-3xl">
-      <Link to={staff && !mine ? '/staff/tickets' : '/support'} className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted hover:text-fg">
+      <Link to={staff && !mine ? '/staff/tickets' : '/support'} className="mb-6 inline-flex items-center gap-1.5 text-body text-fg-3 hover:text-fg">
         <ArrowLeft className="size-4" /> {staff && !mine ? 'Support queue' : 'Support'}
       </Link>
       <div className="mb-6 flex flex-wrap items-center gap-3">
-        <span className="font-mono text-sm text-faint">#{t.number}</span>
+        <span className="font-mono text-body text-fg-4">#{t.number}</span>
         <h1 className="text-xl font-semibold tracking-tight">{t.subject}</h1>
         <TicketStatus status={t.status} />
       </div>
@@ -57,12 +57,12 @@ export function TicketPage() {
         {t.messages.map((m) => (
           <li key={m.id}>
             <Card className={cn('p-4', m.staff && 'border-accent/25 bg-accent/[0.04]')}>
-              <div className="mb-2 flex items-center gap-2 text-[13px]">
+              <div className="mb-2 flex items-center gap-2 text-secondary">
                 {m.staff ? <Logo className="size-4" /> : null}
                 <span className="font-medium">{m.staff ? (m.author ? `${m.author} (staff)` : 'LeonidaMP Support') : `@${m.author ?? t.username}`}</span>
-                <span className="text-faint">{dateTime(m.created_at)}</span>
+                <span className="text-fg-4">{dateTime(m.created_at)}</span>
               </div>
-              <p className="text-sm leading-relaxed whitespace-pre-wrap text-fg/90">{m.body}</p>
+              <p className="text-body leading-relaxed whitespace-pre-wrap text-fg/90">{m.body}</p>
             </Card>
           </li>
         ))}

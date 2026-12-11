@@ -1,12 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Monitor } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { ProviderMark, providerName } from '@/components/providers';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardBody, CardHeader } from '@/components/ui/card';
+import { FlatGroups, Group, Row } from '@/components/ui/group';
 import { Confirm } from '@/components/ui/dialog';
 import { Field, Input } from '@/components/ui/input';
 import { PageHeader } from '@/layouts/app-shell';
@@ -28,25 +27,25 @@ function Profile({ user }: { user: User }) {
     },
   });
   return (
-    <Card>
-      <CardHeader title="Profile" description={`@${user.username} · member since ${date(user.created_at)}`} />
-      <CardBody>
+    <Group title="Profile">
+      <Row label="Username" hint={`Member since ${date(user.created_at)}. Usernames can't be changed.`}>
+        <span className="font-mono text-body text-fg-2">@{user.username}</span>
+      </Row>
+      <Row label="Nickname" hint="The name people see in the portal and the server list.">
         <form
-          className="flex items-end gap-3"
+          className="flex items-center gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             save.mutate();
           }}
         >
-          <div className="flex-1">
-            <Field label="Nickname">{(p) => <Input {...p} value={nickname} maxLength={32} onChange={(e) => setNickname(e.target.value)} />}</Field>
-          </div>
-          <Button type="submit" variant="primary" loading={save.isPending} disabled={!nickname.trim() || nickname === user.nickname}>
+          <Input aria-label="Nickname" className="w-48" value={nickname} maxLength={32} onChange={(e) => setNickname(e.target.value)} />
+          <Button type="submit" loading={save.isPending} disabled={!nickname.trim() || nickname === user.nickname}>
             Save
           </Button>
         </form>
-      </CardBody>
-    </Card>
+      </Row>
+    </Group>
   );
 }
 
@@ -67,22 +66,25 @@ function Email({ user }: { user: User }) {
   const resend = useMutation({ mutationFn: () => api.post('/auth/email/resend'), onSuccess: () => toast.success('Link sent.') });
   const changed = email.trim().toLowerCase() !== (user.email ?? '');
   return (
-    <Card>
-      <CardHeader
-        title="Email"
-        description="For password resets and support replies."
-        action={user.email ? user.email_verified_at ? <Badge tone="ok">Confirmed</Badge> : <Badge tone="warn">Not confirmed</Badge> : null}
-      />
-      <CardBody>
+    <Group title="Email">
+      <Row
+        stacked
+        label={
+          <span className="flex items-center gap-2">
+            Address {user.email ? user.email_verified_at ? <Badge tone="ok">Confirmed</Badge> : <Badge tone="warn">Not confirmed</Badge> : null}
+          </span>
+        }
+        hint="For password resets and support replies."
+      >
         <form
-          className="flex flex-col gap-4"
+          className="flex w-full flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
             setError(null);
             change.mutate();
           }}
         >
-          <Field label="Address" error={emailError(email) ?? error}>
+          <Field label="Email address" error={emailError(email) ?? error}>
             {(p) => <Input {...p} type="email" value={email} onChange={(e) => setEmail(e.target.value)} />}
           </Field>
           {changed && user.has_password && (
@@ -94,13 +96,13 @@ function Email({ user }: { user: User }) {
                 Send the link again
               </Button>
             )}
-            <Button type="submit" variant="primary" loading={change.isPending} disabled={!changed || !!emailError(email) || !email}>
+            <Button type="submit" loading={change.isPending} disabled={!changed || !!emailError(email) || !email}>
               Change email
             </Button>
           </div>
         </form>
-      </CardBody>
-    </Card>
+      </Row>
+    </Group>
   );
 }
 
@@ -122,11 +124,10 @@ function Password({ user }: { user: User }) {
   });
   const local = passwordError(next, user.username);
   return (
-    <Card>
-      <CardHeader title="Password" description={user.has_password ? 'Changing it signs you out everywhere else.' : 'Set one to sign in without Google, Discord or Steam.'} />
-      <CardBody>
+    <Group title="Password">
+      <Row stacked label={user.has_password ? 'Change password' : 'Set a password'} hint={user.has_password ? 'Changing it signs you out everywhere else.' : 'Set one to sign in without Google, Discord or Steam.'}>
         <form
-          className="flex flex-col gap-4"
+          className="flex w-full flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
             setError(null);
@@ -140,13 +141,13 @@ function Password({ user }: { user: User }) {
             {(p) => <Input {...p} type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} required />}
           </Field>
           <div className="flex justify-end">
-            <Button type="submit" variant="primary" loading={save.isPending} disabled={!next || !!local}>
+            <Button type="submit" loading={save.isPending} disabled={!next || !!local}>
               {user.has_password ? 'Change password' : 'Set password'}
             </Button>
           </div>
         </form>
-      </CardBody>
-    </Card>
+      </Row>
+    </Group>
   );
 }
 
@@ -164,19 +165,21 @@ function Linked({ user }: { user: User }) {
   const all = [...new Set([...(providers ?? []), ...(identities.data?.map((i) => i.provider) ?? [])])];
   if (!all.length) return null;
   return (
-    <Card>
-      <CardHeader title="Sign-in methods" description="Link accounts to sign in with them. Linking never merges two LeonidaMP accounts." />
-      <div className="divide-y divide-line">
+    <Group title="Sign-in methods" description="Link accounts to sign in with them. Linking never merges two LeonidaMP accounts.">
         {all.map((p) => {
           const linked = identities.data?.find((i) => i.provider === p);
           const last = (identities.data?.length ?? 0) === 1 && !user.has_password;
           return (
-            <div key={p} className="flex items-center gap-3 px-5 py-3.5">
-              <ProviderMark provider={p} />
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium">{providerName(p)}</div>
-                <div className="truncate text-[13px] text-muted">{linked ? `${linked.display_name ?? 'Linked'} · since ${date(linked.created_at)}` : 'Not linked'}</div>
-              </div>
+            <Row
+              key={p}
+              label={
+                <span className="flex items-center gap-3">
+                  <ProviderMark provider={p} />
+                  {providerName(p)}
+                </span>
+              }
+              hint={linked ? `${linked.display_name ?? 'Linked'} · since ${date(linked.created_at)}` : 'Not linked'}
+            >
               {linked ? (
                 <Button size="sm" variant="ghost" disabled={last} title={last ? 'Set a password first' : undefined} loading={unlink.isPending && unlink.variables === p} onClick={() => unlink.mutate(p)}>
                   Unlink
@@ -188,11 +191,10 @@ function Linked({ user }: { user: User }) {
                   </Button>
                 )
               )}
-            </div>
+            </Row>
           );
         })}
-      </div>
-    </Card>
+    </Group>
   );
 }
 
@@ -212,33 +214,29 @@ function Sessions() {
   });
   const list = sessions.data ?? [];
   return (
-    <Card>
-      <CardHeader
-        title="Sessions"
-        description="Where your account is signed in."
-        action={list.length > 1 && <Button size="sm" variant="ghost" loading={others.isPending} onClick={() => others.mutate()}>Sign out others</Button>}
-      />
-      <div className="divide-y divide-line">
-        {list.map((s) => (
-          <div key={s.id} className="flex items-center gap-3 px-5 py-3.5">
-            <Monitor className="size-4 text-muted" />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 text-sm font-medium">
-                {device(s.user_agent)} {s.current && <Badge tone="ok">This device</Badge>}
-              </div>
-              <div className="tabular truncate text-[13px] text-muted">
-                {s.ip ?? 'unknown address'} · active {ago(s.last_seen_at)}
-              </div>
-            </div>
-            {!s.current && (
-              <Button size="sm" variant="ghost" loading={end.isPending && end.variables === s.id} onClick={() => end.mutate(s.id)}>
-                Sign out
-              </Button>
-            )}
-          </div>
-        ))}
-      </div>
-    </Card>
+    <Group
+      title="Sessions"
+      description="Where your account is signed in."
+      action={list.length > 1 && <Button size="sm" variant="ghost" loading={others.isPending} onClick={() => others.mutate()}>Sign out others</Button>}
+    >
+      {list.map((s) => (
+        <Row
+          key={s.id}
+          label={
+            <span className="flex items-center gap-2">
+              {device(s.user_agent)} {s.current && <Badge tone="ok">This device</Badge>}
+            </span>
+          }
+          hint={<span className="tabular-nums">{s.ip ? `${s.ip} · ` : ''}active {ago(s.last_seen_at)}</span>}
+        >
+          {!s.current && (
+            <Button size="sm" variant="ghost" loading={end.isPending && end.variables === s.id} onClick={() => end.mutate(s.id)}>
+              Sign out
+            </Button>
+          )}
+        </Row>
+      ))}
+    </Group>
   );
 }
 
@@ -257,8 +255,12 @@ function DeleteAccount({ user }: { user: User }) {
     },
   });
   return (
-    <Card className="border-danger/20">
-      <CardHeader title="Delete account" description="Deletes your servers, assets, tickets and sessions. Cannot be undone." action={<Button variant="danger" size="sm" onClick={() => setOpen(true)}>Delete account</Button>} />
+    <Group title="Danger zone">
+      <Row label="Delete account" hint="Deletes your servers, assets, tickets and sessions. Cannot be undone.">
+        <Button variant="danger" onClick={() => setOpen(true)}>
+          Delete account
+        </Button>
+      </Row>
       <Confirm
         open={open}
         onOpenChange={setOpen}
@@ -274,7 +276,7 @@ function DeleteAccount({ user }: { user: User }) {
           {user.has_password && <Field label="Password">{(p) => <Input {...p} type="password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>}
         </div>
       </Confirm>
-    </Card>
+    </Group>
   );
 }
 
@@ -305,18 +307,14 @@ export function AccountPage() {
   return (
     <>
       <PageHeader title="Account" />
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="flex flex-col gap-6">
-          <Profile user={user} />
-          <Email user={user} />
-          <Password user={user} />
-        </div>
-        <div className="flex flex-col gap-6">
-          <Linked user={user} />
-          <Sessions />
-          <DeleteAccount user={user} />
-        </div>
-      </div>
+      <FlatGroups className="max-w-[640px]">
+        <Profile user={user} />
+        <Email user={user} />
+        <Password user={user} />
+        <Linked user={user} />
+        <Sessions />
+        <DeleteAccount user={user} />
+      </FlatGroups>
     </>
   );
 }

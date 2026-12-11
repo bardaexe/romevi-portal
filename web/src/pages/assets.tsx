@@ -55,8 +55,8 @@ export function AssetsPage() {
       ) : assets.data?.length ? (
         <Card className="divide-y divide-line overflow-hidden">
           {assets.data.map((a) => (
-            <Link key={a.id} to={`/assets/${a.id}`} className="group flex items-center gap-4 px-5 py-4 transition-colors duration-150 hover:bg-white/[0.025]">
-              <div className="grid size-9 place-items-center rounded-lg border border-line bg-raised text-muted">
+            <Link key={a.id} to={`/assets/${a.id}`} className="group flex items-center gap-4 px-5 py-4 transition-colors duration-150 hover:bg-fill-1">
+              <div className="grid size-9 place-items-center rounded-lg border border-line bg-fill-2 text-fg-3">
                 <Package className="size-4" />
               </div>
               <div className="min-w-0 flex-1">
@@ -64,11 +64,11 @@ export function AssetsPage() {
                   <span className="truncate font-mono text-[14px] font-medium">{a.name}</span>
                   {a.latest_version ? <Badge tone="accent">v{a.latest_version}</Badge> : <Badge>No upload yet</Badge>}
                 </div>
-                <div className="mt-0.5 truncate text-[13px] text-muted">
+                <div className="mt-0.5 truncate text-secondary text-fg-3">
                   {a.server_ids.length} server{a.server_ids.length === 1 ? '' : 's'} · updated {ago(a.updated_at)}
                 </div>
               </div>
-              <ChevronRight className="size-4 text-faint transition-colors group-hover:text-muted" />
+              <ChevronRight className="size-4 text-fg-4 transition-colors group-hover:text-fg-3" />
             </Link>
           ))}
         </Card>

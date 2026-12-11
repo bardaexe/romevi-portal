@@ -14,6 +14,13 @@ license.
 | `deploy` | Dockerfiles, `docker-compose.yml`, Caddyfile and `.env.example`. |
 | `docs` | [API](docs/api.md), [security design](docs/security.md), [deployment](docs/deploy.md). |
 
+## Design
+
+The website shares the launcher's look so the two feel like one product: the tokens, type, accent,
+sidebar, nav and component rules come from the launcher's `docs/DESIGN.md` and `src/styles.css`
+(in the vilauncher repo), and `web/src/index.css` repeats its tokens. When the launcher's design
+changes, change the portal with it.
+
 ## Run it locally
 
 Needs Rust (stable) and Node 22+. No PostgreSQL or Docker needed: the dev runner downloads

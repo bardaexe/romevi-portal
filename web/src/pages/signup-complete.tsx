@@ -42,20 +42,20 @@ export function SignupCompletePage() {
     onError: (e) => setError(e instanceof ApiError ? e.message : 'Sign-up failed.'),
   });
 
-  if (pending.isPending) return <AuthCard title="Finish signing up"><Spinner className="text-muted" /></AuthCard>;
+  if (pending.isPending) return <AuthCard title="Finish signing up"><Spinner className="text-fg-3" /></AuthCard>;
   if (pending.isError) {
     return (
       <AuthCard title="This sign-up expired" subtitle="Start again from the sign-in page.">
-        <Link to="/login" className="text-sm text-accent hover:text-accent-strong">Back to sign in</Link>
+        <Link to="/login" className="text-body text-accent-fg hover:text-accent-hover">Back to sign in</Link>
       </AuthCard>
     );
   }
   const p = pending.data;
   return (
     <AuthCard title="Pick your username" subtitle="Last step: how LeonidaMP will know you.">
-      <div className="mb-5 flex items-center gap-3 rounded-lg border border-line bg-raised px-3 py-2.5 text-sm">
+      <div className="mb-5 flex items-center gap-3 rounded-lg border border-line bg-fill-2 px-3 py-2.5 text-body">
         <ProviderMark provider={p.provider} />
-        <span className="text-muted">
+        <span className="text-fg-3">
           Signed in with {providerName(p.provider)}
           {p.display_name && <> as <span className="text-fg">{p.display_name}</span></>}
         </span>
@@ -82,7 +82,7 @@ export function SignupCompletePage() {
         <Field label="Password" hint="Optional. Lets you sign in without the provider." error={pError}>
           {(f) => <Input {...f} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />}
         </Field>
-        {error && <p className="text-sm text-danger">{error}</p>}
+        {error && <p className="text-body text-bad">{error}</p>}
         <Button type="submit" variant="primary" size="lg" loading={submit.isPending} disabled={!!uError || !!eError || !!pError || uFree.data === false || !username} className="w-full">
           Finish
         </Button>

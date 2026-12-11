@@ -29,17 +29,17 @@ export function TicketList({ tickets, showUser }: { tickets: Ticket[]; showUser?
   return (
     <Card className="divide-y divide-line overflow-hidden">
       {tickets.map((t) => (
-        <Link key={t.id} to={`/support/${t.id}`} className="group flex items-center gap-4 px-5 py-4 transition-colors duration-150 hover:bg-white/[0.025]">
-          <span className="tabular w-12 shrink-0 font-mono text-xs text-faint">#{t.number}</span>
+        <Link key={t.id} to={`/support/${t.id}`} className="group flex items-center gap-4 px-5 py-4 transition-colors duration-150 hover:bg-fill-1">
+          <span className="tabular-nums w-12 shrink-0 font-mono text-caption text-fg-4">#{t.number}</span>
           <div className="min-w-0 flex-1">
             <div className="truncate font-medium">{t.subject}</div>
-            <div className="mt-0.5 text-[13px] text-muted">
+            <div className="mt-0.5 text-secondary text-fg-3">
               {showUser && <>@{t.username} · </>}
               {categories.find(([c]) => c === t.category)?.[1] ?? t.category} · updated {ago(t.updated_at)}
             </div>
           </div>
           <TicketStatus status={t.status} />
-          <ChevronRight className="size-4 text-faint group-hover:text-muted" />
+          <ChevronRight className="size-4 text-fg-4 group-hover:text-fg-3" />
         </Link>
       ))}
     </Card>
@@ -113,7 +113,7 @@ export function SupportPage() {
                 role="radio"
                 aria-checked={category === value}
                 onClick={() => setCategory(value)}
-                className={`pressable h-8 rounded-lg px-3 text-[13px] ${category === value ? 'bg-accent-soft text-accent' : 'bg-white/5 text-muted hover:text-fg'}`}
+                className={`pressable h-8 cursor-pointer rounded-md border px-3 text-secondary ${category === value ? 'border-transparent bg-fill-4 font-medium text-fg' : 'border-line text-fg-3 hover:bg-fill-2 hover:text-fg'}`}
               >
                 {label}
               </button>

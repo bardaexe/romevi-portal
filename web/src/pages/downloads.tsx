@@ -31,12 +31,12 @@ function ReleaseCard({ r }: { r: Release }) {
     <Card className="flex flex-col p-5">
       <div className="flex items-center justify-between">
         <Badge tone={tone[r.channel]} className="capitalize">{r.channel}</Badge>
-        <span className="text-xs text-muted">{date(r.published_at)}</span>
+        <span className="text-caption text-fg-3">{date(r.published_at)}</span>
       </div>
       <div className="mt-4 font-mono text-lg font-semibold">{r.version}</div>
-      <p className="mt-1 text-[13px] text-muted">{blurb[r.channel]}</p>
-      {r.notes && <p className="mt-3 line-clamp-3 text-[13px] whitespace-pre-line text-fg/80">{r.notes}</p>}
-      <div className="mt-4 flex items-center gap-1 text-xs text-faint">
+      <p className="mt-1 text-secondary text-fg-3">{blurb[r.channel]}</p>
+      {r.notes && <p className="mt-3 line-clamp-3 text-secondary whitespace-pre-line text-fg/80">{r.notes}</p>}
+      <div className="mt-4 flex items-center gap-1 text-caption text-fg-4">
         <span className="min-w-0 flex-1 truncate font-mono">SHA-256 {r.sha256.slice(0, 16)}…</span>
         <CopyButton value={r.sha256} label="Copy SHA-256" className="size-7" />
       </div>
@@ -52,8 +52,8 @@ function Section({ title, icon: Icon, releases }: { title: string; icon: typeof 
   const sorted = [...releases].sort((a, b) => order.indexOf(a.channel) - order.indexOf(b.channel));
   return (
     <section className="mb-10">
-      <h2 className="mb-4 flex items-center gap-2 text-[15px] font-semibold">
-        <Icon className="size-4 text-muted" /> {title}
+      <h2 className="mb-4 flex items-center gap-2 text-lead font-semibold">
+        <Icon className="size-4 text-fg-3" /> {title}
       </h2>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {sorted.map((r) => (

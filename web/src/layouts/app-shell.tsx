@@ -1,21 +1,7 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import {
-  CreditCard,
-  Download,
-  Globe,
-  Inbox,
-  LayoutDashboard,
-  LifeBuoy,
-  LogOut,
-  Menu as MenuIcon,
-  Package,
-  Server,
-  UserRound,
-  Users,
-  type LucideIcon,
-} from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { LogOut, Menu as MenuIcon, UserRound, X } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { Wordmark } from '@/components/brand';
@@ -26,78 +12,98 @@ import { cn } from '@/lib/cn';
 import { hasRole, useMe } from '@/lib/queries';
 import type { User } from '@/lib/types';
 
-interface Item {
+/*
+ * The launcher's layout (vilauncher/docs/DESIGN.md): a black sidebar, the page on `bg-page`, and a
+ * tracked uppercase nav at the top right. The nav picks an area; the sidebar lists the area's
+ * sections the way the launcher's Settings does, with the accent bar on the current one.
+ */
+
+interface Section {
   to: string;
   label: string;
-  icon: LucideIcon;
   end?: boolean;
 }
 
-const main: Item[] = [
-  { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
-  { to: '/servers', label: 'Servers', icon: Server },
-  { to: '/assets', label: 'Assets', icon: Package },
-  { to: '/browse', label: 'Server list', icon: Globe },
-  { to: '/downloads', label: 'Downloads', icon: Download },
-];
-
-const more: Item[] = [
-  { to: '/subscription', label: 'Subscription', icon: CreditCard },
-  { to: '/support', label: 'Support', icon: LifeBuoy },
-  { to: '/account', label: 'Account', icon: UserRound },
-];
-
-function staff(user: User): Item[] {
-  const items: Item[] = [];
-  if (hasRole(user, 'support')) items.push({ to: '/staff/tickets', label: 'Support queue', icon: Inbox });
-  if (hasRole(user, 'admin')) items.push({ to: '/admin/users', label: 'Users', icon: Users });
-  return items;
+interface Area {
+  label: string;
+  sections: Section[];
 }
 
-function NavItem({ item, onNavigate }: { item: Item; onNavigate?: () => void }) {
-  const Icon = item.icon;
+function areas(user: User): Area[] {
+  const list: Area[] = [
+    {
+      label: 'Manage',
+      sections: [
+        { to: '/', label: 'Overview', end: true },
+        { to: '/servers', label: 'Servers' },
+        { to: '/assets', label: 'Assets' },
+      ],
+    },
+    {
+      label: 'Play',
+      sections: [
+        { to: '/browse', label: 'Server list' },
+        { to: '/downloads', label: 'Downloads' },
+      ],
+    },
+    {
+      label: 'Account',
+      sections: [
+        { to: '/account', label: 'Account' },
+        { to: '/subscription', label: 'Subscription' },
+        { to: '/support', label: 'Support' },
+      ],
+    },
+  ];
+  const staff: Section[] = [];
+  if (hasRole(user, 'support')) staff.push({ to: '/staff/tickets', label: 'Support queue' });
+  if (hasRole(user, 'admin')) staff.push({ to: '/admin/users', label: 'Users' });
+  if (staff.length) list.push({ label: 'Staff', sections: staff });
+  return list;
+}
+
+function matches(section: Section, pathname: string) {
+  if (section.end) return pathname === section.to;
+  return pathname === section.to || pathname.startsWith(`${section.to}/`);
+}
+
+function currentArea(list: Area[], pathname: string): Area {
+  return list.find((a) => a.sections.some((s) => matches(s, pathname))) ?? list[0]!;
+}
+
+/** The group-label style: 11/16, semibold, tracked, uppercase, faint. */
+function GroupLabel({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn('text-[11px] leading-[16px] font-semibold tracking-[0.12em] text-fg-4 uppercase', className)}>{children}</div>;
+}
+
+/** A section row as in the launcher's Settings sidebar: a tile behind it, a 3 px accent bar on the edge. */
+function SectionLink({ section, onNavigate }: { section: Section; onNavigate?: () => void }) {
   return (
     <NavLink
-      to={item.to}
-      end={item.end}
+      to={section.to}
+      end={section.end}
       onClick={onNavigate}
       className={({ isActive }) =>
         cn(
-          // Used many times a day: colour only, no movement.
-          'flex h-9 items-center gap-3 rounded-lg px-3 text-sm transition-colors duration-150',
-          isActive ? 'bg-white/7 text-fg' : 'text-muted hover:bg-white/4 hover:text-fg',
+          'group relative flex h-[40px] items-center pl-4 text-body transition-colors duration-150',
+          isActive ? 'font-semibold text-fg' : 'text-fg/70 hover:text-fg',
         )
       }
     >
-      <Icon className="size-4 shrink-0" strokeWidth={1.75} />
-      {item.label}
-    </NavLink>
-  );
-}
-
-function Nav({ user, onNavigate }: { user: User; onNavigate?: () => void }) {
-  const staffItems = staff(user);
-  return (
-    <nav className="flex flex-1 flex-col gap-6 overflow-y-auto px-3" aria-label="Portal">
-      <div className="flex flex-col gap-0.5">
-        {main.map((i) => (
-          <NavItem key={i.to} item={i} onNavigate={onNavigate} />
-        ))}
-      </div>
-      <div className="flex flex-col gap-0.5">
-        {more.map((i) => (
-          <NavItem key={i.to} item={i} onNavigate={onNavigate} />
-        ))}
-      </div>
-      {staffItems.length > 0 && (
-        <div className="flex flex-col gap-0.5">
-          <div className="px-3 pb-1 text-[11px] font-medium tracking-wider text-faint uppercase">Staff</div>
-          {staffItems.map((i) => (
-            <NavItem key={i.to} item={i} onNavigate={onNavigate} />
-          ))}
-        </div>
+      {({ isActive }) => (
+        <>
+          <span
+            aria-hidden
+            className={cn(
+              'absolute inset-y-[2px] right-[10px] left-[10px] -z-0 rounded-lg transition-colors duration-150',
+              isActive ? 'bg-fill-2' : 'group-hover:bg-fill-1',
+            )}
+          />
+          {isActive && <span aria-hidden className="absolute inset-y-[11px] left-0 w-[3px] rounded-r-full bg-accent" />}
+          <span className="relative ml-[6px]">{section.label}</span>
+        </>
       )}
-    </nav>
+    </NavLink>
   );
 }
 
@@ -115,26 +121,110 @@ function UserMenu({ user }: { user: User }) {
     <Menu
       align="start"
       trigger={
-        <button className="pressable flex w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-white/4">
-          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent-soft text-sm font-semibold text-accent">
+        <button className="relative flex h-[52px] w-full cursor-pointer items-center gap-3 pr-[14px] pl-4 text-left">
+          <span aria-hidden className="absolute inset-y-[4px] right-[10px] left-[10px] rounded-lg transition-colors duration-150 hover:bg-fill-1" />
+          <span className="relative ml-[2px] grid size-8 shrink-0 place-items-center rounded-md bg-fill-3 font-display text-body font-bold text-fg">
             {user.nickname.slice(0, 1).toUpperCase()}
           </span>
-          <span className="min-w-0">
-            <span className="block truncate text-sm font-medium">{user.nickname}</span>
-            <span className="block truncate text-xs text-muted">@{user.username}</span>
+          <span className="relative min-w-0">
+            <span className="block truncate text-body font-semibold text-fg">{user.nickname}</span>
+            <span className="block truncate text-[12px] leading-[16px] text-fg-3">@{user.username}</span>
           </span>
         </button>
       }
     >
       <MenuLabel>Signed in as @{user.username}</MenuLabel>
       <MenuItem onClick={() => navigate('/account')}>
-        <UserRound className="size-4 text-muted" /> Account
+        <UserRound className="size-4 text-fg-3" /> Account
       </MenuItem>
       <MenuSeparator />
       <MenuItem onClick={() => logout.mutate()}>
-        <LogOut className="size-4 text-muted" /> Sign out
+        <LogOut className="size-4 text-fg-3" /> Sign out
       </MenuItem>
     </Menu>
+  );
+}
+
+function Sidebar({ user, area }: { user: User; area: Area }) {
+  return (
+    <aside className="fixed inset-y-0 left-0 hidden w-[clamp(232px,22vw,272px)] flex-col bg-sidebar lg:flex">
+      <div className="flex h-[76px] shrink-0 items-end pl-4">
+        <Wordmark />
+      </div>
+      <nav aria-label={area.label} className="min-h-0 flex-1 overflow-y-auto pt-[28px]">
+        <GroupLabel className="pb-2 pl-[22px]">{area.label}</GroupLabel>
+        {area.sections.map((s) => (
+          <SectionLink key={s.to} section={s} />
+        ))}
+      </nav>
+      <div className="pt-[22px] pb-[14px]">
+        <UserMenu user={user} />
+      </div>
+    </aside>
+  );
+}
+
+/** MANAGE · PLAY · ACCOUNT: told apart by brightness only, no underline, no pill, no accent. */
+function TopNav({ list, area }: { list: Area[]; area: Area }) {
+  return (
+    <nav aria-label="Areas" className="flex items-center gap-[42px]">
+      {list.map((a) => {
+        const current = a === area;
+        return (
+          <NavLink
+            key={a.label}
+            to={a.sections[0]!.to}
+            aria-current={current ? 'page' : undefined}
+            className={cn(
+              '-me-[0.1em] rounded-[2px] font-display text-[16px] leading-[28px] font-bold tracking-[0.1em] uppercase transition-colors duration-150',
+              current ? 'text-fg' : 'text-fg-3 hover:text-fg-2',
+            )}
+          >
+            {a.label}
+          </NavLink>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** Phones and tablets: a bar with the wordmark, and every area in a sheet from the left. */
+function MobileBar({ user, list }: { user: User; list: Area[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <header className="sticky top-0 z-30 flex h-14 items-center justify-between bg-sidebar px-4 lg:hidden">
+      <Wordmark />
+      <Dialog.Root open={open} onOpenChange={setOpen}>
+        <Dialog.Trigger className="pressable grid size-9 cursor-pointer place-items-center rounded-md text-fg-2 hover:bg-fill-2 hover:text-fg" aria-label="Open menu">
+          <MenuIcon className="size-5" strokeWidth={1.75} />
+        </Dialog.Trigger>
+        <Dialog.Portal>
+          <Dialog.Backdrop className="backdrop-motion fixed inset-0 z-40 bg-black/45" />
+          <Dialog.Popup className="sheet-motion fixed inset-y-0 left-0 z-50 flex w-[272px] flex-col bg-sidebar focus:outline-none">
+            <Dialog.Title className="sr-only">Menu</Dialog.Title>
+            <div className="flex h-14 shrink-0 items-center justify-between pr-2 pl-4">
+              <Wordmark />
+              <Dialog.Close className="grid size-9 cursor-pointer place-items-center rounded-md text-fg-3 hover:bg-fill-2 hover:text-fg" aria-label="Close menu">
+                <X className="size-4" />
+              </Dialog.Close>
+            </div>
+            <nav className="min-h-0 flex-1 overflow-y-auto pb-4" aria-label="Portal">
+              {list.map((a) => (
+                <div key={a.label}>
+                  <GroupLabel className="pt-5 pb-2 pl-[22px]">{a.label}</GroupLabel>
+                  {a.sections.map((s) => (
+                    <SectionLink key={s.to} section={s} onNavigate={() => setOpen(false)} />
+                  ))}
+                </div>
+              ))}
+            </nav>
+            <div className="border-t border-line py-2">
+              <UserMenu user={user} />
+            </div>
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </header>
   );
 }
 
@@ -145,16 +235,17 @@ function VerifyBanner({ user }: { user: User }) {
   });
   if (user.email_verified_at || user.linked) return null;
   return (
-    <div className="border-b border-warn/15 bg-warn/8 px-4 py-2.5 text-center text-[13px] text-warn sm:px-8">
+    <div className="flex items-center gap-2.5 border-b border-line px-6 py-3 text-secondary text-fg-2 sm:px-12">
+      <span aria-hidden className="size-2 shrink-0 rounded-full bg-warn" />
       {user.email ? (
-        <>
+        <span>
           Confirm your email ({user.email}) to create servers and assets.{' '}
-          <button className="font-medium underline underline-offset-2 hover:text-fg" onClick={() => resend.mutate()} disabled={resend.isPending}>
+          <button className="cursor-pointer font-medium text-accent-fg hover:underline" onClick={() => resend.mutate()} disabled={resend.isPending}>
             Send the link again
           </button>
-        </>
+        </span>
       ) : (
-        <>Add an email or link a Google, Discord or Steam account to create servers and assets.</>
+        <span>Add an email or link a Google, Discord or Steam account to create servers and assets.</span>
       )}
     </div>
   );
@@ -163,7 +254,6 @@ function VerifyBanner({ user }: { user: User }) {
 export function AppShell() {
   const { data: user, isPending } = useMe();
   const location = useLocation();
-  const [open, setOpen] = useState(false);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -171,7 +261,7 @@ export function AppShell() {
 
   if (isPending) {
     return (
-      <div className="grid min-h-dvh place-items-center text-muted">
+      <div className="grid min-h-dvh place-items-center text-accent">
         <Spinner className="size-5" />
       </div>
     );
@@ -181,60 +271,37 @@ export function AppShell() {
     return <Navigate to={`/login${next}`} replace />;
   }
 
-  return (
-    <div className="min-h-dvh lg:pl-64">
-      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-line bg-surface/60 lg:flex">
-        <div className="px-5 pt-5 pb-6">
-          <Wordmark />
-        </div>
-        <Nav user={user} />
-        <div className="border-t border-line p-3">
-          <UserMenu user={user} />
-        </div>
-      </aside>
+  const list = areas(user);
+  const area = currentArea(list, location.pathname);
 
-      {/* Phones and tablets: a top bar and a sheet. */}
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-bg/80 px-4 backdrop-blur lg:hidden">
-        <Wordmark />
-        <Dialog.Root open={open} onOpenChange={setOpen}>
-          <Dialog.Trigger className="pressable grid size-9 place-items-center rounded-lg text-muted hover:bg-white/6 hover:text-fg" aria-label="Open menu">
-            <MenuIcon className="size-5" />
-          </Dialog.Trigger>
-          <Dialog.Portal>
-            <Dialog.Backdrop className="backdrop-motion fixed inset-0 z-40 bg-black/60" />
-            <Dialog.Popup className="sheet-motion fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-line bg-surface pt-5 focus:outline-none">
-              <Dialog.Title className="sr-only">Menu</Dialog.Title>
-              <div className="px-5 pb-6">
-                <Wordmark />
-              </div>
-              <Nav user={user} onNavigate={() => setOpen(false)} />
-              <div className="border-t border-line p-3">
-                <UserMenu user={user} />
-              </div>
-            </Dialog.Popup>
-          </Dialog.Portal>
-        </Dialog.Root>
+  return (
+    <div className="min-h-dvh bg-page lg:pl-[clamp(232px,22vw,272px)]">
+      <Sidebar user={user} area={area} />
+      <MobileBar user={user} list={list} />
+      <header className="hidden h-20 items-center justify-end pt-7 pr-[53px] lg:flex">
+        <TopNav list={list} area={area} />
       </header>
-
-      <VerifyBanner user={user} />
-      <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-8 sm:py-10">
-        <div key={location.pathname} className="page-enter">
-          <Outlet />
-        </div>
-      </main>
-    </div>
-  );
-}
-
-export function PageHeader({ title, description, action }: { title: string; description?: React.ReactNode; action?: React.ReactNode }) {
-  return (
-    <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {description && <p className="mt-1.5 max-w-2xl text-sm text-muted">{description}</p>}
+      <div className="border-line lg:border-t">
+        <VerifyBanner user={user} />
+        <main className="max-w-[1120px] px-6 pb-16 sm:px-12">
+          <div key={location.pathname} className="page-enter">
+            <Outlet />
+          </div>
+        </main>
       </div>
-      {action}
     </div>
   );
 }
 
+/** A page's header: Schibsted Grotesk 20/28, a quiet line under it, an action on the right. */
+export function PageHeader({ title, description, action }: { title: string; description?: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="mb-8 flex flex-col gap-4 pt-10 sm:flex-row sm:items-end sm:justify-between">
+      <div className="min-w-0">
+        <h1 className="font-display text-section font-semibold text-fg">{title}</h1>
+        {description && <p className="mt-1 max-w-[640px] text-secondary text-fg-3">{description}</p>}
+      </div>
+      {action && <div className="flex shrink-0 gap-2">{action}</div>}
+    </div>
+  );
+}

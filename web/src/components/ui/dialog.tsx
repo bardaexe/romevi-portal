@@ -5,9 +5,9 @@ import type { ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 import { Button } from './button';
 
-const backdrop = 'backdrop-motion fixed inset-0 z-40 bg-black/60 backdrop-blur-[2px]';
+const backdrop = 'backdrop-motion fixed inset-0 z-40 bg-black/45 backdrop-blur-[2px]';
 const popup =
-  'modal-motion fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[min(30rem,calc(100vw-2rem))] flex-col overflow-y-auto rounded-2xl border border-line-strong bg-raised shadow-2xl shadow-black/50 focus:outline-none';
+  'glass modal-motion fixed top-1/2 left-1/2 z-50 flex max-h-[86dvh] w-[min(520px,calc(100vw-32px))] flex-col overflow-y-auto rounded-xl bg-glass-solid focus:outline-none';
 
 interface DialogProps {
   open: boolean;
@@ -25,17 +25,17 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
       <BaseDialog.Portal>
         <BaseDialog.Backdrop className={backdrop} />
         <BaseDialog.Popup className={cn(popup, className)}>
-          <div className="flex items-start justify-between gap-4 px-6 pt-5">
+          <div className="flex items-start justify-between gap-4 px-6 pt-6">
             <div>
-              <BaseDialog.Title className="text-base font-semibold">{title}</BaseDialog.Title>
-              {description && <BaseDialog.Description className="mt-1 text-sm text-muted">{description}</BaseDialog.Description>}
+              <BaseDialog.Title className="font-display text-section font-semibold tracking-[-0.01em] text-fg">{title}</BaseDialog.Title>
+              {description && <BaseDialog.Description className="mt-1.5 text-body text-fg-2">{description}</BaseDialog.Description>}
             </div>
-            <BaseDialog.Close className="pressable -mr-2 grid size-8 place-items-center rounded-md text-muted hover:bg-white/6 hover:text-fg" aria-label="Close">
+            <BaseDialog.Close className="pressable -mr-2 grid size-8 place-items-center rounded-md text-fg-3 hover:bg-fill-2 hover:text-fg" aria-label="Close">
               <X className="size-4" />
             </BaseDialog.Close>
           </div>
-          {children && <div className="px-6 pt-4 pb-1">{children}</div>}
-          {footer && <div className="mt-4 flex justify-end gap-2 border-t border-line px-6 py-4">{footer}</div>}
+          {children && <div className="px-6 pt-5 pb-1">{children}</div>}
+          {footer && <div className="flex items-center justify-end gap-2 px-6 pt-5 pb-6">{footer}</div>}
         </BaseDialog.Popup>
       </BaseDialog.Portal>
     </BaseDialog.Root>
@@ -61,17 +61,17 @@ export function Confirm({ open, onOpenChange, title, description, confirmLabel, 
     <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={backdrop} />
-        <AlertDialog.Popup className={cn(popup, 'w-[min(26rem,calc(100vw-2rem))]')}>
-          <div className="px-6 pt-5">
-            <AlertDialog.Title className="text-base font-semibold">{title}</AlertDialog.Title>
-            <AlertDialog.Description className="mt-1.5 text-sm leading-relaxed text-muted">{description}</AlertDialog.Description>
+        <AlertDialog.Popup className={cn(popup, 'w-[min(440px,calc(100vw-32px))]')}>
+          <div className="px-6 pt-6">
+            <AlertDialog.Title className="font-display text-section font-semibold tracking-[-0.01em] text-fg">{title}</AlertDialog.Title>
+            <AlertDialog.Description className="mt-1.5 text-body text-fg-2">{description}</AlertDialog.Description>
             {children && <div className="mt-4">{children}</div>}
           </div>
-          <div className="mt-5 flex justify-end gap-2 border-t border-line px-6 py-4">
-            <AlertDialog.Close render={<Button variant="ghost">Cancel</Button>} />
-            <Button variant={destructive ? 'danger' : 'primary'} loading={loading} disabled={confirmDisabled} onClick={onConfirm}>
+          <div className="flex flex-row-reverse items-center gap-2 px-6 pt-5 pb-6">
+            <Button variant={destructive ? 'danger-solid' : 'primary'} loading={loading} disabled={confirmDisabled} onClick={onConfirm}>
               {confirmLabel}
             </Button>
+            <AlertDialog.Close render={<Button variant="ghost">Cancel</Button>} />
           </div>
         </AlertDialog.Popup>
       </AlertDialog.Portal>

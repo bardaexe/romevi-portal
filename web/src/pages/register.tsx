@@ -45,7 +45,7 @@ export function RegisterPage() {
     <AuthCard title="Create your account" subtitle="One account for the portal, the launcher and every server.">
       <ProviderButtons />
       {!!providers?.length && (
-        <div className="my-6 flex items-center gap-3 text-xs text-faint">
+        <div className="my-6 flex items-center gap-3 text-caption text-fg-4">
           <span className="h-px flex-1 bg-line" /> or with a password <span className="h-px flex-1 bg-line" />
         </div>
       )}
@@ -78,14 +78,14 @@ export function RegisterPage() {
         <Field label="Password" hint="At least 10 characters. A few words make a strong one." error={pError ?? errorFor('password')}>
           {(p) => <Input {...p} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} required />}
         </Field>
-        {serverError?.field === 'form' && <p className="text-sm text-danger">{serverError.message}</p>}
+        {serverError?.field === 'form' && <p className="text-body text-bad">{serverError.message}</p>}
         <Button type="submit" variant="primary" size="lg" loading={submit.isPending} disabled={!!uError || !!eError || !!pError || taken} className="mt-1 w-full">
           Create account
         </Button>
       </form>
-      <p className="mt-6 text-center text-sm text-muted">
+      <p className="mt-6 text-center text-body text-fg-3">
         Have an account?{' '}
-        <Link to="/login" className="font-medium text-fg hover:text-accent">
+        <Link to="/login" className="font-medium text-fg hover:text-accent-fg">
           Sign in
         </Link>
       </p>

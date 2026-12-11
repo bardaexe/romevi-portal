@@ -29,16 +29,16 @@ function UserRow({ u, self }: { u: AdminUser; self: boolean }) {
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <span className="font-medium">{u.nickname}</span>
-          <span className="text-[13px] text-muted">@{u.username}</span>
+          <span className="text-secondary text-fg-3">@{u.username}</span>
           {u.disabled && <Badge tone="danger">Disabled</Badge>}
         </div>
-        <div className="mt-0.5 truncate text-[13px] text-muted">
+        <div className="mt-0.5 truncate text-secondary text-fg-3">
           {u.email ?? 'no email'} · {u.servers} server{u.servers === 1 ? '' : 's'} · joined {date(u.created_at)}
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-4">
         {roles.map((r) => (
-          <label key={r} className="flex items-center gap-2 text-[13px] text-muted capitalize">
+          <label key={r} className="flex items-center gap-2 text-secondary text-fg-3 capitalize">
             <Checkbox
               label={r}
               checked={u.roles.includes(r)}
@@ -51,7 +51,7 @@ function UserRow({ u, self }: { u: AdminUser; self: boolean }) {
           aria-label="Plan"
           value={u.plan_id}
           onChange={(e) => update.mutate({ plan_id: e.target.value })}
-          className="h-8 rounded-lg border border-line-strong bg-surface px-2 text-[13px]"
+          className="h-8 rounded-lg border border-line-2 bg-fill-1 px-2 text-secondary"
         >
           {!plans.data?.some((p) => p.id === u.plan_id) && <option value={u.plan_id}>{u.plan_id}</option>}
           {plans.data?.map((p) => (
@@ -60,7 +60,7 @@ function UserRow({ u, self }: { u: AdminUser; self: boolean }) {
             </option>
           ))}
         </select>
-        <label className="flex items-center gap-2 text-[13px] text-muted">
+        <label className="flex items-center gap-2 text-secondary text-fg-3">
           <Switch checked={!u.disabled} disabled={self} onCheckedChange={(on) => update.mutate({ disabled: !on })} label="Enabled" />
           Enabled
         </label>
@@ -86,7 +86,7 @@ function AdminUsersPageInner() {
     <>
       <PageHeader title="Users" description="Roles, plans and access. Every change is recorded in the audit log." />
       <div className="relative mb-4 max-w-sm">
-        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" />
+        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-4" />
         <Input className="pl-9" placeholder="Username, email or nickname" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search users" />
       </div>
       {users.isPending ? (
@@ -94,7 +94,7 @@ function AdminUsersPageInner() {
       ) : (
         <Card className="divide-y divide-line">
           {users.data?.map((u) => <UserRow key={u.id} u={u} self={u.id === me?.id} />)}
-          {!users.data?.length && <p className="px-5 py-8 text-center text-sm text-muted">No users match.</p>}
+          {!users.data?.length && <p className="px-5 py-8 text-center text-body text-fg-3">No users match.</p>}
         </Card>
       )}
     </>

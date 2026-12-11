@@ -18,28 +18,28 @@ function Row({ s }: { s: Listing }) {
     <div className="flex items-center gap-4 border-b border-line px-5 py-3.5">
       <div className="min-w-0 flex-1">
         <div className="truncate font-medium">{s.name}</div>
-        <div className="mt-0.5 flex min-w-0 items-center gap-2 text-[13px] text-muted">
+        <div className="mt-0.5 flex min-w-0 items-center gap-2 text-secondary text-fg-3">
           <span className="truncate">by {s.owner}</span>
           {s.game_mode && <span className="hidden sm:inline">· {s.game_mode}</span>}
           {s.tags.slice(0, 3).map((t) => (
-            <span key={t} className="hidden rounded bg-white/5 px-1.5 text-xs md:inline">
+            <span key={t} className="hidden h-[18px] items-center rounded-[4px] border border-line-2 px-1.5 text-[11px] md:inline-flex">
               {t}
             </span>
           ))}
         </div>
       </div>
       <div className="hidden w-28 sm:block">
-        <div className="tabular mb-1 flex items-center justify-end gap-1.5 text-sm">
-          <Users className="size-3.5 text-muted" />
+        <div className="tabular-nums mb-1 flex items-center justify-end gap-1.5 text-body">
+          <Users className="size-3.5 text-fg-3" />
           {s.players}
-          <span className="text-faint">/ {s.max_players}</span>
+          <span className="text-fg-4">/ {s.max_players}</span>
         </div>
-        <div className="h-1 overflow-hidden rounded-full bg-white/6">
+        <div className="h-1 overflow-hidden rounded-full bg-fill-2">
           <div className={cn('h-full origin-left rounded-full', full >= 0.9 ? 'bg-warn' : 'bg-ok')} style={{ transform: `scaleX(${full})` }} />
         </div>
       </div>
-      <div className="flex items-center gap-1 rounded-lg border border-line bg-bg py-0.5 pr-0.5 pl-2.5">
-        <code className="tabular font-mono text-xs text-muted">
+      <div className="flex items-center gap-1 rounded-lg border border-line bg-page py-0.5 pr-0.5 pl-2.5">
+        <code className="tabular-nums font-mono text-caption text-fg-3">
           {s.address}:{s.port}
         </code>
         <CopyButton value={`${s.address}:${s.port}`} label="Copy address" className="size-7" />
@@ -78,11 +78,11 @@ export function BrowsePage() {
         action={
           <div className="flex gap-6 text-right">
             <div>
-              <div className="text-xs text-muted">Servers</div>
+              <div className="text-caption text-fg-3">Servers</div>
               <NumberFlow className="text-xl font-semibold" value={servers?.length ?? 0} />
             </div>
             <div>
-              <div className="text-xs text-muted">Players</div>
+              <div className="text-caption text-fg-3">Players</div>
               <NumberFlow className="text-xl font-semibold" value={players} />
             </div>
           </div>
@@ -90,7 +90,7 @@ export function BrowsePage() {
       />
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative max-w-sm flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" />
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-4" />
           <Input className="pl-9" placeholder="Search servers" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search servers" />
         </div>
         {tags.length > 0 && (
@@ -99,7 +99,7 @@ export function BrowsePage() {
               <button
                 key={t}
                 onClick={() => setTag(tag === t ? null : t)}
-                className={cn('pressable h-7 rounded-md px-2.5 text-xs', tag === t ? 'bg-accent-soft text-accent' : 'bg-white/5 text-muted hover:text-fg')}
+                className={cn('pressable h-7 cursor-pointer rounded-md border px-2.5 text-caption', tag === t ? 'border-transparent bg-fill-4 text-fg' : 'border-line text-fg-3 hover:bg-fill-2 hover:text-fg')}
               >
                 {t}
               </button>
@@ -107,7 +107,7 @@ export function BrowsePage() {
           </div>
         )}
       </div>
-      <div className="overflow-hidden rounded-xl border border-line bg-surface">
+      <div className="overflow-hidden rounded-lg border border-line bg-fill-1">
         {list.isPending ? (
           <div className="p-5">
             <SkeletonRows rows={5} />

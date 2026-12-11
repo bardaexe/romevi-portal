@@ -25,7 +25,7 @@ export function useAvailability(kind: 'username' | 'email', value: string, valid
 export function AvailabilityMark({ state }: { state: boolean | null | undefined | 'loading' }) {
   if (state === undefined || state === null) return null;
   return (
-    <span className={cn('flex items-center gap-1 text-xs', state === 'loading' ? 'text-muted' : state ? 'text-ok' : 'text-danger')}>
+    <span className={cn('flex items-center gap-1 text-caption', state === 'loading' ? 'text-fg-3' : state ? 'text-ok' : 'text-bad')}>
       {state === 'loading' ? <Spinner className="size-3" /> : state ? <Check className="size-3.5" /> : <X className="size-3.5" />}
       {state === 'loading' ? 'Checking' : state ? 'Available' : 'Taken'}
     </span>

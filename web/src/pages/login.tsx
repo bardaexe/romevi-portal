@@ -46,7 +46,7 @@ export function LoginPage() {
     <AuthCard title="Sign in" subtitle="Manage your servers, assets and subscription.">
       <ProviderButtons />
       {!!providers?.length && (
-        <div className="my-6 flex items-center gap-3 text-xs text-faint">
+        <div className="my-6 flex items-center gap-3 text-caption text-fg-4">
           <span className="h-px flex-1 bg-line" /> or <span className="h-px flex-1 bg-line" />
         </div>
       )}
@@ -65,7 +65,7 @@ export function LoginPage() {
           label="Password"
           error={error}
           aside={
-            <Link to="/forgot-password" className="text-xs text-muted hover:text-fg">
+            <Link to="/forgot-password" className="text-caption text-fg-3 hover:text-fg">
               Forgot it?
             </Link>
           }
@@ -76,9 +76,9 @@ export function LoginPage() {
           Sign in
         </Button>
       </form>
-      <p className="mt-6 text-center text-sm text-muted">
+      <p className="mt-6 text-center text-body text-fg-3">
         New to LeonidaMP?{' '}
-        <Link to="/register" className="font-medium text-fg hover:text-accent">
+        <Link to="/register" className="font-medium text-fg hover:text-accent-fg">
           Create an account
         </Link>
       </p>

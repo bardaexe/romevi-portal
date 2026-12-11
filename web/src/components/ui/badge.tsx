@@ -2,14 +2,15 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import type { HTMLAttributes } from 'react';
 import { cn } from '@/lib/cn';
 
-const badge = cva('inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium', {
+/** A small outlined tag, as the launcher's row tags: a rectangle with a 1 px border, never a pill. */
+const badge = cva('inline-flex h-5 items-center gap-1.5 rounded-[4px] border px-1.5 text-[11px] leading-none font-semibold whitespace-nowrap', {
   variants: {
     tone: {
-      neutral: 'bg-white/6 text-muted',
-      accent: 'bg-accent-soft text-accent',
-      ok: 'bg-ok/12 text-ok',
-      warn: 'bg-warn/12 text-warn',
-      danger: 'bg-danger/12 text-danger',
+      neutral: 'border-line-2 text-fg-3',
+      accent: 'border-accent/40 text-accent-fg',
+      ok: 'border-ok/40 text-ok',
+      warn: 'border-warn/45 text-warn',
+      danger: 'border-bad/45 text-bad',
     },
   },
   defaultVariants: { tone: 'neutral' },
@@ -19,12 +20,7 @@ export function Badge({ className, tone, ...props }: HTMLAttributes<HTMLSpanElem
   return <span className={cn(badge({ tone }), className)} {...props} />;
 }
 
-/** A status dot that pulses gently while live. */
+/** A plain status dot: no glow, no pulse. */
 export function LiveDot({ live }: { live: boolean }) {
-  return (
-    <span className="relative inline-flex size-2">
-      {live && <span className="absolute inset-0 animate-ping rounded-full bg-ok/60 [animation-duration:2s] motion-reduce:hidden" />}
-      <span className={cn('relative inline-flex size-2 rounded-full', live ? 'bg-ok' : 'bg-faint')} />
-    </span>
-  );
+  return <span aria-hidden className={cn('inline-block size-2 shrink-0 rounded-full', live ? 'bg-ok' : 'bg-fg-4')} />;
 }

@@ -8,7 +8,7 @@ export function Menu({ trigger, children, align = 'end' }: { trigger: ReactEleme
       <BaseMenu.Trigger render={trigger} />
       <BaseMenu.Portal>
         <BaseMenu.Positioner sideOffset={6} align={align} className="z-50 outline-none">
-          <BaseMenu.Popup className="popup-motion min-w-48 rounded-xl border border-line-strong bg-overlay p-1 shadow-xl shadow-black/40 outline-none">
+          <BaseMenu.Popup className="popup-motion min-w-48 rounded-lg border border-line bg-raised/95 p-1 shadow-[var(--shadow-float)] backdrop-blur-xl outline-none">
             {children}
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
@@ -22,8 +22,8 @@ export function MenuItem({ children, onClick, danger }: { children: ReactNode; o
     <BaseMenu.Item
       onClick={onClick}
       className={cn(
-        'flex h-8 cursor-default items-center gap-2 rounded-lg px-2.5 text-sm outline-none select-none data-highlighted:bg-white/7',
-        danger ? 'text-danger' : 'text-fg',
+        'flex h-8 cursor-default items-center gap-2 rounded-md px-2.5 text-body outline-none select-none data-highlighted:bg-fill-2',
+        danger ? 'text-bad' : 'text-fg',
       )}
     >
       {children}
@@ -36,5 +36,5 @@ export function MenuSeparator() {
 }
 
 export function MenuLabel({ children }: { children: ReactNode }) {
-  return <div className="px-2.5 pt-1.5 pb-1 text-xs text-muted">{children}</div>;
+  return <div className="px-2.5 pt-1.5 pb-1 text-caption text-fg-3">{children}</div>;
 }

@@ -3,21 +3,25 @@ import type { ButtonHTMLAttributes } from 'react';
 import { cn } from '@/lib/cn';
 import { Spinner } from './spinner';
 
+/** The launcher's buttons (vilauncher/src/components/ui/button.tsx): one accent primary per screen. */
 export const buttonClass = cva(
-  'pressable inline-flex shrink-0 items-center justify-center gap-2 rounded-lg font-medium whitespace-nowrap select-none disabled:pointer-events-none disabled:opacity-50',
+  'pressable inline-flex shrink-0 cursor-pointer select-none items-center justify-center gap-2 whitespace-nowrap rounded-md font-medium disabled:pointer-events-none disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0',
   {
     variants: {
       variant: {
-        primary: 'bg-accent text-accent-fg hover:bg-accent-strong',
-        secondary: 'border border-line-strong bg-raised text-fg hover:bg-overlay',
-        ghost: 'text-muted hover:bg-raised hover:text-fg',
-        danger: 'bg-danger/12 text-danger hover:bg-danger/20',
+        primary:
+          'bg-accent text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.22),0_8px_24px_-8px_color-mix(in_srgb,var(--color-accent)_60%,transparent)] hover:bg-accent-hover',
+        secondary: 'glass-thin text-fg hover:bg-fill-3',
+        ghost: 'text-fg-2 hover:bg-fill-2 hover:text-fg',
+        danger: 'bg-bad/14 text-bad hover:bg-bad/22',
+        'danger-solid': 'bg-bad text-white hover:bg-bad/90',
       },
       size: {
-        sm: 'h-8 px-3 text-[13px]',
-        md: 'h-9 px-4 text-sm',
-        lg: 'h-11 px-5 text-[15px]',
-        icon: 'size-9',
+        sm: 'h-8 px-3 text-secondary [&_svg]:size-3.5',
+        md: 'h-9 px-4 text-body [&_svg]:size-4',
+        lg: 'h-12 min-w-44 rounded-lg px-7 text-lead font-semibold tracking-[-0.01em] [&_svg]:size-[18px]',
+        'icon-sm': 'size-8 [&_svg]:size-4',
+        icon: 'size-9 [&_svg]:size-4',
       },
     },
     defaultVariants: { variant: 'secondary', size: 'md' },
