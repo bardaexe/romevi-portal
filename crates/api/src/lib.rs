@@ -3,6 +3,7 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
+pub mod avatar;
 pub mod config;
 pub mod crypto;
 pub mod error;

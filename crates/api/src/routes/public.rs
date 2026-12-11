@@ -1,4 +1,5 @@
 //! The public server list: what the launcher and the portal show players. No sign-in.
+//! Also profile pictures, which anyone may see.
 //!
 //! Every instance rebuilds the list from the database at most every few seconds and answers
 //! everyone from that copy, so a crowd of launchers costs one query per instance per interval.
@@ -26,6 +27,7 @@ pub fn routes() -> Router<AppState> {
         .route("/servers", get(list))
         .route("/servers/{id}", get(one))
         .route("/stats", get(stats))
+        .route("/avatars/{user}/{tag}", get(avatar))
 }
 
 #[derive(Clone, Serialize, sqlx::FromRow)]
@@ -139,4 +141,29 @@ async fn stats(State(state): State<AppState>) -> ApiResult<Response> {
     let all = state.server_list.get(&state).await?;
     let players = all.iter().map(|s| i64::from(s.players)).sum();
     Ok(cached(Json(Stats { servers: all.len(), players }).into_response()))
+}
+
+/// A profile picture. Its address changes with the picture, so it is cached for a year.
+async fn avatar(State(state): State<AppState>, Path((user, tag)): Path<(Uuid, String)>) -> ApiResult<Response> {
+    if !crate::avatar::is_tag(&tag) {
+        return Err(ApiError::NotFound);
+    }
+    let current: Option<Option<String>> = sqlx::query_scalar("SELECT avatar FROM users WHERE id = $1 AND disabled_at IS NULL")
+        .bind(user)
+        .fetch_optional(&state.db)
+        .await?;
+    if current.flatten().as_deref() != Some(tag.as_str()) {
+        return Err(ApiError::NotFound);
+    }
+    let png = state.storage.get(&crate::avatar::key(user, &tag)).await.map_err(|_| ApiError::NotFound)?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, HeaderValue::from_static("image/png")),
+            (header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable")),
+            (header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")),
+            (header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox")),
+        ],
+        png,
+    )
+        .into_response())
 }

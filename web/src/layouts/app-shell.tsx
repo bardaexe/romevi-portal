@@ -1,3 +1,4 @@
+import { Avatar } from '@/components/ui/avatar';
 import { Dialog } from '@base-ui/react/dialog';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { LogOut, Menu as MenuIcon, UserRound, X } from 'lucide-react';
@@ -125,9 +126,7 @@ function UserMenu({ user }: { user: User }) {
       trigger={
         <button className="relative flex h-[52px] w-full cursor-pointer items-center gap-3 pr-[14px] pl-4 text-left">
           <span aria-hidden className="absolute inset-y-[4px] right-[10px] left-[10px] rounded-lg transition-colors duration-150 hover:bg-fill-1" />
-          <span className="relative ml-[2px] grid size-8 shrink-0 place-items-center rounded-md bg-fill-3 font-display text-body font-bold text-fg">
-            {user.nickname.slice(0, 1).toUpperCase()}
-          </span>
+          <Avatar name={user.nickname} url={user.avatar_url} className="relative ml-[2px]" />
           <span className="relative min-w-0">
             <span className="block truncate text-body font-semibold text-fg">{user.nickname}</span>
             <span className="block truncate text-[12px] leading-[16px] text-fg-3">@{user.username}</span>

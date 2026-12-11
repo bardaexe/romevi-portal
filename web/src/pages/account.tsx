@@ -1,19 +1,91 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
+import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { FlatGroups, Group, Row } from '@/components/ui/group';
 import { Confirm } from '@/components/ui/dialog';
 import { Field, Input } from '@/components/ui/input';
 import { PageHeader } from '@/layouts/app-shell';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, upload } from '@/lib/api';
 import { ago, date, device } from '@/lib/format';
 import { keys, useBenchSessions, useLaunchers, useMe, useSessions } from '@/lib/queries';
 import type { User } from '@/lib/types';
 import { useTitle } from '@/lib/use-title';
 import { emailError, passwordError } from '@/lib/validate';
+
+const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+const PICTURE_MAX = 4 * 1024 * 1024;
+
+function Picture({ user }: { user: User }) {
+  const queryClient = useQueryClient();
+  const input = useRef<HTMLInputElement>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  const saved = (u: User, message: string) => {
+    queryClient.setQueryData(keys.me, u);
+    toast.success(message);
+  };
+  const change = useMutation({
+    mutationFn: (file: File) => upload<User>('/account/avatar', file, setProgress),
+    onSuccess: (u) => saved(u, 'Profile picture saved.'),
+    onError: (e) => toast.error(e instanceof ApiError ? e.message : 'The picture could not be saved.'),
+    onSettled: () => setProgress(null),
+  });
+  const remove = useMutation({
+    mutationFn: () => api.delete<User>('/account/avatar'),
+    onSuccess: (u) => saved(u, 'Profile picture removed.'),
+  });
+  const choose = (file: File | undefined) => {
+    if (!file) return;
+    if (!PICTURE_TYPES.includes(file.type)) return toast.error('Choose a PNG, JPEG, WebP or GIF picture.');
+    if (file.size > PICTURE_MAX) return toast.error('That picture is over 4 MB. Choose a smaller one.');
+    change.mutate(file);
+  };
+  const confirmed = !!user.email_verified_at;
+  return (
+    <Row
+      label="Picture"
+      hint={
+        confirmed
+          ? 'PNG, JPEG, WebP or GIF, up to 4 MB. It is cropped to a square and shown to everyone.'
+          : 'Confirm your email to add a profile picture.'
+      }
+    >
+      <div className="flex items-center gap-3">
+        <Avatar name={user.nickname} url={user.avatar_url} className="size-12 text-lead" />
+        <input
+          ref={input}
+          type="file"
+          accept={PICTURE_TYPES.join(',')}
+          className="hidden"
+          onChange={(e) => {
+            choose(e.target.files?.[0]);
+            e.target.value = '';
+          }}
+        />
+        <Button
+          variant="secondary"
+          disabled={!confirmed || remove.isPending}
+          loading={change.isPending}
+          onClick={() => input.current?.click()}
+        >
+          {change.isPending && progress !== null && progress < 1
+            ? `Uploading ${Math.round(progress * 100)}%`
+            : user.avatar_url
+              ? 'Change picture'
+              : 'Add picture'}
+        </Button>
+        {user.avatar_url && (
+          <Button variant="ghost" loading={remove.isPending} disabled={change.isPending} onClick={() => remove.mutate()}>
+            Remove
+          </Button>
+        )}
+      </div>
+    </Row>
+  );
+}
 
 function Profile({ user }: { user: User }) {
   const queryClient = useQueryClient();
@@ -27,6 +99,7 @@ function Profile({ user }: { user: User }) {
   });
   return (
     <Group title="Profile">
+      <Picture user={user} />
       <Row label="Username" hint={`Member since ${date(user.created_at)}. Usernames can't be changed.`}>
         <span className="font-mono text-body text-fg-2">@{user.username}</span>
       </Row>

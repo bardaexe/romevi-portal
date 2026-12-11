@@ -2,7 +2,9 @@ import { RequireRole } from '@/layouts/guards';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
 import { useState } from 'react';
+import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { SkeletonRows } from '@/components/ui/skeleton';
@@ -21,11 +23,12 @@ function UserRow({ u, self }: { u: AdminUser; self: boolean }) {
   const queryClient = useQueryClient();
   const plans = usePlans();
   const update = useMutation({
-    mutationFn: (patch: Partial<{ roles: Role[]; plan_id: string; disabled: boolean }>) => api.patch(`/admin/users/${u.id}`, patch),
+    mutationFn: (patch: Partial<{ roles: Role[]; plan_id: string; disabled: boolean; remove_avatar: boolean }>) => api.patch(`/admin/users/${u.id}`, patch),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin-users'] }),
   });
   return (
     <div className="flex flex-col gap-3 px-5 py-4 lg:flex-row lg:items-center">
+      <Avatar name={u.nickname} url={u.avatar_url} className="size-10" />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <span className="font-medium">{u.nickname}</span>
@@ -60,6 +63,11 @@ function UserRow({ u, self }: { u: AdminUser; self: boolean }) {
             </option>
           ))}
         </select>
+        {u.avatar_url && (
+          <Button variant="ghost" size="sm" loading={update.isPending} onClick={() => update.mutate({ remove_avatar: true })}>
+            Remove picture
+          </Button>
+        )}
         <label className="flex items-center gap-2 text-secondary text-fg-3">
           <Switch checked={!u.disabled} disabled={self} onCheckedChange={(on) => update.mutate({ disabled: !on })} label="Enabled" />
           Enabled

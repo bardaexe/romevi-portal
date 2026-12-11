@@ -65,11 +65,13 @@ pub struct LauncherUser {
     roles: Vec<String>,
     /// A confirmed email: needed to share benchmark sessions.
     trusted: bool,
+    /// The profile picture, on the portal (a path: put the portal's address before it).
+    avatar_url: Option<String>,
 }
 
 impl From<&User> for LauncherUser {
     fn from(u: &User) -> Self {
-        Self { id: u.id, username: u.username.clone(), nickname: u.nickname.clone(), roles: u.roles.clone(), trusted: u.trusted() }
+        Self { id: u.id, username: u.username.clone(), nickname: u.nickname.clone(), roles: u.roles.clone(), trusted: u.trusted(), avatar_url: u.avatar_url.clone() }
     }
 }
 

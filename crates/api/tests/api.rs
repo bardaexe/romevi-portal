@@ -171,6 +171,7 @@ async fn api() {
     support_and_admin(&env(&pg, "support").await).await;
     downloads(&env(&pg, "downloads").await).await;
     launcher_and_bench(&env(&pg, "bench").await).await;
+    avatars(&env(&pg, "avatars").await).await;
 
     pg.stop().await.unwrap();
 }
@@ -786,4 +787,79 @@ async fn launcher_and_bench(env: &Env) {
         .await;
     assert!(r.status.is_success(), "{}", r.body);
     assert_eq!(copycat.get("/api/v1/launcher/me").await.status, StatusCode::UNAUTHORIZED);
+}
+
+async fn upload_avatar(client: &mut Client<'_>, file: &[u8]) -> Answer {
+    let boundary = "romeviboundary";
+    let mut body = format!(
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"me.png\"\r\nContent-Type: image/png\r\n\r\n"
+    )
+    .into_bytes();
+    body.extend(file);
+    body.extend(format!("\r\n--{boundary}--\r\n").as_bytes());
+    let request = client
+        .request(Method::POST, "/api/v1/account/avatar")
+        .header("content-type", format!("multipart/form-data; boundary={boundary}"))
+        .body(Body::from(body))
+        .unwrap();
+    client.send(request).await
+}
+
+/// The raw answer to a GET with no session: (status, content type, body).
+async fn fetch(env: &Env, path: &str) -> (StatusCode, String, Vec<u8>) {
+    let request = Request::builder().uri(path).header("x-real-ip", "10.0.9.9").body(Body::empty()).unwrap();
+    let response = env.app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let kind = response.headers().get("content-type").map(|v| v.to_str().unwrap().to_owned()).unwrap_or_default();
+    (status, kind, response.into_body().collect().await.unwrap().to_bytes().to_vec())
+}
+
+async fn avatars(env: &Env) {
+    let picture = |w: u32, h: u32| {
+        let mut bytes = Vec::new();
+        image::DynamicImage::new_rgb8(w, h)
+            .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Jpeg)
+            .unwrap();
+        bytes
+    };
+    // An unconfirmed email cannot upload one.
+    let mut fresh = register(env, "10.0.9.1", "newface", "newface@example.com").await;
+    assert_ne!(upload_avatar(&mut fresh, &picture(64, 64)).await.status, StatusCode::OK);
+
+    let mut user = verified(env, "10.0.9.2", "pictured", "pictured@example.com").await;
+    assert_eq!(user.get("/api/v1/auth/me").await.body["user"]["avatar_url"], Value::Null);
+    let bad = upload_avatar(&mut user, b"definitely not a picture").await;
+    assert_eq!(bad.status, StatusCode::BAD_REQUEST, "{}", bad.body);
+
+    let up = upload_avatar(&mut user, &picture(640, 480)).await;
+    assert_eq!(up.status, StatusCode::OK, "{}", up.body);
+    let first = up.body["avatar_url"].as_str().unwrap().to_owned();
+    assert_eq!(user.get("/api/v1/auth/me").await.body["user"]["avatar_url"], first.as_str());
+    let (status, kind, png) = fetch(env, &first).await;
+    assert_eq!((status, kind.as_str()), (StatusCode::OK, "image/png"));
+    let shown = image::load_from_memory(&png).unwrap();
+    assert_eq!((shown.width(), shown.height()), (256, 256));
+
+    // A new picture gets a new address; the old one is gone.
+    let second = upload_avatar(&mut user, &picture(100, 300)).await.body["avatar_url"].as_str().unwrap().to_owned();
+    assert_ne!(first, second);
+    assert_eq!(fetch(env, &first).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(fetch(env, &second).await.0, StatusCode::OK);
+    assert!(!fetch(env, "/api/v1/public/avatars/not-a-user/0123456789abcdef").await.0.is_success());
+
+    // An admin can take it down; the owner can upload again and remove it themselves.
+    let mut admin = verified(env, "10.0.9.3", "moderator", "moderator@example.com").await;
+    sqlx::query("UPDATE users SET roles = '{admin}' WHERE username = 'moderator'").execute(&env.state.db).await.unwrap();
+    let listed = admin.get("/api/v1/admin/users?q=pictured").await;
+    assert_eq!(listed.body[0]["avatar_url"], second.as_str());
+    let uid = listed.body[0]["id"].as_str().unwrap().to_owned();
+    let r = admin.call(Method::PATCH, &format!("/api/v1/admin/users/{uid}"), Some(json!({ "remove_avatar": true }))).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(user.get("/api/v1/auth/me").await.body["user"]["avatar_url"], Value::Null);
+    assert_eq!(fetch(env, &second).await.0, StatusCode::NOT_FOUND);
+    let again = upload_avatar(&mut user, &picture(50, 50)).await;
+    assert_eq!(again.status, StatusCode::OK, "{}", again.body);
+    let removed = user.call(Method::DELETE, "/api/v1/account/avatar", None).await;
+    assert_eq!(removed.status, StatusCode::OK, "{}", removed.body);
+    assert_eq!(removed.body["avatar_url"], Value::Null);
 }

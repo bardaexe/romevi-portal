@@ -34,6 +34,12 @@ own. Passwords: 10–128 characters, not containing the username.
 `GET /sessions` · `DELETE /sessions/{id}` ·
 `DELETE /sessions/others` · `DELETE / {confirm: username, password?}` (deletes the account and everything in it).
 
+Profile picture: `POST /avatar` (multipart `file`: PNG, JPEG, WebP or GIF, at most 4 MB; needs a
+confirmed email) → the account · `DELETE /avatar` → the account. The picture is cropped to the
+centre square, turned upright and drawn again as a 256×256 PNG (no metadata survives). The
+account's `avatar_url` is its address, `/api/v1/public/avatars/{user id}/{tag}`: a new tag with
+every change, so it is cached for a year.
+
 ## Servers — `/servers`
 
 | Method | Path | |
@@ -49,7 +55,8 @@ by the plan (`402 plan_limit`).
 ## Public — `/public` (no sign-in)
 
 `GET /public/servers?q=&tag=&offset=&limit=` → `{total, servers: [...]}` (online and listed,
-busiest first; cached 5 s) · `GET /public/servers/{id}` · `GET /public/stats` → `{servers, players}`.
+busiest first; cached 5 s) · `GET /public/servers/{id}` · `GET /public/stats` → `{servers, players}` ·
+`GET /public/avatars/{user id}/{tag}` → the profile picture (PNG; 404 once replaced or removed).
 
 ## Game servers — `/game`
 
@@ -122,7 +129,7 @@ per client.
 
 ## Launcher — `/launcher`
 
-`GET /launcher/me` (launcher) → `{id, username, nickname, roles, trusted}` ·
+`GET /launcher/me` (launcher) → `{id, username, nickname, roles, trusted, avatar_url}` (a path on the portal) ·
 `GET /launcher/signins` · `DELETE /launcher/signins/{id}` (browser: the account page's list of
 signed-in launchers).
 
@@ -166,6 +173,6 @@ are made.
   after uploading the file to `storage_key` · `DELETE /releases/{id}`
 - `GET/POST /support/tickets` · `GET /support/tickets/{id}` · `POST /support/tickets/{id}/messages {body}` ·
   `POST /support/tickets/{id}/close` · `GET /support/staff/tickets?status=` (support role)
-- `GET /admin/users?q=` · `PATCH /admin/users/{id} {roles?, plan_id?, disabled?}` · `PUT /admin/plans/{id}` (admin role)
+- `GET /admin/users?q=` · `PATCH /admin/users/{id} {roles?, plan_id?, disabled?, remove_avatar?}` · `PUT /admin/plans/{id}` (admin role)
 
 `GET /api/health` answers 204 while the database does.

@@ -1,6 +1,6 @@
 //! The signed-in person's own account: profile, email, password, sessions, deletion.
 
-use axum::extract::{Path, State};
+use axum::extract::{DefaultBodyLimit, Multipart, Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post};
@@ -11,6 +11,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+use crate::avatar;
 use crate::crypto;
 use crate::error::{ApiError, ApiResult};
 use crate::http::{self, ClientIp};
@@ -23,6 +24,12 @@ use crate::validate;
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/profile", patch(update_profile))
+        .route(
+            "/avatar",
+            post(set_avatar)
+                .delete(remove_avatar)
+                .layer(DefaultBodyLimit::max(avatar::MAX_BYTES + 64 * 1024)),
+        )
         .route("/email", post(change_email))
         .route("/password", post(change_password))
         .route("/sessions", get(sessions))
@@ -44,6 +51,71 @@ async fn update_profile(State(state): State<AppState>, Auth(user): Auth, Json(bo
         .execute(&state.db)
         .await?;
     Ok(Json(User { nickname, ..user }))
+}
+
+/// A new profile picture: multipart `file` (PNG, JPEG, WebP or GIF, at most 4 MB). Needs a
+/// confirmed email. The answer is the account with its new `avatar_url`.
+async fn set_avatar(State(state): State<AppState>, Auth(user): Auth, mut form: Multipart) -> ApiResult<Json<User>> {
+    user.require_trusted()?;
+    check(&state.limits.uploads, &user.id)?;
+    let mut file = None;
+    while let Some(field) = form
+        .next_field()
+        .await
+        .map_err(|_| ApiError::bad("invalid_upload", "the upload was cut off; try again"))?
+    {
+        if field.name() == Some("file") {
+            let bytes = field.bytes().await.map_err(|e| match e.status() {
+                StatusCode::PAYLOAD_TOO_LARGE => ApiError::TooLarge,
+                _ => ApiError::bad("invalid_upload", "the upload was cut off; try again"),
+            })?;
+            file = Some(bytes);
+        }
+    }
+    let bytes = file.ok_or_else(|| ApiError::bad("invalid_upload", "choose a picture"))?;
+    if bytes.len() > avatar::MAX_BYTES {
+        return Err(ApiError::TooLarge);
+    }
+    let png = tokio::task::spawn_blocking(move || avatar::normalize(&bytes))
+        .await
+        .map_err(anyhow::Error::from)?
+        .map_err(|why| ApiError::bad("invalid_picture", why))?;
+    let tag = avatar::tag();
+    state.storage.put(&avatar::key(user.id, &tag), png).await?;
+    let old: Option<String> = sqlx::query_scalar(
+        "WITH old AS (SELECT avatar FROM users WHERE id = $1 FOR UPDATE) \
+         UPDATE users SET avatar = $2, updated_at = now() WHERE id = $1 RETURNING (SELECT avatar FROM old)",
+    )
+    .bind(user.id)
+    .bind(&tag)
+    .fetch_one(&state.db)
+    .await?;
+    forget_avatar(&state, user.id, old);
+    let avatar_url = Some(format!("/api/v1/public/avatars/{}/{tag}", user.id));
+    Ok(Json(User { avatar: Some(tag), avatar_url, ..user }))
+}
+
+async fn remove_avatar(State(state): State<AppState>, Auth(user): Auth) -> ApiResult<Json<User>> {
+    sqlx::query("UPDATE users SET avatar = NULL, updated_at = now() WHERE id = $1")
+        .bind(user.id)
+        .execute(&state.db)
+        .await?;
+    forget_avatar(&state, user.id, user.avatar.clone());
+    Ok(Json(User { avatar: None, avatar_url: None, ..user }))
+}
+
+/// Deletes a replaced or removed picture from storage, in the background.
+pub fn forget_avatar(state: &AppState, user: Uuid, tag: Option<String>) {
+    let Some(tag) = tag.filter(|t| avatar::is_tag(t)) else {
+        return;
+    };
+    let storage = state.storage.clone();
+    tokio::spawn(async move {
+        let key = avatar::key(user, &tag);
+        if let Err(error) = storage.delete(&key).await {
+            tracing::warn!(%error, key, "could not delete a profile picture");
+        }
+    });
 }
 
 /// Checks the current password when the account has one.
@@ -206,6 +278,7 @@ async fn delete_account(
     .await?;
     sqlx::query("DELETE FROM users WHERE id = $1").bind(user.id).execute(&state.db).await?;
     session::audit(&state, None, Some(ip), "account.deleted", json!({ "user_id": user.id })).await;
+    forget_avatar(&state, user.id, user.avatar.clone());
     let storage = state.storage.clone();
     tokio::spawn(async move {
         for key in keys {

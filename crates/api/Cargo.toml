@@ -19,6 +19,8 @@ argon2 = { version = "0.5", features = ["std"] }
 axum = { version = "0.8", features = ["multipart", "macros"] }
 base64 = "0.22"
 bytes = "1"
+# Profile pictures: decode what is uploaded and draw it again as a PNG.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
 ed25519-dalek = "2"
 futures = "0.3"
 governor = "0.10"

@@ -36,6 +36,11 @@ pub struct User {
     pub has_password: bool,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
+    /// The profile picture's tag ([`crate::avatar`]).
+    #[serde(skip)]
+    pub avatar: Option<String>,
+    /// The profile picture's address on the portal (`/api/v1/public/avatars/<id>/<tag>`).
+    pub avatar_url: Option<String>,
     #[serde(skip)]
     pub session_id: Uuid,
 }
@@ -70,7 +75,8 @@ impl User {
 
 /// The user's columns, as `User` reads them (`u` is `users`).
 pub const USER_COLUMNS: &str = "u.id, u.username::text AS username, u.email::text AS email, \
-    u.email_verified_at, u.nickname, u.roles, u.plan_id, (u.password_hash IS NOT NULL) AS has_password, u.created_at";
+    u.email_verified_at, u.nickname, u.roles, u.plan_id, (u.password_hash IS NOT NULL) AS has_password, u.created_at, \
+    u.avatar, CASE WHEN u.avatar IS NULL THEN NULL ELSE '/api/v1/public/avatars/' || u.id::text || '/' || u.avatar END AS avatar_url";
 
 /// A signed-in user; rejects the request with 401 otherwise.
 pub struct Auth(pub User);

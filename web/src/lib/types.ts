@@ -12,6 +12,8 @@ export interface User {
   plan_id: string;
   has_password: boolean;
   created_at: string;
+  /** The profile picture, or null for none. */
+  avatar_url: string | null;
 }
 
 export interface Server {
@@ -184,6 +186,7 @@ export interface AdminUser {
   plan_id: string;
   disabled: boolean;
   servers: number;
+  avatar_url: string | null;
   created_at: string;
 }
 
