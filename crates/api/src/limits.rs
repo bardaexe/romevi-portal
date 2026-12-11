@@ -1,0 +1,77 @@
+//! Request rate limits, kept in memory per instance (GCRA, from `governor`).
+//!
+//! With several instances behind a load balancer each enforces its own share, so the effective
+//! limit is at most N times this; the limits are sized so that is still safe. Account-level
+//! protections that must hold across instances (a single lease per license, unique names) live
+//! in the database instead.
+
+use std::hash::Hash;
+use std::net::IpAddr;
+use std::num::NonZeroU32;
+use std::time::Duration;
+
+use governor::{DefaultKeyedRateLimiter, Quota, RateLimiter};
+
+use crate::error::{ApiError, ApiResult};
+
+fn quota(per: Duration, burst: u32) -> Quota {
+    Quota::with_period(per)
+        .expect("a non-zero period")
+        .allow_burst(NonZeroU32::new(burst).expect("a non-zero burst"))
+}
+
+pub struct Limits {
+    /// Every API request, by address.
+    pub general: DefaultKeyedRateLimiter<IpAddr>,
+    /// Sign in, sign up, password reset, by address.
+    pub auth: DefaultKeyedRateLimiter<IpAddr>,
+    /// Sign-in attempts against one account, from anywhere: stops a spread-out guessing attack.
+    pub login_account: DefaultKeyedRateLimiter<String>,
+    /// The sign-up form's "is this name free" check, by address.
+    pub availability: DefaultKeyedRateLimiter<IpAddr>,
+    /// Emails sent to one address (verification, reset).
+    pub email_sends: DefaultKeyedRateLimiter<String>,
+    /// Game server API calls, by license.
+    pub game: DefaultKeyedRateLimiter<Vec<u8>>,
+    /// Asset uploads, by user.
+    pub uploads: DefaultKeyedRateLimiter<uuid::Uuid>,
+    /// Support messages, by user.
+    pub support: DefaultKeyedRateLimiter<uuid::Uuid>,
+}
+
+impl Limits {
+    pub fn new() -> Self {
+        Self {
+            general: RateLimiter::keyed(quota(Duration::from_millis(100), 120)),
+            auth: RateLimiter::keyed(quota(Duration::from_secs(6), 10)),
+            login_account: RateLimiter::keyed(quota(Duration::from_secs(90), 10)),
+            availability: RateLimiter::keyed(quota(Duration::from_millis(500), 30)),
+            email_sends: RateLimiter::keyed(quota(Duration::from_secs(300), 3)),
+            game: RateLimiter::keyed(quota(Duration::from_secs(1), 30)),
+            uploads: RateLimiter::keyed(quota(Duration::from_secs(120), 10)),
+            support: RateLimiter::keyed(quota(Duration::from_secs(30), 5)),
+        }
+    }
+
+    /// Forgets keys that are back to a full allowance, so memory tracks active clients only.
+    pub fn shrink(&self) {
+        self.general.retain_recent();
+        self.auth.retain_recent();
+        self.login_account.retain_recent();
+        self.availability.retain_recent();
+        self.email_sends.retain_recent();
+        self.game.retain_recent();
+        self.uploads.retain_recent();
+        self.support.retain_recent();
+    }
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+pub fn check<K: Hash + Eq + Clone>(limiter: &DefaultKeyedRateLimiter<K>, key: &K) -> ApiResult<()> {
+    limiter.check_key(key).map_err(|_| ApiError::RateLimited)
+}

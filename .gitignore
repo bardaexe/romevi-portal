@@ -1,0 +1,8 @@
+/target
+/storage
+.env
+*.env.local
+/deploy/.env
+/web/node_modules
+/web/dist
+/web/*.tsbuildinfo

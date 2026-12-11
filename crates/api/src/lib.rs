@@ -1,0 +1,81 @@
+//! The LeonidaMP portal API. See `docs/api.md` for the endpoints and `docs/security.md` for the
+//! design of sessions, license leases and asset protection.
+
+#![cfg_attr(test, allow(clippy::unwrap_used))]
+
+pub mod config;
+pub mod crypto;
+pub mod error;
+pub mod http;
+pub mod jobs;
+pub mod limits;
+pub mod mail;
+pub mod names;
+pub mod package;
+pub mod routes;
+pub mod session;
+pub mod state;
+pub mod storage;
+pub mod validate;
+
+use std::time::Duration;
+
+use axum::extract::{DefaultBodyLimit, State};
+use axum::http::{header, StatusCode};
+use axum::routing::get;
+use axum::{middleware, Router};
+use tower_http::catch_panic::CatchPanicLayer;
+use tower_http::compression::CompressionLayer;
+use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
+use tower_http::sensitive_headers::SetSensitiveHeadersLayer;
+use tower_http::timeout::TimeoutLayer;
+use tower_http::trace::TraceLayer;
+
+use crate::error::ApiError;
+use crate::routes::*;
+use crate::state::AppState;
+
+pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../migrations");
+
+/// JSON bodies are small; asset uploads raise this on their own route.
+const BODY_LIMIT: usize = 64 * 1024;
+
+pub fn router(state: AppState) -> Router {
+    let api = Router::new()
+        .nest("/auth", auth::routes().merge(oauth::routes()))
+        .nest("/account", account::routes())
+        .nest("/servers", servers::routes())
+        .nest("/assets", assets::routes())
+        .nest("/game", game::routes())
+        .nest("/public", public::routes())
+        .nest("/support", support::routes())
+        .nest("/admin", admin::routes())
+        .merge(plans::routes())
+        .merge(downloads::routes())
+        .fallback(|| async { ApiError::NotFound });
+
+    let request_id = header::HeaderName::from_static("x-request-id");
+    Router::new()
+        .nest("/api/v1", api)
+        .route("/api/health", get(health))
+        .layer(middleware::from_fn_with_state(state.clone(), http::csrf))
+        .layer(middleware::from_fn_with_state(state.clone(), http::client_ip))
+        .layer(middleware::from_fn(http::api_headers))
+        .layer(DefaultBodyLimit::max(BODY_LIMIT))
+        .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(120)))
+        .layer(CompressionLayer::new())
+        .layer(TraceLayer::new_for_http())
+        .layer(SetSensitiveHeadersLayer::new([header::AUTHORIZATION, header::COOKIE, header::SET_COOKIE]))
+        .layer(PropagateRequestIdLayer::new(request_id.clone()))
+        .layer(SetRequestIdLayer::new(request_id, MakeRequestUuid))
+        .layer(CatchPanicLayer::new())
+        .with_state(state)
+}
+
+/// For the load balancer: up when the database answers.
+async fn health(State(state): State<AppState>) -> StatusCode {
+    match sqlx::query("SELECT 1").execute(&state.db).await {
+        Ok(_) => StatusCode::NO_CONTENT,
+        Err(_) => StatusCode::SERVICE_UNAVAILABLE,
+    }
+}

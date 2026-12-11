@@ -1,0 +1,17 @@
+[package]
+name = "lmp-obfuscator"
+description = "Lua 5.4 obfuscation for LeonidaMP assets: renames locals, hides string literals, strips comments."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+full_moon = { version = "3", default-features = false, features = ["lua54"] }
+thiserror = "2"
+
+[dev-dependencies]
+mlua = { version = "0.12", features = ["lua54", "vendored"] }
