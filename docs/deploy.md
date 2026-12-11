@@ -52,6 +52,9 @@ PostgreSQL (the production setup: project `romevi-portal`, service `api`):
   proxy would cap uploads at 100 MB.
 - Railway ends an HTTP request after 15 minutes, which bounds the largest upload on a slow
   line.
+- Railway's Hobby plan blocks outgoing SMTP, so mail goes through Cloudflare Email Sending's
+  HTTPS API: set `PORTAL_CLOUDFLARE_ACCOUNT_ID` and `PORTAL_CLOUDFLARE_EMAIL_TOKEN`. Every send
+  is logged (`email sent`, or `an email failed to send` with Cloudflare's reason).
 
 ## Scaling out
 

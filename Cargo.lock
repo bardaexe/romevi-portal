@@ -2452,6 +2452,7 @@ dependencies = [
  "postgresql_embedded",
  "rand 0.8.8",
  "regex",
+ "reqwest",
  "serde",
  "serde_json",
  "sha2",

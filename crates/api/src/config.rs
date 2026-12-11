@@ -45,6 +45,9 @@ pub struct Config {
     /// `smtps://user:password@host:465` or `smtp://...` (STARTTLS). None: emails are logged
     /// (development only; production refuses to start without it).
     pub smtp_url: Option<Zeroizing<String>>,
+    /// Cloudflare Email Sending over HTTPS: the account ID and an API token with Email Sending
+    /// Write. Used instead of SMTP when set (hosts such as Railway's lower plans block SMTP).
+    pub cloudflare_email: Option<(String, Zeroizing<String>)>,
     pub mail_from: String,
     pub storage: StorageConfig,
     /// Release tooling registers launcher builds and channel packages with this bearer token.
@@ -86,8 +89,18 @@ impl Config {
             ),
         };
         let smtp_url = secret("PORTAL_SMTP_URL");
-        if production && smtp_url.is_none() {
-            bail!("PORTAL_SMTP_URL is required in production");
+        let cloudflare_email = match (var("PORTAL_CLOUDFLARE_ACCOUNT_ID"), secret("PORTAL_CLOUDFLARE_EMAIL_TOKEN")) {
+            (Some(account), Some(token)) => {
+                if account.len() != 32 || !account.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    bail!("PORTAL_CLOUDFLARE_ACCOUNT_ID must be the 32-character account ID");
+                }
+                Some((account, token))
+            }
+            (None, None) => None,
+            _ => bail!("set both PORTAL_CLOUDFLARE_ACCOUNT_ID and PORTAL_CLOUDFLARE_EMAIL_TOKEN, or neither"),
+        };
+        if production && smtp_url.is_none() && cloudflare_email.is_none() {
+            bail!("PORTAL_SMTP_URL or PORTAL_CLOUDFLARE_ACCOUNT_ID with PORTAL_CLOUDFLARE_EMAIL_TOKEN is required in production");
         }
         let session_days: u64 = var("PORTAL_SESSION_DAYS")
             .map(|v| v.parse())
@@ -113,6 +126,7 @@ impl Config {
             },
             session_lifetime: Duration::from_secs(session_days.clamp(1, 90) * 86_400),
             smtp_url,
+            cloudflare_email,
             mail_from: var("PORTAL_MAIL_FROM").unwrap_or_else(|| "ROME VI <no-reply@romevi.net>".into()),
             storage,
             release_token: secret("PORTAL_RELEASE_TOKEN"),
@@ -141,6 +155,7 @@ impl Config {
             proxy_secret: Some(Zeroizing::new("proxy-secret-for-tests-0123456789abcdef".into())),
             session_lifetime: Duration::from_secs(86_400),
             smtp_url: None,
+            cloudflare_email: None,
             mail_from: "ROME VI <test@localhost>".into(),
             storage: StorageConfig::Memory,
             release_token: Some(Zeroizing::new("release-token-for-tests".into())),

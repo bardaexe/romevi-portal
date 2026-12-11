@@ -51,9 +51,10 @@ impl AppState {
             .connect(&config.database_url)
             .await?;
         crate::MIGRATOR.run(&db).await?;
-        let mailer = match &config.smtp_url {
-            Some(url) => Mailer::smtp(url, config.mail_from.clone())?,
-            None => Mailer::Log,
+        let mailer = match (&config.cloudflare_email, &config.smtp_url) {
+            (Some((account, token)), _) => Mailer::cloudflare(account, token, config.mail_from.clone())?,
+            (None, Some(url)) => Mailer::smtp(url, config.mail_from.clone())?,
+            (None, None) => Mailer::Log,
         };
         Self::with(config, db, mailer).await
     }
