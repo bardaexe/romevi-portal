@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { cn } from '@/lib/cn';
 
-/** A person's profile picture, or the first letter of their name when they have none. */
+/** Everyone without a picture of their own (assets/colorful_bg.jpeg). */
+export const DEFAULT_AVATAR = '/default-avatar.jpg';
+
+/** A person's profile picture, or the ROME VI default when they have none. */
 export function Avatar({ name, url, className }: { name: string; url: string | null; className?: string }) {
   const [broken, setBroken] = useState<string | null>(null);
-  const shown = url && broken !== url ? url : null;
+  const shown = url && broken !== url ? url : DEFAULT_AVATAR;
   return (
     <span
       className={cn(
@@ -12,10 +15,10 @@ export function Avatar({ name, url, className }: { name: string; url: string | n
         className,
       )}
     >
-      {shown ? (
-        <img src={shown} alt="" className="size-full object-cover" draggable={false} onError={() => setBroken(shown)} />
-      ) : (
+      {broken === DEFAULT_AVATAR ? (
         <span aria-hidden>{name.slice(0, 1).toUpperCase()}</span>
+      ) : (
+        <img src={shown} alt="" className="size-full object-cover" draggable={false} onError={() => setBroken(shown)} />
       )}
     </span>
   );
