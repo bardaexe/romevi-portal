@@ -1,5 +1,5 @@
 //! The API a ROME VI game server calls, authenticated by its license key:
-//! `Authorization: License lmp_sk_…`.
+//! `Authorization: License romevi_sk_…`.
 //!
 //! **One server per license, enforced.** A server process starts a lease (`POST /session`) with
 //! a random instance id it made at startup, then renews it (`POST /heartbeat`) every
@@ -231,7 +231,7 @@ async fn release(State(state): State<AppState>, license: License, Json(body): Js
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// The instance must hold the live lease: `X-LMP-Instance` on GETs, `instance_id` in bodies.
+/// The instance must hold the live lease: `X-ROMEVI-Instance` on GETs, `instance_id` in bodies.
 async fn require_lease(state: &AppState, server_id: Uuid, instance: Uuid) -> ApiResult<()> {
     let live: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM server_leases WHERE server_id = $1 AND instance_id = $2 AND expires_at > now())",
@@ -249,10 +249,10 @@ async fn require_lease(state: &AppState, server_id: Uuid, instance: Uuid) -> Api
 
 fn instance_header(parts: &axum::http::HeaderMap) -> ApiResult<Uuid> {
     parts
-        .get("x-lmp-instance")
+        .get("x-romevi-instance")
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.parse().ok())
-        .ok_or_else(|| ApiError::bad("instance_missing", "send X-LMP-Instance: <instance id>"))
+        .ok_or_else(|| ApiError::bad("instance_missing", "send X-ROMEVI-Instance: <instance id>"))
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -313,11 +313,11 @@ struct SealedKey {
 }
 
 pub fn key_context(version_id: Uuid) -> String {
-    format!("lmp-asset-key:{version_id}")
+    format!("romevi-asset-key:{version_id}")
 }
 
 pub fn package_context(version_id: Uuid) -> String {
-    format!("lmp-asset-package:{version_id}")
+    format!("romevi-asset-package:{version_id}")
 }
 
 async fn asset_key(

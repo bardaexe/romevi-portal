@@ -1,7 +1,7 @@
 //! Local development without installing PostgreSQL or Docker:
 //!
 //! ```text
-//! cargo run -p lmp-api --example dev      # API on http://127.0.0.1:8080
+//! cargo run -p romevi-portal-api --example dev      # API on http://127.0.0.1:8080
 //! cd web && npm run dev                   # portal on http://localhost:5173
 //! ```
 //!
@@ -38,17 +38,17 @@ async fn main() -> anyhow::Result<()> {
     }
     let url = pg.settings().url("portal");
 
-    let mut config = lmp_api::config::Config::for_tests(url);
+    let mut config = romevi_portal_api::config::Config::for_tests(url);
     config.public_url = "http://localhost:5173".parse()?;
     config.bind = "127.0.0.1:8080".parse()?;
     config.master_key = zeroize::Zeroizing::new([0; 32]);
-    config.storage = lmp_api::config::StorageConfig::Local(root.join("dev-storage"));
+    config.storage = romevi_portal_api::config::StorageConfig::Local(root.join("dev-storage"));
     config.release_token = Some(zeroize::Zeroizing::new("dev-release-token".into()));
     config.database_max_connections = 10;
-    config.google = lmp_api::config::oauth("PORTAL_GOOGLE")?;
-    config.discord = lmp_api::config::oauth("PORTAL_DISCORD")?;
+    config.google = romevi_portal_api::config::oauth("PORTAL_GOOGLE")?;
+    config.discord = romevi_portal_api::config::oauth("PORTAL_DISCORD")?;
     config.steam_enabled = std::env::var("PORTAL_STEAM_ENABLED").as_deref() == Ok("true");
-    let result = lmp_api::serve(config).await;
+    let result = romevi_portal_api::serve(config).await;
     pg.stop().await?;
     result
 }

@@ -2,8 +2,8 @@
 //! set-plan <username> <plan> | gen-master-key]`
 
 use anyhow::{bail, Context};
-use lmp_api::config::Config;
-use lmp_api::session::role;
+use romevi_portal_api::config::Config;
+use romevi_portal_api::session::role;
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
@@ -21,7 +21,7 @@ async fn main() -> anyhow::Result<()> {
         [] | ["serve"] => serve().await,
         ["migrate"] => {
             let db = connect().await?;
-            lmp_api::MIGRATOR.run(&db).await?;
+            romevi_portal_api::MIGRATOR.run(&db).await?;
             println!("migrations applied");
             Ok(())
         }
@@ -43,7 +43,7 @@ async fn main() -> anyhow::Result<()> {
             Ok(())
         }
         ["gen-master-key"] => {
-            println!("{}", hex::encode(lmp_api::crypto::random_bytes::<32>()));
+            println!("{}", hex::encode(romevi_portal_api::crypto::random_bytes::<32>()));
             Ok(())
         }
         _ => bail!(
@@ -81,5 +81,5 @@ async fn change_role(username: &str, name: &str, grant: bool) -> anyhow::Result<
 }
 
 async fn serve() -> anyhow::Result<()> {
-    lmp_api::serve(Config::from_env()?).await
+    romevi_portal_api::serve(Config::from_env()?).await
 }

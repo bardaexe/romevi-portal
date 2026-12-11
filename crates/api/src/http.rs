@@ -61,7 +61,7 @@ pub async fn client_ip(State(state): State<AppState>, mut request: Request, next
 
 /// Cross-site request forgery protection for the browser API.
 ///
-/// A state-changing request must carry `X-LMP-CSRF: 1`. A page on another site cannot add a
+/// A state-changing request must carry `X-ROMEVI-CSRF: 1`. A page on another site cannot add a
 /// custom header to a cross-origin request without a CORS preflight, which this API never
 /// grants. When the browser says where the request came from (`Origin`, `Sec-Fetch-Site`),
 /// that must be the portal too. Session cookies are `SameSite=Lax` on top of this.
@@ -87,7 +87,7 @@ pub async fn csrf(State(state): State<AppState>, request: Request, next: Next) -
 
 fn check_csrf(state: &AppState, headers: &HeaderMap) -> ApiResult<()> {
     let forbidden = ApiError::Forbidden("this request was refused: it did not come from the portal");
-    if headers.get("x-lmp-csrf").and_then(|v| v.to_str().ok()) != Some("1") {
+    if headers.get("x-romevi-csrf").and_then(|v| v.to_str().ok()) != Some("1") {
         return Err(forbidden);
     }
     if let Some(origin) = headers.get(header::ORIGIN)

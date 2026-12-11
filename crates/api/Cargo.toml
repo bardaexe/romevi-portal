@@ -1,5 +1,5 @@
 [package]
-name = "lmp-api"
+name = "romevi-portal-api"
 description = "The Rage Online Modding Engine VI (ROME VI) portal API: accounts, servers and licenses, assets, plans, downloads, support."
 version.workspace = true
 edition.workspace = true
@@ -14,7 +14,7 @@ name = "portal-api"
 path = "src/main.rs"
 
 [dependencies]
-lmp-obfuscator = { path = "../obfuscator" }
+romevi-obfuscator = { path = "../obfuscator" }
 anyhow = "1"
 argon2 = { version = "0.5", features = ["std"] }
 axum = { version = "0.8", features = ["multipart", "macros"] }

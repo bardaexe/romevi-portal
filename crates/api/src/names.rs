@@ -5,7 +5,7 @@
 //! only those maybe-taken answers are confirmed in the database. The database's unique indexes
 //! stay the authority when an account is actually created.
 //!
-//! New and changed names reach every instance through Postgres `NOTIFY lmp_names` (a trigger on
+//! New and changed names reach every instance through Postgres `NOTIFY romevi_names` (a trigger on
 //! `users`). If the listener's connection drops, notifications may be lost, so the filters are
 //! rebuilt from the table after every reconnect, and every few hours anyway (filters cannot
 //! forget a name, and a rebuild also grows them).
@@ -152,7 +152,7 @@ pub async fn follow(filter: std::sync::Arc<NameFilter>, db: PgPool) {
 
 async fn follow_once(filter: &NameFilter, db: &PgPool) -> anyhow::Result<()> {
     let mut listener = PgListener::connect_with(db).await?;
-    listener.listen("lmp_names").await?;
+    listener.listen("romevi_names").await?;
     filter.reload(db).await?;
     let mut rebuild = tokio::time::interval(Duration::from_secs(6 * 3600));
     rebuild.tick().await;

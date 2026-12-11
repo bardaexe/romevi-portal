@@ -1,5 +1,5 @@
 [package]
-name = "lmp-obfuscator"
+name = "romevi-obfuscator"
 description = "Lua 5.4 obfuscation for Rage Online Modding Engine VI (ROME VI) assets: renames locals, hides string literals, strips comments."
 version.workspace = true
 edition.workspace = true

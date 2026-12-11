@@ -1,6 +1,6 @@
 //! The signed-in user's game servers and their license keys.
 //!
-//! A license key (`lmp_sk_…`) is what a ROME VI server runs with. It is shown once, when made
+//! A license key (`romevi_sk_…`) is what a ROME VI server runs with. It is shown once, when made
 //! or rotated; the portal keeps only its SHA-256 and the first characters to recognise it by.
 
 use axum::extract::{Path, State};
@@ -20,7 +20,7 @@ use crate::session::{self, Auth};
 use crate::state::AppState;
 use crate::validate;
 
-pub const LICENSE_PREFIX: &str = "lmp_sk_";
+pub const LICENSE_PREFIX: &str = "romevi_sk_";
 
 pub fn routes() -> Router<AppState> {
     Router::new()

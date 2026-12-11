@@ -14,7 +14,7 @@ use crate::error::{ApiError, ApiResult};
 use crate::http::{self, ClientIp};
 use crate::state::AppState;
 
-pub const COOKIE: &str = "__Host-lmp_session";
+pub const COOKIE: &str = "__Host-romevi_session";
 
 pub mod role {
     pub const DEVELOPER: &str = "developer";

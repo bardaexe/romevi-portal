@@ -1546,56 +1546,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
-name = "lmp-api"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "argon2",
- "axum",
- "base64 0.22.1",
- "bytes",
- "chacha20poly1305",
- "futures",
- "governor",
- "hex",
- "hmac",
- "http-body-util",
- "lettre",
- "lmp-obfuscator",
- "object_store",
- "postgresql_embedded",
- "rand 0.8.8",
- "regex",
- "reqwest",
- "serde",
- "serde_json",
- "sha2",
- "sqlx",
- "subtle",
- "thiserror 2.0.21",
- "time",
- "tokio",
- "tower",
- "tower-http",
- "tracing",
- "tracing-subscriber",
- "url",
- "uuid",
- "x25519-dalek",
- "zeroize",
- "zip",
-]
-
-[[package]]
-name = "lmp-obfuscator"
-version = "0.1.0"
-dependencies = [
- "full_moon",
- "mlua",
- "thiserror 2.0.21",
-]
-
-[[package]]
 name = "lock_api"
 version = "0.4.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2569,6 +2519,56 @@ dependencies = [
  "libc",
  "untrusted",
  "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "romevi-obfuscator"
+version = "0.1.0"
+dependencies = [
+ "full_moon",
+ "mlua",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "romevi-portal-api"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "argon2",
+ "axum",
+ "base64 0.22.1",
+ "bytes",
+ "chacha20poly1305",
+ "futures",
+ "governor",
+ "hex",
+ "hmac",
+ "http-body-util",
+ "lettre",
+ "object_store",
+ "postgresql_embedded",
+ "rand 0.8.8",
+ "regex",
+ "reqwest",
+ "romevi-obfuscator",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "subtle",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "tower",
+ "tower-http",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "uuid",
+ "x25519-dalek",
+ "zeroize",
+ "zip",
 ]
 
 [[package]]

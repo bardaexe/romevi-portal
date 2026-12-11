@@ -32,7 +32,7 @@ async function failure(response: Response): Promise<ApiError> {
 }
 
 export async function request<T>(method: Method, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
-  const headers: Record<string, string> = { 'x-lmp-csrf': '1', accept: 'application/json' };
+  const headers: Record<string, string> = { 'x-romevi-csrf': '1', accept: 'application/json' };
   const init: RequestInit = { method, headers, credentials: 'same-origin', signal };
   if (body !== undefined) {
     headers['content-type'] = 'application/json';
@@ -64,7 +64,7 @@ export function upload<T>(path: string, file: File, onProgress: (fraction: numbe
     const xhr = new XMLHttpRequest();
     xhr.open('POST', BASE + path);
     xhr.withCredentials = true;
-    xhr.setRequestHeader('x-lmp-csrf', '1');
+    xhr.setRequestHeader('x-romevi-csrf', '1');
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) onProgress(e.loaded / e.total);
     };

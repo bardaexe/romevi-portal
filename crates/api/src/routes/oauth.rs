@@ -32,8 +32,8 @@ use crate::session::{self, Auth, MaybeAuth};
 use crate::state::AppState;
 use crate::validate;
 
-const STATE_COOKIE: &str = "__Host-lmp_oauth";
-const SIGNUP_COOKIE: &str = "__Host-lmp_signup";
+const STATE_COOKIE: &str = "__Host-romevi_oauth";
+const SIGNUP_COOKIE: &str = "__Host-romevi_signup";
 
 pub fn routes() -> Router<AppState> {
     Router::new()

@@ -260,7 +260,7 @@ async fn upload(
     let size = packaged.zip.len() as i64;
     let sealed_package = crypto::seal(&data_key, &packaged.zip, package_context(version_id).as_bytes());
     let wrapped_key = crypto::seal(&state.config.master_key, data_key.as_ref(), key_context(version_id).as_bytes());
-    let storage_key = format!("assets/{id}/{version_id}.lmpkg");
+    let storage_key = format!("assets/{id}/{version_id}.rvpkg");
     state.storage.put(&storage_key, sealed_package).await?;
 
     let inserted = async {

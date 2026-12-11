@@ -8,7 +8,7 @@ community benchmark, servers for their license.
 | Folder | What it is |
 | --- | --- |
 | `crates/api` | The API (`portal-api`): Rust, axum, PostgreSQL. |
-| `crates/obfuscator` | `lmp-obfuscator`: the Lua 5.4 obfuscator assets go through. |
+| `crates/obfuscator` | `romevi-obfuscator`: the Lua 5.4 obfuscator assets go through. |
 | `migrations` | The database schema, applied by the API on start. |
 | `web` | The portal website: React, TypeScript, Tailwind, Base UI. A static build. |
 | `deploy` | Dockerfiles, `docker-compose.yml`, Caddyfile and `.env.example`. |
@@ -27,7 +27,7 @@ Needs Rust (stable) and Node 22+. No PostgreSQL or Docker needed: the dev runner
 PostgreSQL once and keeps its data in `target/`.
 
 ```sh
-cargo run -p lmp-api --example dev    # API on http://127.0.0.1:8080
+cargo run -p romevi-portal-api --example dev    # API on http://127.0.0.1:8080
 cd web && npm install && npm run dev  # portal on http://localhost:5173
 ```
 
@@ -35,7 +35,7 @@ In development, emails are not sent: they appear in the API's log with their lin
 a role with the CLI (against the dev database, `postgres://postgres:dev@localhost:54329/portal`):
 
 ```sh
-PORTAL_DATABASE_URL=postgres://postgres:dev@localhost:54329/portal cargo run -p lmp-api -- grant-role <username> admin
+PORTAL_DATABASE_URL=postgres://postgres:dev@localhost:54329/portal cargo run -p romevi-portal-api -- grant-role <username> admin
 ```
 
 ## Test
@@ -46,7 +46,7 @@ cargo clippy --all-targets
 cd web && npm test && npm run build
 ```
 
-`LMP_LUA_CORPUS=<folder> cargo test -p lmp-obfuscator -- --ignored corpus` obfuscates every
+`ROMEVI_LUA_CORPUS=<folder> cargo test -p romevi-obfuscator -- --ignored corpus` obfuscates every
 `.lua` file under a folder (a server's `resources`, say) and checks the result still compiles.
 
 ## CLI
@@ -65,7 +65,7 @@ portal-api gen-master-key                 # prints a new PORTAL_MASTER_KEY
 A server owner creates a server in the portal and gets a license key once. In `server.cfg`:
 
 ```cfg
-set license_key "lmp_sk_..."
+set license_key "romevi_sk_..."
 set portal_url "https://portal.romevi.net"
 ```
 

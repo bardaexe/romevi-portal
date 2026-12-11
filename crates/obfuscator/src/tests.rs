@@ -173,13 +173,13 @@ fn utf8_escape_matches_lua() {
     }
 }
 
-/// `LMP_LUA_CORPUS=<folder> cargo test -- --ignored corpus`: every `.lua` file under the folder
+/// `ROMEVI_LUA_CORPUS=<folder> cargo test -- --ignored corpus`: every `.lua` file under the folder
 /// (for example a server's resources) must obfuscate and still parse, and must still load under
 /// Lua 5.4 (compiled, not run: real resources call game APIs).
 #[test]
 #[ignore]
 fn corpus() {
-    let root = std::env::var("LMP_LUA_CORPUS").expect("LMP_LUA_CORPUS");
+    let root = std::env::var("ROMEVI_LUA_CORPUS").expect("ROMEVI_LUA_CORPUS");
     let mut stack = vec![std::path::PathBuf::from(root)];
     let mut files = 0;
     while let Some(dir) = stack.pop() {

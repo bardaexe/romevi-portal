@@ -5,7 +5,7 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates crates
 COPY migrations migrations
-RUN cargo build --release --locked -p lmp-api --bin portal-api
+RUN cargo build --release --locked -p romevi-portal-api --bin portal-api
 
 FROM debian:bookworm-slim
 RUN apt-get update \

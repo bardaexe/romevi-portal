@@ -3,8 +3,8 @@
 Base path `/api/v1`. JSON in and out. Errors are `{"error": {"code": "...", "message": "..."}}`
 with a fitting status; `code` is stable, `message` is for people.
 
-**Browser requests** authenticate with the `__Host-lmp_session` cookie and must send
-`X-LMP-CSRF: 1` on anything that is not a GET (see [security](security.md#cross-site-requests)).
+**Browser requests** authenticate with the `__Host-romevi_session` cookie and must send
+`X-ROMEVI-CSRF: 1` on anything that is not a GET (see [security](security.md#cross-site-requests)).
 **Game servers** send `Authorization: License <key>`. **Release tooling** sends
 `Authorization: Bearer <PORTAL_RELEASE_TOKEN>`. **The launcher** sends
 `Authorization: Bearer romevi_lt_…`, a token it gets by [signing in](#launcher--launcher); that
@@ -64,9 +64,9 @@ All with `Authorization: License <key>`.
 | POST | `/game/session` | `{instance_id, port, hostname, game_mode, version, players, max_players}` → `{server_id, lease_seconds, heartbeat_seconds, max_players}`; `409 license_in_use` while another instance holds the key |
 | POST | `/game/heartbeat` | `{instance_id, players, max_players}` every `heartbeat_seconds`; `409 lease_lost` means start a new session |
 | POST | `/game/release` | `{instance_id}` on shutdown |
-| GET | `/game/assets` | header `X-LMP-Instance`; the newest version of each assigned asset |
+| GET | `/game/assets` | header `X-ROMEVI-Instance`; the newest version of each assigned asset |
 | POST | `/game/assets/{version_id}/key` | `{instance_id, public_key}` (X25519, base64) → `{sealed_key}` |
-| GET | `/game/assets/{version_id}/package` | header `X-LMP-Instance`; the encrypted package (or a redirect to it) |
+| GET | `/game/assets/{version_id}/package` | header `X-ROMEVI-Instance`; the encrypted package (or a redirect to it) |
 
 `instance_id` is a random UUID the server process makes once at startup. The listed address is
 the address the request came from; `port` is the game port players connect to. `max_players` is
@@ -77,9 +77,9 @@ capped by the owner's plan.
 1. `sealed_key` = ephemeral public key (32 bytes) ‖ nonce (24) ‖ ciphertext. Shared secret =
    X25519(your private key, ephemeral public key). Key = HKDF-SHA256(salt = ephemeral public ‖
    your public, ikm = shared secret, info = `romevi-asset-key-1`, 32 bytes). Open with
-   XChaCha20-Poly1305, associated data `lmp-asset-key:{version_id}`. The result is the package key.
+   XChaCha20-Poly1305, associated data `romevi-asset-key:{version_id}`. The result is the package key.
 2. The package = nonce (24) ‖ ciphertext; open with the package key, associated data
-   `lmp-asset-package:{version_id}`. The result is a zip of the resource; its SHA-256 is the
+   `romevi-asset-package:{version_id}`. The result is a zip of the resource; its SHA-256 is the
    `sha256` from `/game/assets`.
 
 ## Assets — `/assets`

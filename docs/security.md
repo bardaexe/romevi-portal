@@ -21,7 +21,7 @@
 
 ## Cross-site requests
 
-Every state-changing browser request needs `X-LMP-CSRF: 1`, which a cross-site page cannot add
+Every state-changing browser request needs `X-ROMEVI-CSRF: 1`, which a cross-site page cannot add
 without a CORS preflight the API never grants; `Origin` and `Sec-Fetch-Site`, when present, must
 be the portal. Cookies are `SameSite=Lax`. Game and release endpoints use header credentials, not
 cookies, and are exempt.
@@ -34,7 +34,7 @@ uploads and support messages. Limits are kept in memory per instance (GCRA).
 
 ## License keys
 
-`lmp_sk_` + 32 random bytes, stored as SHA-256 with a short display prefix, shown once. One live
+`romevi_sk_` + 32 random bytes, stored as SHA-256 with a short display prefix, shown once. One live
 lease per server: the lease is a single conditional upsert (`ON CONFLICT … WHERE same instance OR
 expired`), so two instances can never both hold it, whatever the number of API instances. Leases
 expire 90 seconds after the last heartbeat. Rotating a key ends the lease. The listed address is

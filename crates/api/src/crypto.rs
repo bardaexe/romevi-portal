@@ -19,7 +19,7 @@ use rand::RngCore;
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
-/// A random token with a readable prefix (`lmp_sk_…`, `lmp_s_…`), and its digest.
+/// A random token with a readable prefix (`romevi_sk_…`, `romevi_lt_…`), and its digest.
 pub fn token(prefix: &str) -> (String, [u8; 32]) {
     let mut bytes = Zeroizing::new([0u8; 32]);
     OsRng.fill_bytes(bytes.as_mut());
@@ -185,9 +185,9 @@ mod tests {
 
     #[test]
     fn tokens_are_distinct_and_prefixed() {
-        let (a, da) = token("lmp_sk_");
-        let (b, _) = token("lmp_sk_");
-        assert!(a.starts_with("lmp_sk_") && a != b);
+        let (a, da) = token("romevi_sk_");
+        let (b, _) = token("romevi_sk_");
+        assert!(a.starts_with("romevi_sk_") && a != b);
         assert!(same(&da, &sha256(a.as_bytes())));
     }
 }

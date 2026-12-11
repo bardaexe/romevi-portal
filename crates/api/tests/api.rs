@@ -13,9 +13,9 @@ use axum::Router;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use http_body_util::BodyExt;
-use lmp_api::config::Config;
-use lmp_api::mail::{Mail, Mailer};
-use lmp_api::state::AppState;
+use romevi_portal_api::config::Config;
+use romevi_portal_api::mail::{Mail, Mailer};
+use romevi_portal_api::state::AppState;
 use postgresql_embedded::PostgreSQL;
 use serde_json::{json, Value};
 use tower::ServiceExt;
@@ -31,10 +31,10 @@ async fn env(pg: &PostgreSQL, name: &str) -> Env {
     let mut config = Config::for_tests(pg.settings().url(name));
     config.client_ip_header = Some("x-real-ip".into());
     let db = sqlx::PgPool::connect(&config.database_url).await.unwrap();
-    lmp_api::MIGRATOR.run(&db).await.unwrap();
+    romevi_portal_api::MIGRATOR.run(&db).await.unwrap();
     let mail = Arc::new(Mutex::new(Vec::new()));
     let state = AppState::with(config, db, Mailer::Memory(mail.clone())).await.unwrap();
-    Env { app: lmp_api::router(state.clone()), state, mail }
+    Env { app: romevi_portal_api::router(state.clone()), state, mail }
 }
 
 /// One browser (or game server): its own address and cookie jar.
@@ -85,7 +85,7 @@ impl<'a> Client<'a> {
             .method(method)
             .uri(path)
             .header("x-real-ip", &self.ip)
-            .header("x-lmp-csrf", "1");
+            .header("x-romevi-csrf", "1");
         if !self.cookies.is_empty() {
             let jar: Vec<String> = self.cookies.iter().map(|(k, v)| format!("{k}={v}")).collect();
             b = b.header("cookie", jar.join("; "));
@@ -198,7 +198,7 @@ async fn accounts(env: &Env) {
     let s = a.get("/api/v1/account/sessions").await;
     assert_eq!(s.body.as_array().unwrap().iter().filter(|x| x["current"] == true).count(), 1);
     let cookie = r.headers.get("set-cookie").unwrap().to_str().unwrap();
-    assert!(cookie.starts_with("__Host-lmp_session=") && cookie.contains("HttpOnly") && cookie.contains("Secure"));
+    assert!(cookie.starts_with("__Host-romevi_session=") && cookie.contains("HttpOnly") && cookie.contains("Secure"));
 
     // Weak passwords and bad names are refused.
     let r = b.post("/api/v1/auth/register", json!({ "username": "ab", "email": "x@example.com", "nickname": "x", "password": "a long enough password" })).await;
@@ -262,7 +262,7 @@ async fn servers_and_licenses(env: &Env) {
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
     let key = r.body["license_key"].as_str().unwrap().to_owned();
     let server_id = r.body["server"]["id"].as_str().unwrap().to_owned();
-    assert!(key.starts_with("lmp_sk_"));
+    assert!(key.starts_with("romevi_sk_"));
     assert_eq!(r.body["server"]["online"], false);
     // The free plan allows one server.
     let r = owner.post("/api/v1/servers", json!({ "name": "Second" })).await;
@@ -344,7 +344,7 @@ async fn assets_reach_only_their_servers(env: &Env) {
         ("bank-heist/manifest.lua", "fx_version 'cerulean'\nserver_script 'server.lua'\n"),
         ("bank-heist/server.lua", "local vaultCode = 'top secret 4471' print(vaultCode)"),
     ]);
-    let boundary = "lmpboundary";
+    let boundary = "romeviboundary";
     let mut body = format!(
         "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"bank.zip\"\r\nContent-Type: application/zip\r\n\r\n"
     )
@@ -366,12 +366,12 @@ async fn assets_reach_only_their_servers(env: &Env) {
     game.auth = Some(format!("License {key}"));
     let instance = uuid::Uuid::new_v4();
     game.post("/api/v1/game/session", json!({ "instance_id": instance, "port": 30120 })).await;
-    let list = game.send(game.request(Method::GET, "/api/v1/game/assets").header("x-lmp-instance", instance.to_string()).body(Body::empty()).unwrap()).await;
+    let list = game.send(game.request(Method::GET, "/api/v1/game/assets").header("x-romevi-instance", instance.to_string()).body(Body::empty()).unwrap()).await;
     assert_eq!(list.body, json!([]));
 
     let r = owner.call(Method::PUT, &format!("/api/v1/assets/{asset_id}/servers"), Some(json!({ "server_ids": [server_id] }))).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
-    let list = game.send(game.request(Method::GET, "/api/v1/game/assets").header("x-lmp-instance", instance.to_string()).body(Body::empty()).unwrap()).await;
+    let list = game.send(game.request(Method::GET, "/api/v1/game/assets").header("x-romevi-instance", instance.to_string()).body(Body::empty()).unwrap()).await;
     assert_eq!(list.body[0]["version_id"], version_id.as_str());
 
     // The key, sealed to a key pair the server just made; then the package.
@@ -383,19 +383,19 @@ async fn assets_reach_only_their_servers(env: &Env) {
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     let sealed = STANDARD.decode(r.body["sealed_key"].as_str().unwrap()).unwrap();
     let vid: uuid::Uuid = version_id.parse().unwrap();
-    let data_key = lmp_api::crypto::open_from(&secret.to_bytes(), &sealed, lmp_api::routes::game::key_context(vid).as_bytes()).unwrap();
+    let data_key = romevi_portal_api::crypto::open_from(&secret.to_bytes(), &sealed, romevi_portal_api::routes::game::key_context(vid).as_bytes()).unwrap();
     let response = env
         .app
         .clone()
-        .oneshot(game.request(Method::GET, &format!("/api/v1/game/assets/{version_id}/package")).header("x-lmp-instance", instance.to_string()).body(Body::empty()).unwrap())
+        .oneshot(game.request(Method::GET, &format!("/api/v1/game/assets/{version_id}/package")).header("x-romevi-instance", instance.to_string()).body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let encrypted = response.into_body().collect().await.unwrap().to_bytes();
     assert!(!encrypted.windows(10).any(|w| w == b"top secret"));
     let key: [u8; 32] = data_key.as_slice().try_into().unwrap();
-    let plain = lmp_api::crypto::open(&key, &encrypted, lmp_api::routes::game::package_context(vid).as_bytes()).unwrap();
-    assert_eq!(hex::encode(lmp_api::crypto::sha256(&plain)), list.body[0]["sha256"].as_str().unwrap());
+    let plain = romevi_portal_api::crypto::open(&key, &encrypted, romevi_portal_api::routes::game::package_context(vid).as_bytes()).unwrap();
+    assert_eq!(hex::encode(romevi_portal_api::crypto::sha256(&plain)), list.body[0]["sha256"].as_str().unwrap());
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(plain.to_vec())).unwrap();
     let mut server_lua = String::new();
     std::io::Read::read_to_string(&mut zip.by_name("server.lua").unwrap(), &mut server_lua).unwrap();
@@ -504,7 +504,7 @@ async fn downloads(env: &Env) {
 /// and returns the launcher's token.
 async fn launcher_token(env: &Env, browser: &mut Client<'_>, ip: &str) -> String {
     let verifier = format!("v{}", "0123456789".repeat(5));
-    let challenge = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(lmp_api::crypto::sha256(verifier.as_bytes()));
+    let challenge = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(romevi_portal_api::crypto::sha256(verifier.as_bytes()));
     let redirect = "http://127.0.0.1:53682/callback";
     let a = browser.post("/api/v1/launcher/authorize", json!({ "challenge": challenge, "redirect": redirect, "state": "state-0123456789" })).await;
     assert_eq!(a.status, StatusCode::OK, "{}", a.body);
