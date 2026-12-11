@@ -10,7 +10,7 @@
 // Environment (Vercel project settings): PORTAL_API_ORIGIN (default https://api.romevi.net) and
 // PORTAL_PROXY_SECRET (the API's PORTAL_PROXY_SECRET).
 import { checkBotId } from 'botid/server';
-import { isProtected } from '../src/lib/protected-routes';
+import { isProtected } from '../src/lib/protected-routes.js';
 
 const PATH_PARAM = '__romevi_path';
 const HOP_BY_HOP = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'host', 'content-length'];
