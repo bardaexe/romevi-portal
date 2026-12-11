@@ -71,6 +71,15 @@ impl Storage {
         }
     }
 
+    /// A URL that uploads `key` with a PUT for `ttl`, when the store can make one: release
+    /// tooling sends files straight to storage, never through the API.
+    pub async fn signed_put(&self, key: &str, ttl: Duration) -> anyhow::Result<Option<String>> {
+        match &self.signer {
+            Some(s3) => Ok(Some(s3.signed_url(Method::PUT, &Path::parse(key)?, ttl).await?.to_string())),
+            None => Ok(None),
+        }
+    }
+
     /// A URL that downloads `key` for `ttl`, when the store can make one.
     pub async fn signed_get(&self, key: &str, ttl: Duration) -> anyhow::Result<Option<String>> {
         match &self.signer {

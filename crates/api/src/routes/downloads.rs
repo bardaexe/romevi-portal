@@ -1,8 +1,9 @@
 //! Downloads: the launcher, the client builds and the dedicated server, per channel and system.
 //! The dev channel is for the developer role. Files live in storage (R2).
 //!
-//! Release tooling uploads a file to storage itself, then registers it here with the release
-//! token (`Authorization: Bearer …`). Registration checks the file is there.
+//! Release tooling (scripts/publish-release.py), with the release token (`Authorization: Bearer
+//! …`): asks for an upload link (`POST /releases/uploads`), sends the file straight to storage
+//! with it, then registers the release. Registration checks the file is there.
 
 use std::time::Duration;
 
@@ -29,7 +30,8 @@ pub fn routes() -> Router<AppState> {
         .route("/downloads/{id}", get(link))
         .route("/downloads/{id}/file", get(file))
         .route("/releases", axum::routing::post(register))
-        .route("/releases/{id}", delete(unregister))
+        .route("/releases/uploads", axum::routing::post(upload_link))
+        .route("/releases/{id}", delete(unregister).patch(edit))
 }
 
 const CHANNELS: [&str; 4] = ["release", "beta", "alpha", "dev"];
@@ -158,6 +160,61 @@ impl FromRequestParts<AppState> for ReleaseTool {
 }
 
 #[derive(Deserialize)]
+struct NewUpload {
+    product: String,
+    channel: String,
+    #[serde(default = "any_platform")]
+    platform: String,
+    version: String,
+    file_name: String,
+}
+
+#[derive(Serialize)]
+struct UploadLink {
+    storage_key: String,
+    /// PUT the file here within the hour.
+    url: String,
+}
+
+/// A name that is safe as one path segment of a storage key.
+fn segment(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 128
+        && !value.starts_with('.')
+        && value.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-+".contains(&b))
+}
+
+fn check_kind(product: &str, channel: &str, platform: &str) -> ApiResult<()> {
+    if !PRODUCTS.contains(&product) || !CHANNELS.contains(&channel) || !PLATFORMS.contains(&platform) {
+        return Err(ApiError::bad(
+            "invalid_release",
+            "product is launcher, build or server; channel is release, beta, alpha or dev; platform is windows, linux, macos or any",
+        ));
+    }
+    Ok(())
+}
+
+/// Where a release's file goes, and a link to put it there. A key already holding a file is
+/// refused: a published file never changes under its checksum.
+async fn upload_link(State(state): State<AppState>, _: ReleaseTool, Json(body): Json<NewUpload>) -> ApiResult<Json<UploadLink>> {
+    check_kind(&body.product, &body.channel, &body.platform)?;
+    let (version, file_name) = (body.version.trim(), body.file_name.trim());
+    if !segment(version) || !segment(file_name) {
+        return Err(ApiError::bad("invalid_release", "version and file_name are letters, digits and . _ - +"));
+    }
+    let storage_key = format!("releases/{}/{}/{}/{version}/{file_name}", body.product, body.channel, body.platform);
+    if state.storage.exists(&storage_key).await? {
+        return Err(ApiError::conflict("release_exists", "a file is already uploaded for that release"));
+    }
+    let url = state
+        .storage
+        .signed_put(&storage_key, Duration::from_secs(3600))
+        .await?
+        .ok_or(ApiError::Unavailable("upload links (storage cannot sign URLs)"))?;
+    Ok(Json(UploadLink { storage_key, url }))
+}
+
+#[derive(Deserialize)]
 struct NewRelease {
     product: String,
     channel: String,
@@ -178,12 +235,7 @@ fn any_platform() -> String {
 }
 
 async fn register(State(state): State<AppState>, _: ReleaseTool, Json(body): Json<NewRelease>) -> ApiResult<(StatusCode, Json<Release>)> {
-    if !PRODUCTS.contains(&body.product.as_str()) || !CHANNELS.contains(&body.channel.as_str()) || !PLATFORMS.contains(&body.platform.as_str()) {
-        return Err(ApiError::bad(
-            "invalid_release",
-            "product is launcher, build or server; channel is release, beta, alpha or dev; platform is windows, linux, macos or any",
-        ));
-    }
+    check_kind(&body.product, &body.channel, &body.platform)?;
     let sha = hex::decode(body.sha256.trim()).ok().filter(|b| b.len() == 32).ok_or(ApiError::bad("invalid_release", "sha256 must be 64 hex digits"))?;
     if !state.storage.exists(&body.storage_key).await.unwrap_or(false) {
         return Err(ApiError::bad("missing_file", "upload the file to storage_key first"));
@@ -214,6 +266,24 @@ async fn register(State(state): State<AppState>, _: ReleaseTool, Json(body): Jso
     })?;
     let release = sqlx::query_as::<_, Release>(&format!("{SELECT} WHERE id = $1")).bind(id).fetch_one(&state.db).await?;
     Ok((StatusCode::CREATED, Json(release)))
+}
+
+#[derive(Deserialize)]
+struct EditRelease {
+    notes: String,
+}
+
+/// Replaces a release's notes (written by CI, corrected afterwards).
+async fn edit(State(state): State<AppState>, _: ReleaseTool, Path(id): Path<Uuid>, Json(body): Json<EditRelease>) -> ApiResult<Json<Release>> {
+    if body.notes.len() > 8000 {
+        return Err(ApiError::bad("invalid_release", "notes are at most 8000 characters"));
+    }
+    let changed = sqlx::query("UPDATE releases SET notes = $2 WHERE id = $1").bind(id).bind(&body.notes).execute(&state.db).await?.rows_affected();
+    if changed == 0 {
+        return Err(ApiError::NotFound);
+    }
+    let release = sqlx::query_as::<_, Release>(&format!("{SELECT} WHERE id = $1")).bind(id).fetch_one(&state.db).await?;
+    Ok(Json(release))
 }
 
 async fn unregister(State(state): State<AppState>, _: ReleaseTool, Path(id): Path<Uuid>) -> ApiResult<StatusCode> {

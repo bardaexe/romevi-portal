@@ -544,6 +544,10 @@ async fn downloads(env: &Env) {
         body["platform"] = platform.into();
         let r = tool.post("/api/v1/releases", body).await;
         assert_eq!((r.status, r.body["platform"].as_str()), (StatusCode::CREATED, Some(platform)), "{}", r.body);
+        // Notes can be written afterwards.
+        let path = format!("/api/v1/releases/{}", r.body["id"].as_str().unwrap());
+        let edited = tool.call(Method::PATCH, &path, Some(json!({ "notes": "- Fixed things." }))).await;
+        assert_eq!(edited.body["notes"], "- Fixed things.", "{}", edited.body);
     }
     let mut again = release("server", "release", "0.2.0", "server-linux.zip", "releases/server/release/0.2.0/server-linux.zip");
     again["platform"] = "linux".into();
@@ -551,6 +555,12 @@ async fn downloads(env: &Env) {
     let mut wrong = release("server", "release", "0.3.0", "x.zip", "releases/server/release/0.2.0/server-linux.zip");
     wrong["platform"] = "amiga".into();
     assert_eq!(tool.post("/api/v1/releases", wrong).await.code(), "invalid_release");
+    // Upload links: a taken key or a bad name is refused; memory storage cannot sign one.
+    let upload = |version: &str, file: &str| json!({ "product": "server", "channel": "release", "platform": "linux", "version": version, "file_name": file });
+    env.state.storage.put("releases/server/release/linux/0.2.0/server-linux.zip", b"linux".to_vec()).await.unwrap();
+    assert_eq!(tool.post("/api/v1/releases/uploads", upload("0.2.0", "server-linux.zip")).await.code(), "release_exists");
+    assert_eq!(tool.post("/api/v1/releases/uploads", upload("0.3.0", "../x.zip")).await.code(), "invalid_release");
+    assert_eq!(tool.post("/api/v1/releases/uploads", upload("0.3.0", "x.zip")).await.status, StatusCode::SERVICE_UNAVAILABLE);
 
     // The dev channel only shows to developers.
     let mut anyone = Client::new(env, "10.0.6.2");

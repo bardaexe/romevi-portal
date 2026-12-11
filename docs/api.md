@@ -170,7 +170,9 @@ are made.
 - `GET /downloads` (newest per product, channel and platform; `dev` only for the developer role) ·
   `GET /downloads/history?product=&channel=&platform=` · `GET /downloads/{id}` → `{url}`
 - `POST /releases` (release token) `{product: launcher|build|server, channel, platform?: windows|linux|macos|any (default any), version, file_name, storage_key, size, sha256, notes?}`
-  after uploading the file to `storage_key` · `DELETE /releases/{id}`
+  after uploading the file to `storage_key` · `POST /releases/uploads {product, channel, platform, version, file_name}` →
+  `{storage_key, url}` (a PUT link to storage for an hour) · `PATCH /releases/{id} {notes}` · `DELETE /releases/{id}`.
+  All with the release token; `scripts/publish-release.py` does the upload, registration and notes.
 - `GET/POST /support/tickets` · `GET /support/tickets/{id}` · `POST /support/tickets/{id}/messages {body}` ·
   `POST /support/tickets/{id}/close` · `GET /support/staff/tickets?status=` (support role)
 - `GET /admin/users?q=` · `PATCH /admin/users/{id} {roles?, plan_id?, disabled?, remove_avatar?}` · `PUT /admin/plans/{id}` (admin role)
