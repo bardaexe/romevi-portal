@@ -14,7 +14,8 @@ PostgreSQL, the API and Caddy from `deploy/docker-compose.yml`, files in an S3-c
 
 ## Website on Vercel
 
-The website (`web/`) can run on Vercel while the API runs on the server above:
+The website (`web/`) can run on Vercel while the API runs on the server above or on Railway
+(below):
 
 - Vercel project: Root Directory `web`, framework Vite (build `npm run build`, output `dist`).
   `web/vercel.json` sends every page address to `index.html` (so reloading any page works),
@@ -23,6 +24,7 @@ The website (`web/`) can run on Vercel while the API runs on the server above:
   in `web/vercel.json` if the API lives elsewhere.
 - Vercel environment variables: `PORTAL_API_ORIGIN` (default `https://api.romevi.net`) and
   `PORTAL_PROXY_SECRET` (the same value as in `deploy/.env`).
+- Vercel needs only those two variables: the API's secrets stay with the API.
 - In the Vercel dashboard turn on Web Analytics and Speed Insights; BotID needs nothing more
   (Deep Analysis is a Firewall setting on paid plans). The page loads them only on a Vercel
   build. BotID guards sign-up, sign-in, password reset, resending the confirmation email and
@@ -31,6 +33,25 @@ The website (`web/`) can run on Vercel while the API runs on the server above:
 - The API server: `PORTAL_DOMAIN=api.romevi.net` (DNS A/AAAA to it), `PORTAL_PUBLIC_URL`
   stays `https://portal.romevi.net`, and `PORTAL_PROXY_SECRET` set. The API believes the
   visitor address the proxy reports only with that secret.
+
+## API on Railway
+
+Instead of the server above, the API can run on [Railway](https://railway.com) with a managed
+PostgreSQL (the production setup: project `romevi-portal`, service `api`):
+
+- Railway builds `deploy/api.Dockerfile` (service variable
+  `RAILWAY_DOCKERFILE_PATH=deploy/api.Dockerfile`, `PORT=8080`). `.railwayignore` uploads only
+  what that build needs. Deploy from the repository root with `railway up --service api`, or
+  connect the GitHub repository (`railway service source connect --repo owner/repo --branch
+  main --service api`, after installing the Railway GitHub app) to deploy on every push.
+- Service variables: the `deploy/.env` settings without `PORTAL_DOMAIN` and
+  `POSTGRES_PASSWORD` (`PORTAL_DATABASE_URL` points at the managed database), plus
+  `PORTAL_CLIENT_IP_HEADER=x-real-ip` (Railway's proxy reports the visitor there).
+- Domain: `railway domain api.romevi.net --service api --port 8080` names a CNAME and a
+  `_railway-verify.api` TXT record. In Cloudflare DNS both are DNS only (not proxied): the
+  proxy would cap uploads at 100 MB.
+- Railway ends an HTTP request after 15 minutes, which bounds the largest upload on a slow
+  line.
 
 ## Scaling out
 

@@ -1,0 +1,9 @@
+# Railway builds only the API (deploy/api.Dockerfile); upload nothing else.
+/*
+!/Cargo.toml
+!/Cargo.lock
+!/crates
+!/migrations
+!/deploy
+/deploy/*
+!/deploy/api.Dockerfile
