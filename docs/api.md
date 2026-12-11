@@ -83,7 +83,7 @@ capped by the owner's plan.
 ## Assets — `/assets`
 
 `GET /assets` · `POST /assets {name, description?}` · `GET/PATCH/DELETE /assets/{id}` ·
-`POST /assets/{id}/versions` (multipart field `file`: a zip with `fxmanifest.lua`) ·
+`POST /assets/{id}/versions` (multipart field `file`: a zip with `manifest.lua`) ·
 `PUT /assets/{id}/servers {server_ids}`.
 
 ## Plans, downloads, support, admin

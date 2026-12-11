@@ -340,7 +340,7 @@ async fn assets_reach_only_their_servers(env: &Env) {
     let asset_id = asset.body["id"].as_str().unwrap().to_owned();
 
     let package = zip_of(&[
-        ("bank-heist/fxmanifest.lua", "fx_version 'cerulean'\ngame 'romevi'\nserver_script 'server.lua'\n"),
+        ("bank-heist/manifest.lua", "fx_version 'cerulean'\nserver_script 'server.lua'\n"),
         ("bank-heist/server.lua", "local vaultCode = 'top secret 4471' print(vaultCode)"),
     ]);
     let boundary = "lmpboundary";
@@ -418,7 +418,7 @@ async fn assets_reach_only_their_servers(env: &Env) {
     assert_eq!(r.code(), "invalid_servers");
 
     // A bad package is refused with the reason.
-    let bad = zip_of(&[("fxmanifest.lua", ""), ("broken.lua", "local = 1")]);
+    let bad = zip_of(&[("manifest.lua", ""), ("broken.lua", "local = 1")]);
     let mut body = format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"b.zip\"\r\n\r\n").into_bytes();
     body.extend(&bad);
     body.extend(format!("\r\n--{boundary}--\r\n").as_bytes());

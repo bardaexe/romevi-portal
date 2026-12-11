@@ -87,7 +87,7 @@ function Dropzone({ assetId, maxBytes }: { assetId: string; maxBytes: number | n
         <>
           <p className="text-body font-medium">Drop the resource zip here</p>
           <p className="mt-1 text-secondary text-fg-3">
-            With its fxmanifest.lua{maxBytes !== null && <>, up to {bytes(maxBytes)}</>}. Each upload is a new version.
+            With its manifest.lua{maxBytes !== null && <>, up to {bytes(maxBytes)}</>}. Each upload is a new version.
           </p>
           <Button className="mt-4" size="sm" onClick={() => input.current?.click()}>
             Choose file

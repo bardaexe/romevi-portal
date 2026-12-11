@@ -15,7 +15,7 @@ use lmp_obfuscator::{obfuscate, Options};
 pub const MAX_ENTRIES: usize = 2000;
 pub const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
 pub const MAX_TOTAL_BYTES: u64 = 256 * 1024 * 1024;
-const MANIFEST: &str = "fxmanifest.lua";
+const MANIFEST: &str = "manifest.lua";
 
 #[derive(Debug, thiserror::Error)]
 pub enum PackageError {
@@ -31,7 +31,7 @@ pub enum PackageError {
     UnsafePath(String),
     #[error("{0} is a link; links are not allowed")]
     Link(String),
-    #[error("the zip needs an fxmanifest.lua at its top (or in a single top folder)")]
+    #[error("the zip needs an manifest.lua at its top (or in a single top folder)")]
     NoManifest,
     #[error("{0} is not UTF-8 text")]
     NotText(String),
@@ -161,17 +161,17 @@ pub mod tests {
 
     #[test]
     fn lua_is_obfuscated_and_the_manifest_kept() {
-        let manifest = "fx_version 'cerulean'\ngame 'romevi'\nserver_script 'server.lua'\n";
+        let manifest = "fx_version 'cerulean'\nserver_script 'server.lua'\n";
         let upload = zip_of(&[
-            ("myres/fxmanifest.lua", manifest),
+            ("myres/manifest.lua", manifest),
             ("myres/server.lua", "local secretName = 'hidden value' print(secretName)"),
             ("myres/ui/index.html", "<p>hi</p>"),
             ("myres/.git/config", "x"),
         ]);
         let p = package(&upload, 1).unwrap();
         let paths: Vec<_> = p.files.iter().map(|f| f.path.as_str()).collect();
-        assert_eq!(paths, ["fxmanifest.lua", "server.lua", "ui/index.html"]);
-        assert_eq!(read(&p.zip, "fxmanifest.lua"), manifest);
+        assert_eq!(paths, ["manifest.lua", "server.lua", "ui/index.html"]);
+        assert_eq!(read(&p.zip, "manifest.lua"), manifest);
         let server = read(&p.zip, "server.lua");
         assert!(!server.contains("secretName") && !server.contains("hidden value"));
         assert_eq!(read(&p.zip, "ui/index.html"), "<p>hi</p>");
@@ -182,11 +182,11 @@ pub mod tests {
         assert!(matches!(package(b"not a zip", 1), Err(PackageError::NotZip)));
         assert!(matches!(package(&zip_of(&[("a.lua", "print(1)")]), 1), Err(PackageError::NoManifest)));
         assert!(matches!(
-            package(&zip_of(&[("fxmanifest.lua", ""), ("../evil.lua", "x")]), 1),
+            package(&zip_of(&[("manifest.lua", ""), ("../evil.lua", "x")]), 1),
             Err(PackageError::UnsafePath(_))
         ));
         assert!(matches!(
-            package(&zip_of(&[("fxmanifest.lua", ""), ("bad.lua", "local = 1")]), 1),
+            package(&zip_of(&[("manifest.lua", ""), ("bad.lua", "local = 1")]), 1),
             Err(PackageError::Lua(..))
         ));
     }
