@@ -1,0 +1,15 @@
+import { cn } from '@/lib/cn';
+
+export function Skeleton({ className }: { className?: string }) {
+  return <div className={cn('skeleton rounded-md', className)} aria-hidden />;
+}
+
+export function SkeletonRows({ rows = 3 }: { rows?: number }) {
+  return (
+    <div className="flex flex-col gap-3" aria-busy="true" aria-label="Loading">
+      {Array.from({ length: rows }, (_, i) => (
+        <Skeleton key={i} className="h-14 w-full" />
+      ))}
+    </div>
+  );
+}

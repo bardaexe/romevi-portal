@@ -1,0 +1,42 @@
+# Caddy gets and renews the TLS certificate for PORTAL_DOMAIN on its own (ports 80 and 443
+# must reach it). If Cloudflare proxies the domain, list its address ranges in
+# `trusted_proxies` so {client_ip} is the visitor and not Cloudflare:
+#   { servers { trusted_proxies static 173.245.48.0/20 103.21.244.0/22 ... } }
+
+{$PORTAL_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		-Server
+	}
+
+	handle /api/* {
+		# The API trusts this header for rate limits, sessions and server addresses, so Caddy
+		# always overwrites it and the API port is never published.
+		reverse_proxy api:8080 {
+			header_up X-Real-IP {client_ip}
+		}
+	}
+
+	handle {
+		root * /srv/web
+
+		@hashed path /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+
+		@page not path /assets/*
+		header @page {
+			Cache-Control "no-cache"
+			Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+			X-Frame-Options "DENY"
+		}
+
+		try_files {path} /index.html
+		file_server
+	}
+}

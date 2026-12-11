@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { ago, bytes, device, limit, price } from './format';
+import { emailError, passwordError, usernameError } from './validate';
+
+describe('format', () => {
+  it('sizes', () => {
+    expect(bytes(0)).toBe('0 B');
+    expect(bytes(1536)).toBe('1.50 KB');
+    expect(bytes(26_214_400)).toBe('25.0 MB');
+  });
+  it('relative times', () => {
+    const now = Date.parse('2026-01-01T12:00:00Z');
+    expect(ago('2026-01-01T11:59:58Z', now)).toBe('just now');
+    expect(ago('2026-01-01T11:55:00Z', now)).toBe('5 minutes ago');
+    expect(ago(null, now)).toBe('—');
+  });
+  it('plan copy', () => {
+    expect(limit(1, 'servers')).toBe('1 server');
+    expect(limit(3, 'servers')).toBe('3 servers');
+    expect(limit(null, 'servers')).toBe('Unlimited servers');
+    expect(price(0)).toBe('Free');
+    expect(price(999)).toBe('$9.99');
+  });
+  it('devices', () => {
+    expect(device('Mozilla/5.0 (Windows NT 10.0) AppleWebKit Chrome/140 Safari/537')).toBe('Chrome on Windows');
+    expect(device(null)).toBe('Unknown device');
+  });
+});
+
+describe('validation matches the API', () => {
+  it('usernames', () => {
+    expect(usernameError('dorb1201')).toBeNull();
+    expect(usernameError('ab')).not.toBeNull();
+    expect(usernameError('has space')).not.toBeNull();
+  });
+  it('emails', () => {
+    expect(emailError('someone@example.com')).toBeNull();
+    expect(emailError('plain')).not.toBeNull();
+  });
+  it('passwords', () => {
+    expect(passwordError('correct horse battery', 'dorb')).toBeNull();
+    expect(passwordError('short', 'x')).toMatch(/more characters/);
+    expect(passwordError('dorb1201-is-me', 'dorb1201')).toMatch(/username/);
+  });
+});

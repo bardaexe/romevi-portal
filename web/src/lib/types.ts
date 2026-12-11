@@ -1,0 +1,180 @@
+// The API's shapes, as it sends them.
+
+export type Role = 'developer' | 'support' | 'admin';
+
+export interface User {
+  id: string;
+  username: string;
+  email: string | null;
+  email_verified_at: string | null;
+  nickname: string;
+  roles: Role[];
+  plan_id: string;
+  has_password: boolean;
+  linked: boolean;
+  created_at: string;
+}
+
+export interface Server {
+  id: string;
+  name: string;
+  description: string;
+  tags: string[];
+  listed: boolean;
+  license_prefix: string;
+  license_rotated_at: string;
+  upvotes: number;
+  created_at: string;
+  online: boolean;
+  address: string | null;
+  port: number | null;
+  players: number | null;
+  max_players: number | null;
+  hostname: string | null;
+  game_mode: string | null;
+  version: string | null;
+  started_at: string | null;
+  heartbeat_at: string | null;
+}
+
+export interface WithLicense {
+  server: Server;
+  license_key: string;
+}
+
+export interface Listing {
+  id: string;
+  name: string;
+  description: string;
+  tags: string[];
+  owner: string;
+  address: string;
+  port: number;
+  players: number;
+  max_players: number;
+  game_mode: string;
+  version: string;
+  upvotes: number;
+  online_since: string;
+}
+
+export interface ListingPage {
+  total: number;
+  servers: Listing[];
+}
+
+export interface Asset {
+  id: string;
+  name: string;
+  description: string;
+  created_at: string;
+  updated_at: string;
+  latest_version: number | null;
+  server_ids: string[];
+}
+
+export interface AssetFile {
+  path: string;
+  size: number;
+  obfuscated: boolean;
+}
+
+export interface AssetVersion {
+  id: string;
+  version: number;
+  size: number;
+  sha256: string;
+  files: AssetFile[];
+  created_at: string;
+}
+
+export interface AssetDetail extends Asset {
+  versions: AssetVersion[];
+}
+
+export interface Plan {
+  id: string;
+  name: string;
+  max_servers: number | null;
+  max_assets: number | null;
+  max_asset_bytes: number | null;
+  max_slots: number | null;
+  monthly_upvotes: number;
+  price_cents: number;
+}
+
+export interface Subscription {
+  plan: Plan;
+  usage: { servers: number; assets: number; asset_bytes: number; online_servers: number };
+}
+
+export interface Release {
+  id: string;
+  product: 'launcher' | 'build';
+  channel: 'release' | 'beta' | 'alpha' | 'dev';
+  version: string;
+  file_name: string;
+  size: number;
+  sha256: string;
+  notes: string;
+  published_at: string;
+}
+
+export interface Ticket {
+  id: string;
+  number: number;
+  subject: string;
+  category: string;
+  status: 'open' | 'answered' | 'closed';
+  username: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TicketMessage {
+  id: string;
+  staff: boolean;
+  author: string | null;
+  body: string;
+  created_at: string;
+}
+
+export interface TicketDetail extends Ticket {
+  messages: TicketMessage[];
+}
+
+export interface LinkedIdentity {
+  provider: 'google' | 'discord' | 'steam';
+  display_name: string | null;
+  email: string | null;
+  created_at: string;
+}
+
+export interface SessionInfo {
+  id: string;
+  created_at: string;
+  last_seen_at: string;
+  ip: string | null;
+  user_agent: string | null;
+  current: boolean;
+}
+
+export interface AdminUser {
+  id: string;
+  username: string;
+  email: string | null;
+  nickname: string;
+  roles: Role[];
+  plan_id: string;
+  disabled: boolean;
+  servers: number;
+  created_at: string;
+}
+
+export interface PendingSignup {
+  provider: string;
+  email: string | null;
+  email_verified: boolean;
+  display_name: string | null;
+  suggested_username: string | null;
+}

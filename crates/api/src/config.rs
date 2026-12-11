@@ -69,7 +69,7 @@ fn secret(name: &str) -> Option<Zeroizing<String>> {
     var(name).map(Zeroizing::new)
 }
 
-fn oauth(prefix: &str) -> anyhow::Result<Option<OAuthClient>> {
+pub fn oauth(prefix: &str) -> anyhow::Result<Option<OAuthClient>> {
     match (var(&format!("{prefix}_CLIENT_ID")), secret(&format!("{prefix}_CLIENT_SECRET"))) {
         (Some(id), Some(secret)) => Ok(Some(OAuthClient { id, secret })),
         (None, None) => Ok(None),

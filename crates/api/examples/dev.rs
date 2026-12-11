@@ -1,0 +1,54 @@
+//! Local development without installing PostgreSQL or Docker:
+//!
+//! ```text
+//! cargo run -p lmp-api --example dev      # API on http://127.0.0.1:8080
+//! cd web && npm run dev                   # portal on http://localhost:5173
+//! ```
+//!
+//! Downloads PostgreSQL once, keeps its data in `target/dev-postgres`, stores uploads in
+//! `target/dev-storage`, and logs emails (with their links) instead of sending them. Set
+//! `PORTAL_GOOGLE_CLIENT_ID` and friends in the environment to try provider sign-in.
+
+#![allow(clippy::unwrap_used)]
+
+use std::path::PathBuf;
+
+use postgresql_embedded::{PostgreSQL, Settings};
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::new("info,sqlx=warn,tower_http=info,postgresql=warn"))
+        .init();
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target");
+    let settings = Settings {
+        data_dir: root.join("dev-postgres"),
+        password_file: root.join("dev-postgres.pass"),
+        port: 54329,
+        password: "dev".into(),
+        temporary: false,
+        timeout: Some(std::time::Duration::from_secs(300)),
+        ..Default::default()
+    };
+    let mut pg = PostgreSQL::new(settings);
+    pg.setup().await?;
+    pg.start().await?;
+    if !pg.database_exists("portal").await? {
+        pg.create_database("portal").await?;
+    }
+    let url = pg.settings().url("portal");
+
+    let mut config = lmp_api::config::Config::for_tests(url);
+    config.public_url = "http://localhost:5173".parse()?;
+    config.bind = "127.0.0.1:8080".parse()?;
+    config.master_key = zeroize::Zeroizing::new([0; 32]);
+    config.storage = lmp_api::config::StorageConfig::Local(root.join("dev-storage"));
+    config.release_token = Some(zeroize::Zeroizing::new("dev-release-token".into()));
+    config.database_max_connections = 10;
+    config.google = lmp_api::config::oauth("PORTAL_GOOGLE")?;
+    config.discord = lmp_api::config::oauth("PORTAL_DISCORD")?;
+    config.steam_enabled = std::env::var("PORTAL_STEAM_ENABLED").as_deref() == Ok("true");
+    let result = lmp_api::serve(config).await;
+    pg.stop().await?;
+    result
+}

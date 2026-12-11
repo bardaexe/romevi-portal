@@ -1,12 +1,9 @@
 //! `portal-api [serve | migrate | grant-role <username> <role> | revoke-role <username> <role> |
 //! set-plan <username> <plan> | gen-master-key]`
 
-use std::net::SocketAddr;
-
 use anyhow::{bail, Context};
 use lmp_api::config::Config;
 use lmp_api::session::role;
-use lmp_api::state::AppState;
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
@@ -84,30 +81,5 @@ async fn change_role(username: &str, name: &str, grant: bool) -> anyhow::Result<
 }
 
 async fn serve() -> anyhow::Result<()> {
-    let config = Config::from_env()?;
-    let bind = config.bind;
-    let state = AppState::start(config).await?;
-    let app = lmp_api::router(state);
-    let listener = tokio::net::TcpListener::bind(bind).await?;
-    tracing::info!(%bind, "portal API listening");
-    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-        .with_graceful_shutdown(shutdown())
-        .await?;
-    Ok(())
-}
-
-async fn shutdown() {
-    let ctrl_c = async {
-        let _ = tokio::signal::ctrl_c().await;
-    };
-    #[cfg(unix)]
-    let term = async {
-        if let Ok(mut s) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
-            s.recv().await;
-        }
-    };
-    #[cfg(not(unix))]
-    let term = std::future::pending::<()>();
-    tokio::select! { _ = ctrl_c => {}, _ = term => {} }
-    tracing::info!("shutting down");
+    lmp_api::serve(Config::from_env()?).await
 }

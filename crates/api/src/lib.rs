@@ -72,6 +72,35 @@ pub fn router(state: AppState) -> Router {
         .with_state(state)
 }
 
+/// Serves the API on `config.bind` until Ctrl-C or SIGTERM, then drains.
+pub async fn serve(config: config::Config) -> anyhow::Result<()> {
+    let bind = config.bind;
+    let state = AppState::start(config).await?;
+    let app = router(state);
+    let listener = tokio::net::TcpListener::bind(bind).await?;
+    tracing::info!(%bind, "portal API listening");
+    axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>())
+        .with_graceful_shutdown(shutdown())
+        .await?;
+    Ok(())
+}
+
+async fn shutdown() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let term = async {
+        if let Ok(mut s) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            s.recv().await;
+        }
+    };
+    #[cfg(not(unix))]
+    let term = std::future::pending::<()>();
+    tokio::select! { _ = ctrl_c => {}, _ = term => {} }
+    tracing::info!("shutting down");
+}
+
 /// For the load balancer: up when the database answers.
 async fn health(State(state): State<AppState>) -> StatusCode {
     match sqlx::query("SELECT 1").execute(&state.db).await {

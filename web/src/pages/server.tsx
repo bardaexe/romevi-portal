@@ -1,0 +1,216 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, KeyRound, Package, RotateCw, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { toast } from 'sonner';
+import { LicenseDialog } from '@/components/license-dialog';
+import { parseTags, ServerForm, useServerFields } from '@/components/server-form';
+import { Badge, LiveDot } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardBody, CardHeader } from '@/components/ui/card';
+import { CodeLine } from '@/components/ui/copy';
+import { Confirm } from '@/components/ui/dialog';
+import { Field, Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
+import { api } from '@/lib/api';
+import { ago, dateTime } from '@/lib/format';
+import { keys, useAssets, useServer } from '@/lib/queries';
+import type { Server, WithLicense } from '@/lib/types';
+import { useTitle } from '@/lib/use-title';
+
+function Stat({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="tabular mt-1 truncate text-sm">{children}</dd>
+    </div>
+  );
+}
+
+export function ServerPage() {
+  const { id = '' } = useParams();
+  const server = useServer(id);
+  useTitle(server.data?.name ?? 'Server');
+  if (server.isPending) return <Skeleton className="h-96 w-full" />;
+  if (server.isError || !server.data) {
+    return (
+      <p className="text-muted">
+        This server does not exist or is not yours. <Link to="/servers" className="text-accent">Back to servers</Link>
+      </p>
+    );
+  }
+  return <ServerView server={server.data} />;
+}
+
+function ServerView({ server }: { server: Server }) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const assets = useAssets();
+  const [fields, setFields] = useServerFields({ name: server.name, description: server.description, tags: server.tags.join(', '), listed: server.listed });
+  const [key, setKey] = useState<string | null>(null);
+  const [rotating, setRotating] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [confirmName, setConfirmName] = useState('');
+
+  useEffect(() => {
+    setFields({ name: server.name, description: server.description, tags: server.tags.join(', '), listed: server.listed });
+  }, [server.id, server.name, server.description, server.tags, server.listed, setFields]);
+
+  const dirty = fields.name !== server.name || fields.description !== server.description || parseTags(fields.tags).join() !== server.tags.join() || fields.listed !== server.listed;
+
+  const save = useMutation({
+    mutationFn: () => api.patch<Server>(`/servers/${server.id}`, { ...fields, tags: parseTags(fields.tags) }),
+    onSuccess: (s) => {
+      queryClient.setQueryData(keys.server(s.id), s);
+      queryClient.invalidateQueries({ queryKey: keys.servers });
+      toast.success('Saved.');
+    },
+  });
+  const rotate = useMutation({
+    mutationFn: () => api.post<WithLicense>(`/servers/${server.id}/license`),
+    onSuccess: (r) => {
+      queryClient.setQueryData(keys.server(server.id), r.server);
+      setRotating(false);
+      setKey(r.license_key);
+    },
+  });
+  const remove = useMutation({
+    mutationFn: () => api.delete(`/servers/${server.id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: keys.servers });
+      queryClient.invalidateQueries({ queryKey: keys.subscription });
+      toast.success(`${server.name} was deleted.`);
+      navigate('/servers');
+    },
+  });
+
+  const assigned = assets.data?.filter((a) => a.server_ids.includes(server.id)) ?? [];
+
+  return (
+    <>
+      <Link to="/servers" className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted hover:text-fg">
+        <ArrowLeft className="size-4" /> Servers
+      </Link>
+      <div className="mb-8 flex flex-wrap items-center gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight">{server.name}</h1>
+        <Badge tone={server.online ? 'ok' : 'neutral'}>
+          <LiveDot live={server.online} /> {server.online ? 'Online' : 'Offline'}
+        </Badge>
+        {!server.listed && <Badge>Unlisted</Badge>}
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
+        <div className="flex flex-col gap-6">
+          <Card>
+            <CardHeader title="Status" description={server.online ? `Last heartbeat ${ago(server.heartbeat_at)}` : 'Start your server with its license key to bring it online.'} />
+            <CardBody>
+              <dl className="grid grid-cols-2 gap-5 sm:grid-cols-4">
+                <Stat label="Address">{server.online ? `${server.address}:${server.port}` : '—'}</Stat>
+                <Stat label="Players">{server.online ? `${server.players} / ${server.max_players}` : '—'}</Stat>
+                <Stat label="Mode">{server.game_mode || '—'}</Stat>
+                <Stat label="Version">{server.version || '—'}</Stat>
+              </dl>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader title="Settings" />
+            <CardBody>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  save.mutate();
+                }}
+              >
+                <ServerForm value={fields} onChange={setFields} />
+                <div className="mt-5 flex justify-end">
+                  <Button type="submit" variant="primary" loading={save.isPending} disabled={!dirty || !fields.name.trim()}>
+                    Save changes
+                  </Button>
+                </div>
+              </form>
+            </CardBody>
+          </Card>
+        </div>
+
+        <div className="flex flex-col gap-6">
+          <Card>
+            <CardHeader title="License key" description={`Rotated ${ago(server.license_rotated_at)}`} />
+            <CardBody className="flex flex-col gap-4">
+              <div className="flex items-center gap-2 rounded-lg border border-line bg-bg px-3 py-2 font-mono text-[13px] text-muted">
+                <KeyRound className="size-3.5 shrink-0" /> {server.license_prefix}
+              </div>
+              <p className="text-[13px] leading-relaxed text-muted">
+                The full key was shown once, when it was made. Rotating makes a new one and stops the old one at once.
+              </p>
+              <Button onClick={() => setRotating(true)}>
+                <RotateCw className="size-4" /> Rotate key
+              </Button>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader title="Assets on this server" action={<Link to="/assets" className="text-[13px] text-muted hover:text-fg">Manage</Link>} />
+            <CardBody>
+              {assigned.length ? (
+                <ul className="flex flex-col gap-2">
+                  {assigned.map((a) => (
+                    <li key={a.id}>
+                      <Link to={`/assets/${a.id}`} className="flex items-center gap-2 text-sm hover:text-accent">
+                        <Package className="size-4 text-muted" /> {a.name}
+                        {a.latest_version && <span className="text-xs text-faint">v{a.latest_version}</span>}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-[13px] text-muted">None yet. Assign assets from their page.</p>
+              )}
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader title="Running it" />
+            <CardBody className="flex flex-col gap-3 text-[13px] text-muted">
+              <p>
+                In <code className="font-mono text-fg">server.cfg</code>, set the key and the portal; the server reports itself and keeps the license while it runs.
+              </p>
+              <CodeLine value={`set portal_url "${window.location.origin}"`} />
+              <p>Created {dateTime(server.created_at)}.</p>
+            </CardBody>
+          </Card>
+
+          <Button variant="danger" onClick={() => setDeleting(true)}>
+            <Trash2 className="size-4" /> Delete server
+          </Button>
+        </div>
+      </div>
+
+      <Confirm
+        open={rotating}
+        onOpenChange={setRotating}
+        title="Rotate the license key?"
+        description="The current key stops working now. A server running on it drops off the list until you restart it with the new key."
+        confirmLabel="Rotate key"
+        loading={rotate.isPending}
+        onConfirm={() => rotate.mutate()}
+      />
+      <Confirm
+        open={deleting}
+        onOpenChange={(o) => {
+          setDeleting(o);
+          setConfirmName('');
+        }}
+        title={`Delete ${server.name}?`}
+        description="Its license key stops working and it leaves the server list. This cannot be undone."
+        confirmLabel="Delete server"
+        loading={remove.isPending}
+        confirmDisabled={confirmName !== server.name}
+        onConfirm={() => remove.mutate()}
+      >
+        <Field label={`Type ${server.name} to confirm`}>{(p) => <Input {...p} value={confirmName} onChange={(e) => setConfirmName(e.target.value)} autoComplete="off" />}</Field>
+      </Confirm>
+      <LicenseDialog licenseKey={key} onClose={() => setKey(null)} />
+    </>
+  );
+}

@@ -1,0 +1,8 @@
+import { Badge } from './ui/badge';
+import type { Ticket } from '@/lib/types';
+
+export function TicketStatus({ status }: { status: Ticket['status'] }) {
+  if (status === 'answered') return <Badge tone="accent">Answered</Badge>;
+  if (status === 'closed') return <Badge>Closed</Badge>;
+  return <Badge tone="warn">Open</Badge>;
+}
