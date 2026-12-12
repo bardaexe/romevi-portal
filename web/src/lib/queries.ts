@@ -9,6 +9,7 @@ import type {
   ServerPage,
   StaffReport,
   Plan,
+  Profile,
   Release,
   Server,
   SessionInfo,
@@ -41,7 +42,19 @@ export const keys = {
   serverPage: (id: string) => ['server-page', id] as const,
   friends: ['friends'] as const,
   staffReports: (closed: boolean) => ['staff-reports', closed] as const,
+  profile: (key: string) => ['profile', key] as const,
+  conversation: (id: string) => ['conversation', id] as const,
 };
+
+/** Someone's profile, by id or username. */
+export function useProfile(key: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: keys.profile(key ?? ''),
+    queryFn: ({ signal }) => api.get<Profile>(`/users/${encodeURIComponent(key!)}`, signal),
+    enabled: !!key && enabled,
+    staleTime: 30_000,
+  });
+}
 
 export function useMe() {
   return useQuery({

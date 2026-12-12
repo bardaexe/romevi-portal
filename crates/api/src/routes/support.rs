@@ -135,6 +135,7 @@ pub async fn open_ticket(
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
+    crate::chat::ticket_changed(state, id, user.id);
     Ok(id)
 }
 
@@ -213,6 +214,7 @@ async fn reply(
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
+    crate::chat::ticket_changed(&state, id, owner);
     Ok(Json(detail(&state, &user, id).await?))
 }
 
@@ -231,6 +233,11 @@ async fn close(
     if changed == 0 {
         return Err(ApiError::NotFound);
     }
+    let owner = sqlx::query_scalar::<_, Uuid>("SELECT user_id FROM tickets WHERE id = $1")
+        .bind(id)
+        .fetch_one(&state.db)
+        .await?;
+    crate::chat::ticket_changed(&state, id, owner);
     Ok(Json(detail(&state, &user, id).await?))
 }
 

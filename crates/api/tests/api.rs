@@ -26,9 +26,63 @@ struct Env {
 }
 
 async fn env(pg: &PostgreSQL, name: &str) -> Env {
+    env_with(pg, name, None).await
+}
+
+/// What the portal asked Stream: method, path, body.
+type StreamCalls = Arc<Mutex<Vec<(String, String, Value)>>>;
+
+/// A stand-in for Stream Chat that records every call and agrees to all of them.
+async fn fake_stream() -> (String, StreamCalls) {
+    let calls: StreamCalls = Arc::default();
+    let record = calls.clone();
+    let app = Router::new().fallback(
+        move |method: Method, uri: axum::http::Uri, body: axum::body::Bytes| {
+            let record = record.clone();
+            async move {
+                let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+                assert!(
+                    uri.query().unwrap_or("").contains("api_key=test-key"),
+                    "{uri}"
+                );
+                record
+                    .lock()
+                    .unwrap()
+                    .push((method.to_string(), uri.path().to_owned(), body));
+                let answer = if uri.path().ends_with("/message") {
+                    json!({ "message": { "id": "m1" } })
+                } else {
+                    json!({})
+                };
+                axum::Json(answer)
+            }
+        },
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (format!("http://{address}"), calls)
+}
+
+fn stream_calls(calls: &StreamCalls, method: &str, path: &str) -> Vec<Value> {
+    calls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(m, p, _)| m == method && p == path)
+        .map(|(_, _, b)| b.clone())
+        .collect()
+}
+
+async fn env_with(pg: &PostgreSQL, name: &str, stream: Option<String>) -> Env {
     pg.create_database(name).await.unwrap();
     let mut config = Config::for_tests(pg.settings().url(name));
     config.client_ip_header = Some("x-real-ip".into());
+    config.stream = stream.map(|base_url| romevi_portal_api::config::StreamConfig {
+        api_key: "test-key".into(),
+        api_secret: "test-secret".to_owned().into(),
+        base_url,
+    });
     let db = sqlx::PgPool::connect(&config.database_url).await.unwrap();
     romevi_portal_api::MIGRATOR.run(&db).await.unwrap();
     let mail = Arc::new(Mutex::new(Vec::new()));
@@ -208,6 +262,8 @@ async fn api() {
     avatars(&env(&pg, "avatars").await).await;
     server_pages(&env(&pg, "pages").await).await;
     friends_and_reports(&env(&pg, "friends").await).await;
+    let (stream, calls) = fake_stream().await;
+    profiles_and_messages(&env_with(&pg, "messages", Some(stream)).await, &calls).await;
 
     pg.stop().await.unwrap();
 }
@@ -2007,7 +2063,7 @@ async fn server_pages(env: &Env) {
     let banner_url = p.body["banner_url"].as_str().unwrap().to_owned();
     let (status, kind, jpg) = fetch(env, &banner_url).await;
     assert_eq!((status, kind.as_str()), (StatusCode::OK, "image/jpeg"));
-    assert_eq!(image::load_from_memory(&jpg).unwrap().height(), 400);
+    assert_eq!(image::load_from_memory(&jpg).unwrap().height(), 300);
 
     // A server restart changes nothing of the page, whatever its server.cfg says.
     let restart = json!({ "instance_id": instance, "port": 46060, "hostname": "Other", "max_players": 8, "page": { "description": "from cfg", "pictures": {} } });
@@ -2080,6 +2136,11 @@ async fn server_pages(env: &Env) {
 
 async fn friends_and_reports(env: &Env) {
     let mut ana = verified(env, "10.0.11.1", "ana", "ana@example.com").await;
+    // Without Stream, messages are off.
+    assert_eq!(
+        ana.get("/api/v1/chat/token").await.status,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
     let mut ben = verified(env, "10.0.11.2", "ben", "ben@example.com").await;
     let mut cat = verified(env, "10.0.11.3", "cat", "cat@example.com").await;
     let ben_id = ben.get("/api/v1/auth/me").await.body["user"]["id"]
@@ -2304,5 +2365,410 @@ async fn friends_and_reports(env: &Env) {
             .unwrap()
             .len(),
         1
+    );
+}
+
+async fn id_of(c: &mut Client<'_>) -> String {
+    c.get("/api/v1/auth/me").await.body["user"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+async fn befriend(a: &mut Client<'_>, b: &mut Client<'_>, b_name: &str) {
+    a.post("/api/v1/friends/requests", json!({ "username": b_name }))
+        .await;
+    let a_id = id_of(a).await;
+    let r = b
+        .post(&format!("/api/v1/friends/{a_id}/accept"), json!({}))
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+}
+
+async fn profiles_and_messages(env: &Env, calls: &StreamCalls) {
+    let mut ana = verified(env, "10.0.12.1", "ana", "ana@example.com").await;
+    let mut ben = verified(env, "10.0.12.2", "ben", "ben@example.com").await;
+    let mut cat = verified(env, "10.0.12.3", "cat", "cat@example.com").await;
+    let mut dan = verified(env, "10.0.12.4", "dan", "dan@example.com").await;
+    let (ana_id, ben_id, cat_id, dan_id) = (
+        id_of(&mut ana).await,
+        id_of(&mut ben).await,
+        id_of(&mut cat).await,
+        id_of(&mut dan).await,
+    );
+    befriend(&mut ana, &mut ben, "ben").await;
+    befriend(&mut ana, &mut cat, "cat").await;
+
+    // A profile, and who sees what on it.
+    let r = ben
+        .call(
+            Method::PATCH,
+            "/api/v1/account/profile",
+            Some(json!({ "about": "Racing on weekends." })),
+        )
+        .await;
+    assert_eq!(r.body["about"], "Racing on weekends.", "{}", r.body);
+    assert_eq!(
+        r.body["nickname"], "ben",
+        "the nickname stays when left out"
+    );
+    let privacy = json!({ "show_about": "friends", "show_servers": "nobody", "show_assets": "friends", "friend_requests": "everyone", "messages": "friends" });
+    let r = ben
+        .call(Method::PUT, "/api/v1/account/privacy", Some(privacy))
+        .await;
+    assert_eq!(r.body["privacy"]["show_about"], "friends", "{}", r.body);
+    assert_eq!(
+        ben.call(
+            Method::PUT,
+            "/api/v1/account/privacy",
+            Some(json!({ "show_about": "all", "show_servers": "nobody", "show_assets": "friends", "friend_requests": "everyone", "messages": "friends" }))
+        )
+        .await
+        .code(),
+        "invalid_privacy"
+    );
+    let seen = ana.get("/api/v1/users/ben").await;
+    assert_eq!(seen.status, StatusCode::OK, "{}", seen.body);
+    assert_eq!(seen.body["about"], "Racing on weekends.");
+    assert_eq!(seen.body["servers"], Value::Null, "servers: nobody");
+    assert_eq!(seen.body["assets"], json!([]), "assets: friends");
+    assert_eq!(seen.body["relation"]["friend"], "friends");
+    assert_eq!(seen.body["relation"]["can_message"], true);
+    let stranger = dan.get(&format!("/api/v1/users/{ben_id}")).await;
+    assert_eq!(stranger.body["username"], "ben", "by id too");
+    assert_eq!(stranger.body["about"], Value::Null);
+    assert_eq!(stranger.body["assets"], Value::Null);
+    assert_eq!(stranger.body["relation"]["can_request"], true);
+    assert_eq!(stranger.body["relation"]["can_message"], false);
+    let own = ben.get("/api/v1/users/@ben").await;
+    assert_eq!(own.body["relation"]["me"], true);
+    assert_eq!(own.body["servers"], json!([]), "you see your own");
+    let anonymous = Client::new(env, "10.0.12.9").get("/api/v1/users/ben").await;
+    assert_eq!(anonymous.body["relation"], Value::Null);
+    assert_eq!(
+        ana.get("/api/v1/users/nobody").await.status,
+        StatusCode::NOT_FOUND
+    );
+
+    // Someone who takes no friend requests.
+    let closed = json!({ "show_about": "everyone", "show_servers": "everyone", "show_assets": "friends", "friend_requests": "nobody", "messages": "friends" });
+    dan.call(Method::PUT, "/api/v1/account/privacy", Some(closed))
+        .await;
+    assert_eq!(
+        ana.post("/api/v1/friends/requests", json!({ "username": "dan" }))
+            .await
+            .code(),
+        "not_accepting"
+    );
+    assert_eq!(
+        ana.get("/api/v1/users/dan").await.body["relation"]["can_request"],
+        false
+    );
+
+    // A block hides everything from the one blocked.
+    ben.call(
+        Method::PUT,
+        &format!("/api/v1/friends/{dan_id}/block"),
+        None,
+    )
+    .await;
+    let blocked = dan.get("/api/v1/users/ben").await;
+    assert_eq!(blocked.status, StatusCode::OK);
+    assert_eq!(
+        (
+            &blocked.body["servers"],
+            &blocked.body["relation"]["can_request"]
+        ),
+        (&Value::Null, &json!(false))
+    );
+    ben.call(
+        Method::DELETE,
+        &format!("/api/v1/friends/{dan_id}/block"),
+        None,
+    )
+    .await;
+
+    // The browser's token for Stream: its own user, and it is in Stream from then on.
+    let t = ana.get("/api/v1/chat/token").await;
+    assert_eq!(t.status, StatusCode::OK, "{}", t.body);
+    assert_eq!(
+        (
+            &t.body["api_key"],
+            &t.body["user_id"],
+            &t.body["channel_type"]
+        ),
+        (&json!("test-key"), &json!(ana_id), &json!("romevi"))
+    );
+    assert_eq!(t.body["token"].as_str().unwrap().split('.').count(), 3);
+    let upserts = stream_calls(calls, "POST", "/api/v2/users");
+    assert_eq!(
+        upserts.last().unwrap()["users"][&ana_id]["role"],
+        "user",
+        "{upserts:?}"
+    );
+    assert_eq!(
+        Client::new(env, "10.0.12.9")
+            .get("/api/v1/chat/token")
+            .await
+            .status,
+        StatusCode::UNAUTHORIZED
+    );
+
+    // Direct messages: friends only, one conversation per pair.
+    let d = ana
+        .post("/api/v1/chat/direct", json!({ "user": ben_id }))
+        .await;
+    assert_eq!(d.status, StatusCode::OK, "{}", d.body);
+    let direct = d.body["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        ben.post("/api/v1/chat/direct", json!({ "user": ana_id }))
+            .await
+            .body["id"],
+        json!(direct)
+    );
+    let made = stream_calls(
+        calls,
+        "POST",
+        &format!("/api/v2/chat/channels/romevi/{direct}/query"),
+    );
+    assert_eq!(made.len(), 1, "made once");
+    assert_eq!(made[0]["data"]["created_by_id"], json!(ana_id));
+    assert_eq!(made[0]["data"]["members"].as_array().unwrap().len(), 2);
+    let r = ana
+        .post("/api/v1/chat/direct", json!({ "user": dan_id }))
+        .await;
+    assert_eq!((r.status, r.code()), (StatusCode::FORBIDDEN, "not_friends"));
+
+    let send = format!("/api/v1/chat/conversations/{direct}/messages");
+    let r = ana.post(&send, json!({ "text": "  hi ben  " })).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let sent = stream_calls(
+        calls,
+        "POST",
+        &format!("/api/v2/chat/channels/romevi/{direct}/message"),
+    );
+    assert_eq!(
+        sent[0]["message"],
+        json!({ "text": "hi ben", "user_id": ana_id })
+    );
+    assert_eq!(
+        ana.post(&send, json!({ "text": " " })).await.code(),
+        "invalid_message"
+    );
+    assert_eq!(
+        ana.post(&send, json!({ "text": "x".repeat(2001) }))
+            .await
+            .code(),
+        "invalid_message"
+    );
+    assert_eq!(
+        dan.post(&send, json!({ "text": "let me in" })).await.status,
+        StatusCode::NOT_FOUND,
+        "only members"
+    );
+    assert_eq!(
+        dan.get(&format!("/api/v1/chat/conversations/{direct}"))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        ben.post(
+            &format!("/api/v1/chat/conversations/{direct}/read"),
+            json!({})
+        )
+        .await
+        .status,
+        StatusCode::NO_CONTENT
+    );
+
+    // Someone who takes no messages, then a block: the conversation stays readable, not writable.
+    let quiet = json!({ "show_about": "friends", "show_servers": "nobody", "show_assets": "friends", "friend_requests": "everyone", "messages": "nobody" });
+    ben.call(Method::PUT, "/api/v1/account/privacy", Some(quiet))
+        .await;
+    assert_eq!(
+        ana.post(&send, json!({ "text": "hello?" })).await.code(),
+        "cannot_message"
+    );
+    let open = json!({ "show_about": "friends", "show_servers": "nobody", "show_assets": "friends", "friend_requests": "everyone", "messages": "friends" });
+    ben.call(Method::PUT, "/api/v1/account/privacy", Some(open))
+        .await;
+    ben.call(
+        Method::PUT,
+        &format!("/api/v1/friends/{ana_id}/block"),
+        None,
+    )
+    .await;
+    assert_eq!(
+        ana.post(&send, json!({ "text": "hello?" })).await.code(),
+        "cannot_message"
+    );
+    let view = ana
+        .get(&format!("/api/v1/chat/conversations/{direct}"))
+        .await;
+    assert_eq!(
+        (&view.body["can_send"], &view.body["reason"]),
+        (&json!(false), &json!("cannot_message"))
+    );
+    ben.call(
+        Method::DELETE,
+        &format!("/api/v1/friends/{ana_id}/block"),
+        None,
+    )
+    .await;
+    assert_eq!(
+        ana.post(&send, json!({ "text": "hello?" })).await.code(),
+        "not_friends",
+        "a block ended the friendship"
+    );
+
+    // Groups: the owner adds friends who take messages.
+    let r = ana
+        .post(
+            "/api/v1/chat/groups",
+            json!({ "name": "Crew", "members": [cat_id, dan_id] }),
+        )
+        .await;
+    assert_eq!(r.code(), "cannot_add", "{}", r.body);
+    let r = ana
+        .post(
+            "/api/v1/chat/groups",
+            json!({ "name": "Crew", "members": [cat_id] }),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let group = r.body["id"].as_str().unwrap().to_owned();
+    let made = stream_calls(
+        calls,
+        "POST",
+        &format!("/api/v2/chat/channels/romevi/{group}/query"),
+    );
+    assert_eq!(made[0]["data"]["custom"]["name"], "Crew");
+    let r = cat
+        .post(
+            &format!("/api/v1/chat/conversations/{group}/messages"),
+            json!({ "text": "yo" }),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    assert_eq!(
+        cat.call(
+            Method::PATCH,
+            &format!("/api/v1/chat/groups/{group}"),
+            Some(json!({ "name": "Mine" }))
+        )
+        .await
+        .code(),
+        "not_owner"
+    );
+    let r = ana
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/chat/groups/{group}"),
+            Some(json!({ "name": "The crew" })),
+        )
+        .await;
+    assert_eq!(r.body["name"], "The crew", "{}", r.body);
+    assert_eq!(
+        ana.post(
+            &format!("/api/v1/chat/groups/{group}/members"),
+            json!({ "members": [ben_id] })
+        )
+        .await
+        .code(),
+        "cannot_add",
+        "no longer friends"
+    );
+    assert_eq!(
+        cat.call(
+            Method::DELETE,
+            &format!("/api/v1/chat/groups/{group}/members/{ana_id}"),
+            None
+        )
+        .await
+        .code(),
+        "not_owner"
+    );
+    // The owner leaves: the group passes to cat; then cat leaves and it is gone.
+    assert_eq!(
+        ana.call(
+            Method::DELETE,
+            &format!("/api/v1/chat/groups/{group}/members/{ana_id}"),
+            None
+        )
+        .await
+        .status,
+        StatusCode::NO_CONTENT
+    );
+    let view = cat
+        .get(&format!("/api/v1/chat/conversations/{group}"))
+        .await;
+    assert_eq!(view.body["owner_id"], json!(cat_id), "{}", view.body);
+    assert_eq!(view.body["members"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        ana.get(&format!("/api/v1/chat/conversations/{group}"))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    cat.call(
+        Method::DELETE,
+        &format!("/api/v1/chat/groups/{group}/members/{cat_id}"),
+        None,
+    )
+    .await;
+    assert_eq!(
+        stream_calls(
+            calls,
+            "DELETE",
+            &format!("/api/v2/chat/channels/romevi/{group}")
+        )
+        .len(),
+        1
+    );
+
+    // A ticket's owner and the staff hear that it changed; nothing about what it says.
+    let t = ana
+        .post(
+            "/api/v1/support/tickets",
+            json!({ "subject": "Help please", "category": "account", "body": "Something broke." }),
+        )
+        .await;
+    assert_eq!(t.status, StatusCode::CREATED, "{}", t.body);
+    let ticket = t.body["id"].clone();
+    let event = format!("/api/v2/chat/users/{ana_id}/event");
+    let mut heard = Vec::new();
+    for _ in 0..50 {
+        heard = stream_calls(calls, "POST", &event);
+        if !heard.is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(
+        heard[0]["event"],
+        json!({ "type": "ticket_updated", "custom": { "ticket": ticket } })
+    );
+
+    // The launcher reaches the friends list with its token.
+    let (access, _) = launcher_tokens(env, &mut ana, "10.0.12.5").await;
+    let mut launcher = Client::new(env, "10.0.12.5");
+    launcher.auth = Some(format!("Bearer {access}"));
+    let f = launcher.get("/api/v1/launcher/friends").await;
+    assert_eq!(f.status, StatusCode::OK, "{}", f.body);
+    assert_eq!(f.body["friends"][0]["username"], "cat");
+    let r = launcher
+        .post(
+            "/api/v1/launcher/friends/requests",
+            json!({ "username": "ben" }),
+        )
+        .await;
+    assert_eq!(r.body["status"], "requested", "{}", r.body);
+    assert_eq!(
+        Client::new(env, "10.0.12.6")
+            .get("/api/v1/launcher/friends")
+            .await
+            .status,
+        StatusCode::UNAUTHORIZED
     );
 }

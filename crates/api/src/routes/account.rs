@@ -3,7 +3,7 @@
 use axum::extract::{DefaultBodyLimit, Multipart, Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, patch, post};
+use axum::routing::{delete, get, patch, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -17,13 +17,14 @@ use crate::error::{ApiError, ApiResult};
 use crate::http::{self, ClientIp};
 use crate::limits::check;
 use crate::routes::auth::{self as auth_routes, taken};
-use crate::session::{self, Auth, User};
+use crate::session::{self, Auth, Privacy, User};
 use crate::state::AppState;
 use crate::validate;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/profile", patch(update_profile))
+        .route("/privacy", put(update_privacy))
         .route(
             "/avatar",
             post(set_avatar)
@@ -38,9 +39,12 @@ pub fn routes() -> Router<AppState> {
         .route("/", delete(delete_account))
 }
 
+/// What changes; a field left out stays.
 #[derive(Deserialize)]
 struct Profile {
-    nickname: String,
+    nickname: Option<String>,
+    /// A few lines about yourself, on your profile (at most 1000 characters; empty clears it).
+    about: Option<String>,
 }
 
 async fn update_profile(
@@ -48,13 +52,70 @@ async fn update_profile(
     Auth(user): Auth,
     Json(body): Json<Profile>,
 ) -> ApiResult<Json<User>> {
-    let nickname = validate::nickname(&body.nickname)?;
-    sqlx::query("UPDATE users SET nickname = $2, updated_at = now() WHERE id = $1")
+    let nickname = match &body.nickname {
+        Some(n) => validate::nickname(n)?,
+        None => user.nickname.clone(),
+    };
+    let about = match &body.about {
+        Some(a) => validate::text(a, "invalid_about", 0, 1000)?,
+        None => user.about.clone(),
+    };
+    sqlx::query("UPDATE users SET nickname = $2, about = $3, updated_at = now() WHERE id = $1")
         .bind(user.id)
         .bind(&nickname)
+        .bind(&about)
         .execute(&state.db)
         .await?;
-    Ok(Json(User { nickname, ..user }))
+    if nickname != user.nickname {
+        crate::chat::profile_changed(&state, user.id);
+    }
+    Ok(Json(User {
+        nickname,
+        about,
+        ..user
+    }))
+}
+
+/// Who sees your about text, servers and assets (`everyone`, `friends`, `nobody`), whether
+/// strangers can send you friend requests (`everyone`, `nobody`), and whether friends can
+/// message you (`friends`, `nobody`).
+async fn update_privacy(
+    State(state): State<AppState>,
+    Auth(user): Auth,
+    Json(body): Json<Privacy>,
+) -> ApiResult<Json<User>> {
+    let audience = |v: &str| matches!(v, "everyone" | "friends" | "nobody");
+    if !audience(&body.show_about) || !audience(&body.show_servers) || !audience(&body.show_assets)
+    {
+        return Err(ApiError::bad(
+            "invalid_privacy",
+            "choose everyone, friends or nobody",
+        ));
+    }
+    if !matches!(body.friend_requests.as_str(), "everyone" | "nobody")
+        || !matches!(body.messages.as_str(), "friends" | "nobody")
+    {
+        return Err(ApiError::bad(
+            "invalid_privacy",
+            "friend requests are everyone or nobody; messages are friends or nobody",
+        ));
+    }
+    sqlx::query(
+        "UPDATE users SET show_about = $2, show_servers = $3, show_assets = $4, friend_requests = $5, messages = $6, \
+         updated_at = now() WHERE id = $1",
+    )
+    .bind(user.id)
+    .bind(&body.show_about)
+    .bind(&body.show_servers)
+    .bind(&body.show_assets)
+    .bind(&body.friend_requests)
+    .bind(&body.messages)
+    .execute(&state.db)
+    .await?;
+    Ok(Json(User {
+        privacy: body,
+        ..user
+    }))
 }
 
 /// A new profile picture: multipart `file` (PNG, JPEG, WebP or GIF, at most 4 MB). Needs a
@@ -99,6 +160,7 @@ async fn set_avatar(
     .fetch_one(&state.db)
     .await?;
     forget_avatar(&state, user.id, old);
+    crate::chat::profile_changed(&state, user.id);
     let avatar_url = Some(format!("/api/v1/public/avatars/{}/{tag}", user.id));
     Ok(Json(User {
         avatar: Some(tag),
@@ -113,6 +175,7 @@ async fn remove_avatar(State(state): State<AppState>, Auth(user): Auth) -> ApiRe
         .execute(&state.db)
         .await?;
     forget_avatar(&state, user.id, user.avatar.clone());
+    crate::chat::profile_changed(&state, user.id);
     Ok(Json(User {
         avatar: None,
         avatar_url: None,
@@ -328,6 +391,17 @@ async fn delete_account(
     .bind(user.id)
     .fetch_all(&state.db)
     .await?;
+    // Its direct conversations go with it (groups it owns go with their owner).
+    let conversations = crate::routes::messages::conversations_of(&state, user.id).await?;
+    let direct: Vec<uuid::Uuid> = conversations
+        .iter()
+        .filter(|(_, gone)| *gone)
+        .map(|(id, _)| *id)
+        .collect();
+    sqlx::query("DELETE FROM conversations WHERE kind = 'direct' AND id = ANY($1)")
+        .bind(&direct)
+        .execute(&state.db)
+        .await?;
     sqlx::query("DELETE FROM users WHERE id = $1")
         .bind(user.id)
         .execute(&state.db)
@@ -341,6 +415,7 @@ async fn delete_account(
     )
     .await;
     forget_avatar(&state, user.id, user.avatar.clone());
+    crate::routes::messages::account_deleted(&state, user.id, conversations);
     let storage = state.storage.clone();
     tokio::spawn(async move {
         for key in keys {

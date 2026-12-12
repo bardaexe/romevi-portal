@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronDown, Ellipsis, Flag, Gamepad2, Search, ShieldBan, UserMinus, UserPlus, Users, X } from 'lucide-react';
+import { Check, ChevronDown, Ellipsis, Flag, Gamepad2, MessageSquare, Search, ShieldBan, UserMinus, UserPlus, Users, X } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
+import { UserName } from '@/components/users/user-name';
 import { toast } from 'sonner';
 import { ReportDialog, type ReportKind } from '@/components/report-dialog';
 import { Avatar } from '@/components/ui/avatar';
@@ -39,7 +40,9 @@ function Row({ person, below, actions, dim }: { person: Person; below?: ReactNod
       <span aria-hidden className="absolute inset-y-[4px] right-[10px] left-[10px] rounded-lg transition-colors duration-150 group-hover/row:bg-fill-1 group-focus-within/row:bg-fill-1" />
       <Avatar name={person.nickname} url={person.avatar_url} className={cn('relative ml-[2px]', dim && 'opacity-60')} />
       <span className="relative min-w-0 flex-1">
-        <span className={cn('block truncate text-body font-semibold', dim ? 'text-fg-2' : 'text-fg')}>{person.nickname}</span>
+        <UserName user={person.id} className={cn('block truncate text-body font-semibold', dim ? 'text-fg-2' : 'text-fg')}>
+          {person.nickname}
+        </UserName>
         <span className="block truncate text-[12px] leading-[16px] text-fg-3">{below ?? `@${person.username}`}</span>
       </span>
       {actions && <span className="relative flex shrink-0 items-center gap-0.5">{actions}</span>}
@@ -109,6 +112,15 @@ export function FriendsPanel({ className, onClose }: { className?: string; onClo
     },
   });
   const busy = (path: string) => act.isPending && act.variables?.path === path;
+  const navigate = useNavigate();
+  const message = useMutation({
+    mutationFn: (user: string) => api.post<{ id: string }>('/chat/direct', { user }),
+    onSuccess: (r) => {
+      onClose?.();
+      navigate(`/messages/${r.id}`);
+    },
+    onError: (e) => toast.error(e instanceof ApiError ? sentence(e.message) : 'That did not work. Try again.'),
+  });
 
   const all: Friends | undefined = friends.data;
   const searching = query.trim().replace(/^@/, '') !== '';
@@ -136,6 +148,13 @@ export function FriendsPanel({ className, onClose }: { className?: string; onClo
         </button>
       }
     >
+      <MenuItem onClick={() => message.mutate(f.id)}>
+        <MessageSquare className="size-4 text-fg-3" /> Message
+      </MenuItem>
+      <MenuItem onClick={() => navigate(`/u/${f.username}`)}>
+        <Users className="size-4 text-fg-3" /> View profile
+      </MenuItem>
+      <MenuSeparator />
       <MenuItem onClick={() => setPending({ kind: 'remove', person: f })}>
         <UserMinus className="size-4 text-fg-3" /> Remove friend
       </MenuItem>

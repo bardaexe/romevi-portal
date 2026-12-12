@@ -2445,6 +2445,7 @@ dependencies = [
  "futures",
  "governor",
  "hex",
+ "hmac",
  "http-body-util",
  "image",
  "lettre",

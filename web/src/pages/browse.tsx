@@ -3,6 +3,7 @@ import { Globe, Search, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Virtuoso } from 'react-virtuoso';
+import { UserName } from '@/components/users/user-name';
 import { CopyButton } from '@/components/ui/copy';
 import { Country } from '@/components/ui/country';
 import { Empty } from '@/components/ui/empty';
@@ -30,7 +31,9 @@ function Row({ s }: { s: Listing }) {
           {s.region && <Country code={s.region} nameless className="shrink-0" />}
         </div>
         <div className="mt-0.5 flex min-w-0 items-center gap-2 text-secondary text-fg-3">
-          <span className="truncate">by {s.owner}</span>
+          <span className="relative z-10 truncate">
+            by <UserName user={s.owner_id}>{s.owner}</UserName>
+          </span>
           {s.game_mode && <span className="hidden sm:inline">· {s.game_mode}</span>}
           {s.tags.slice(0, 3).map((t) => (
             <span key={t} className="hidden h-[18px] items-center rounded-[4px] border border-line-2 px-1.5 text-[11px] md:inline-flex">

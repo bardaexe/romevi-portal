@@ -28,6 +28,8 @@ pub struct Inner {
     pub bench: crate::routes::bench::Cache,
     /// Signs server join tickets.
     pub signer: crate::signing::Signer,
+    /// Messages and live updates; None when Stream is not configured.
+    pub chat: Option<crate::chat::Chat>,
 }
 
 impl Deref for AppState {
@@ -66,7 +68,20 @@ impl AppState {
         let names = Arc::new(NameFilter::empty());
         names.reload(&db).await?;
         let signer = crate::signing::Signer::load(&db).await?;
+        let chat = config
+            .stream
+            .as_ref()
+            .map(crate::chat::Chat::new)
+            .transpose()?;
+        if let Some(chat) = chat.clone() {
+            tokio::spawn(async move {
+                if let Err(error) = chat.setup().await {
+                    tracing::error!(error = ?error, "could not set up Stream; messages may not work");
+                }
+            });
+        }
         let state = Self::new(Inner {
+            chat,
             signer,
             storage: Storage::new(&config.storage)?,
             names: names.clone(),

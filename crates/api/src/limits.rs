@@ -43,6 +43,10 @@ pub struct Limits {
     pub friend_requests: DefaultKeyedRateLimiter<uuid::Uuid>,
     /// Reports, by user.
     pub reports: DefaultKeyedRateLimiter<uuid::Uuid>,
+    /// Messages sent, per person.
+    pub messages: DefaultKeyedRateLimiter<uuid::Uuid>,
+    /// Conversations started and groups changed, per person.
+    pub conversations: DefaultKeyedRateLimiter<uuid::Uuid>,
     /// OAuth approvals, token exchanges and revocations, by address. Looser than `auth`: codes
     /// and tokens are 256-bit random (nothing to guess), and many launchers behind one address
     /// refresh every hour.
@@ -63,6 +67,8 @@ impl Limits {
             bench: RateLimiter::keyed(quota(Duration::from_secs(60), 10)),
             friend_requests: RateLimiter::keyed(quota(Duration::from_secs(30), 20)),
             reports: RateLimiter::keyed(quota(Duration::from_secs(60), 5)),
+            messages: RateLimiter::keyed(quota(Duration::from_secs(1), 20)),
+            conversations: RateLimiter::keyed(quota(Duration::from_secs(10), 20)),
             oauth: RateLimiter::keyed(quota(Duration::from_secs(1), 60)),
         }
     }
@@ -80,6 +86,8 @@ impl Limits {
         self.bench.retain_recent();
         self.friend_requests.retain_recent();
         self.reports.retain_recent();
+        self.messages.retain_recent();
+        self.conversations.retain_recent();
         self.oauth.retain_recent();
     }
 }

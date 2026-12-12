@@ -52,7 +52,18 @@ pub struct Config {
     pub storage: StorageConfig,
     /// Release tooling registers launcher builds and channel packages with this bearer token.
     pub release_token: Option<Zeroizing<String>>,
+    /// Stream Chat ([`crate::chat`]). None: messages and live updates are off.
+    pub stream: Option<StreamConfig>,
     pub production: bool,
+}
+
+/// A Stream Chat app: its key, its secret (signs the tokens) and where its API is.
+#[derive(Clone)]
+pub struct StreamConfig {
+    pub api_key: String,
+    pub api_secret: Zeroizing<String>,
+    /// `https://chat.stream-io-api.com`, or a stand-in in tests.
+    pub base_url: String,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -148,6 +159,23 @@ impl Config {
                 .unwrap_or_else(|| "ROME VI <no-reply@romevi.net>".into()),
             storage,
             release_token: secret("PORTAL_RELEASE_TOKEN"),
+            stream: match (
+                var("PORTAL_STREAM_API_KEY"),
+                secret("PORTAL_STREAM_API_SECRET"),
+            ) {
+                (Some(api_key), Some(api_secret)) => Some(StreamConfig {
+                    api_key,
+                    api_secret,
+                    base_url: var("PORTAL_STREAM_BASE_URL")
+                        .unwrap_or_else(|| "https://chat.stream-io-api.com".into())
+                        .trim_end_matches('/')
+                        .to_owned(),
+                }),
+                (None, None) => None,
+                _ => {
+                    bail!("set both PORTAL_STREAM_API_KEY and PORTAL_STREAM_API_SECRET, or neither")
+                }
+            },
             production,
         })
     }
@@ -179,6 +207,7 @@ impl Config {
             mail_from: "ROME VI <test@localhost>".into(),
             storage: StorageConfig::Memory,
             release_token: Some(Zeroizing::new("release-token-for-tests".into())),
+            stream: None,
             production: false,
         }
     }

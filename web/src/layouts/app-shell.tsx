@@ -14,6 +14,7 @@ import { PAGE_COLUMN } from '@/lib/layout';
 import { hasRole, useMe } from '@/lib/queries';
 import { PENDING_AUTHORIZE } from '@/lib/oauth';
 import type { User } from '@/lib/types';
+import { ChatProvider, useUnreadMessages } from '@/lib/chat';
 
 /*
  * One navbar across the top: the wordmark on the left, a tracked uppercase nav of areas on the
@@ -26,6 +27,8 @@ interface Section {
   to: string;
   label: string;
   end?: boolean;
+  /** A count beside it (unread messages). */
+  badge?: number;
 }
 
 interface Area {
@@ -33,13 +36,20 @@ interface Area {
   sections: Section[];
 }
 
-function areas(user: User): Area[] {
+function areas(user: User, unread: number): Area[] {
   const list: Area[] = [
     {
       label: 'Play',
       sections: [
         { to: '/browse', label: 'Server list' },
         { to: '/downloads', label: 'Downloads' },
+      ],
+    },
+    {
+      label: 'Social',
+      sections: [
+        { to: '/messages', label: 'Messages', badge: unread },
+        { to: `/u/${user.username}`, label: 'Your profile' },
       ],
     },
     {
@@ -68,6 +78,8 @@ function areas(user: User): Area[] {
 
 function matches(section: Section, pathname: string) {
   if (section.end) return pathname === section.to;
+  // Every profile belongs with your own.
+  if (section.to.startsWith('/u/')) return pathname.startsWith('/u/');
   return pathname === section.to || pathname.startsWith(`${section.to}/`);
 }
 
@@ -104,7 +116,12 @@ function SectionLink({ section, onNavigate }: { section: Section; onNavigate?: (
             )}
           />
           {isActive && <span aria-hidden className="absolute inset-y-[11px] left-0 w-[3px] rounded-r-full bg-accent" />}
-          <span className="relative ml-[6px]">{section.label}</span>
+          <span className="relative ml-[6px] flex-1">{section.label}</span>
+          {!!section.badge && (
+            <span className="tabular-nums relative mr-[22px] grid h-[18px] min-w-[18px] place-items-center rounded-full bg-accent px-1.5 text-[11px] font-semibold text-white" aria-label={`${section.badge} unread`}>
+              {section.badge > 99 ? '99+' : section.badge}
+            </span>
+          )}
         </>
       )}
     </NavLink>
@@ -157,17 +174,19 @@ function TopNav({ list, area }: { list: Area[]; area: Area }) {
     <nav aria-label="Areas" className="flex items-center gap-[42px]">
       {list.map((a) => {
         const current = a === area;
+        const waiting = a.sections.some((s) => s.badge);
         return (
           <NavLink
             key={a.label}
             to={a.sections[0]!.to}
             aria-current={current ? 'page' : undefined}
             className={cn(
-              '-me-[0.1em] rounded-[2px] font-display text-[16px] leading-[28px] font-bold tracking-[0.1em] uppercase transition-colors duration-150',
+              'relative -me-[0.1em] rounded-[2px] font-display text-[16px] leading-[28px] font-bold tracking-[0.1em] uppercase transition-colors duration-150',
               current ? 'text-fg' : 'text-fg-3 hover:text-fg-2',
             )}
           >
             {a.label}
+            {waiting && <span aria-hidden className="absolute top-0.5 -right-2.5 size-1.5 rounded-full bg-accent" />}
           </NavLink>
         );
       })}
@@ -295,6 +314,18 @@ function VerifyBanner({ user }: { user: User }) {
 
 export function AppShell() {
   const { data: user, isPending } = useMe();
+  if (user) {
+    return (
+      <ChatProvider userId={user.id}>
+        <Shell user={user} />
+      </ChatProvider>
+    );
+  }
+  return <Shell user={user ?? null} pending={isPending} />;
+}
+
+function Shell({ user, pending: isPending = false }: { user: User | null; pending?: boolean }) {
+  const unread = useUnreadMessages();
   const location = useLocation();
 
   useEffect(() => {
@@ -319,7 +350,7 @@ export function AppShell() {
     return <Navigate to={`/oauth/authorize?${pending}`} replace />;
   }
 
-  const list = areas(user);
+  const list = areas(user, unread);
   const area = currentArea(list, location.pathname);
 
   return (

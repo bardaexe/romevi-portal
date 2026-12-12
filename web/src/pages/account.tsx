@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { LogOut } from 'lucide-react';
 import { toast } from 'sonner';
 import { Avatar } from '@/components/ui/avatar';
@@ -8,12 +8,12 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { FlatGroups, Group, Row } from '@/components/ui/group';
 import { Confirm } from '@/components/ui/dialog';
-import { Field, Input } from '@/components/ui/input';
+import { Field, Input, Textarea } from '@/components/ui/input';
 import { PageHeader } from '@/layouts/app-shell';
 import { api, ApiError, upload } from '@/lib/api';
 import { ago, date, device } from '@/lib/format';
 import { keys, useBenchSessions, useLaunchers, useMe, useSessions } from '@/lib/queries';
-import type { User } from '@/lib/types';
+import type { Audience, Privacy, User } from '@/lib/types';
 import { useTitle } from '@/lib/use-title';
 import { emailError, passwordError } from '@/lib/validate';
 
@@ -117,6 +117,120 @@ function Profile({ user }: { user: User }) {
             Save
           </Button>
         </form>
+      </Row>
+      <About user={user} />
+    </Group>
+  );
+}
+
+function About({ user }: { user: User }) {
+  const queryClient = useQueryClient();
+  const [about, setAbout] = useState(user.about);
+  const save = useMutation({
+    mutationFn: () => api.patch<User>('/account/profile', { about }),
+    onSuccess: (u) => {
+      queryClient.setQueryData(keys.me, u);
+      void queryClient.invalidateQueries({ queryKey: ['profile'] });
+      toast.success('Saved.');
+    },
+    onError: (e) => toast.error(e instanceof ApiError ? e.message : 'That did not work. Try again.'),
+  });
+  return (
+    <Row
+      stacked
+      label="About you"
+      hint={
+        <>
+          A few lines on <Link to={`/u/${user.username}`} className="text-accent-fg hover:underline">your profile</Link>. Who sees them is under Privacy.
+        </>
+      }
+    >
+      <form
+        className="flex w-full max-w-[680px] flex-col items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save.mutate();
+        }}
+      >
+        <Textarea aria-label="About you" rows={4} value={about} maxLength={1000} onChange={(e) => setAbout(e.target.value)} placeholder="What you play, where to find you, anything you like." className="w-full" />
+        <div className="flex items-center gap-3">
+          <span className="tabular-nums text-caption text-fg-4">{about.length} / 1000</span>
+          <Button type="submit" loading={save.isPending} disabled={about === user.about}>
+            Save
+          </Button>
+        </div>
+      </form>
+    </Row>
+  );
+}
+
+const AUDIENCES: [Audience, string][] = [
+  ['everyone', 'Everyone'],
+  ['friends', 'Friends only'],
+  ['nobody', 'Only me'],
+];
+
+/** Who sees what on your profile, and who may reach you. Each choice is saved as it is made. */
+function PrivacySettings({ user }: { user: User }) {
+  const queryClient = useQueryClient();
+  const save = useMutation({
+    mutationFn: (privacy: Privacy) => api.put<User>('/account/privacy', privacy),
+    onSuccess: (u) => {
+      queryClient.setQueryData(keys.me, u);
+      void queryClient.invalidateQueries({ queryKey: ['profile'] });
+      toast.success('Privacy saved.');
+    },
+    onError: (e) => toast.error(e instanceof ApiError ? e.message : 'That did not work. Try again.'),
+  });
+  const p = save.isPending && save.variables ? save.variables : user.privacy;
+  const set = (change: Partial<Privacy>) => save.mutate({ ...user.privacy, ...change });
+  const choose = (value: string, options: [string, string][], onChange: (v: string) => void, label: string) => (
+    <select
+      aria-label={label}
+      value={value}
+      disabled={save.isPending}
+      onChange={(e) => onChange(e.target.value)}
+      className="h-9 w-44 cursor-pointer rounded-md border border-line bg-fill-1 px-3 text-body text-fg hover:bg-fill-2 focus-visible:border-accent/60 focus-visible:ring-2 focus-visible:ring-accent/25 focus-visible:outline-none disabled:opacity-60"
+    >
+      {options.map(([v, l]) => (
+        <option key={v} value={v}>
+          {l}
+        </option>
+      ))}
+    </select>
+  );
+  return (
+    <Group title="Privacy" description="Your nickname and picture show wherever you do. People you block see none of this and can't reach you.">
+      <Row label="About you" hint="What you wrote about yourself.">
+        {choose(p.show_about, AUDIENCES, (v) => set({ show_about: v as Audience }), 'Who sees your about text')}
+      </Row>
+      <Row label="Servers" hint="The listed servers you run.">
+        {choose(p.show_servers, AUDIENCES, (v) => set({ show_servers: v as Audience }), 'Who sees your servers')}
+      </Row>
+      <Row label="Assets" hint="The names of the assets you made. Their files are never shown.">
+        {choose(p.show_assets, AUDIENCES, (v) => set({ show_assets: v as Audience }), 'Who sees your assets')}
+      </Row>
+      <Row label="Friend requests" hint="Who can ask to be your friend.">
+        {choose(
+          p.friend_requests,
+          [
+            ['everyone', 'Everyone'],
+            ['nobody', 'No one'],
+          ],
+          (v) => set({ friend_requests: v as Privacy['friend_requests'] }),
+          'Who can send you friend requests',
+        )}
+      </Row>
+      <Row label="Messages" hint="Who can message you and add you to groups.">
+        {choose(
+          p.messages,
+          [
+            ['friends', 'Friends'],
+            ['nobody', 'No one'],
+          ],
+          (v) => set({ messages: v as Privacy['messages'] }),
+          'Who can message you',
+        )}
       </Row>
     </Group>
   );
@@ -391,6 +505,7 @@ export function AccountPage() {
       <PageHeader title="Account" description={`Signed in as @${user.username}.`} action={<SignOut />} />
       <FlatGroups>
         <Profile user={user} />
+        <PrivacySettings user={user} />
         <Email user={user} />
         <Password user={user} />
         <Sessions />

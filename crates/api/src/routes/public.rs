@@ -39,7 +39,9 @@ pub struct Listing {
     pub name: String,
     pub description: String,
     pub tags: Vec<String>,
+    /// The owner's nickname, and their id for their profile.
     pub owner: String,
+    pub owner_id: Uuid,
     /// The country (ISO 3166-1 two-letter code), or empty.
     pub region: String,
     pub address: String,
@@ -75,7 +77,7 @@ impl ListCache {
         }
         let list: Arc<Vec<Listing>> = Arc::new(
             sqlx::query_as::<_, Listing>(
-                "SELECT s.id, s.name AS name, s.description, s.tags, u.nickname AS owner, s.region, host(l.address) AS address, \
+                "SELECT s.id, s.name AS name, s.description, s.tags, u.nickname AS owner, s.owner_id, s.region, host(l.address) AS address, \
                  l.port, l.players, l.max_players, l.game_mode, l.version, s.upvotes, l.started_at AS online_since, s.pictures -> 'icon' ->> 'tag' AS icon \
                  FROM server_leases l JOIN servers s ON s.id = l.server_id JOIN users u ON u.id = s.owner_id \
                  WHERE l.expires_at > now() AND s.listed AND u.disabled_at IS NULL \
@@ -158,13 +160,14 @@ async fn one(State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<R
     Ok(cached(Json(server).into_response()))
 }
 
-/// A server's page: what its server.cfg describes, and how it is doing. Listed servers only,
+/// A server's page: what its owner set in the portal, and how it is doing. Listed servers only,
 /// online or not.
 #[derive(Serialize, sqlx::FromRow)]
 struct ServerPage {
     id: Uuid,
     name: String,
     owner: String,
+    owner_id: Uuid,
     description: String,
     tags: Vec<String>,
     region: String,
@@ -190,7 +193,7 @@ struct ServerPage {
 
 async fn page(State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<Response> {
     let mut page = sqlx::query_as::<_, ServerPage>(
-        "SELECT s.id, s.name AS name, u.nickname AS owner, s.description, s.tags, s.region, \
+        "SELECT s.id, s.name AS name, u.nickname AS owner, s.owner_id, s.description, s.tags, s.region, \
          s.details, s.upvotes, s.pictures, coalesce(l.expires_at > now(), false) AS online, \
          CASE WHEN l.expires_at > now() THEN host(l.address) END AS address, \
          CASE WHEN l.expires_at > now() THEN l.port END AS port, \

@@ -14,6 +14,81 @@ export interface User {
   created_at: string;
   /** The profile picture, or null for none. */
   avatar_url: string | null;
+  /** A few lines about themselves, on their profile. */
+  about: string;
+  privacy: Privacy;
+}
+
+export type Audience = 'everyone' | 'friends' | 'nobody';
+
+/** Who sees what on someone's profile, and who may reach them. */
+export interface Privacy {
+  show_about: Audience;
+  show_servers: Audience;
+  show_assets: Audience;
+  friend_requests: 'everyone' | 'nobody';
+  messages: 'friends' | 'nobody';
+}
+
+/** Someone's profile as you may see it: a null part is hidden from you. */
+export interface Profile {
+  id: string;
+  username: string;
+  nickname: string;
+  avatar_url: string | null;
+  joined: string;
+  staff: boolean;
+  about: string | null;
+  servers: ProfileServer[] | null;
+  assets: ProfileAsset[] | null;
+  /** Null when signed out. */
+  relation: Relation | null;
+}
+
+export interface ProfileServer {
+  id: string;
+  name: string;
+  description: string;
+  region: string;
+  online: boolean;
+  players: number | null;
+  max_players: number | null;
+  icon_url: string | null;
+}
+
+export interface ProfileAsset {
+  id: string;
+  name: string;
+  description: string;
+  updated_at: string;
+}
+
+export interface Relation {
+  me: boolean;
+  friend: 'none' | 'friends' | 'outgoing' | 'incoming';
+  /** You blocked them. */
+  blocked: boolean;
+  can_request: boolean;
+  can_message: boolean;
+}
+
+/** A conversation as the portal keeps it: who is in it, and whether you can write. */
+export interface ConversationView {
+  id: string;
+  kind: 'direct' | 'group';
+  name: string | null;
+  owner_id: string | null;
+  members: Person[];
+  can_send: boolean;
+  reason: 'not_friends' | 'cannot_message' | null;
+}
+
+export interface ChatToken {
+  api_key: string;
+  user_id: string;
+  token: string;
+  expires: number;
+  channel_type: string;
 }
 
 export interface Server {
@@ -26,7 +101,7 @@ export interface Server {
   details: Detail[];
   /** The logo, square. */
   icon_url: string | null;
-  /** 3:1, across the top of the page. */
+  /** 5:1, across the top of the page. */
   banner_url: string | null;
   listed: boolean;
   license_prefix: string;
@@ -57,6 +132,7 @@ export interface Listing {
   description: string;
   tags: string[];
   owner: string;
+  owner_id: string;
   address: string;
   port: number;
   players: number;
@@ -81,6 +157,7 @@ export interface ServerPage {
   id: string;
   name: string;
   owner: string;
+  owner_id: string;
   description: string;
   tags: string[];
   /** The server's country (ISO 3166-1 two-letter code), or empty. */

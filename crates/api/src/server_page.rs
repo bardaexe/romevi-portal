@@ -16,7 +16,7 @@ use crate::validate;
 pub enum Kind {
     /// Square: the server's logo, beside the name in the server list and on the page.
     Icon,
-    /// 3:1, across the top of the page.
+    /// 5:1, across the top of the page.
     Banner,
 }
 
@@ -42,8 +42,8 @@ impl Kind {
                 encoding: Encoding::Png,
             },
             Kind::Banner => Shape {
-                width: 1200,
-                height: 400,
+                width: 1500,
+                height: 300,
                 encoding: Encoding::Jpeg(80),
             },
         }

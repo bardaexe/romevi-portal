@@ -3,9 +3,12 @@
 //! A request is a `friendships` row without `accepted_at`; accepting sets it. One row per pair,
 //! whoever asked, so two people asking each other at once simply become friends. A block removes
 //! the friendship and stops requests both ways; the blocked person is not told.
+//!
+//! The launcher reaches the same routes under `/launcher/friends` with its token.
 
-use axum::extract::{Path, State};
+use axum::extract::{FromRequestParts, Path, State};
 use axum::http::StatusCode;
+use axum::http::request::Parts;
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
@@ -14,8 +17,25 @@ use uuid::Uuid;
 use crate::error::{ApiError, ApiResult};
 use crate::limits::check;
 use crate::server_page::Kind;
-use crate::session::Auth;
+use crate::session::{MaybeAuth, User};
 use crate::state::AppState;
+
+/// Signed in to the portal, or the launcher with its token.
+pub struct Me(pub User);
+
+impl FromRequestParts<AppState> for Me {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
+        if let MaybeAuth(Some(user)) = MaybeAuth::from_request_parts(parts, state).await? {
+            return Ok(Me(user));
+        }
+        crate::routes::launcher::load(&parts.headers, state)
+            .await?
+            .map(Me)
+            .ok_or(ApiError::Unauthorized)
+    }
+}
 
 /// Friends and requests sent, together.
 const MAX_FRIENDS: i64 = 500;
@@ -29,7 +49,7 @@ pub fn routes() -> Router<AppState> {
         .route("/{user}/block", put(block).delete(unblock))
 }
 
-const AVATAR_URL: &str = "CASE WHEN u.avatar IS NULL THEN NULL ELSE '/api/v1/public/avatars/' || u.id::text || '/' || u.avatar END";
+pub const AVATAR_URL: &str = "CASE WHEN u.avatar IS NULL THEN NULL ELSE '/api/v1/public/avatars/' || u.id::text || '/' || u.avatar END";
 
 #[derive(Serialize, sqlx::FromRow)]
 pub struct Person {
@@ -85,7 +105,7 @@ async fn people(state: &AppState, sql: &str, me: Uuid) -> ApiResult<Vec<Person>>
         .await?)
 }
 
-async fn list(State(state): State<AppState>, Auth(me): Auth) -> ApiResult<Json<Friends>> {
+async fn list(State(state): State<AppState>, Me(me): Me) -> ApiResult<Json<Friends>> {
     let rows = sqlx::query_as::<_, FriendRow>(&format!(
         "SELECT u.id, u.username::text AS username, u.nickname, {AVATAR_URL} AS avatar_url, \
              (p.user_id IS NOT NULL) AS playing, \
@@ -177,17 +197,18 @@ struct RequestState {
 
 async fn request(
     State(state): State<AppState>,
-    Auth(me): Auth,
+    Me(me): Me,
     Json(body): Json<NewRequest>,
 ) -> ApiResult<Json<RequestState>> {
     check(&state.limits.friend_requests, &me.id)?;
     let username = body.username.trim().trim_start_matches('@').to_lowercase();
-    let them: Uuid =
-        sqlx::query_scalar("SELECT id FROM users WHERE username = $1 AND disabled_at IS NULL")
-            .bind(&username)
-            .fetch_optional(&state.db)
-            .await?
-            .ok_or_else(|| ApiError::bad("unknown_player", "no player has that username"))?;
+    let (them, open): (Uuid, bool) = sqlx::query_as(
+        "SELECT id, friend_requests = 'everyone' FROM users WHERE username = $1 AND disabled_at IS NULL",
+    )
+    .bind(&username)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or_else(|| ApiError::bad("unknown_player", "no player has that username"))?;
     if them == me.id {
         return Err(ApiError::bad("self", "that is you"));
     }
@@ -241,6 +262,12 @@ async fn request(
                 .await?;
             "friends"
         }
+        None if !open => {
+            return Err(ApiError::conflict(
+                "not_accepting",
+                "this player isn't taking friend requests",
+            ));
+        }
         None => {
             let count: i64 = sqlx::query_scalar(
                 "SELECT count(*) FROM friendships WHERE requester_id = $1 OR (addressee_id = $1 AND accepted_at IS NOT NULL)",
@@ -268,7 +295,7 @@ async fn request(
 
 async fn accept(
     State(state): State<AppState>,
-    Auth(me): Auth,
+    Me(me): Me,
     Path(them): Path<Uuid>,
 ) -> ApiResult<StatusCode> {
     let accepted = sqlx::query(
@@ -288,7 +315,7 @@ async fn accept(
 /// Unfriends, declines their request or withdraws yours: whatever is between the two of you.
 async fn remove(
     State(state): State<AppState>,
-    Auth(me): Auth,
+    Me(me): Me,
     Path(them): Path<Uuid>,
 ) -> ApiResult<StatusCode> {
     sqlx::query(
@@ -303,7 +330,7 @@ async fn remove(
 
 async fn block(
     State(state): State<AppState>,
-    Auth(me): Auth,
+    Me(me): Me,
     Path(them): Path<Uuid>,
 ) -> ApiResult<StatusCode> {
     if them == me.id {
@@ -337,7 +364,7 @@ async fn block(
 
 async fn unblock(
     State(state): State<AppState>,
-    Auth(me): Auth,
+    Me(me): Me,
     Path(them): Path<Uuid>,
 ) -> ApiResult<StatusCode> {
     sqlx::query("DELETE FROM blocks WHERE blocker_id = $1 AND blocked_id = $2")

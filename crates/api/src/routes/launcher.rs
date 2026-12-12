@@ -38,6 +38,7 @@ pub fn routes() -> Router<AppState> {
         .route("/signins/{id}", delete(revoke))
         .route("/join", post(join))
         .route("/reports", post(report))
+        .nest("/friends", crate::routes::friends::routes())
 }
 
 /// A launcher signed in for this user (an access token with the `launcher` scope); 401 otherwise.

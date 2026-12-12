@@ -5,6 +5,7 @@
 
 pub mod avatar;
 pub mod bench;
+pub mod chat;
 pub mod config;
 pub mod crypto;
 pub mod error;
@@ -58,6 +59,8 @@ pub fn router(state: AppState) -> Router {
         .nest("/public", public::routes())
         .nest("/support", support::routes())
         .nest("/friends", friends::routes())
+        .nest("/chat", messages::routes())
+        .nest("/users", users::routes())
         .nest("/reports", reports::routes())
         .nest("/admin", admin::routes())
         .merge(plans::routes())

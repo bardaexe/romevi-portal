@@ -1,3 +1,4 @@
+import { UserName } from '@/components/users/user-name';
 import NumberFlow from '@number-flow/react';
 import { ArrowLeft, ArrowUpRight, Check, Flag, Globe, Link2, Play } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -31,7 +32,7 @@ export function ServerPublicPage() {
   if (page.isPending) {
     return (
       <div className="pt-10">
-        <Skeleton className="aspect-[3/1] w-full rounded-xl" />
+        <Skeleton className="aspect-[5/1] w-full rounded-xl" />
         <Skeleton className="mt-6 h-8 w-64" />
         <Skeleton className="mt-8 h-48 w-full" />
       </div>
@@ -69,9 +70,9 @@ function View({ server }: { server: Page }) {
     <div>
       <Back />
 
-      <div className={cn('relative overflow-hidden rounded-xl border border-line bg-fill-1', server.banner_url ? 'aspect-[3/1]' : 'h-28 sm:h-36')}>
+      <div className={cn('relative overflow-hidden rounded-xl border border-line bg-fill-1', server.banner_url ? 'aspect-[5/1] max-h-[300px] w-full' : 'h-24 sm:h-28')}>
         {server.banner_url ? (
-          <Picture src={server.banner_url} width={1200} height={400} fetchPriority="high" className="size-full object-cover" />
+          <Picture src={server.banner_url} width={1500} height={300} fetchPriority="high" className="size-full object-cover" />
         ) : (
           <div aria-hidden className="size-full bg-[radial-gradient(120%_140%_at_0%_0%,var(--color-accent-soft),transparent_60%)]" />
         )}
@@ -85,7 +86,9 @@ function View({ server }: { server: Page }) {
             <span className="inline-flex items-center gap-1.5">
               <LiveDot live={server.online} /> {server.online ? 'Online' : 'Offline'}
             </span>
-            <span>by {server.owner}</span>
+            <span>
+              by <UserName user={server.owner_id}>{server.owner}</UserName>
+            </span>
             {country && <Country code={server.region} />}
             {server.tags.map((t) => (
               <Badge key={t}>{t}</Badge>
@@ -157,7 +160,6 @@ function View({ server }: { server: Page }) {
               <Stat label="Upvotes">{server.upvotes}</Stat>
               <Stat label="Region">{country ? <Country code={server.region} className="max-w-full align-top" /> : '—'}</Stat>
               <Stat label="Online">{server.online && server.online_since ? ago(server.online_since).replace(' ago', '') : '—'}</Stat>
-              {server.version && <Stat label="Version">{server.version}</Stat>}
             </dl>
           </Card>
         </div>

@@ -30,7 +30,7 @@ own. Passwords: 10–128 characters, not containing the username.
 
 ## Your account — `/account`
 
-`PATCH /profile {nickname}` · `POST /email {email, password?}` · `POST /password {current_password?, new_password}` ·
+`PATCH /profile {nickname?, about?}` (about: at most 1000 characters) · `PUT /privacy {show_about, show_servers, show_assets, friend_requests, messages}` (see Profiles) · `POST /email {email, password?}` · `POST /password {current_password?, new_password}` ·
 `GET /sessions` · `DELETE /sessions/{id}` ·
 `DELETE /sessions/others` · `DELETE / {confirm: username, password?}` (deletes the account and everything in it).
 
@@ -56,7 +56,7 @@ by the plan (`402 plan_limit`).
 The owner sets everything players see here: `name` (the name in the list), `description` (up to
 500 characters), `tags` (up to 8), `region` (a country's ISO 3166-1 two-letter code, any case, or
 empty), `details` (up to 12 `{label, value}`, 32 and 200 characters) and the pictures (`icon`, the
-logo, drawn again as a 192×192 PNG; `banner`, a 1200×400 JPEG; each cropped from its centre).
+logo, drawn again as a 192×192 PNG; `banner`, a 1500×300 JPEG; each cropped from its centre).
 Text is checked as anywhere else shown to players: no control or direction-changing characters.
 A server answers with `region`, `details`, `icon_url` and `banner_url`, and `hostname`, the name
 in the running server's server.cfg, which is shown to the owner only.
@@ -74,7 +74,7 @@ server's country as its ISO 3166-1 two-letter code (upper-case, `XK` for Kosovo)
 description, tags, region, details: [{label, value}], upvotes, online, address, port, players,
 max_players, version, online_since, peak_24h, icon_url, banner_url}` (cached 5 s). `GET
 /public/servers/{id}/pictures/{icon|banner}/{tag}` → the picture (icon, the server's logo: PNG
-192×192; banner: JPEG 1200×400), cached for a year, `nosniff` and a sandboxing CSP; 404 once replaced or unlisted.
+192×192; banner: JPEG 1500×300), cached for a year, `nosniff` and a sandboxing CSP; 404 once replaced or unlisted.
 All text is plain: clients must render it as text, never as HTML.
 
 ## Friends — `/friends`
@@ -86,6 +86,46 @@ All text is plain: clients must render it as text, never as HTML.
 | POST | `/friends/{user}/accept` | accept their request |
 | DELETE | `/friends/{user}` | unfriend, decline or withdraw |
 | PUT / DELETE | `/friends/{user}/block` | block (ends the friendship, stops requests both ways) / unblock |
+
+A request to someone whose `friend_requests` is `nobody` is refused with `not_accepting`, unless
+they had asked you. The launcher reaches the same routes under `/launcher/friends` with its token.
+
+## Profiles — `/users`
+
+`GET /users/{id or username}` (sign-in optional) → `{id, username, nickname, avatar_url, joined,
+staff, about, servers, assets, relation}`. Each of `about`, `servers` (listed servers: `{id, name,
+description, region, online, players, max_players, icon_url}`) and `assets` (`{id, name,
+description, updated_at}`, names only) is null when hidden from you: its owner's setting
+(`show_about`, `show_servers`, `show_assets`: `everyone`, `friends` or `nobody`) says who sees it.
+Someone the owner blocked sees all three hidden. `relation` (null signed out): `{me, friend: none |
+friends | outgoing | incoming, blocked (you blocked them), can_request, can_message}`.
+Privacy defaults: about and servers to everyone, assets to friends, friend requests from everyone
+(`everyone` | `nobody`), messages from friends (`friends` | `nobody`).
+
+## Messages — `/chat`
+
+Stream Chat (getstream.io) carries messages and live updates; the portal decides everything. The
+API makes every conversation, member change and message server-side after its own checks; a
+browser's token lets it only read the conversations it is in (the `romevi` channel type grants
+members `read-channel` and `read-channel-members`, nothing else to anyone). Without
+`PORTAL_STREAM_API_KEY` and `PORTAL_STREAM_API_SECRET` these routes answer `503`.
+
+| Method | Path | |
+| --- | --- | --- |
+| GET | `/chat/token` | `{api_key, user_id, token, expires, channel_type}`: an hour's Stream token for you alone |
+| POST | `/chat/direct` | `{user}` → `{id}`: the conversation with a friend, made if new (one per pair); `not_friends`, `cannot_message` (a block either way, or they take no messages) |
+| POST | `/chat/groups` | `{name, members}` → `201 {id}`; members must be friends who take messages (`cannot_add`); at most 25 people, 20 groups owned |
+| PATCH / DELETE | `/chat/groups/{id}` | rename `{name}` (owner) / delete it for everyone (owner) |
+| POST | `/chat/groups/{id}/members` | `{members}` (owner): add friends |
+| DELETE | `/chat/groups/{id}/members/{user}` | the owner removes someone, or anyone leaves (their own id); an owner who leaves hands the group to whoever joined first; the last one out deletes it |
+| GET | `/chat/conversations/{id}` | `{id, kind, name, owner_id, members, can_send, reason}` (members only; 404 otherwise) |
+| POST | `/chat/conversations/{id}/messages` | `{text}` (1 to 2000 characters) → `201 {id}`; direct messages are checked every time (`not_friends`, `cannot_message`) |
+| POST | `/chat/conversations/{id}/read` | marks it read for you |
+
+Support tickets stay in the portal: when one is opened, answered or closed, its owner and the
+support staff get a Stream event `ticket_updated` `{ticket}` (no content), and their pages fetch it
+again. Deleting an account deletes its direct conversations and the groups it owns, and removes it
+and its messages from Stream.
 
 ## Reports — `/reports`
 

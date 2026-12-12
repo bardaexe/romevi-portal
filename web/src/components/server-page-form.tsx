@@ -122,7 +122,7 @@ export function PagePictures({ server }: { server: Server }) {
   return (
     <div className="flex flex-col gap-5">
       <PictureRow server={server} kind="icon" label="Logo" hint="Square, beside the name in the server list. Shown at 192 × 192." />
-      <PictureRow server={server} kind="banner" label="Banner" hint="3:1, across the top of the page. Shown at 1200 × 400." />
+      <PictureRow server={server} kind="banner" label="Banner" hint="5:1, across the top of the page. Shown at 1500 × 300." />
       <p className="text-caption text-fg-3">PNG, JPEG, WebP or GIF, up to 4 MB. Each is cropped from its centre and drawn again; nothing else of the file is kept.</p>
     </div>
   );
@@ -163,7 +163,7 @@ function PictureRow({ server, kind, label, hint }: { server: Server; kind: 'icon
       {kind === 'icon' ? (
         <ServerIcon name={server.name} url={url} size="xl" />
       ) : (
-        <div className="aspect-[3/1] w-full overflow-hidden rounded-lg bg-fill-2 outline -outline-offset-1 outline-white/8">
+        <div className="aspect-[5/1] w-full overflow-hidden rounded-lg bg-fill-2 outline -outline-offset-1 outline-white/8">
           {url ? <img src={url} alt="" className="size-full object-cover" draggable={false} /> : <div className="grid size-full place-items-center text-caption text-fg-4">No banner</div>}
         </div>
       )}

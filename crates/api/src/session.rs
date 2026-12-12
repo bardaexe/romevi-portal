@@ -5,7 +5,7 @@
 use axum::extract::FromRequestParts;
 use axum::http::header::{self, HeaderMap, HeaderValue};
 use axum::http::request::Parts;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -41,8 +41,25 @@ pub struct User {
     pub avatar: Option<String>,
     /// The profile picture's address on the portal (`/api/v1/public/avatars/<id>/<tag>`).
     pub avatar_url: Option<String>,
+    /// A few lines about themselves, on their profile.
+    pub about: String,
+    #[sqlx(flatten)]
+    pub privacy: Privacy,
     #[serde(skip)]
     pub session_id: Uuid,
+}
+
+/// Who sees what on someone's profile, and who may reach them.
+#[derive(Clone, Debug, Serialize, Deserialize, sqlx::FromRow)]
+pub struct Privacy {
+    /// `everyone`, `friends` or `nobody`.
+    pub show_about: String,
+    pub show_servers: String,
+    pub show_assets: String,
+    /// `everyone` or `nobody`.
+    pub friend_requests: String,
+    /// `friends` or `nobody`.
+    pub messages: String,
 }
 
 impl User {
@@ -78,7 +95,8 @@ impl User {
 /// The user's columns, as `User` reads them (`u` is `users`).
 pub const USER_COLUMNS: &str = "u.id, u.username::text AS username, u.email::text AS email, \
     u.email_verified_at, u.nickname, u.roles, u.plan_id, (u.password_hash IS NOT NULL) AS has_password, u.created_at, \
-    u.avatar, CASE WHEN u.avatar IS NULL THEN NULL ELSE '/api/v1/public/avatars/' || u.id::text || '/' || u.avatar END AS avatar_url";
+    u.avatar, CASE WHEN u.avatar IS NULL THEN NULL ELSE '/api/v1/public/avatars/' || u.id::text || '/' || u.avatar END AS avatar_url, \
+    u.about, u.show_about, u.show_servers, u.show_assets, u.friend_requests, u.messages";
 
 /// A signed-in user; rejects the request with 401 otherwise.
 pub struct Auth(pub User);
