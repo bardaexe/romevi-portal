@@ -290,6 +290,10 @@ async fn servers_and_licenses(env: &Env) {
     let r = game.post("/api/v1/game/session", session(first)).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     assert_eq!(r.body["max_players"], 32, "capped by the free plan");
+    // The owner is named, by the same id their join tickets carry, so the server makes them admin.
+    let owner_id = owner.get("/api/v1/auth/me").await.body["user"]["id"].clone();
+    assert!(owner_id.is_string());
+    assert_eq!(r.body["owner_id"], owner_id);
     let r = game.post("/api/v1/game/session", session(second)).await;
     assert_eq!((r.status, r.code()), (StatusCode::CONFLICT, "license_in_use"));
     // The same instance may start again (a restart of its own session).

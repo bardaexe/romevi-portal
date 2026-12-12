@@ -47,6 +47,8 @@ pub fn routes() -> Router<AppState> {
 /// The server a license key belongs to.
 pub struct License {
     pub server_id: Uuid,
+    /// The account that owns the server: always an admin on it.
+    pub owner_id: Uuid,
     pub max_slots: Option<i32>,
 }
 
@@ -67,16 +69,16 @@ impl FromRequestParts<AppState> for License {
             .ok_or_else(|| ApiError::denied("license_invalid", "that is not a ROME VI license key"))?;
         let hash = crypto::sha256(key.as_bytes());
         check(&state.limits.game, &hash.to_vec())?;
-        let row: Option<(Uuid, Option<i32>, bool)> = sqlx::query_as(
-            "SELECT s.id, p.max_slots, u.disabled_at IS NOT NULL FROM servers s JOIN users u ON u.id = s.owner_id \
+        let row: Option<(Uuid, Uuid, Option<i32>, bool)> = sqlx::query_as(
+            "SELECT s.id, s.owner_id, p.max_slots, u.disabled_at IS NOT NULL FROM servers s JOIN users u ON u.id = s.owner_id \
              JOIN plans p ON p.id = u.plan_id WHERE s.license_hash = $1",
         )
         .bind(&hash[..])
         .fetch_optional(&state.db)
         .await?;
         match row {
-            Some((server_id, max_slots, false)) => Ok(License { server_id, max_slots }),
-            Some((_, _, true)) => Err(ApiError::Forbidden("the account that owns this license is disabled")),
+            Some((server_id, owner_id, max_slots, false)) => Ok(License { server_id, owner_id, max_slots }),
+            Some((_, _, _, true)) => Err(ApiError::Forbidden("the account that owns this license is disabled")),
             None => Err(ApiError::denied("license_invalid", "this license key is unknown or was rotated")),
         }
     }
@@ -105,6 +107,8 @@ struct Lease {
     heartbeat_seconds: i64,
     /// The most players the plan allows; the server should not accept more.
     max_players: i32,
+    /// The owner's account id (the `sub` of their join tickets): the server makes them admin.
+    owner_id: Uuid,
 }
 
 /// The slots the server reports, capped by the plan (no report: the plan's cap), and players
@@ -174,6 +178,7 @@ async fn start_session(
         lease_seconds: LEASE_SECONDS,
         heartbeat_seconds: HEARTBEAT_SECONDS,
         max_players,
+        owner_id: license.owner_id,
     }))
 }
 
@@ -209,6 +214,7 @@ async fn heartbeat(State(state): State<AppState>, license: License, Json(body): 
         lease_seconds: LEASE_SECONDS,
         heartbeat_seconds: HEARTBEAT_SECONDS,
         max_players,
+        owner_id: license.owner_id,
     }))
 }
 

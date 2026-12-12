@@ -64,7 +64,7 @@ All with `Authorization: License <key>`.
 
 | Method | Path | |
 | --- | --- | --- |
-| POST | `/game/session` | `{instance_id, port, hostname, game_mode, version, players, max_players}` → `{server_id, lease_seconds, heartbeat_seconds, max_players}`; `409 license_in_use` while another instance holds the key |
+| POST | `/game/session` | `{instance_id, port, hostname, game_mode, version, players, max_players}` → `{server_id, lease_seconds, heartbeat_seconds, max_players, owner_id}` (`owner_id`: the owning account, whom the server makes an admin); `409 license_in_use` while another instance holds the key |
 | POST | `/game/heartbeat` | `{instance_id, players, max_players}` every `heartbeat_seconds`; `409 lease_lost` means start a new session |
 | POST | `/game/release` | `{instance_id}` on shutdown |
 | GET | `/game/assets` | header `X-ROMEVI-Instance`; the newest version of each assigned asset |
