@@ -1463,10 +1463,34 @@ async fn launcher_and_bench(env: &Env) {
     let mut tool = Client::new(env, "10.0.9.9");
     tool.auth = Some("Bearer release-token-for-tests".into());
     let dev = json!({ "product": "client", "channel": "dev", "platform": "windows", "version": "0.1.0", "file_name": "client.zip",
-        "storage_key": "releases/client/dev/windows/0.1.0/client.zip", "size": 10, "sha256": "00".repeat(32) });
+        "storage_key": "releases/client/dev/windows/0.1.0/client.zip", "size": 10, "sha256": "00".repeat(32),
+        "source": "abc123+def456" });
     let dev = tool.post("/api/v1/releases", dev).await;
     assert_eq!(dev.status, StatusCode::CREATED, "{}", dev.body);
     let dev = dev.body["id"].as_str().unwrap().to_owned();
+    // The release tooling lists every build of a product, Dev too, with what it was built from;
+    // no one else can.
+    let builds = tool.get("/api/v1/releases?product=client").await;
+    assert_eq!(builds.status, StatusCode::OK, "{}", builds.body);
+    assert_eq!(
+        (
+            builds.body[0]["channel"].as_str(),
+            builds.body[0]["version"].as_str(),
+            builds.body[0]["source"].as_str()
+        ),
+        (Some("dev"), Some("0.1.0"), Some("abc123+def456"))
+    );
+    assert_eq!(
+        launcher.get("/api/v1/releases?product=client").await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let odd = json!({ "product": "client", "channel": "dev", "platform": "windows", "version": "0.1.1", "file_name": "client.zip",
+        "storage_key": "releases/client/dev/windows/0.1.0/client.zip", "size": 10, "sha256": "00".repeat(32),
+        "source": "a b" });
+    assert_eq!(
+        tool.post("/api/v1/releases", odd).await.status,
+        StatusCode::BAD_REQUEST
+    );
     assert_eq!(launcher.get("/api/v1/downloads").await.body, json!([]));
     assert_eq!(
         launcher

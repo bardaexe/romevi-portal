@@ -23,6 +23,11 @@ const blurb = {
   dev: 'Every change, for developers.',
 };
 
+/** The game client and the server are numbered builds (1, 2, 3, ...); the launcher keeps X.Y.Z. */
+function versionLabel(version: string) {
+  return /^\d+$/.test(version) ? `Build ${version}` : version;
+}
+
 function ReleaseCard({ r }: { r: Release }) {
   const get = useMutation({
     mutationFn: () => api.get<{ url: string }>(`/downloads/${r.id}`),
@@ -37,7 +42,7 @@ function ReleaseCard({ r }: { r: Release }) {
         </span>
         <span className="text-caption text-fg-3">{date(r.published_at)}</span>
       </div>
-      <div className="mt-4 font-mono text-lg font-semibold">{r.version}</div>
+      <div className="mt-4 font-mono text-lg font-semibold">{versionLabel(r.version)}</div>
       <p className="mt-1 text-secondary text-fg-3">{blurb[r.channel]}</p>
       {r.notes && <p className="mt-3 text-secondary whitespace-pre-line text-fg/80">{r.notes}</p>}
       <div className="mt-4 flex items-center gap-1 text-caption text-fg-4">

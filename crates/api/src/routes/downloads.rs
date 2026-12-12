@@ -34,7 +34,7 @@ pub fn routes() -> Router<AppState> {
         .route("/downloads/history", get(history))
         .route("/downloads/{id}", get(link))
         .route("/downloads/{id}/file", get(file))
-        .route("/releases", axum::routing::post(register))
+        .route("/releases", get(builds).post(register))
         .route("/releases/uploads", axum::routing::post(upload_link))
         .route("/releases/{id}", delete(unregister).patch(edit))
 }
@@ -319,6 +319,9 @@ struct NewRelease {
     sha256: String,
     #[serde(default)]
     notes: String,
+    /// What it was built from (the release CI's commits), up to 200 of `A-Z a-z 0-9 . _ - + : @ /`.
+    #[serde(default)]
+    source: Option<String>,
 }
 
 fn any_platform() -> String {
@@ -349,10 +352,26 @@ async fn register(
             "upload the file to storage_key first",
         ));
     }
+    let source = body
+        .source
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    if source.is_some_and(|s| {
+        s.len() > 200
+            || !s
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-+:@/".contains(&b))
+    }) {
+        return Err(ApiError::bad(
+            "invalid_release",
+            "source is up to 200 letters, digits and . _ - + : @ /",
+        ));
+    }
     let id = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO releases (id, product, channel, platform, version, file_name, storage_key, size, sha256, notes) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        "INSERT INTO releases (id, product, channel, platform, version, file_name, storage_key, size, sha256, notes, source) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
     )
     .bind(id)
     .bind(&body.product)
@@ -364,6 +383,7 @@ async fn register(
     .bind(body.size)
     .bind(&sha)
     .bind(&body.notes)
+    .bind(source)
     .execute(&state.db)
     .await
     .map_err(|e| {
@@ -378,6 +398,40 @@ async fn register(
         .fetch_one(&state.db)
         .await?;
     Ok((StatusCode::CREATED, Json(release)))
+}
+
+#[derive(Deserialize)]
+struct BuildsQuery {
+    product: String,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+struct Build {
+    channel: String,
+    platform: String,
+    version: String,
+    source: Option<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    published_at: OffsetDateTime,
+}
+
+/// Every release of a product on every channel, Dev included, newest first, with what each was
+/// built from: the release CI numbers builds from it (one count across the channels, and a build
+/// promoted to the next channel keeps its number).
+async fn builds(
+    State(state): State<AppState>,
+    _: ReleaseTool,
+    Query(q): Query<BuildsQuery>,
+) -> ApiResult<Json<Vec<Build>>> {
+    Ok(Json(
+        sqlx::query_as::<_, Build>(
+            "SELECT channel, platform, version, source, published_at FROM releases \
+             WHERE product = $1 ORDER BY published_at DESC",
+        )
+        .bind(&q.product)
+        .fetch_all(&state.db)
+        .await?,
+    ))
 }
 
 #[derive(Deserialize)]
