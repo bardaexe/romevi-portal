@@ -417,7 +417,7 @@ function BenchSessions() {
   const count = sessions.data?.length ?? 0;
   const latest = sessions.data?.[0];
   return (
-    <Group title="Benchmark" description="Play sessions you shared from the launcher. They count, without your name, in the published numbers.">
+    <Group title="Benchmark" description="Play sessions the launcher sent when you finished playing (Settings › Privacy › Share play sessions turns it off). They count, without your name, in the published numbers.">
       <Row label={`${count} shared ${count === 1 ? 'session' : 'sessions'}`} hint={latest ? `Latest ${ago(latest.created_at)}` : undefined}>
         {count > 0 && (
           <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>

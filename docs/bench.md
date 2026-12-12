@@ -5,11 +5,21 @@ session at a time and published as one file: `GET /api/v1/bench/aggregate`.
 
 ## How a session gets here
 
-1. After a session, the launcher offers **Share this session**. It shows the exact payload.
-2. The player presses **Share**. The launcher sends the payload with its sign-in
-   (`POST /api/v1/bench`); a player who has not signed the launcher in is asked to first.
+1. When a play session of a channel build ends, the launcher keeps it on the PC
+   (`<workspace>/bench/sessions.jsonl`, shown to the player as "All your sessions") and, unless
+   the player turned **Share play sessions** off (Settings › Privacy; it starts off for a player
+   who had chosen "Never ask to share"), sends it with its sign-in (`POST /api/v1/bench`). A
+   launcher that is not signed in sends nothing; the session stays on the PC.
+2. A player can also share a session by hand from its report (**Share this session**), which
+   shows the exact payload first.
 3. The portal checks the account and the payload, keeps it, and answers with the row it counts
-   in and that row's level, or with the reason it was refused.
+   in and that row's level, or with the reason it was refused. The launcher writes the answer to
+   the build's log and keeps the session on the PC either way.
+
+The endpoint's limits hold for the automatic path as for the manual one: the launcher's token,
+10 sessions a minute per account, the payload's size cap (`too-large`), the account checks
+below, and one kept session per account, channel, build, GPU model, launch configuration, OS
+and runner (a newer one replaces it).
 
 Nothing in a payload is typed by the player: the launcher measures the session and detects the
 hardware, and every text goes through its scrub of names and folders. No log is sent.
