@@ -88,7 +88,7 @@ async fn list(State(state): State<AppState>, Auth(me): Auth) -> ApiResult<Json<F
         "SELECT u.id, u.username::text AS username, u.nickname, {AVATAR_URL} AS avatar_url, \
              (p.user_id IS NOT NULL) AS playing, \
              CASE WHEN s.listed THEN s.id END AS server_id, \
-             CASE WHEN s.listed THEN coalesce(s.hostname, s.name) END AS server_name, \
+             CASE WHEN s.listed THEN s.name END AS server_name, \
              CASE WHEN s.listed THEN s.pictures -> 'icon' ->> 'tag' END AS server_icon \
          FROM friendships f \
          JOIN users u ON u.id = CASE WHEN f.requester_id = $1 THEN f.addressee_id ELSE f.requester_id END \

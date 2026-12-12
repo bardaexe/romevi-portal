@@ -77,10 +77,17 @@ struct NewTicket {
 }
 
 async fn open(State(state): State<AppState>, Auth(user): Auth, Json(body): Json<NewTicket>) -> ApiResult<(StatusCode, Json<TicketDetail>)> {
+    let id = open_ticket(&state, &user, &body.subject, &body.category, &body.body).await?;
+    Ok((StatusCode::CREATED, Json(detail(&state, &user, id).await?)))
+}
+
+/// Opens a ticket with its first message; answers its id. Also how the launcher's problem
+/// reports arrive (`routes::launcher`).
+pub async fn open_ticket(state: &AppState, user: &User, subject: &str, category: &str, body: &str) -> ApiResult<Uuid> {
     check(&state.limits.support, &user.id)?;
-    let subject = validate::text(&body.subject, "invalid_subject", 3, 120)?;
-    let text = validate::text(&body.body, "invalid_body", 1, 10_000)?;
-    if !CATEGORIES.contains(&body.category.as_str()) {
+    let subject = validate::text(subject, "invalid_subject", 3, 120)?;
+    let text = validate::text(body, "invalid_body", 1, 10_000)?;
+    if !CATEGORIES.contains(&category) {
         return Err(ApiError::bad("invalid_category", "pick a category"));
     }
     let mut tx = state.db.begin().await?;
@@ -97,7 +104,7 @@ async fn open(State(state): State<AppState>, Auth(user): Auth, Json(body): Json<
         .bind(id)
         .bind(user.id)
         .bind(&subject)
-        .bind(&body.category)
+        .bind(category)
         .execute(&mut *tx)
         .await?;
     sqlx::query("INSERT INTO ticket_messages (id, ticket_id, author_id, staff, body) VALUES ($1, $2, $3, false, $4)")
@@ -108,7 +115,7 @@ async fn open(State(state): State<AppState>, Auth(user): Auth, Json(body): Json<
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
-    Ok((StatusCode::CREATED, Json(detail(&state, &user, id).await?)))
+    Ok(id)
 }
 
 fn is_staff(user: &User) -> bool {

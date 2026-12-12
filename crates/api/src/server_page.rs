@@ -1,5 +1,5 @@
-//! A server's public page: what its dedicated server sends from server.cfg when it starts, and
-//! the rules every part of it is held to. Everything here is shown to strangers, so text is
+//! A server's public page: what its owner sets in Manage servers (`routes::servers`), and the
+//! rules every part of it is held to. Everything here is shown to strangers, so text is
 //! plain (no control or direction-changing characters; the website escapes it) and pictures are
 //! drawn again at fixed sizes (no SVG, no metadata, nothing of the original file).
 
@@ -52,9 +52,8 @@ impl Kind {
     }
 }
 
-/// The countries a server can name as its region (`set sv_region`): ISO 3166-1 alpha-2, and XK
-/// (Kosovo). The same list as romevi-server's `config/page.rs`; the website shows each with its
-/// flag (`country-flag-icons`, which has all of them).
+/// The countries a server can name as its region: ISO 3166-1 alpha-2, and XK (Kosovo). The
+/// website shows each with its name and flag (`country-flag-icons`, which has all of them).
 #[rustfmt::skip]
 pub const COUNTRIES: &[&str] = &[
     "AD", "AE", "AF", "AG", "AI", "AL", "AM", "AO", "AQ", "AR", "AS", "AT", "AU", "AW", "AX", "AZ", "BA", "BB", "BD", "BE",
@@ -80,109 +79,54 @@ pub struct Detail {
     pub value: String,
 }
 
-/// What the server sends about its page when it starts.
-#[derive(Debug, Default, Deserialize)]
-pub struct PageReport {
-    #[serde(default)]
-    pub description: String,
-    #[serde(default)]
-    pub tags: Vec<String>,
-    #[serde(default)]
-    pub region: String,
-    #[serde(default)]
-    pub details: Vec<Detail>,
-    /// The SHA-256 (hex) of each picture file server.cfg names; a kind left out has none.
-    #[serde(default)]
-    pub pictures: std::collections::BTreeMap<String, String>,
+/// A country's code as stored: uppercase, or empty for none.
+pub fn region(text: &str) -> ApiResult<String> {
+    let region = text.trim().to_ascii_uppercase();
+    if !region.is_empty() && !COUNTRIES.contains(&region.as_str()) {
+        return Err(ApiError::bad("invalid_region", "region is a country's ISO 3166-1 two-letter code, such as US or DE"));
+    }
+    Ok(region)
 }
 
-/// The page, checked: every field as it will be stored.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Page {
-    pub description: String,
-    pub tags: Vec<String>,
-    pub region: String,
-    pub details: Vec<Detail>,
-    pub pictures: Vec<(Kind, String)>,
-}
-
-impl PageReport {
-    pub fn check(self) -> ApiResult<Page> {
-        let description = validate::shown(&self.description, "invalid_description", 0, 500)?;
-        let tags = validate::tags(&self.tags)?;
-        let region = self.region.trim().to_ascii_uppercase();
-        if !region.is_empty() && !COUNTRIES.contains(&region.as_str()) {
-            return Err(ApiError::bad("invalid_region", "region is a country's ISO 3166-1 two-letter code, such as US or DE"));
-        }
-        if self.details.len() > MAX_DETAILS {
-            return Err(ApiError::bad("invalid_details", format!("at most {MAX_DETAILS} details")));
-        }
-        let mut details = Vec::with_capacity(self.details.len());
-        for d in &self.details {
-            details.push(Detail {
+/// Extra details shown as label and value, in the owner's order.
+pub fn details(given: &[Detail]) -> ApiResult<Vec<Detail>> {
+    if given.len() > MAX_DETAILS {
+        return Err(ApiError::bad("invalid_details", format!("at most {MAX_DETAILS} details")));
+    }
+    given
+        .iter()
+        .map(|d| {
+            Ok(Detail {
                 label: validate::shown(&d.label, "invalid_detail_label", 1, 32)?,
                 value: validate::shown(&d.value, "invalid_detail_value", 1, 200)?,
-            });
-        }
-        let mut pictures = Vec::new();
-        for (name, hash) in &self.pictures {
-            let kind = Kind::parse(name).ok_or_else(|| ApiError::bad("invalid_picture", "pictures are icon and banner"))?;
-            let hash = hash.trim().to_ascii_lowercase();
-            if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
-                return Err(ApiError::bad("invalid_picture", "a picture is named by the SHA-256 of its file"));
-            }
-            pictures.push((kind, hash));
-        }
-        Ok(Page { description, tags, region, details, pictures })
-    }
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn report() -> PageReport {
-        PageReport {
-            description: "  Free roam with friends.  ".into(),
-            tags: vec!["Racing".into(), "freeroam".into()],
-            region: " de ".into(),
-            details: vec![Detail { label: "Discord".into(), value: "https://discord.gg/x".into() }],
-            pictures: [("icon".to_owned(), "AB".repeat(32))].into(),
-        }
-    }
-
     #[test]
-    fn a_page_is_trimmed_and_normalized() {
-        let page = report().check().unwrap();
-        assert_eq!(page.description, "Free roam with friends.");
-        assert_eq!(page.tags, ["racing", "freeroam"]);
-        assert_eq!(page.region, "DE");
+    fn regions_are_countries() {
+        assert_eq!(region(" de ").unwrap(), "DE");
+        assert_eq!(region("").unwrap(), "");
+        assert_eq!(region("xk").unwrap(), "XK");
         assert_eq!(COUNTRIES.len(), 250);
-        assert_eq!(page.pictures, [(Kind::Icon, "ab".repeat(32))]);
+        for bad in ["moon", "eu-west", "EU", "D", "DEU"] {
+            assert!(region(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]
-    fn bad_pages_are_refused() {
-        type Change = Box<dyn Fn(&mut PageReport)>;
-        let cases: Vec<Change> = vec![
-            Box::new(|r| r.region = "moon".into()),
-            Box::new(|r| r.region = "eu-west".into()),
-            Box::new(|r| r.region = "EU".into()),
-            Box::new(|r| r.pictures = [("thumbnail".to_owned(), "ab".repeat(32))].into()),
-            Box::new(|r| r.pictures = [("background".to_owned(), "ab".repeat(32))].into()),
-            Box::new(|r| r.description = "x".repeat(501)),
-            Box::new(|r| r.description = "evil \u{202e}txt.exe".into()),
-            Box::new(|r| r.details = vec![Detail { label: String::new(), value: "x".into() }]),
-            Box::new(|r| r.details = vec![Detail { label: "a".into(), value: "b".into() }; 13]),
-            Box::new(|r| r.tags = vec!["<script>".into()]),
-            Box::new(|r| r.pictures = [("logo".to_owned(), "ab".repeat(32))].into()),
-            Box::new(|r| r.pictures = [("icon".to_owned(), "not a hash".to_owned())].into()),
-        ];
-        for (i, change) in cases.iter().enumerate() {
-            let mut r = report();
-            change(&mut r);
-            assert!(r.check().is_err(), "case {i}");
-        }
+    fn details_are_checked() {
+        let d = |label: &str, value: &str| Detail { label: label.into(), value: value.into() };
+        assert_eq!(details(&[d(" Discord ", "https://discord.gg/x")]).unwrap(), [d("Discord", "https://discord.gg/x")]);
+        assert!(details(&[d("", "x")]).is_err());
+        assert!(details(&[d("a", "")]).is_err());
+        assert!(details(&[d("a", "evil \u{202e}txt.exe")]).is_err());
+        assert!(details(&vec![d("a", "b"); 13]).is_err());
     }
 
     #[test]

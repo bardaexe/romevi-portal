@@ -21,6 +21,13 @@ export interface Server {
   name: string;
   description: string;
   tags: string[];
+  /** The server's country (ISO 3166-1 two-letter code), or empty. */
+  region: string;
+  details: Detail[];
+  /** The logo, square. */
+  icon_url: string | null;
+  /** 3:1, across the top of the page. */
+  banner_url: string | null;
   listed: boolean;
   license_prefix: string;
   license_rotated_at: string;
@@ -31,6 +38,7 @@ export interface Server {
   port: number | null;
   players: number | null;
   max_players: number | null;
+  /** The name in the running server's server.cfg (sv_hostname): shown to the owner only. */
   hostname: string | null;
   game_mode: string | null;
   version: string | null;
@@ -68,7 +76,7 @@ export interface Detail {
   value: string;
 }
 
-/** A server's page: what its server.cfg describes, and how it is doing. */
+/** A server's public page: what its owner set, and how it is doing. */
 export interface ServerPage {
   id: string;
   name: string;

@@ -46,14 +46,20 @@ every change, so it is cached for a year.
 | --- | --- | --- |
 | GET | `/servers` | yours, with live status |
 | POST | `/servers` | `{name, listed?}` → `201 {server, license_key}`; the key is shown only here |
-| GET/PATCH/DELETE | `/servers/{id}` | PATCH `{name?, listed?}` |
+| GET/PATCH/DELETE | `/servers/{id}` | PATCH `{name?, description?, tags?, region?, details?, listed?}` |
 | POST | `/servers/{id}/license` | a new key; the old one stops at once and its lease ends |
+| POST / DELETE | `/servers/{id}/pictures/{icon\|banner}` | multipart `file` (PNG, JPEG, WebP or GIF, at most 4 MB; needs a confirmed email) / remove; answers the server |
 
 Creating servers and assets needs a confirmed email or a linked provider account, and is limited
 by the plan (`402 plan_limit`).
 
-`name` is the owner's own label. What players see (the listed name, description, tags, region,
-extra details and pictures) comes from the server's server.cfg with its session (see Game servers).
+The owner sets everything players see here: `name` (the name in the list), `description` (up to
+500 characters), `tags` (up to 8), `region` (a country's ISO 3166-1 two-letter code, any case, or
+empty), `details` (up to 12 `{label, value}`, 32 and 200 characters) and the pictures (`icon`, the
+logo, drawn again as a 192×192 PNG; `banner`, a 1200×400 JPEG; each cropped from its centre).
+Text is checked as anywhere else shown to players: no control or direction-changing characters.
+A server answers with `region`, `details`, `icon_url` and `banner_url`, and `hostname`, the name
+in the running server's server.cfg, which is shown to the owner only.
 
 ## Public — `/public` (no sign-in)
 
@@ -94,19 +100,14 @@ All with `Authorization: License <key>`.
 
 | Method | Path | |
 | --- | --- | --- |
-| POST | `/game/session` | `{instance_id, port, hostname, game_mode, version, players, max_players, page?}` → `{server_id, lease_seconds, heartbeat_seconds, max_players, owner_id, upload?}` (`owner_id`: the owning account, whom the server makes an admin); `409 license_in_use` while another instance holds the key |
-| PUT | `/game/pictures/{kind}` | header `X-ROMEVI-Instance`; the picture file (at most 4 MB) for a kind `upload` named |
+| POST | `/game/session` | `{instance_id, port, hostname, game_mode, version, players, max_players}` → `{server_id, lease_seconds, heartbeat_seconds, max_players, owner_id}` (`owner_id`: the owning account, whom the server makes an admin); `409 license_in_use` while another instance holds the key |
 | POST | `/game/heartbeat` | `{instance_id, players, max_players, accounts?}` every `heartbeat_seconds`; `accounts`: the portal account ids playing now; `409 lease_lost` means start a new session |
 | POST | `/game/release` | `{instance_id}` on shutdown |
 | GET | `/game/assets` | header `X-ROMEVI-Instance`; the newest version of each assigned asset |
 | GET | `/game/assets/{version_id}/package` | header `X-ROMEVI-Instance`; the package zip (or a redirect to a five-minute storage link) |
 
-`page` is the server's page from server.cfg: `{description, tags, region, details: [{label,
-value}], pictures: {icon?, banner?}}`, each picture named by the SHA-256
-(hex) of its file. The answer's `upload` lists the pictures the portal does not have; a picture
-left out is removed. Text is checked as anywhere else shown to players (no control or
-direction-changing characters), `region` is a country's ISO 3166-1 two-letter code (any case; or
-empty), and `hostname` (sv_hostname) names the server in the list.
+A `page` that older servers send with their session is ignored: the owner sets the page in the
+portal (see Servers).
 
 `instance_id` is a random UUID the server process makes once at startup. The listed address is
 the address the request came from; `port` is the game port players connect to. `max_players` is
@@ -170,6 +171,13 @@ per client.
 `GET /launcher/me` (launcher) → `{id, username, nickname, roles, trusted, avatar_url}` (a path on the portal) ·
 `GET /launcher/signins` · `DELETE /launcher/signins/{id}` (browser: the account page's list of
 signed-in launchers).
+
+### Problem reports
+
+`POST /launcher/reports {subject, body}` (launcher) → `201 {id, number, url}`: a `bug` support
+ticket in the player's name, with the report they read in the launcher (its log, names and
+folders removed there). `url` is the ticket's page on the portal, where staff answer. The same
+limits as `POST /support/tickets` apply.
 
 ### Joining a game server
 

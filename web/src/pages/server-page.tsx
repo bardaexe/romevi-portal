@@ -19,7 +19,7 @@ import type { ServerPage as Page } from '@/lib/types';
 import { useTitle } from '@/lib/use-title';
 
 /*
- * A server's page, as its server.cfg describes it. Its banner loads only here, never in the list,
+ * A server's page, as its owner set it in Manage servers. Its banner loads only here, never in the list,
  * first (it is the top of the page); the icon is the server's logo, and its country a flag.
  * Everything the owner wrote is rendered as text; only http(s) details become links.
  */

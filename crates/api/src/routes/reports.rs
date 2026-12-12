@@ -119,7 +119,7 @@ async fn staff_list(State(state): State<AppState>, Auth(me): Auth, Query(q): Que
             "SELECT r.id, r.reason, r.details, ru.username::text AS reporter, \
                  CASE WHEN r.target_user IS NOT NULL THEN 'player' ELSE 'server' END AS kind, \
                  coalesce(r.target_user, r.target_server) AS target_id, \
-                 coalesce(tu.username::text, coalesce(ts.hostname, ts.name)) AS target_name, r.created_at, r.closed_at \
+                 coalesce(tu.username::text, ts.name) AS target_name, r.created_at, r.closed_at \
              FROM reports r JOIN users ru ON ru.id = r.reporter_id \
              LEFT JOIN users tu ON tu.id = r.target_user LEFT JOIN servers ts ON ts.id = r.target_server \
              WHERE (r.closed_at IS NOT NULL) = $1 ORDER BY r.created_at DESC LIMIT 200",

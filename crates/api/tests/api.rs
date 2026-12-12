@@ -312,7 +312,7 @@ async fn servers_and_licenses(env: &Env) {
     assert_eq!(list.body["total"], 1);
     let entry = &list.body["servers"][0];
     assert_eq!((entry["address"].as_str(), entry["port"].as_i64(), entry["players"].as_i64()), (Some("203.0.113.7"), Some(30120), Some(12)));
-    assert_eq!(entry["tags"], json!(["rp", "economy"]));
+    assert_eq!(entry["tags"], json!([]), "a page an older server sends from server.cfg is ignored");
     assert!(list.headers.get("cache-control").unwrap().to_str().unwrap().contains("max-age"));
     assert_eq!(anyone.get("/api/v1/public/servers?q=nomatch").await.body["total"], 0);
     let mine = owner.get(&format!("/api/v1/servers/{server_id}")).await;
@@ -747,6 +747,17 @@ async fn launcher_and_bench(env: &Env) {
     assert_eq!(anon.post("/api/v1/launcher/join", json!({ "audience": server_key })).await.status, StatusCode::UNAUTHORIZED);
     assert_eq!(launcher.post("/api/v1/launcher/join", json!({ "audience": "nope" })).await.status, StatusCode::BAD_REQUEST);
 
+    // A problem report from the launcher is a bug ticket the player follows on the portal.
+    let report = json!({ "subject": "Install failed: Release", "body": "== Installing\nERROR: disk full" });
+    assert_eq!(anon.post("/api/v1/launcher/reports", report.clone()).await.status, StatusCode::UNAUTHORIZED);
+    let r = launcher.post("/api/v1/launcher/reports", report).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let ticket = r.body["id"].as_str().unwrap().to_owned();
+    assert_eq!(r.body["url"], format!("http://localhost:5173/support/{ticket}"));
+    let t = browser.get(&format!("/api/v1/support/tickets/{ticket}")).await;
+    assert_eq!((t.body["category"].as_str(), t.body["subject"].as_str()), (Some("bug"), Some("Install failed: Release")));
+    assert_eq!(t.body["messages"][0]["body"], "== Installing\nERROR: disk full");
+
     // Refreshing rotates the refresh token; the new access token works.
     let r = launcher.form("/api/v1/oauth/token", &[("grant_type", "refresh_token"), ("client_id", LAUNCHER), ("refresh_token", &refresh)]).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
@@ -911,30 +922,31 @@ fn jpeg(w: u32, h: u32) -> Vec<u8> {
     bytes
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
-    use sha2::Digest;
-    sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
-}
-
-async fn put_picture(game: &mut Client<'_>, instance: uuid::Uuid, kind: &str, bytes: Vec<u8>) -> Answer {
-    let request = game
-        .request(Method::PUT, &format!("/api/v1/game/pictures/{kind}"))
-        .header("x-romevi-instance", instance.to_string())
-        .header("content-type", "application/octet-stream")
-        .body(Body::from(bytes))
+async fn put_picture(owner: &mut Client<'_>, server_id: &str, kind: &str, file: Vec<u8>) -> Answer {
+    let boundary = "romeviboundary";
+    let mut body = format!(
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"page.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n"
+    )
+    .into_bytes();
+    body.extend(file);
+    body.extend(format!("\r\n--{boundary}--\r\n").as_bytes());
+    let request = owner
+        .request(Method::POST, &format!("/api/v1/servers/{server_id}/pictures/{kind}"))
+        .header("content-type", format!("multipart/form-data; boundary={boundary}"))
+        .body(Body::from(body))
         .unwrap();
-    game.send(request).await
+    owner.send(request).await
 }
 
 /// A server with a license, started by its game server; answers (game client, instance, server id).
-async fn running_server<'a>(env: &'a Env, owner: &mut Client<'a>, page: Value) -> (Client<'a>, uuid::Uuid, String) {
+async fn running_server<'a>(env: &'a Env, owner: &mut Client<'a>) -> (Client<'a>, uuid::Uuid, String) {
     let r = owner.post("/api/v1/servers", json!({ "name": "My label" })).await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
     let mut game = Client::new(env, "203.0.113.20");
     game.auth = Some(format!("License {}", r.body["license_key"].as_str().unwrap()));
     let instance = uuid::Uuid::new_v4();
     let s = game
-        .post("/api/v1/game/session", json!({ "instance_id": instance, "port": 46060, "hostname": "Leonida Free Roam", "max_players": 8, "page": page }))
+        .post("/api/v1/game/session", json!({ "instance_id": instance, "port": 46060, "hostname": "Leonida Free Roam", "max_players": 8 }))
         .await;
     assert_eq!(s.status, StatusCode::OK, "{}", s.body);
     (game, instance, r.body["server"]["id"].as_str().unwrap().to_owned())
@@ -943,35 +955,38 @@ async fn running_server<'a>(env: &'a Env, owner: &mut Client<'a>, page: Value) -
 async fn server_pages(env: &Env) {
     let mut owner = verified(env, "10.0.10.1", "pageowner", "pageowner@example.com").await;
     let (icon, banner) = (jpeg(300, 300), jpeg(900, 300));
+    let (mut game, instance, server_id) = running_server(env, &mut owner).await;
+    let path = format!("/api/v1/servers/{server_id}");
+
+    // The owner sets the page in the portal.
     let page = json!({
+        "name": "Leonida Free Roam",
         "description": "Cruise Leonida with friends.",
         "tags": ["Freeroam"],
         "region": "de",
         "details": [{ "label": "Discord", "value": "https://discord.gg/example" }, { "label": "<b>Rules</b>", "value": "<script>alert(1)</script>" }],
-        "pictures": { "icon": sha256_hex(&icon), "banner": sha256_hex(&banner) },
     });
-    let mut game = Client::new(env, "203.0.113.20");
-    let r = owner.post("/api/v1/servers", json!({ "name": "My label" })).await;
-    game.auth = Some(format!("License {}", r.body["license_key"].as_str().unwrap()));
-    let server_id = r.body["server"]["id"].as_str().unwrap().to_owned();
-    let instance = uuid::Uuid::new_v4();
-    let start = |page: Value| json!({ "instance_id": instance, "port": 46060, "hostname": "Leonida Free Roam", "max_players": 8, "page": page });
-    let s = game.post("/api/v1/game/session", start(page.clone())).await;
-    assert_eq!(s.status, StatusCode::OK, "{}", s.body);
-    assert_eq!(s.body["upload"], json!(["icon", "banner"]), "the portal asks for the pictures it lacks");
+    let r = owner.call(Method::PATCH, &path, Some(page)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!((r.body["region"].as_str(), r.body["details"][0]["label"].as_str()), (Some("DE"), Some("Discord")));
 
-    // Each picture is drawn again at its size; anything but a picture is refused.
-    assert_eq!(put_picture(&mut game, instance, "icon", b"<svg onload=alert(1)>".to_vec()).await.status, StatusCode::BAD_REQUEST);
-    assert_eq!(put_picture(&mut game, instance, "logo", icon.clone()).await.status, StatusCode::NOT_FOUND);
-    assert_eq!(put_picture(&mut game, uuid::Uuid::new_v4(), "icon", icon.clone()).await.code(), "lease_lost");
-    assert_eq!(put_picture(&mut game, instance, "icon", icon.clone()).await.status, StatusCode::NO_CONTENT);
-    assert_eq!(put_picture(&mut game, instance, "banner", banner.clone()).await.status, StatusCode::NO_CONTENT);
+    // Each picture is drawn again at its size; anything but a picture is refused, and only the
+    // owner may change one.
+    assert_eq!(put_picture(&mut owner, &server_id, "icon", b"<svg onload=alert(1)>".to_vec()).await.status, StatusCode::BAD_REQUEST);
+    assert_eq!(put_picture(&mut owner, &server_id, "logo", icon.clone()).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(put_picture(&mut owner, &server_id, "background", banner.clone()).await.status, StatusCode::NOT_FOUND);
+    let mut stranger = verified(env, "10.0.10.2", "pagestranger", "pagestranger@example.com").await;
+    assert_eq!(put_picture(&mut stranger, &server_id, "icon", icon.clone()).await.status, StatusCode::NOT_FOUND);
+    let r = put_picture(&mut owner, &server_id, "icon", icon.clone()).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert!(r.body["icon_url"].is_string());
+    assert_eq!(put_picture(&mut owner, &server_id, "banner", banner.clone()).await.status, StatusCode::OK);
 
     // The list carries the icon only; the page carries everything, as plain text.
     let mut anyone = Client::new(env, "10.0.10.9");
     game.post("/api/v1/game/heartbeat", json!({ "instance_id": instance, "players": 5, "max_players": 8 })).await;
     let entry = anyone.get("/api/v1/public/servers").await.body["servers"][0].clone();
-    assert_eq!(entry["name"], "Leonida Free Roam", "sv_hostname names it in the list");
+    assert_eq!(entry["name"], "Leonida Free Roam", "the name the owner set, not sv_hostname");
     assert!(entry.get("banner_url").is_none());
     assert_eq!(entry["region"], "DE", "the country, upper-case");
     let icon_url = entry["icon_url"].as_str().unwrap().to_owned();
@@ -983,37 +998,38 @@ async fn server_pages(env: &Env) {
     assert_eq!((p.body["region"].as_str(), p.body["peak_24h"].as_i64(), p.body["players"].as_i64()), (Some("DE"), Some(5), Some(5)));
     assert_eq!(p.body["tags"], json!(["freeroam"]));
     assert_eq!(p.body["details"][1]["value"], "<script>alert(1)</script>", "stored as text; the website escapes it");
-    assert!(p.body.get("thumbnail_url").is_none() && p.body.get("background_url").is_none(), "only the icon and the banner");
     let banner_url = p.body["banner_url"].as_str().unwrap().to_owned();
     let (status, kind, jpg) = fetch(env, &banner_url).await;
     assert_eq!((status, kind.as_str()), (StatusCode::OK, "image/jpeg"));
     assert_eq!(image::load_from_memory(&jpg).unwrap().height(), 400);
 
-    // A restart with the same files sends nothing; one without the banner removes it.
-    let s = game.post("/api/v1/game/session", start(page.clone())).await;
-    assert!(s.body.get("upload").is_none(), "{}", s.body);
-    let mut fewer = page.clone();
-    fewer["pictures"] = json!({ "icon": sha256_hex(&icon) });
-    game.post("/api/v1/game/session", start(fewer)).await;
+    // A server restart changes nothing of the page, whatever its server.cfg says.
+    let restart = json!({ "instance_id": instance, "port": 46060, "hostname": "Other", "max_players": 8, "page": { "description": "from cfg", "pictures": {} } });
+    assert_eq!(game.post("/api/v1/game/session", restart).await.status, StatusCode::OK);
+    let p = anyone.get(&format!("/api/v1/public/servers/{server_id}/page")).await;
+    assert_eq!((p.body["name"].as_str(), p.body["description"].as_str()), (Some("Leonida Free Roam"), Some("Cruise Leonida with friends.")));
+    assert_eq!(fetch(env, &banner_url).await.0, StatusCode::OK);
+
+    // A replaced picture is gone; a removed one too.
+    let r = put_picture(&mut owner, &server_id, "banner", jpeg(1200, 400)).await;
+    assert_ne!(r.body["banner_url"].as_str(), Some(banner_url.as_str()));
     assert_eq!(fetch(env, &banner_url).await.0, StatusCode::NOT_FOUND);
+    let r = owner.call(Method::DELETE, &format!("{path}/pictures/banner"), None).await;
+    assert_eq!((r.status, r.body["banner_url"].clone()), (StatusCode::OK, Value::Null));
     assert_eq!(fetch(env, &icon_url).await.0, StatusCode::OK);
 
-    // Deceptive text, unknown countries and the old pictures are refused.
-    let mut bad = page.clone();
-    bad["description"] = json!("innocent\u{202e}txt.exe");
-    assert_eq!(game.post("/api/v1/game/session", start(bad)).await.code(), "invalid_description");
+    // Deceptive text and unknown countries are refused.
+    let r = owner.call(Method::PATCH, &path, Some(json!({ "description": "innocent\u{202e}txt.exe" }))).await;
+    assert_eq!(r.code(), "invalid_description");
     for region in ["moon", "eu-west", "EU"] {
-        let mut bad = page.clone();
-        bad["region"] = json!(region);
-        assert_eq!(game.post("/api/v1/game/session", start(bad)).await.code(), "invalid_region", "{region}");
+        let r = owner.call(Method::PATCH, &path, Some(json!({ "region": region }))).await;
+        assert_eq!(r.code(), "invalid_region", "{region}");
     }
-    let mut bad = page;
-    bad["pictures"] = json!({ "thumbnail": sha256_hex(&icon) });
-    assert_eq!(game.post("/api/v1/game/session", start(bad)).await.code(), "invalid_picture");
-    assert_eq!(put_picture(&mut game, instance, "background", banner.clone()).await.status, StatusCode::NOT_FOUND);
+    let r = owner.call(Method::PATCH, &path, Some(json!({ "details": [{ "label": "", "value": "x" }] }))).await;
+    assert_eq!(r.code(), "invalid_detail_label");
 
     // Unlisted: no page and no pictures.
-    owner.call(Method::PATCH, &format!("/api/v1/servers/{server_id}"), Some(json!({ "listed": false }))).await;
+    owner.call(Method::PATCH, &path, Some(json!({ "listed": false }))).await;
     assert_eq!(anyone.get(&format!("/api/v1/public/servers/{server_id}/page")).await.status, StatusCode::NOT_FOUND);
     assert_eq!(fetch(env, &icon_url).await.0, StatusCode::NOT_FOUND);
 }
@@ -1043,7 +1059,7 @@ async fn friends_and_reports(env: &Env) {
 
     // Ben plays on a listed server: Ana sees which one.
     let mut owner = verified(env, "10.0.11.4", "hoster", "hoster@example.com").await;
-    let (mut game, instance, server_id) = running_server(env, &mut owner, json!({})).await;
+    let (mut game, instance, server_id) = running_server(env, &mut owner).await;
     let r = game
         .post("/api/v1/game/heartbeat", json!({ "instance_id": instance, "players": 1, "max_players": 8, "accounts": [ben_id, "not-an-id"] }))
         .await;
@@ -1051,7 +1067,7 @@ async fn friends_and_reports(env: &Env) {
     let list = ana.get("/api/v1/friends").await.body;
     let first = &list["friends"][0];
     assert_eq!((first["username"].as_str(), first["playing"].as_bool()), (Some("ben"), Some(true)), "playing friends first");
-    assert_eq!((first["server"]["id"].as_str(), first["server"]["name"].as_str()), (Some(server_id.as_str()), Some("Leonida Free Roam")));
+    assert_eq!((first["server"]["id"].as_str(), first["server"]["name"].as_str()), (Some(server_id.as_str()), Some("My label")));
     assert_eq!(list["friends"][1]["server"], Value::Null);
     // Unlisted: playing, but where stays private. Leaving clears it.
     owner.call(Method::PATCH, &format!("/api/v1/servers/{server_id}"), Some(json!({ "listed": false }))).await;

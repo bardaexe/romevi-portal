@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { LicenseDialog } from '@/components/license-dialog';
 import { ServerForm, useServerFields } from '@/components/server-form';
+import { PageForm, PagePictures, pageError, pageFields, pagePatch, samePage } from '@/components/server-page-form';
 import { Badge, LiveDot } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
@@ -17,14 +18,6 @@ import { ago, dateTime } from '@/lib/format';
 import { keys, useAssets, useServer } from '@/lib/queries';
 import type { Server, WithLicense } from '@/lib/types';
 import { useTitle } from '@/lib/use-title';
-
-const PAGE_CFG = `sv_hostname "Leonida Free Roam"
-set sv_description "Cruise Leonida with friends."
-set sv_tags "freeroam, racing"
-set sv_region "DE"
-set sv_icon "page/icon.png"
-set sv_banner "page/banner.jpg"
-sets Discord "https://discord.gg/..."`;
 
 function Stat({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -55,6 +48,7 @@ function ServerView({ server }: { server: Server }) {
   const navigate = useNavigate();
   const assets = useAssets();
   const [fields, setFields] = useServerFields({ name: server.name, listed: server.listed });
+  const [page, setPage] = useState(() => pageFields(server));
   const [key, setKey] = useState<string | null>(null);
   const [rotating, setRotating] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -63,11 +57,17 @@ function ServerView({ server }: { server: Server }) {
   useEffect(() => {
     setFields({ name: server.name, listed: server.listed });
   }, [server.id, server.name, server.listed, setFields]);
+  // Saved fields come back as the server holds them (trimmed, tags lower-case).
+  const savedPage = JSON.stringify(pagePatch(pageFields(server)));
+  useEffect(() => {
+    setPage(pageFields(server));
+  }, [server.id, savedPage]);
 
-  const dirty = fields.name !== server.name || fields.listed !== server.listed;
+  const dirty = fields.name !== server.name || fields.listed !== server.listed || !samePage(page, pageFields(server));
+  const invalid = pageError(page);
 
   const save = useMutation({
-    mutationFn: () => api.patch<Server>(`/servers/${server.id}`, fields),
+    mutationFn: () => api.patch<Server>(`/servers/${server.id}`, { ...fields, ...pagePatch(page) }),
     onSuccess: (s) => {
       queryClient.setQueryData(keys.server(s.id), s);
       queryClient.invalidateQueries({ queryKey: keys.servers });
@@ -122,7 +122,7 @@ function ServerView({ server }: { server: Server }) {
           </Card>
 
           <Card>
-            <CardHeader title="Settings" />
+            <CardHeader title="Server page" description="What players see in the server list and on its page." />
             <CardBody>
               <form
                 onSubmit={(e) => {
@@ -130,9 +130,13 @@ function ServerView({ server }: { server: Server }) {
                   save.mutate();
                 }}
               >
-                <ServerForm value={fields} onChange={setFields} />
-                <div className="mt-5 flex justify-end">
-                  <Button type="submit" variant="primary" loading={save.isPending} disabled={!dirty || !fields.name.trim()}>
+                <div className="flex flex-col gap-4">
+                  <ServerForm value={fields} onChange={setFields} />
+                  <PageForm value={page} onChange={setPage} />
+                </div>
+                <div className="mt-5 flex items-center justify-end gap-3">
+                  {invalid && <span className="text-caption text-bad">{invalid}</span>}
+                  <Button type="submit" variant="primary" loading={save.isPending} disabled={!dirty || !fields.name.trim() || !!invalid}>
                     Save changes
                   </Button>
                 </div>
@@ -144,7 +148,7 @@ function ServerView({ server }: { server: Server }) {
         <div className="flex flex-col gap-6">
           <Card>
             <CardHeader
-              title="Server page"
+              title="Pictures"
               action={
                 server.listed ? (
                   <Link to={`/browse/${server.id}`} className="inline-flex items-center gap-1 text-secondary text-fg-3 hover:text-fg">
@@ -153,13 +157,9 @@ function ServerView({ server }: { server: Server }) {
                 ) : undefined
               }
             />
-            <CardBody className="flex flex-col gap-3 text-secondary text-fg-3">
-              <p>
-                Players click your server in the list to open its page. Set it in{' '}
-                <code className="font-mono text-fg">server.cfg</code>; it is sent when the server starts. All optional:
-              </p>
-              <pre className="overflow-x-auto rounded-md border border-line bg-page px-3 py-2.5 font-mono text-caption leading-5 text-fg-2">{PAGE_CFG}</pre>
-              <p>Pictures are files in the server's folder; the portal resizes them. {server.listed ? '' : 'An unlisted server has no public page.'}</p>
+            <CardBody>
+              <PagePictures server={server} />
+              {!server.listed && <p className="mt-4 text-caption text-fg-3">An unlisted server has no public page.</p>}
             </CardBody>
           </Card>
 

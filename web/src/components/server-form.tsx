@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Field, Input } from './ui/input';
 import { Switch } from './ui/switch';
 
-/** What the owner sets here. The server's page (its listed name, description, tags, region,
- * details and pictures) comes from its server.cfg when it starts. */
+/** The server's name in the list and whether it is listed; the rest of its page is in
+ * server-page-form.tsx. */
 export interface ServerFields {
   name: string;
   listed: boolean;
@@ -16,7 +16,7 @@ export function useServerFields(initial?: Partial<ServerFields>) {
 export function ServerForm({ value, onChange }: { value: ServerFields; onChange: (v: ServerFields) => void }) {
   return (
     <div className="flex flex-col gap-4">
-      <Field label="Name" hint="Yours, to tell your servers apart. Players see the name in sv_hostname, if server.cfg sets one.">
+      <Field label="Name" hint="Shown in the server list and on its page.">
         {(p) => <Input {...p} value={value.name} maxLength={64} required onChange={(e) => onChange({ ...value, name: e.target.value })} />}
       </Field>
       <label className="flex items-center justify-between gap-4 rounded-lg border border-line bg-page/40 px-3 py-2.5">

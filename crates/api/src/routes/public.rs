@@ -74,7 +74,7 @@ impl ListCache {
             }
         let list: Arc<Vec<Listing>> = Arc::new(
             sqlx::query_as::<_, Listing>(
-                "SELECT s.id, coalesce(s.hostname, s.name) AS name, s.description, s.tags, u.nickname AS owner, s.region, host(l.address) AS address, \
+                "SELECT s.id, s.name AS name, s.description, s.tags, u.nickname AS owner, s.region, host(l.address) AS address, \
                  l.port, l.players, l.max_players, l.game_mode, l.version, s.upvotes, l.started_at AS online_since, s.pictures -> 'icon' ->> 'tag' AS icon \
                  FROM server_leases l JOIN servers s ON s.id = l.server_id JOIN users u ON u.id = s.owner_id \
                  WHERE l.expires_at > now() AND s.listed AND u.disabled_at IS NULL \
@@ -176,7 +176,7 @@ struct ServerPage {
 
 async fn page(State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<Response> {
     let mut page = sqlx::query_as::<_, ServerPage>(
-        "SELECT s.id, coalesce(s.hostname, s.name) AS name, u.nickname AS owner, s.description, s.tags, s.region, \
+        "SELECT s.id, s.name AS name, u.nickname AS owner, s.description, s.tags, s.region, \
          s.details, s.upvotes, s.pictures, coalesce(l.expires_at > now(), false) AS online, \
          CASE WHEN l.expires_at > now() THEN host(l.address) END AS address, \
          CASE WHEN l.expires_at > now() THEN l.port END AS port, \

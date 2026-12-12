@@ -8,6 +8,9 @@
 //! `POST /join` gives the launcher a join ticket for one game server (`crate::signing`): the
 //! server checks the portal's signature and signs the player in, and never sees a token that
 //! works on the portal.
+//!
+//! `POST /reports` sends a problem report the player read in the launcher (its log, with names
+//! and folders removed there) to support, as a bug ticket they follow on the portal.
 
 use axum::extract::{FromRequestParts, Path, State};
 use axum::http::header::HeaderMap;
@@ -34,6 +37,7 @@ pub fn routes() -> Router<AppState> {
         .route("/signins", get(signins))
         .route("/signins/{id}", delete(revoke))
         .route("/join", post(join))
+        .route("/reports", post(report))
 }
 
 /// A launcher signed in for this user (an access token with the `launcher` scope); 401 otherwise.
@@ -153,4 +157,30 @@ async fn revoke(State(state): State<AppState>, Auth(user): Auth, Path(id): Path<
         return Err(ApiError::NotFound);
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct ProblemReport {
+    subject: String,
+    body: String,
+}
+
+#[derive(Serialize)]
+struct ReportSent {
+    id: Uuid,
+    number: i64,
+    /// The ticket's page on the portal, where staff answer.
+    url: String,
+}
+
+/// A problem report from the launcher: a bug ticket in the player's name.
+async fn report(
+    State(state): State<AppState>,
+    LauncherAuth(user): LauncherAuth,
+    Json(body): Json<ProblemReport>,
+) -> ApiResult<(StatusCode, Json<ReportSent>)> {
+    let id = crate::routes::support::open_ticket(&state, &user, &body.subject, "bug", &body.body).await?;
+    let number: i64 = sqlx::query_scalar("SELECT number FROM tickets WHERE id = $1").bind(id).fetch_one(&state.db).await?;
+    let url = state.config.link(&format!("/support/{id}"));
+    Ok((StatusCode::CREATED, Json(ReportSent { id, number, url })))
 }
