@@ -251,7 +251,9 @@ async fn picture(
     Ok(immutable_picture(kind.shape().content_type(), bytes))
 }
 
-/// A picture's answer: never sniffed as anything else, never run as a document.
+/// A picture's answer: never sniffed as anything else, never run as a document. Public, so other
+/// origins may show it: the ROME VI launcher's window shows server pictures and avatars from its
+/// own origin, and `same-origin` (the API's default) made its webview refuse them.
 fn immutable_picture(content_type: &'static str, bytes: bytes::Bytes) -> Response {
     (
         [
@@ -266,7 +268,11 @@ fn immutable_picture(content_type: &'static str, bytes: bytes::Bytes) -> Respons
             ),
             (
                 header::CONTENT_SECURITY_POLICY,
-                HeaderValue::from_static("default-src 'none'; sandbox"),
+                HeaderValue::from_static("default-src 'none'; sandbox; frame-ancestors 'none'"),
+            ),
+            (
+                header::HeaderName::from_static("cross-origin-resource-policy"),
+                HeaderValue::from_static("cross-origin"),
             ),
         ],
         bytes,

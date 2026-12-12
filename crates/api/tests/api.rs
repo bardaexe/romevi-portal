@@ -1790,6 +1790,21 @@ async fn upload_avatar(client: &mut Client<'_>, file: &[u8]) -> Answer {
 }
 
 /// The raw answer to a GET with no session: (status, content type, body).
+/// The response's `cross-origin-resource-policy`: who may embed it.
+async fn resource_policy(env: &Env, path: &str) -> String {
+    let request = Request::builder()
+        .uri(path)
+        .header("x-real-ip", "10.0.9.9")
+        .body(Body::empty())
+        .unwrap();
+    let response = env.app.clone().oneshot(request).await.unwrap();
+    response
+        .headers()
+        .get("cross-origin-resource-policy")
+        .map(|v| v.to_str().unwrap().to_owned())
+        .unwrap_or_default()
+}
+
 async fn fetch(env: &Env, path: &str) -> (StatusCode, String, Vec<u8>) {
     let request = Request::builder()
         .uri(path)
@@ -1853,6 +1868,13 @@ async fn avatars(env: &Env) {
     assert_eq!((status, kind.as_str()), (StatusCode::OK, "image/png"));
     let shown = image::load_from_memory(&png).unwrap();
     assert_eq!((shown.width(), shown.height()), (256, 256));
+    // Public pictures may be shown by other origins (the launcher's window); the rest of the API
+    // only by this site.
+    assert_eq!(resource_policy(env, &first).await, "cross-origin");
+    assert_eq!(
+        resource_policy(env, "/api/v1/public/servers").await,
+        "same-origin"
+    );
 
     // A new picture gets a new address; the old one is gone.
     let second = upload_avatar(&mut user, &picture(100, 300)).await.body["avatar_url"]

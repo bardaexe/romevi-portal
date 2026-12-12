@@ -138,7 +138,9 @@ fn check_csrf(state: &AppState, headers: &HeaderMap) -> ApiResult<()> {
 }
 
 /// Headers on every API response: nothing is cached unless a route says so, nothing is sniffed,
-/// framed or allowed to run as a page.
+/// framed or allowed to run as a page. Only this site may embed a response, unless the route says
+/// otherwise (public pictures, which the ROME VI launcher shows from its own origin); a route's
+/// own Content-Security-Policy, stricter, is kept too.
 pub async fn api_headers(request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
     let h = response.headers_mut();
@@ -153,14 +155,12 @@ pub async fn api_headers(request: Request, next: Next) -> Response {
         header::REFERRER_POLICY,
         HeaderValue::from_static("no-referrer"),
     );
-    h.insert(
-        header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static("default-src 'none'; frame-ancestors 'none'"),
-    );
-    h.insert(
-        "cross-origin-resource-policy",
-        HeaderValue::from_static("same-origin"),
-    );
+    h.entry(header::CONTENT_SECURITY_POLICY)
+        .or_insert(HeaderValue::from_static(
+            "default-src 'none'; frame-ancestors 'none'",
+        ));
+    h.entry("cross-origin-resource-policy")
+        .or_insert(HeaderValue::from_static("same-origin"));
     response
 }
 
