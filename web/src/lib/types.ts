@@ -184,6 +184,8 @@ export interface Person {
 }
 
 export interface Friend extends Person {
+  /** Has the portal or the launcher open, or plays. */
+  online: boolean;
   /** On a server now. */
   playing: boolean;
   /** Which one, when it is listed; an unlisted server stays private. */

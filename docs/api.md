@@ -81,7 +81,7 @@ All text is plain: clients must render it as text, never as HTML.
 
 | Method | Path | |
 | --- | --- | --- |
-| GET | `/friends` | `{friends: [{id, username, nickname, avatar_url, playing, server: {id, name, icon_url} \| null}], incoming, outgoing, blocked}`; `server` is null on an unlisted server |
+| GET | `/friends` | `{friends: [{id, username, nickname, avatar_url, online, playing, server: {id, name, icon_url} \| null}], incoming, outgoing, blocked}`; `server` is null on an unlisted server |
 | POST | `/friends/requests` | `{username}` → `{status: "requested" \| "friends"}` (friends when they had asked you); `unknown_player`, `already_friends`, `blocked` (you blocked them), `cannot_add` (they blocked you), `too_many_friends` (500 with requests) |
 | POST | `/friends/{user}/accept` | accept their request |
 | DELETE | `/friends/{user}` | unfriend, decline or withdraw |
@@ -89,6 +89,8 @@ All text is plain: clients must render it as text, never as HTML.
 
 A request to someone whose `friend_requests` is `nobody` is refused with `not_accepting`, unless
 they had asked you. The launcher reaches the same routes under `/launcher/friends` with its token.
+`online`: playing, or read this list in the last three minutes (the portal and the launcher read
+it every 30 s while open; reading it marks you seen, at most once a minute).
 
 ## Profiles — `/users`
 

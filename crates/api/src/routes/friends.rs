@@ -70,6 +70,8 @@ pub struct Playing {
 pub struct Friend {
     #[serde(flatten)]
     pub person: Person,
+    /// Has the portal or the launcher open (read this list in the last few minutes), or plays.
+    pub online: bool,
     /// On a server now (its heartbeat says so).
     pub playing: bool,
     /// The server, when it is listed; an unlisted one stays private.
@@ -92,6 +94,7 @@ struct FriendRow {
     username: String,
     nickname: String,
     avatar_url: Option<String>,
+    online: bool,
     playing: bool,
     server_id: Option<Uuid>,
     server_name: Option<String>,
@@ -105,9 +108,22 @@ async fn people(state: &AppState, sql: &str, me: Uuid) -> ApiResult<Vec<Person>>
         .await?)
 }
 
+/// How long after it last read its friends list an account still shows as online.
+const ONLINE_FOR: &str = "3 minutes";
+
 async fn list(State(state): State<AppState>, Me(me): Me) -> ApiResult<Json<Friends>> {
+    // Reading the list is the sign of life: the portal and the launcher read it every 30 s.
+    // At most one write a minute per account.
+    sqlx::query(
+        "UPDATE users SET seen_at = now() \
+         WHERE id = $1 AND (seen_at IS NULL OR seen_at < now() - interval '60 seconds')",
+    )
+    .bind(me.id)
+    .execute(&state.db)
+    .await?;
     let rows = sqlx::query_as::<_, FriendRow>(&format!(
         "SELECT u.id, u.username::text AS username, u.nickname, {AVATAR_URL} AS avatar_url, \
+             (p.user_id IS NOT NULL OR coalesce(u.seen_at > now() - interval '{ONLINE_FOR}', false)) AS online, \
              (p.user_id IS NOT NULL) AS playing, \
              CASE WHEN s.listed THEN s.id END AS server_id, \
              CASE WHEN s.listed THEN s.name END AS server_name, \
@@ -134,6 +150,7 @@ async fn list(State(state): State<AppState>, Me(me): Me) -> ApiResult<Json<Frien
                 }),
                 _ => None,
             },
+            online: r.online,
             playing: r.playing,
             person: Person {
                 id: r.id,

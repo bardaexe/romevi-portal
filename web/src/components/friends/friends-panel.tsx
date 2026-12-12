@@ -38,11 +38,14 @@ function Label({ children, count }: { children: ReactNode; count?: number }) {
 }
 
 /** One person: the sidebar profile row, with actions at its end. */
-function Row({ person, below, actions, dim }: { person: Person; below?: ReactNode; actions?: ReactNode; dim?: boolean }) {
+function Row({ person, below, actions, dim, online }: { person: Person; below?: ReactNode; actions?: ReactNode; dim?: boolean; online?: boolean }) {
   return (
     <li className="group/row relative flex h-[52px] items-center gap-3 pr-[14px] pl-4">
       <span aria-hidden className="absolute inset-y-[4px] right-[10px] left-[10px] rounded-lg transition-colors duration-150 group-hover/row:bg-fill-1 group-focus-within/row:bg-fill-1" />
-      <Avatar name={person.nickname} url={person.avatar_url} className={cn('relative ml-[2px]', dim && 'opacity-60')} />
+      <span className="relative ml-[2px] shrink-0">
+        <Avatar name={person.nickname} url={person.avatar_url} className={cn(dim && 'opacity-60')} />
+        {online && <span role="img" aria-label="Online" className="absolute -right-[3px] -bottom-[3px] size-[11px] rounded-full bg-ok ring-[2.5px] ring-page" />}
+      </span>
       <span className="relative min-w-0 flex-1">
         <UserName user={person.id} className={cn('block truncate text-body font-semibold', dim ? 'text-fg-2' : 'text-fg')}>
           {person.nickname}
@@ -183,7 +186,8 @@ function FriendsList({ className, onClose }: { className?: string; onClose?: () 
   const everyone = all ? all.friends.length + all.incoming.length + all.outgoing.length + all.blocked.length : 0;
   const found = data ? data.friends.length + data.incoming.length + data.outgoing.length + data.blocked.length : 0;
   const playing = data?.friends.filter((f) => f.playing) ?? [];
-  const resting = data?.friends.filter((f) => !f.playing) ?? [];
+  // Online first; the list keeps its order (by name) within each.
+  const resting = (data?.friends.filter((f) => !f.playing) ?? []).sort((a, b) => Number(b.online) - Number(a.online));
 
   const groups = chat.conversations.filter((c) => c.kind === 'group' && (!searching || title(c, chat.me).toLowerCase().includes(query.trim().toLowerCase())));
 
@@ -373,7 +377,7 @@ function FriendsList({ className, onClose }: { className?: string; onClose?: () 
                 <Label count={playing.length}>Playing</Label>
                 <ul>
                   {playing.map((f) => (
-                    <Row key={f.id} person={f} below={<Where friend={f} />} actions={friendActions(f)} />
+                    <Row key={f.id} person={f} online below={<Where friend={f} />} actions={friendActions(f)} />
                   ))}
                 </ul>
               </section>
@@ -384,7 +388,7 @@ function FriendsList({ className, onClose }: { className?: string; onClose?: () 
                 <Label count={resting.length}>{playing.length ? 'Not playing' : 'Friends'}</Label>
                 <ul>
                   {resting.map((f) => (
-                    <Row key={f.id} person={f} dim actions={friendActions(f)} />
+                    <Row key={f.id} person={f} online={f.online} dim={!f.online} below={f.online ? 'Online' : undefined} actions={friendActions(f)} />
                   ))}
                 </ul>
               </section>

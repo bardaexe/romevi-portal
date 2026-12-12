@@ -2227,6 +2227,15 @@ async fn friends_and_reports(env: &Env) {
         (Some(server_id.as_str()), Some("My label"))
     );
     assert_eq!(list["friends"][1]["server"], Value::Null);
+    // Online: playing, or read the friends list lately (Ben has; Cat has not).
+    assert_eq!(first["online"], true);
+    assert_eq!(
+        (
+            list["friends"][1]["username"].as_str(),
+            list["friends"][1]["online"].as_bool()
+        ),
+        (Some("cat"), Some(false))
+    );
     // Unlisted: playing, but where stays private. Leaving clears it.
     owner
         .call(
@@ -2245,9 +2254,11 @@ async fn friends_and_reports(env: &Env) {
         json!({ "instance_id": instance, "players": 0, "max_players": 8, "accounts": [] }),
     )
     .await;
+    let ben_now = ana.get("/api/v1/friends").await.body["friends"][0].clone();
     assert_eq!(
-        ana.get("/api/v1/friends").await.body["friends"][0]["playing"],
-        false
+        (ben_now["playing"].as_bool(), ben_now["online"].as_bool()),
+        (Some(false), Some(true)),
+        "still online: Ben read the list a moment ago"
     );
 
     // Removing, then blocking: no requests either way until unblocked.
