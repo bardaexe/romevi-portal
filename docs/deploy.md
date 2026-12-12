@@ -33,6 +33,11 @@ The website (`web/`) can run on Vercel while the API runs on the server above or
 - The API server: `PORTAL_DOMAIN=api.romevi.net` (DNS A/AAAA to it), `PORTAL_PUBLIC_URL`
   stays `https://portal.romevi.net`, and `PORTAL_PROXY_SECRET` set. The API believes the
   visitor address the proxy reports only with that secret.
+- Vercel's CDN keeps what the API marks `immutable` (pictures and avatars, whose address
+  changes with each upload) for a year, headers included. A push redeploys the website before
+  Railway has the new API, so a change to those responses' headers can be cached from the old
+  API. After such a change, once Railway is live, purge the cache from the repository root:
+  `vercel cache purge --type cdn --yes`.
 
 ## API on Railway
 
