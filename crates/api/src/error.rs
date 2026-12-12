@@ -1,9 +1,9 @@
 //! Errors as the API answers them: `{"error": {"code": "...", "message": "..."}}` with a fitting
 //! status. Internal failures are logged with detail and answered without any.
 
+use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::Json;
 use serde_json::json;
 
 #[derive(Debug, thiserror::Error)]

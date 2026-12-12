@@ -5,18 +5,26 @@ use crate::error::{ApiError, ApiResult};
 
 pub fn username(value: &str) -> ApiResult<String> {
     let v = value.trim().to_lowercase();
-    let ok = (3..=20).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+    let ok = (3..=20).contains(&v.len())
+        && v.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
     if ok {
         Ok(v)
     } else {
-        Err(ApiError::bad("invalid_username", "a username is 3 to 20 letters, digits or underscores"))
+        Err(ApiError::bad(
+            "invalid_username",
+            "a username is 3 to 20 letters, digits or underscores",
+        ))
     }
 }
 
 pub fn email(value: &str) -> ApiResult<String> {
     let v = value.trim().to_lowercase();
     let bad = || ApiError::bad("invalid_email", "that is not an email address");
-    if v.len() > 254 || v.chars().any(|c| c.is_whitespace() || c.is_control() || "<>(),;:\\\"[]".contains(c)) {
+    if v.len() > 254
+        || v.chars()
+            .any(|c| c.is_whitespace() || c.is_control() || "<>(),;:\\\"[]".contains(c))
+    {
         return Err(bad());
     }
     let (local, domain) = v.rsplit_once('@').ok_or_else(bad)?;
@@ -24,7 +32,9 @@ pub fn email(value: &str) -> ApiResult<String> {
         && !domain.starts_with('.')
         && !domain.ends_with('.')
         && !domain.contains("..")
-        && domain.split('.').all(|label| !label.is_empty() && !label.starts_with('-') && !label.ends_with('-'));
+        && domain
+            .split('.')
+            .all(|label| !label.is_empty() && !label.starts_with('-') && !label.ends_with('-'));
     if local.is_empty() || local.len() > 64 || local.contains('@') || !domain_ok {
         return Err(bad());
     }
@@ -37,7 +47,10 @@ pub fn nickname(value: &str) -> ApiResult<String> {
     if (1..=32).contains(&count) && !v.chars().any(|c| c.is_control() || is_deceptive(c)) {
         Ok(v)
     } else {
-        Err(ApiError::bad("invalid_nickname", "a nickname is 1 to 32 characters"))
+        Err(ApiError::bad(
+            "invalid_nickname",
+            "a nickname is 1 to 32 characters",
+        ))
     }
 }
 
@@ -45,14 +58,26 @@ pub fn nickname(value: &str) -> ApiResult<String> {
 pub fn password(value: &str, username: &str) -> ApiResult<()> {
     let count = value.chars().count();
     if !(10..=128).contains(&count) {
-        return Err(ApiError::bad("weak_password", "a password is 10 to 128 characters"));
+        return Err(ApiError::bad(
+            "weak_password",
+            "a password is 10 to 128 characters",
+        ));
     }
     let lower = value.to_lowercase();
     if !username.is_empty() && lower.contains(&username.to_lowercase()) {
-        return Err(ApiError::bad("weak_password", "the password cannot contain your username"));
+        return Err(ApiError::bad(
+            "weak_password",
+            "the password cannot contain your username",
+        ));
     }
-    if value.chars().all(|c| c == value.chars().next().unwrap_or(' ')) {
-        return Err(ApiError::bad("weak_password", "pick a less predictable password"));
+    if value
+        .chars()
+        .all(|c| c == value.chars().next().unwrap_or(' '))
+    {
+        return Err(ApiError::bad(
+            "weak_password",
+            "pick a less predictable password",
+        ));
     }
     Ok(())
 }
@@ -61,7 +86,13 @@ pub fn text(value: &str, field: &'static str, min: usize, max: usize) -> ApiResu
     let v = value.trim().to_owned();
     let count = v.chars().count();
     if count < min || count > max || v.chars().any(|c| c.is_control() && c != '\n' && c != '\t') {
-        return Err(ApiError::bad(field, format!("{} must be {min} to {max} characters", field.trim_start_matches("invalid_"))));
+        return Err(ApiError::bad(
+            field,
+            format!(
+                "{} must be {min} to {max} characters",
+                field.trim_start_matches("invalid_")
+            ),
+        ));
     }
     Ok(v)
 }
@@ -73,8 +104,15 @@ pub fn tags(values: &[String]) -> ApiResult<Vec<String>> {
     let mut out = Vec::new();
     for value in values {
         let v = value.trim().to_lowercase();
-        if !(1..=24).contains(&v.len()) || !v.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') {
-            return Err(ApiError::bad("invalid_tags", "a tag is 1 to 24 letters, digits or dashes"));
+        if !(1..=24).contains(&v.len())
+            || !v
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        {
+            return Err(ApiError::bad(
+                "invalid_tags",
+                "a tag is 1 to 24 letters, digits or dashes",
+            ));
         }
         if !out.contains(&v) {
             out.push(v);
@@ -94,17 +132,29 @@ pub fn is_deceptive(c: char) -> bool {
 pub fn shown(value: &str, field: &'static str, min: usize, max: usize) -> ApiResult<String> {
     let v = text(value, field, min, max)?;
     if v.chars().any(is_deceptive) {
-        return Err(ApiError::bad(field, format!("{} has an invisible or direction-changing character", field.trim_start_matches("invalid_"))));
+        return Err(ApiError::bad(
+            field,
+            format!(
+                "{} has an invisible or direction-changing character",
+                field.trim_start_matches("invalid_")
+            ),
+        ));
     }
     Ok(v)
 }
 
 pub fn slug(value: &str, field: &'static str) -> ApiResult<String> {
     let v = value.trim().to_lowercase();
-    if (1..=48).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-') {
+    if (1..=48).contains(&v.len())
+        && v.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
+    {
         Ok(v)
     } else {
-        Err(ApiError::bad(field, "use 1 to 48 lowercase letters, digits, dashes or underscores"))
+        Err(ApiError::bad(
+            field,
+            "use 1 to 48 lowercase letters, digits, dashes or underscores",
+        ))
     }
 }
 
@@ -115,9 +165,18 @@ mod tests {
     #[test]
     fn rules() {
         assert_eq!(username(" Dorb1201 ").unwrap(), "dorb1201");
-        assert!(username("ab").is_err() && username("has space").is_err() && username("é_name").is_err());
-        assert_eq!(email(" Someone@Example.COM ").unwrap(), "someone@example.com");
-        for bad in ["plain", "a@b", "a@.b.c", "a b@c.d", "a@b..c", "@b.c", "a@-b.c"] {
+        assert!(
+            username("ab").is_err()
+                && username("has space").is_err()
+                && username("é_name").is_err()
+        );
+        assert_eq!(
+            email(" Someone@Example.COM ").unwrap(),
+            "someone@example.com"
+        );
+        for bad in [
+            "plain", "a@b", "a@.b.c", "a b@c.d", "a@b..c", "@b.c", "a@-b.c",
+        ] {
             assert!(email(bad).is_err(), "{bad}");
         }
         assert_eq!(nickname("  Dor   B ").unwrap(), "Dor B");
@@ -127,7 +186,13 @@ mod tests {
         assert!(password("correct horse battery", "dorb1201").is_ok());
         assert!(nickname("evil\u{202e}gpj").is_err());
         assert!(shown("abc\u{202e}gpj.exe", "invalid_name", 1, 64).is_err());
-        assert_eq!(shown(" Leonida RP ", "invalid_name", 1, 64).unwrap(), "Leonida RP");
-        assert_eq!(tags(&["PvP".into(), "pvp".into(), "rp".into()]).unwrap(), vec!["pvp", "rp"]);
+        assert_eq!(
+            shown(" Leonida RP ", "invalid_name", 1, 64).unwrap(),
+            "Leonida RP"
+        );
+        assert_eq!(
+            tags(&["PvP".into(), "pvp".into(), "rp".into()]).unwrap(),
+            vec!["pvp", "rp"]
+        );
     }
 }

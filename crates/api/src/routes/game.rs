@@ -22,9 +22,9 @@
 //! it, a zip it checks against the SHA-256 listed here.
 
 use axum::extract::{FromRequestParts, Path, State};
+use axum::http::StatusCode;
 use axum::http::header::{self, HeaderValue};
 use axum::http::request::Parts;
-use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -62,18 +62,28 @@ pub struct License {
 impl FromRequestParts<AppState> for License {
     type Rejection = ApiError;
 
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
         let value = parts
             .headers
             .get(header::AUTHORIZATION)
             .and_then(|v| v.to_str().ok())
-            .ok_or_else(|| ApiError::denied("license_missing", "send the license key: Authorization: License <key>"))?;
+            .ok_or_else(|| {
+                ApiError::denied(
+                    "license_missing",
+                    "send the license key: Authorization: License <key>",
+                )
+            })?;
         let key = value
             .strip_prefix("License ")
             .or_else(|| value.strip_prefix("Bearer "))
             .map(str::trim)
             .filter(|k| k.starts_with(LICENSE_PREFIX) && k.len() <= 96)
-            .ok_or_else(|| ApiError::denied("license_invalid", "that is not a ROME VI license key"))?;
+            .ok_or_else(|| {
+                ApiError::denied("license_invalid", "that is not a ROME VI license key")
+            })?;
         let hash = crypto::sha256(key.as_bytes());
         check(&state.limits.game, &hash.to_vec())?;
         let row: Option<(Uuid, Uuid, Option<i32>, bool)> = sqlx::query_as(
@@ -84,9 +94,18 @@ impl FromRequestParts<AppState> for License {
         .fetch_optional(&state.db)
         .await?;
         match row {
-            Some((server_id, owner_id, max_slots, false)) => Ok(License { server_id, owner_id, max_slots }),
-            Some((_, _, _, true)) => Err(ApiError::Forbidden("the account that owns this license is disabled")),
-            None => Err(ApiError::denied("license_invalid", "this license key is unknown or was rotated")),
+            Some((server_id, owner_id, max_slots, false)) => Ok(License {
+                server_id,
+                owner_id,
+                max_slots,
+            }),
+            Some((_, _, _, true)) => Err(ApiError::Forbidden(
+                "the account that owns this license is disabled",
+            )),
+            None => Err(ApiError::denied(
+                "license_invalid",
+                "this license key is unknown or was rotated",
+            )),
         }
     }
 }
@@ -176,7 +195,9 @@ async fn start_session(
         .unwrap_or(0);
         return Err(ApiError::conflict(
             "license_in_use",
-            format!("another server is running with this license; it frees up {left} seconds after that server stops"),
+            format!(
+                "another server is running with this license; it frees up {left} seconds after that server stops"
+            ),
         ));
     }
     record_peak(&state, license.server_id, players).await?;
@@ -235,7 +256,11 @@ struct Heartbeat {
     accounts: Option<Vec<String>>,
 }
 
-async fn heartbeat(State(state): State<AppState>, license: License, Json(body): Json<Heartbeat>) -> ApiResult<Json<Lease>> {
+async fn heartbeat(
+    State(state): State<AppState>,
+    license: License,
+    Json(body): Json<Heartbeat>,
+) -> ApiResult<Json<Lease>> {
     let (players, max_players) = clamp_players(body.players, body.max_players, license.max_slots);
     let renewed = sqlx::query(
         "UPDATE server_leases SET players = $3, max_players = $4, heartbeat_at = now(), \
@@ -251,12 +276,19 @@ async fn heartbeat(State(state): State<AppState>, license: License, Json(body): 
     .await?
     .rows_affected();
     if renewed == 0 {
-        return Err(ApiError::conflict("lease_lost", "this server no longer holds the license; start a new session"));
+        return Err(ApiError::conflict(
+            "lease_lost",
+            "this server no longer holds the license; start a new session",
+        ));
     }
     record_peak(&state, license.server_id, players).await?;
     if let Some(accounts) = body.accounts {
         // No more than the seats it has; anything that is not an account id is ignored.
-        let ids: Vec<Uuid> = accounts.iter().filter_map(|a| a.parse().ok()).take(usize::try_from(max_players).unwrap_or(0)).collect();
+        let ids: Vec<Uuid> = accounts
+            .iter()
+            .filter_map(|a| a.parse().ok())
+            .take(usize::try_from(max_players).unwrap_or(0))
+            .collect();
         record_presence(&state, license.server_id, &ids).await?;
     }
     Ok(Json(Lease {
@@ -274,13 +306,20 @@ struct Release {
 }
 
 /// A clean shutdown: frees the license at once.
-async fn release(State(state): State<AppState>, license: License, Json(body): Json<Release>) -> ApiResult<StatusCode> {
+async fn release(
+    State(state): State<AppState>,
+    license: License,
+    Json(body): Json<Release>,
+) -> ApiResult<StatusCode> {
     sqlx::query("DELETE FROM server_leases WHERE server_id = $1 AND instance_id = $2")
         .bind(license.server_id)
         .bind(body.instance_id)
         .execute(&state.db)
         .await?;
-    sqlx::query("DELETE FROM server_presence WHERE server_id = $1").bind(license.server_id).execute(&state.db).await?;
+    sqlx::query("DELETE FROM server_presence WHERE server_id = $1")
+        .bind(license.server_id)
+        .execute(&state.db)
+        .await?;
     state.server_list.invalidate().await;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -297,7 +336,10 @@ async fn require_lease(state: &AppState, server_id: Uuid, instance: Uuid) -> Api
     if live {
         Ok(())
     } else {
-        Err(ApiError::conflict("lease_lost", "start a session with this license first"))
+        Err(ApiError::conflict(
+            "lease_lost",
+            "start a session with this license first",
+        ))
     }
 }
 
@@ -340,7 +382,11 @@ async fn assets(
 }
 
 /// The newest version of an asset assigned to this server (older versions are not served).
-async fn assigned_version(state: &AppState, server_id: Uuid, version_id: Uuid) -> ApiResult<String> {
+async fn assigned_version(
+    state: &AppState,
+    server_id: Uuid,
+    version_id: Uuid,
+) -> ApiResult<String> {
     sqlx::query_scalar::<_, String>(
         "SELECT v.storage_key FROM asset_versions v JOIN asset_servers x ON x.asset_id = v.asset_id \
          WHERE v.id = $1 AND x.server_id = $2 \
@@ -362,14 +408,24 @@ async fn asset_package(
 ) -> ApiResult<Response> {
     require_lease(&state, license.server_id, instance_header(&headers)?).await?;
     let storage_key = assigned_version(&state, license.server_id, version_id).await?;
-    if let Some(url) = state.storage.signed_get(&storage_key, std::time::Duration::from_secs(300)).await? {
+    if let Some(url) = state
+        .storage
+        .signed_get(&storage_key, std::time::Duration::from_secs(300))
+        .await?
+    {
         let mut response = StatusCode::FOUND.into_response();
-        response.headers_mut().insert(header::LOCATION, HeaderValue::from_str(&url).map_err(anyhow::Error::from)?);
+        response.headers_mut().insert(
+            header::LOCATION,
+            HeaderValue::from_str(&url).map_err(anyhow::Error::from)?,
+        );
         return Ok(response);
     }
     let bytes = state.storage.get(&storage_key).await?;
     Ok((
-        [(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"))],
+        [(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/octet-stream"),
+        )],
         bytes,
     )
         .into_response())

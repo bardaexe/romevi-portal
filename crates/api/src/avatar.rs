@@ -10,7 +10,11 @@ use crate::picture::{self, Encoding, Shape};
 pub const SIZE: u32 = 256;
 /// The largest upload.
 pub const MAX_BYTES: usize = picture::MAX_BYTES;
-const SHAPE: Shape = Shape { width: SIZE, height: SIZE, encoding: Encoding::Png };
+const SHAPE: Shape = Shape {
+    width: SIZE,
+    height: SIZE,
+    encoding: Encoding::Png,
+};
 
 pub use picture::{is_tag, tag};
 
@@ -35,14 +39,20 @@ mod tests {
 
     fn encode(picture: DynamicImage, format: ImageFormat) -> Vec<u8> {
         let mut bytes = Vec::new();
-        picture.write_to(&mut Cursor::new(&mut bytes), format).unwrap();
+        picture
+            .write_to(&mut Cursor::new(&mut bytes), format)
+            .unwrap();
         bytes
     }
 
     #[test]
     fn pictures_become_square_pngs() {
         let wide = DynamicImage::ImageRgb8(image::RgbImage::from_fn(600, 300, |x, _| {
-            if !(150..450).contains(&x) { image::Rgb([255, 0, 0]) } else { image::Rgb([0, 0, 255]) }
+            if !(150..450).contains(&x) {
+                image::Rgb([255, 0, 0])
+            } else {
+                image::Rgb([0, 0, 255])
+            }
         }));
         for format in [ImageFormat::Png, ImageFormat::Jpeg, ImageFormat::Gif] {
             let png = normalize(&encode(wide.clone(), format)).unwrap();
@@ -61,7 +71,10 @@ mod tests {
         let png = encode(DynamicImage::new_rgb8(4, 4), ImageFormat::Png);
         assert!(normalize(&png[..png.len() / 2]).is_err(), "a cut-off file");
         let bmp = encode(DynamicImage::new_rgb8(4, 4), ImageFormat::Bmp);
-        assert!(normalize(&bmp).is_err(), "formats beyond the four are refused");
+        assert!(
+            normalize(&bmp).is_err(),
+            "formats beyond the four are refused"
+        );
     }
 
     #[test]
@@ -70,6 +83,9 @@ mod tests {
         assert!(is_tag(&t), "{t}");
         assert!(!is_tag("../../etc/passwd"));
         assert!(!is_tag("0123456789ABCDEF"));
-        assert_eq!(key(Uuid::nil(), &t), format!("avatars/00000000-0000-0000-0000-000000000000/{t}.png"));
+        assert_eq!(
+            key(Uuid::nil(), &t),
+            format!("avatars/00000000-0000-0000-0000-000000000000/{t}.png")
+        );
     }
 }

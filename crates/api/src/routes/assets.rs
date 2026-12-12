@@ -14,7 +14,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::crypto;
-use crate::error::{is_unique, ApiError, ApiResult};
+use crate::error::{ApiError, ApiResult, is_unique};
 use crate::http::ClientIp;
 use crate::limits::check;
 use crate::package::{self, FileEntry};
@@ -32,8 +32,14 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/", get(list).post(create))
         .route("/{id}", get(one).patch(update).delete(remove))
-        .route("/{id}/versions", post(upload).layer(DefaultBodyLimit::max(UPLOAD_CAP)))
-        .route("/{id}/versions/{version_id}", axum::routing::patch(update_version))
+        .route(
+            "/{id}/versions",
+            post(upload).layer(DefaultBodyLimit::max(UPLOAD_CAP)),
+        )
+        .route(
+            "/{id}/versions/{version_id}",
+            axum::routing::patch(update_version),
+        )
         .route("/{id}/servers", put(assign))
 }
 
@@ -97,7 +103,11 @@ async fn fetch(state: &AppState, owner: Uuid, id: Uuid) -> ApiResult<Asset> {
         .ok_or(ApiError::NotFound)
 }
 
-async fn one(State(state): State<AppState>, Auth(user): Auth, Path(id): Path<Uuid>) -> ApiResult<Json<AssetDetail>> {
+async fn one(
+    State(state): State<AppState>,
+    Auth(user): Auth,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<AssetDetail>> {
     let asset = fetch(&state, user.id, id).await?;
     let versions = sqlx::query_as::<_, Version>(
         "SELECT id, version, label, notes, withdrawn_at, size, encode(sha256, 'hex') AS sha256, files, created_at FROM asset_versions \
@@ -148,7 +158,14 @@ async fn create(
             }
         })?;
     tx.commit().await?;
-    session::audit(&state, Some(user.id), Some(ip), "asset.created", json!({ "asset_id": id })).await;
+    session::audit(
+        &state,
+        Some(user.id),
+        Some(ip),
+        "asset.created",
+        json!({ "asset_id": id }),
+    )
+    .await;
     Ok((StatusCode::CREATED, Json(fetch(&state, user.id, id).await?)))
 }
 
@@ -164,13 +181,15 @@ async fn update(
     Json(body): Json<AssetPatch>,
 ) -> ApiResult<Json<Asset>> {
     let description = validate::text(&body.description, "invalid_description", 0, 500)?;
-    let changed = sqlx::query("UPDATE assets SET description = $3, updated_at = now() WHERE id = $1 AND owner_id = $2")
-        .bind(id)
-        .bind(user.id)
-        .bind(&description)
-        .execute(&state.db)
-        .await?
-        .rows_affected();
+    let changed = sqlx::query(
+        "UPDATE assets SET description = $3, updated_at = now() WHERE id = $1 AND owner_id = $2",
+    )
+    .bind(id)
+    .bind(user.id)
+    .bind(&description)
+    .execute(&state.db)
+    .await?
+    .rows_affected();
     if changed == 0 {
         return Err(ApiError::NotFound);
     }
@@ -188,7 +207,12 @@ fn delete_later(state: &AppState, keys: Vec<String>) {
     });
 }
 
-async fn remove(State(state): State<AppState>, ip: ClientIp, Auth(user): Auth, Path(id): Path<Uuid>) -> ApiResult<StatusCode> {
+async fn remove(
+    State(state): State<AppState>,
+    ip: ClientIp,
+    Auth(user): Auth,
+    Path(id): Path<Uuid>,
+) -> ApiResult<StatusCode> {
     let keys: Vec<String> = sqlx::query_scalar(
         "SELECT v.storage_key FROM asset_versions v JOIN assets a ON a.id = v.asset_id WHERE a.id = $1 AND a.owner_id = $2",
     )
@@ -206,7 +230,14 @@ async fn remove(State(state): State<AppState>, ip: ClientIp, Auth(user): Auth, P
         return Err(ApiError::NotFound);
     }
     delete_later(&state, keys);
-    session::audit(&state, Some(user.id), Some(ip), "asset.deleted", json!({ "asset_id": id })).await;
+    session::audit(
+        &state,
+        Some(user.id),
+        Some(ip),
+        "asset.deleted",
+        json!({ "asset_id": id }),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -223,8 +254,15 @@ fn version_label(text: &str) -> ApiResult<Option<String>> {
     if text.is_empty() {
         return Ok(None);
     }
-    if text.chars().count() > 32 || !text.chars().all(|c| c.is_ascii_alphanumeric() || ".-+_".contains(c)) {
-        return Err(ApiError::bad("invalid_version", "a version name is up to 32 letters, digits, dots, dashes, plus signs or underscores"));
+    if text.chars().count() > 32
+        || !text
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || ".-+_".contains(c))
+    {
+        return Err(ApiError::bad(
+            "invalid_version",
+            "a version name is up to 32 letters, digits, dots, dashes, plus signs or underscores",
+        ));
     }
     Ok(Some(text.to_owned()))
 }
@@ -232,7 +270,10 @@ fn version_label(text: &str) -> ApiResult<Option<String>> {
 fn version_notes(text: &str) -> ApiResult<String> {
     let text = text.trim();
     if text.chars().count() > 5000 {
-        return Err(ApiError::bad("invalid_notes", "notes are up to 5000 characters"));
+        return Err(ApiError::bad(
+            "invalid_notes",
+            "notes are up to 5000 characters",
+        ));
     }
     Ok(text.to_owned())
 }
@@ -242,11 +283,18 @@ fn version_notes(text: &str) -> ApiResult<String> {
 async fn read_upload(mut multipart: Multipart, max: u64) -> ApiResult<Upload> {
     let mut zip = None;
     let (mut label, mut notes) = (None, String::new());
-    while let Some(mut field) = multipart.next_field().await.map_err(|e| ApiError::bad("invalid_upload", e.body_text()))? {
+    while let Some(mut field) = multipart
+        .next_field()
+        .await
+        .map_err(|e| ApiError::bad("invalid_upload", e.body_text()))?
+    {
         match field.name() {
             Some("version") | Some("notes") => {
                 let name = field.name().unwrap_or_default().to_owned();
-                let text = field.text().await.map_err(|e| ApiError::bad("invalid_upload", e.body_text()))?;
+                let text = field
+                    .text()
+                    .await
+                    .map_err(|e| ApiError::bad("invalid_upload", e.body_text()))?;
                 if text.len() > 32 * 1024 {
                     return Err(ApiError::bad("invalid_upload", "that field is too long"));
                 }
@@ -261,7 +309,11 @@ async fn read_upload(mut multipart: Multipart, max: u64) -> ApiResult<Upload> {
             _ => continue,
         }
         let mut bytes = Vec::new();
-        while let Some(chunk) = field.chunk().await.map_err(|e| ApiError::bad("invalid_upload", e.body_text()))? {
+        while let Some(chunk) = field
+            .chunk()
+            .await
+            .map_err(|e| ApiError::bad("invalid_upload", e.body_text()))?
+        {
             if (bytes.len() + chunk.len()) as u64 > max {
                 return Err(ApiError::PlanLimit(format!(
                     "your plan allows uploads up to {} MB",
@@ -272,7 +324,10 @@ async fn read_upload(mut multipart: Multipart, max: u64) -> ApiResult<Upload> {
         }
         zip = Some(bytes);
     }
-    let zip = zip.ok_or(ApiError::bad("invalid_upload", "send the zip as the multipart field `file`"))?;
+    let zip = zip.ok_or(ApiError::bad(
+        "invalid_upload",
+        "send the zip as the multipart field `file`",
+    ))?;
     Ok(Upload { zip, label, notes })
 }
 
@@ -294,8 +349,14 @@ async fn upload(
     check(&state.limits.uploads, &user.id)?;
     fetch(&state, user.id, id).await?;
     let plan = plan_of(&state, user.id).await?;
-    let max = plan.max_asset_bytes.map_or(UPLOAD_CAP as u64, |m| (m.max(0) as u64).min(UPLOAD_CAP as u64));
-    let Upload { zip: bytes, label, notes } = read_upload(multipart, max).await?;
+    let max = plan.max_asset_bytes.map_or(UPLOAD_CAP as u64, |m| {
+        (m.max(0) as u64).min(UPLOAD_CAP as u64)
+    });
+    let Upload {
+        zip: bytes,
+        label,
+        notes,
+    } = read_upload(multipart, max).await?;
 
     let packaged = tokio::task::spawn_blocking(move || package::package(&bytes))
         .await
@@ -366,8 +427,22 @@ async fn upload(
         }
     };
     delete_later(&state, old);
-    session::audit(&state, Some(user.id), Some(ip), "asset.uploaded", json!({ "asset_id": id, "version": version })).await;
-    Ok((StatusCode::CREATED, Json(Uploaded { version_id, version, files: packaged.files })))
+    session::audit(
+        &state,
+        Some(user.id),
+        Some(ip),
+        "asset.uploaded",
+        json!({ "asset_id": id, "version": version }),
+    )
+    .await;
+    Ok((
+        StatusCode::CREATED,
+        Json(Uploaded {
+            version_id,
+            version,
+            files: packaged.files,
+        }),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -402,10 +477,24 @@ async fn update_version(
     if changed == 0 {
         return Err(ApiError::NotFound);
     }
-    sqlx::query("UPDATE assets SET updated_at = now() WHERE id = $1").bind(id).execute(&state.db).await?;
+    sqlx::query("UPDATE assets SET updated_at = now() WHERE id = $1")
+        .bind(id)
+        .execute(&state.db)
+        .await?;
     if let Some(withdrawn) = body.withdrawn {
-        let action = if withdrawn { "asset.version_withdrawn" } else { "asset.version_restored" };
-        session::audit(&state, Some(user.id), Some(ip), action, json!({ "asset_id": id, "version_id": version_id })).await;
+        let action = if withdrawn {
+            "asset.version_withdrawn"
+        } else {
+            "asset.version_restored"
+        };
+        session::audit(
+            &state,
+            Some(user.id),
+            Some(ip),
+            action,
+            json!({ "asset_id": id, "version_id": version_id }),
+        )
+        .await;
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -429,23 +518,31 @@ async fn assign(
         return Err(ApiError::bad("invalid_servers", "too many servers"));
     }
     let mut tx = state.db.begin().await?;
-    let owned: Option<Uuid> = sqlx::query_scalar("SELECT id FROM assets WHERE id = $1 AND owner_id = $2 FOR UPDATE")
-        .bind(id)
-        .bind(user.id)
-        .fetch_optional(&mut *tx)
-        .await?;
+    let owned: Option<Uuid> =
+        sqlx::query_scalar("SELECT id FROM assets WHERE id = $1 AND owner_id = $2 FOR UPDATE")
+            .bind(id)
+            .bind(user.id)
+            .fetch_optional(&mut *tx)
+            .await?;
     if owned.is_none() {
         return Err(ApiError::NotFound);
     }
-    let mine: i64 = sqlx::query_scalar("SELECT count(*) FROM servers WHERE owner_id = $1 AND id = ANY($2)")
-        .bind(user.id)
-        .bind(&ids)
-        .fetch_one(&mut *tx)
-        .await?;
+    let mine: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM servers WHERE owner_id = $1 AND id = ANY($2)")
+            .bind(user.id)
+            .bind(&ids)
+            .fetch_one(&mut *tx)
+            .await?;
     if mine != ids.len() as i64 {
-        return Err(ApiError::bad("invalid_servers", "you can only assign your own servers"));
+        return Err(ApiError::bad(
+            "invalid_servers",
+            "you can only assign your own servers",
+        ));
     }
-    sqlx::query("DELETE FROM asset_servers WHERE asset_id = $1").bind(id).execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM asset_servers WHERE asset_id = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
     sqlx::query("INSERT INTO asset_servers (asset_id, server_id) SELECT $1, unnest($2::uuid[])")
         .bind(id)
         .bind(&ids)

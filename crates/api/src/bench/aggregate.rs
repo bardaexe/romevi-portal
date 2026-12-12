@@ -31,7 +31,11 @@ pub struct Threshold {
     pub pcs: usize,
 }
 
-pub const THRESHOLD: Threshold = Threshold { early: 2, accounts: 5, pcs: 3 };
+pub const THRESHOLD: Threshold = Threshold {
+    early: 2,
+    accounts: 5,
+    pcs: 3,
+};
 
 /// One stored contribution. `id` is a v7 UUID, so it orders contributions by when they came.
 pub struct Record {
@@ -52,7 +56,13 @@ pub struct Cfg {
 impl Cfg {
     fn of(p: &Value) -> Self {
         let text = |v: &Value| v.as_str().map(str::to_owned);
-        Self { rt: p["cfg"]["rt"].as_bool(), up: text(&p["cfg"]["up"]), fg: p["cfg"]["fg"].as_bool(), run: text(&p["run"]), os: text(&p["os"]) }
+        Self {
+            rt: p["cfg"]["rt"].as_bool(),
+            up: text(&p["cfg"]["up"]),
+            fg: p["cfg"]["fg"].as_bool(),
+            run: text(&p["run"]),
+            os: text(&p["os"]),
+        }
     }
 }
 
@@ -174,17 +184,38 @@ fn numbers(list: &[&Value], read: impl Fn(&Value) -> Option<f64>) -> Vec<f64> {
 fn stats(cfg: Cfg, gpu: String, n: usize, pcs: usize, payloads: &[&Value]) -> Bucket {
     let lvl = level(n, pcs);
     if lvl == "none" {
-        return Bucket { cfg, gpu, n, pcs, level: lvl, fps: None, hours: None, crashes_per_hour: None, mem: None, tel: None, kp: None };
+        return Bucket {
+            cfg,
+            gpu,
+            n,
+            pcs,
+            level: lvl,
+            fps: None,
+            hours: None,
+            crashes_per_hour: None,
+            mem: None,
+            tel: None,
+            kp: None,
+        };
     }
     let len = |p: &Value| p["len"].as_f64().unwrap_or(0.0);
     let hours = payloads.iter().map(|p| len(p)).sum::<f64>() / 3600.0;
 
     let with_fps: Vec<&&Value> = payloads.iter().filter(|p| p["fps"].is_object()).collect();
-    let meds: Vec<f64> = with_fps.iter().filter_map(|p| p["fps"]["med"].as_f64()).collect();
-    let lows: Vec<f64> = with_fps.iter().filter_map(|p| p["fps"]["p1"].as_f64()).collect();
+    let meds: Vec<f64> = with_fps
+        .iter()
+        .filter_map(|p| p["fps"]["med"].as_f64())
+        .collect();
+    let lows: Vec<f64> = with_fps
+        .iter()
+        .filter_map(|p| p["fps"]["p1"].as_f64())
+        .collect();
     let fps = (!with_fps.is_empty()).then(|| Fps {
         med: r1(median(&meds).unwrap_or(0.0)),
-        iqr: [r1(quantile(&meds, 0.25).unwrap_or(0.0)), r1(quantile(&meds, 0.75).unwrap_or(0.0))],
+        iqr: [
+            r1(quantile(&meds, 0.25).unwrap_or(0.0)),
+            r1(quantile(&meds, 0.75).unwrap_or(0.0)),
+        ],
         p1: r1(median(&lows).unwrap_or(0.0)),
         n: with_fps.len(),
     });
@@ -193,7 +224,10 @@ fn stats(cfg: Cfg, gpu: String, n: usize, pcs: usize, payloads: &[&Value]) -> Bu
 
     let ram = numbers(payloads, |p| p["mem"]["ram"].as_f64());
     let vram = numbers(payloads, |p| p["mem"]["vram"].as_f64());
-    let vlim: Vec<bool> = payloads.iter().filter_map(|p| p["mem"]["vlim"].as_bool()).collect();
+    let vlim: Vec<bool> = payloads
+        .iter()
+        .filter_map(|p| p["mem"]["vlim"].as_bool())
+        .collect();
     let mem = Mem {
         ram_med: median(&ram).map(r1),
         ram_p90: quantile(&ram, 0.9).map(r1),
@@ -207,7 +241,10 @@ fn stats(cfg: Cfg, gpu: String, n: usize, pcs: usize, payloads: &[&Value]) -> Bu
         (made + loaded > 0.0).then(|| loaded / (made + loaded))
     });
     let refused = numbers(payloads, |p| p["tel"]["prefused"].as_f64());
-    let devrm: Vec<&&Value> = payloads.iter().filter(|p| p["tel"]["devrm"].is_number()).collect();
+    let devrm: Vec<&&Value> = payloads
+        .iter()
+        .filter(|p| p["tel"]["devrm"].is_number())
+        .collect();
     let devrm_hours = devrm.iter().map(|p| len(p)).sum::<f64>() / 3600.0;
     let dips = numbers(payloads, |p| {
         let (d, l) = (p["tel"]["dips"].as_f64()?, len(p));
@@ -218,20 +255,33 @@ fn stats(cfg: Cfg, gpu: String, n: usize, pcs: usize, payloads: &[&Value]) -> Bu
         pcache_hit_med: median(&hit_rates).map(r2),
         prefused_share: share(refused.iter().filter(|v| **v > 0.0).count(), refused.len()).map(r2),
         devrm_per_hour: (devrm_hours > 0.0).then(|| {
-            r2(devrm.iter().filter_map(|p| p["tel"]["devrm"].as_f64()).sum::<f64>() / devrm_hours)
+            r2(devrm
+                .iter()
+                .filter_map(|p| p["tel"]["devrm"].as_f64())
+                .sum::<f64>()
+                / devrm_hours)
         }),
         dips_per_hour_med: median(&dips).map(r2),
     };
 
     let mut kp: BTreeMap<String, usize> = BTreeMap::new();
     for p in payloads {
-        let ids: BTreeSet<&str> = p["diag"]["kp"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        let ids: BTreeSet<&str> = p["diag"]["kp"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
         for id in ids {
             *kp.entry(id.to_owned()).or_default() += 1;
         }
     }
     let total = payloads.len() as f64;
-    let mem_empty = mem.ram_med.is_none() && mem.ram_p90.is_none() && mem.vram_med.is_none() && mem.vram_p90.is_none() && mem.vram_limit_share.is_none();
+    let mem_empty = mem.ram_med.is_none()
+        && mem.ram_p90.is_none()
+        && mem.vram_med.is_none()
+        && mem.vram_p90.is_none()
+        && mem.vram_limit_share.is_none();
     let tel_empty = tel.ttff_med.is_none()
         && tel.pcache_hit_med.is_none()
         && tel.prefused_share.is_none()
@@ -248,22 +298,38 @@ fn stats(cfg: Cfg, gpu: String, n: usize, pcs: usize, payloads: &[&Value]) -> Bu
         crashes_per_hour: (hours > 0.0).then(|| r2(crashes as f64 / hours)),
         mem: (!mem_empty).then_some(mem),
         tel: (!tel_empty).then_some(tel),
-        kp: Some(kp.into_iter().map(|(id, count)| (id, r2(count as f64 / total))).collect()),
+        kp: Some(
+            kp.into_iter()
+                .map(|(id, count)| (id, r2(count as f64 / total)))
+                .collect(),
+        ),
     }
 }
 
 /// The aggregate of `records` (in any order), with `channels` only, and where each record counts.
-pub fn build(records: &[Record], channels: &[&str], generated: String) -> (Aggregate, BTreeMap<Uuid, Placement>) {
+pub fn build(
+    records: &[Record],
+    channels: &[&str],
+    generated: String,
+) -> (Aggregate, BTreeMap<Uuid, Placement>) {
     let tiers = gpu::tiers();
     // channel -> build -> cfg -> records
     let mut tree: BTreeMap<&str, BTreeMap<&str, BTreeMap<Cfg, Vec<&Record>>>> = BTreeMap::new();
     let mut versions: BTreeMap<(&str, &str), (Uuid, String)> = BTreeMap::new();
     for r in records {
-        let (Some(ch), Some(b)) = (r.payload["ch"].as_str(), r.payload["b"].as_str()) else { continue };
+        let (Some(ch), Some(b)) = (r.payload["ch"].as_str(), r.payload["b"].as_str()) else {
+            continue;
+        };
         if !channels.contains(&ch) {
             continue;
         }
-        tree.entry(ch).or_default().entry(b).or_default().entry(Cfg::of(&r.payload)).or_default().push(r);
+        tree.entry(ch)
+            .or_default()
+            .entry(b)
+            .or_default()
+            .entry(Cfg::of(&r.payload))
+            .or_default()
+            .push(r);
         if let Some(v) = r.payload["bv"].as_str() {
             let slot = versions.entry((ch, b)).or_insert((r.id, v.to_owned()));
             if slot.0 < r.id {
@@ -305,7 +371,13 @@ pub fn build(records: &[Record], channels: &[&str], generated: String) -> (Aggre
                     let n = chosen.len();
                     let pcs = chosen
                         .iter()
-                        .map(|r| (model(r), r.payload["cpu"].to_string(), r.payload["ram"].to_string()))
+                        .map(|r| {
+                            (
+                                model(r),
+                                r.payload["cpu"].to_string(),
+                                r.payload["ram"].to_string(),
+                            )
+                        })
                         .collect::<BTreeSet<_>>()
                         .len();
                     let payloads: Vec<&Value> = chosen.iter().map(|r| &r.payload).collect();
@@ -313,7 +385,14 @@ pub fn build(records: &[Record], channels: &[&str], generated: String) -> (Aggre
                     for r in &list {
                         placement.insert(
                             r.id,
-                            Placement { channel: ch.to_owned(), build: b.to_owned(), gpu: gpu_label.clone(), n, pcs, level: bucket.level },
+                            Placement {
+                                channel: ch.to_owned(),
+                                build: b.to_owned(),
+                                gpu: gpu_label.clone(),
+                                n,
+                                pcs,
+                                level: bucket.level,
+                            },
                         );
                     }
                     buckets.push(bucket);
@@ -321,11 +400,22 @@ pub fn build(records: &[Record], channels: &[&str], generated: String) -> (Aggre
             }
             buckets.sort_by(|x, y| (&x.cfg, &x.gpu).cmp(&(&y.cfg, &y.gpu)));
             let version = versions.remove(&(ch, b)).map(|(_, v)| v);
-            channel.builds.insert(b.to_owned(), Build { version, buckets });
+            channel
+                .builds
+                .insert(b.to_owned(), Build { version, buckets });
         }
         out.insert(ch.to_owned(), channel);
     }
-    (Aggregate { v: VERSION, generated, threshold: THRESHOLD, tiers: tiers.clone(), channels: out }, placement)
+    (
+        Aggregate {
+            v: VERSION,
+            generated,
+            threshold: THRESHOLD,
+            tiers: tiers.clone(),
+            channels: out,
+        },
+        placement,
+    )
 }
 
 #[cfg(test)]
@@ -347,7 +437,11 @@ mod tests {
     }
 
     fn record(account: u128, payload: Value) -> Record {
-        Record { id: Uuid::now_v7(), account: Uuid::from_u128(account), payload }
+        Record {
+            id: Uuid::now_v7(),
+            account: Uuid::from_u128(account),
+            payload,
+        }
     }
 
     #[test]
@@ -361,8 +455,16 @@ mod tests {
     fn rows_count_each_account_once_and_publish_nothing_below_two() {
         let one = vec![record(1, payload("NVIDIA GeForce RTX 4070", "a", 60.0))];
         let (agg, _) = build(&one, &["release"], "2026-12-11".into());
-        let bucket = &agg.channels["release"].builds.values().next().unwrap().buckets[0];
-        assert_eq!((bucket.n, bucket.level, bucket.fps.is_none()), (1, "none", true));
+        let bucket = &agg.channels["release"]
+            .builds
+            .values()
+            .next()
+            .unwrap()
+            .buckets[0];
+        assert_eq!(
+            (bucket.n, bucket.level, bucket.fps.is_none()),
+            (1, "none", true)
+        );
 
         let records = vec![
             record(1, payload("NVIDIA GeForce RTX 4070", "a", 50.0)),
@@ -373,7 +475,10 @@ mod tests {
         let build = agg.channels["release"].builds.values().next().unwrap();
         assert_eq!(build.version.as_deref(), Some("0.1.16"));
         let bucket = &build.buckets[0];
-        assert_eq!((bucket.gpu.as_str(), bucket.n, bucket.pcs, bucket.level), ("RTX 4070 class", 2, 2, "early"));
+        assert_eq!(
+            (bucket.gpu.as_str(), bucket.n, bucket.pcs, bucket.level),
+            ("RTX 4070 class", 2, 2, "early")
+        );
         // The newer of account 1's two contributions counts: median of 60 and 70.
         assert_eq!(bucket.fps.as_ref().unwrap().med, 65.0);
         assert_eq!(bucket.kp.as_ref().unwrap()["shader-stutter"], 1.0);
@@ -384,10 +489,18 @@ mod tests {
     fn a_lone_model_with_a_tier_is_shown_under_it_and_unlisted_channels_are_left_out() {
         let mut dev = payload("NVIDIA GeForce GTX 1650", "a", 30.0);
         dev["ch"] = "dev".into();
-        let records = vec![record(1, payload("NVIDIA GeForce GTX 1650", "a", 30.0)), record(2, dev)];
+        let records = vec![
+            record(1, payload("NVIDIA GeForce GTX 1650", "a", 30.0)),
+            record(2, dev),
+        ];
         let (agg, _) = build(&records, &["release", "beta", "alpha"], "2026-12-11".into());
         assert!(!agg.channels.contains_key("dev"));
-        let bucket = &agg.channels["release"].builds.values().next().unwrap().buckets[0];
+        let bucket = &agg.channels["release"]
+            .builds
+            .values()
+            .next()
+            .unwrap()
+            .buckets[0];
         assert_eq!(bucket.gpu, "GTX 1650 / RX 6400 tier");
     }
 }

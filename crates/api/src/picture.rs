@@ -46,11 +46,17 @@ impl Shape {
 
 /// A fresh tag for a new picture (16 hex).
 pub fn tag() -> String {
-    crate::crypto::random_bytes::<8>().iter().map(|b| format!("{b:02x}")).collect()
+    crate::crypto::random_bytes::<8>()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 pub fn is_tag(tag: &str) -> bool {
-    tag.len() == 16 && tag.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    tag.len() == 16
+        && tag
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 /// The page colour transparent parts of a photo are laid on (JPEG has no transparency).
@@ -62,7 +68,10 @@ pub fn normalize(bytes: &[u8], shape: Shape) -> Result<Vec<u8>, &'static str> {
     const UNREADABLE: &str = "that file is not a picture we can read (use PNG, JPEG, WebP or GIF)";
     const TOO_LARGE: &str = "that picture is too large (at most 8192 pixels a side)";
     let format = image::guess_format(bytes).map_err(|_| UNREADABLE)?;
-    if !matches!(format, ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP | ImageFormat::Gif) {
+    if !matches!(
+        format,
+        ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP | ImageFormat::Gif
+    ) {
         return Err(UNREADABLE);
     }
     let mut decoder = ImageReader::with_format(Cursor::new(bytes), format)
@@ -77,16 +86,27 @@ pub fn normalize(bytes: &[u8], shape: Shape) -> Result<Vec<u8>, &'static str> {
     if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE {
         return Err(TOO_LARGE);
     }
-    let orientation = decoder.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
+    let orientation = decoder
+        .orientation()
+        .unwrap_or(image::metadata::Orientation::NoTransforms);
     let mut picture = DynamicImage::from_decoder(decoder).map_err(|_| UNREADABLE)?;
     picture.apply_orientation(orientation);
 
     // The largest centred crop with the shape's aspect ratio.
     let (w, h) = (u64::from(picture.width()), u64::from(picture.height()));
     let (sw, sh) = (u64::from(shape.width), u64::from(shape.height));
-    let (cw, ch) = if w * sh > h * sw { (h * sw / sh, h) } else { (w, w * sh / sw) };
+    let (cw, ch) = if w * sh > h * sw {
+        (h * sw / sh, h)
+    } else {
+        (w, w * sh / sw)
+    };
     let (cw, ch) = (cw.max(1) as u32, ch.max(1) as u32);
-    let cropped = picture.crop_imm((picture.width() - cw) / 2, (picture.height() - ch) / 2, cw, ch);
+    let cropped = picture.crop_imm(
+        (picture.width() - cw) / 2,
+        (picture.height() - ch) / 2,
+        cw,
+        ch,
+    );
     let resized = cropped.resize_exact(shape.width, shape.height, FilterType::Lanczos3);
 
     let mut out = Vec::new();
@@ -99,7 +119,10 @@ pub fn normalize(bytes: &[u8], shape: Shape) -> Result<Vec<u8>, &'static str> {
             let rgba = resized.to_rgba8();
             let flat = RgbImage::from_fn(rgba.width(), rgba.height(), |x, y| {
                 let [r, g, b, a] = rgba.get_pixel(x, y).0;
-                let over = |c: u8, m: u8| ((u16::from(c) * u16::from(a) + u16::from(m) * (255 - u16::from(a))) / 255) as u8;
+                let over = |c: u8, m: u8| {
+                    ((u16::from(c) * u16::from(a) + u16::from(m) * (255 - u16::from(a))) / 255)
+                        as u8
+                };
                 image::Rgb([over(r, MATTE[0]), over(g, MATTE[1]), over(b, MATTE[2])])
             });
             JpegEncoder::new_with_quality(&mut out, quality.clamp(1, 100))
@@ -116,7 +139,9 @@ mod tests {
 
     fn encode(picture: DynamicImage, format: ImageFormat) -> Vec<u8> {
         let mut bytes = Vec::new();
-        picture.write_to(&mut Cursor::new(&mut bytes), format).unwrap();
+        picture
+            .write_to(&mut Cursor::new(&mut bytes), format)
+            .unwrap();
         bytes
     }
 
@@ -124,11 +149,21 @@ mod tests {
     fn pictures_take_the_shape_from_their_centre() {
         // A tall picture, red at the top and bottom quarters, blue between.
         let tall = DynamicImage::ImageRgb8(image::RgbImage::from_fn(300, 600, |_, y| {
-            if !(150..450).contains(&y) { image::Rgb([255, 0, 0]) } else { image::Rgb([0, 0, 255]) }
+            if !(150..450).contains(&y) {
+                image::Rgb([255, 0, 0])
+            } else {
+                image::Rgb([0, 0, 255])
+            }
         }));
-        let wide = Shape { width: 160, height: 90, encoding: Encoding::Jpeg(80) };
+        let wide = Shape {
+            width: 160,
+            height: 90,
+            encoding: Encoding::Jpeg(80),
+        };
         let jpg = normalize(&encode(tall, ImageFormat::Png), wide).unwrap();
-        let out = image::load_from_memory_with_format(&jpg, ImageFormat::Jpeg).unwrap().to_rgb8();
+        let out = image::load_from_memory_with_format(&jpg, ImageFormat::Jpeg)
+            .unwrap()
+            .to_rgb8();
         assert_eq!((out.width(), out.height()), (160, 90));
         for (x, y) in [(2, 2), (80, 45), (157, 87)] {
             let p = out.get_pixel(x, y).0;
@@ -138,9 +173,20 @@ mod tests {
 
     #[test]
     fn transparency_is_laid_on_the_page_colour_in_photos() {
-        let clear = DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(64, 64, image::Rgba([255, 255, 255, 0])));
-        let shape = Shape { width: 32, height: 32, encoding: Encoding::Jpeg(90) };
-        let out = image::load_from_memory(&normalize(&encode(clear, ImageFormat::Png), shape).unwrap()).unwrap().to_rgb8();
+        let clear = DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+            64,
+            64,
+            image::Rgba([255, 255, 255, 0]),
+        ));
+        let shape = Shape {
+            width: 32,
+            height: 32,
+            encoding: Encoding::Jpeg(90),
+        };
+        let out =
+            image::load_from_memory(&normalize(&encode(clear, ImageFormat::Png), shape).unwrap())
+                .unwrap()
+                .to_rgb8();
         let p = out.get_pixel(16, 16).0;
         assert!(p.iter().all(|&c| c < 30), "{p:?}");
     }

@@ -13,11 +13,18 @@ use uuid::Uuid;
 use crate::error::{ApiError, ApiResult};
 use crate::http::ClientIp;
 use crate::limits::check;
-use crate::session::{self, role, Auth};
+use crate::session::{self, Auth, role};
 use crate::state::AppState;
 use crate::validate;
 
-pub const PLAYER_REASONS: &[&str] = &["cheating", "harassment", "hate", "scam", "name_or_picture", "other"];
+pub const PLAYER_REASONS: &[&str] = &[
+    "cheating",
+    "harassment",
+    "hate",
+    "scam",
+    "name_or_picture",
+    "other",
+];
 pub const SERVER_REASONS: &[&str] = &["inappropriate", "scam", "cheats", "impersonation", "other"];
 
 pub fn routes() -> Router<AppState> {
@@ -43,14 +50,22 @@ struct NewReport {
     details: String,
 }
 
-async fn report(State(state): State<AppState>, ip: ClientIp, Auth(me): Auth, Json(body): Json<NewReport>) -> ApiResult<StatusCode> {
+async fn report(
+    State(state): State<AppState>,
+    ip: ClientIp,
+    Auth(me): Auth,
+    Json(body): Json<NewReport>,
+) -> ApiResult<StatusCode> {
     check(&state.limits.reports, &me.id)?;
     let reasons = match body.kind {
         Target::Player => PLAYER_REASONS,
         Target::Server => SERVER_REASONS,
     };
     if !reasons.contains(&body.reason.as_str()) {
-        return Err(ApiError::bad("invalid_reason", format!("the reason is one of {}", reasons.join(", "))));
+        return Err(ApiError::bad(
+            "invalid_reason",
+            format!("the reason is one of {}", reasons.join(", ")),
+        ));
     }
     let details = validate::text(&body.details, "invalid_details", 0, 1000)?;
     let (column, exists) = match body.kind {
@@ -58,11 +73,20 @@ async fn report(State(state): State<AppState>, ip: ClientIp, Auth(me): Auth, Jso
             if body.target == me.id {
                 return Err(ApiError::bad("self", "that is you"));
             }
-            ("target_user", "SELECT EXISTS (SELECT 1 FROM users WHERE id = $1)")
+            (
+                "target_user",
+                "SELECT EXISTS (SELECT 1 FROM users WHERE id = $1)",
+            )
         }
-        Target::Server => ("target_server", "SELECT EXISTS (SELECT 1 FROM servers WHERE id = $1 AND listed)"),
+        Target::Server => (
+            "target_server",
+            "SELECT EXISTS (SELECT 1 FROM servers WHERE id = $1 AND listed)",
+        ),
     };
-    let found: bool = sqlx::query_scalar(exists).bind(body.target).fetch_one(&state.db).await?;
+    let found: bool = sqlx::query_scalar(exists)
+        .bind(body.target)
+        .fetch_one(&state.db)
+        .await?;
     if !found {
         return Err(ApiError::NotFound);
     }
@@ -77,7 +101,14 @@ async fn report(State(state): State<AppState>, ip: ClientIp, Auth(me): Auth, Jso
     .bind(&details)
     .execute(&state.db)
     .await?;
-    session::audit(&state, Some(me.id), Some(ip), "report.sent", json!({ column: body.target, "reason": body.reason })).await;
+    session::audit(
+        &state,
+        Some(me.id),
+        Some(ip),
+        "report.sent",
+        json!({ column: body.target, "reason": body.reason }),
+    )
+    .await;
     Ok(StatusCode::ACCEPTED)
 }
 
@@ -112,7 +143,11 @@ fn require_staff(user: &session::User) -> ApiResult<()> {
     }
 }
 
-async fn staff_list(State(state): State<AppState>, Auth(me): Auth, Query(q): Query<StaffQuery>) -> ApiResult<Json<Vec<StaffReport>>> {
+async fn staff_list(
+    State(state): State<AppState>,
+    Auth(me): Auth,
+    Query(q): Query<StaffQuery>,
+) -> ApiResult<Json<Vec<StaffReport>>> {
     require_staff(&me)?;
     Ok(Json(
         sqlx::query_as::<_, StaffReport>(
@@ -130,17 +165,31 @@ async fn staff_list(State(state): State<AppState>, Auth(me): Auth, Query(q): Que
     ))
 }
 
-async fn close(State(state): State<AppState>, ip: ClientIp, Auth(me): Auth, Path(id): Path<Uuid>) -> ApiResult<StatusCode> {
+async fn close(
+    State(state): State<AppState>,
+    ip: ClientIp,
+    Auth(me): Auth,
+    Path(id): Path<Uuid>,
+) -> ApiResult<StatusCode> {
     require_staff(&me)?;
-    let closed = sqlx::query("UPDATE reports SET closed_at = now(), closed_by = $2 WHERE id = $1 AND closed_at IS NULL")
-        .bind(id)
-        .bind(me.id)
-        .execute(&state.db)
-        .await?
-        .rows_affected();
+    let closed = sqlx::query(
+        "UPDATE reports SET closed_at = now(), closed_by = $2 WHERE id = $1 AND closed_at IS NULL",
+    )
+    .bind(id)
+    .bind(me.id)
+    .execute(&state.db)
+    .await?
+    .rows_affected();
     if closed == 0 {
         return Err(ApiError::NotFound);
     }
-    session::audit(&state, Some(me.id), Some(ip), "report.closed", json!({ "report_id": id })).await;
+    session::audit(
+        &state,
+        Some(me.id),
+        Some(ip),
+        "report.closed",
+        json!({ "report_id": id }),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }

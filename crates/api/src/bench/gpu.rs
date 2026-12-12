@@ -13,14 +13,20 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-const DROP: [&str; 13] =
-    ["nvidia", "geforce", "amd", "ati", "radeon", "intel", "apple", "mesa", "gpu", "graphics", "series", "with", "design"];
-const CASE: [&str; 14] = ["RTX", "GTX", "GT", "RX", "XT", "XTX", "GRE", "Ti", "Super", "Laptop", "Arc", "Pro", "Max", "Ultra"];
+const DROP: [&str; 13] = [
+    "nvidia", "geforce", "amd", "ati", "radeon", "intel", "apple", "mesa", "gpu", "graphics",
+    "series", "with", "design",
+];
+const CASE: [&str; 14] = [
+    "RTX", "GTX", "GT", "RX", "XT", "XTX", "GRE", "Ti", "Super", "Laptop", "Arc", "Pro", "Max",
+    "Ultra",
+];
 
 pub fn model(name: &str) -> String {
     static MARKS: OnceLock<regex::Regex> = OnceLock::new();
     static GROUP: OnceLock<regex::Regex> = OnceLock::new();
-    let marks = MARKS.get_or_init(|| regex::Regex::new(r"(?i)\((r|tm|c)\)").expect("a fixed pattern"));
+    let marks =
+        MARKS.get_or_init(|| regex::Regex::new(r"(?i)\((r|tm|c)\)").expect("a fixed pattern"));
     let group = GROUP.get_or_init(|| regex::Regex::new(r"\([^()]*\)").expect("a fixed pattern"));
     let mut text = marks.replace_all(name, "").replace(['®', '™', '©'], "");
     if let Some(slash) = text.find('/') {
@@ -32,8 +38,9 @@ pub fn model(name: &str) -> String {
     let mut out: Vec<String> = Vec::new();
     for token in &cleaned {
         let lower = token.to_ascii_lowercase();
-        let memory =
-            lower.len() > 2 && lower.ends_with("gb") && lower[..lower.len() - 2].bytes().all(|b| b.is_ascii_digit());
+        let memory = lower.len() > 2
+            && lower.ends_with("gb")
+            && lower[..lower.len() - 2].bytes().all(|b| b.is_ascii_digit());
         if DROP.contains(&lower.as_str()) || memory {
             continue;
         }
@@ -47,7 +54,11 @@ pub fn model(name: &str) -> String {
     if laptop && !out.is_empty() {
         out.push("Laptop".to_owned());
     }
-    if out.is_empty() { cleaned.join(" ") } else { out.join(" ") }
+    if out.is_empty() {
+        cleaned.join(" ")
+    } else {
+        out.join(" ")
+    }
 }
 
 /// The row a model is filed under when it has its own.
@@ -63,7 +74,9 @@ pub fn tiers() -> &'static BTreeMap<String, String> {
         struct File {
             tiers: BTreeMap<String, String>,
         }
-        serde_json::from_str::<File>(include_str!("gpu-tiers.json")).map(|f| f.tiers).unwrap_or_default()
+        serde_json::from_str::<File>(include_str!("gpu-tiers.json"))
+            .map(|f| f.tiers)
+            .unwrap_or_default()
     })
 }
 
@@ -72,7 +85,8 @@ pub fn tiers() -> &'static BTreeMap<String, String> {
 mod tests {
     #[test]
     fn names_normalise_as_the_shared_fixture_says() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/bench/gpu-normalise.json");
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/bench/gpu-normalise.json");
         let cases: std::collections::BTreeMap<String, String> =
             serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
         assert!(cases.len() > 10);
@@ -83,6 +97,9 @@ mod tests {
 
     #[test]
     fn the_tiers_load() {
-        assert_eq!(super::tiers().get("GTX 1650").map(String::as_str), Some("GTX 1650 / RX 6400 tier"));
+        assert_eq!(
+            super::tiers().get("GTX 1650").map(String::as_str),
+            Some("GTX 1650 / RX 6400 tier")
+        );
     }
 }

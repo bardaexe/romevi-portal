@@ -4,10 +4,10 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use lettre::message::header::ContentType;
 use lettre::message::Mailbox;
+use lettre::message::header::ContentType;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
 /// How long one send may take before it counts as failed (and is logged).
@@ -22,9 +22,17 @@ pub struct Mail {
 
 #[derive(Clone)]
 pub enum Mailer {
-    Smtp { transport: AsyncSmtpTransport<Tokio1Executor>, from: String },
+    Smtp {
+        transport: AsyncSmtpTransport<Tokio1Executor>,
+        from: String,
+    },
     /// Cloudflare Email Sending's HTTPS API (`POST /accounts/{id}/email/sending/send`).
-    Cloudflare { client: reqwest::Client, endpoint: String, token: Arc<Zeroizing<String>>, from: Mailbox },
+    Cloudflare {
+        client: reqwest::Client,
+        endpoint: String,
+        token: Arc<Zeroizing<String>>,
+        from: Mailbox,
+    },
     /// Development: the mail goes to the log.
     Log,
     /// Tests: the mail is kept for the test to read.
@@ -35,18 +43,26 @@ impl Mailer {
     pub fn smtp(url: &str, from: String) -> anyhow::Result<Self> {
         from.parse::<lettre::message::Mailbox>()
             .map_err(|e| anyhow::anyhow!("PORTAL_MAIL_FROM is not an address: {e}"))?;
-        let transport = AsyncSmtpTransport::<Tokio1Executor>::from_url(url)?.timeout(Some(SEND_TIMEOUT)).build();
+        let transport = AsyncSmtpTransport::<Tokio1Executor>::from_url(url)?
+            .timeout(Some(SEND_TIMEOUT))
+            .build();
         Ok(Self::Smtp { transport, from })
     }
 
-    pub fn cloudflare(account_id: &str, token: &Zeroizing<String>, from: String) -> anyhow::Result<Self> {
+    pub fn cloudflare(
+        account_id: &str,
+        token: &Zeroizing<String>,
+        from: String,
+    ) -> anyhow::Result<Self> {
         let from: Mailbox = from
             .parse()
             .map_err(|e| anyhow::anyhow!("PORTAL_MAIL_FROM is not an address: {e}"))?;
         let client = reqwest::Client::builder().timeout(SEND_TIMEOUT).build()?;
         Ok(Self::Cloudflare {
             client,
-            endpoint: format!("https://api.cloudflare.com/client/v4/accounts/{account_id}/email/sending/send"),
+            endpoint: format!(
+                "https://api.cloudflare.com/client/v4/accounts/{account_id}/email/sending/send"
+            ),
             token: Arc::new(token.clone()),
             from,
         })
@@ -67,11 +83,18 @@ impl Mailer {
                     };
                     match transport.send(message).await {
                         Ok(_) => tracing::info!(subject = %mail.subject, "email sent"),
-                        Err(error) => tracing::error!(%error, subject = %mail.subject, "an email failed to send"),
+                        Err(error) => {
+                            tracing::error!(%error, subject = %mail.subject, "an email failed to send")
+                        }
                     }
                 });
             }
-            Self::Cloudflare { client, endpoint, token, from } => {
+            Self::Cloudflare {
+                client,
+                endpoint,
+                token,
+                from,
+            } => {
                 let (client, endpoint, token) = (client.clone(), endpoint.clone(), token.clone());
                 let body = cloudflare_body(from, &mail);
                 tokio::spawn(async move {
@@ -94,7 +117,9 @@ impl Mailer {
                     }
                 });
             }
-            Self::Log => tracing::info!(to = %mail.to, subject = %mail.subject, body = %mail.body, "email (not sent: no SMTP)"),
+            Self::Log => {
+                tracing::info!(to = %mail.to, subject = %mail.subject, body = %mail.body, "email (not sent: no SMTP)")
+            }
             Self::Memory(sent) => sent.lock().unwrap_or_else(|e| e.into_inner()).push(mail),
         }
     }
@@ -110,7 +135,12 @@ fn cloudflare_body(from: &Mailbox, mail: &Mail) -> Value {
 }
 
 /// Err: what went wrong, and whether trying again may help.
-async fn send_cloudflare(client: &reqwest::Client, endpoint: &str, token: &str, body: &Value) -> Result<(), (String, bool)> {
+async fn send_cloudflare(
+    client: &reqwest::Client,
+    endpoint: &str,
+    token: &str,
+    body: &Value,
+) -> Result<(), (String, bool)> {
     let response = client
         .post(endpoint)
         .bearer_auth(token)
@@ -124,7 +154,10 @@ async fn send_cloudflare(client: &reqwest::Client, endpoint: &str, token: &str, 
         return Ok(());
     }
     // Cloudflare's errors name the problem (for example an unauthorised sender); they carry no secrets.
-    Err((format!("Cloudflare answered {status}: {}", answer["errors"]), status.is_server_error()))
+    Err((
+        format!("Cloudflare answered {status}: {}", answer["errors"]),
+        status.is_server_error(),
+    ))
 }
 
 fn build(from: &str, mail: &Mail) -> anyhow::Result<Message> {
@@ -165,11 +198,23 @@ mod tests {
     fn the_cloudflare_request_names_the_sender_and_recipient() {
         let from: Mailbox = "ROME VI <no-reply@mail.romevi.net>".parse().unwrap();
         let (subject, body) = verify_email("https://portal.romevi.net/verify-email?token=abc");
-        let mail = Mail { to: "player@example.com".into(), subject, body };
+        let mail = Mail {
+            to: "player@example.com".into(),
+            subject,
+            body,
+        };
         let request = cloudflare_body(&from, &mail);
-        assert_eq!(request["from"], json!({ "address": "no-reply@mail.romevi.net", "name": "ROME VI" }));
+        assert_eq!(
+            request["from"],
+            json!({ "address": "no-reply@mail.romevi.net", "name": "ROME VI" })
+        );
         assert_eq!(request["to"], json!(["player@example.com"]));
         assert_eq!(request["subject"], "Confirm your ROME VI email");
-        assert!(request["text"].as_str().unwrap().contains("verify-email?token=abc"));
+        assert!(
+            request["text"]
+                .as_str()
+                .unwrap()
+                .contains("verify-email?token=abc")
+        );
     }
 }

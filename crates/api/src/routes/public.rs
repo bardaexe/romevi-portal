@@ -69,9 +69,10 @@ impl ListCache {
         // instead of each running their own.
         let mut slot = self.snapshot.lock().await;
         if let Some((at, list)) = slot.as_ref()
-            && at.elapsed() < FRESH_FOR {
-                return Ok(list.clone());
-            }
+            && at.elapsed() < FRESH_FOR
+        {
+            return Ok(list.clone());
+        }
         let list: Arc<Vec<Listing>> = Arc::new(
             sqlx::query_as::<_, Listing>(
                 "SELECT s.id, s.name AS name, s.description, s.tags, u.nickname AS owner, s.region, host(l.address) AS address, \
@@ -112,21 +113,28 @@ struct Page<'a> {
 }
 
 fn cached(mut response: Response) -> Response {
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=5"));
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("public, max-age=5"),
+    );
     response
 }
 
 async fn list(State(state): State<AppState>, Query(q): Query<ListQuery>) -> ApiResult<Response> {
     let all = state.server_list.get(&state).await?;
-    let needle = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_lowercase);
+    let needle =
+        q.q.as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_lowercase);
     let tag = q.tag.as_deref().map(str::to_lowercase);
     let matching: Vec<Listing> = all
         .iter()
         .filter(|s| {
             needle.as_ref().is_none_or(|n| {
-                s.name.to_lowercase().contains(n) || s.description.to_lowercase().contains(n) || s.owner.to_lowercase().contains(n)
+                s.name.to_lowercase().contains(n)
+                    || s.description.to_lowercase().contains(n)
+                    || s.owner.to_lowercase().contains(n)
             })
         })
         .filter(|s| tag.as_ref().is_none_or(|t| s.tags.iter().any(|x| x == t)))
@@ -135,7 +143,13 @@ async fn list(State(state): State<AppState>, Query(q): Query<ListQuery>) -> ApiR
     let limit = q.limit.unwrap_or(100).clamp(1, 500);
     let start = q.offset.min(matching.len());
     let end = (start + limit).min(matching.len());
-    Ok(cached(Json(Page { total: matching.len(), servers: &matching[start..end] }).into_response()))
+    Ok(cached(
+        Json(Page {
+            total: matching.len(),
+            servers: &matching[start..end],
+        })
+        .into_response(),
+    ))
 }
 
 async fn one(State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<Response> {
@@ -193,7 +207,13 @@ async fn page(State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<
     .fetch_optional(&state.db)
     .await?
     .ok_or(ApiError::NotFound)?;
-    let url = |kind: Kind| page.pictures.get(kind.name()).and_then(|p| p.get("tag")).and_then(|t| t.as_str()).map(|tag| kind.url(id, tag));
+    let url = |kind: Kind| {
+        page.pictures
+            .get(kind.name())
+            .and_then(|p| p.get("tag"))
+            .and_then(|t| t.as_str())
+            .map(|tag| kind.url(id, tag))
+    };
     let (icon, banner) = (url(Kind::Icon), url(Kind::Banner));
     page.icon_url = icon;
     page.banner_url = banner;
@@ -201,7 +221,10 @@ async fn page(State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<
 }
 
 /// A server's picture. Its address changes with the picture, so it is cached for a year.
-async fn picture(State(state): State<AppState>, Path((id, kind, tag)): Path<(Uuid, String, String)>) -> ApiResult<Response> {
+async fn picture(
+    State(state): State<AppState>,
+    Path((id, kind, tag)): Path<(Uuid, String, String)>,
+) -> ApiResult<Response> {
     let kind = Kind::parse(&kind).ok_or(ApiError::NotFound)?;
     if !crate::picture::is_tag(&tag) {
         return Err(ApiError::NotFound);
@@ -217,7 +240,11 @@ async fn picture(State(state): State<AppState>, Path((id, kind, tag)): Path<(Uui
     if current.flatten().as_deref() != Some(tag.as_str()) {
         return Err(ApiError::NotFound);
     }
-    let bytes = state.storage.get(&kind.key(id, &tag)).await.map_err(|_| ApiError::NotFound)?;
+    let bytes = state
+        .storage
+        .get(&kind.key(id, &tag))
+        .await
+        .map_err(|_| ApiError::NotFound)?;
     Ok(immutable_picture(kind.shape().content_type(), bytes))
 }
 
@@ -226,9 +253,18 @@ fn immutable_picture(content_type: &'static str, bytes: bytes::Bytes) -> Respons
     (
         [
             (header::CONTENT_TYPE, HeaderValue::from_static(content_type)),
-            (header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable")),
-            (header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")),
-            (header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox")),
+            (
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("public, max-age=31536000, immutable"),
+            ),
+            (
+                header::X_CONTENT_TYPE_OPTIONS,
+                HeaderValue::from_static("nosniff"),
+            ),
+            (
+                header::CONTENT_SECURITY_POLICY,
+                HeaderValue::from_static("default-src 'none'; sandbox"),
+            ),
         ],
         bytes,
     )
@@ -244,21 +280,35 @@ struct Stats {
 async fn stats(State(state): State<AppState>) -> ApiResult<Response> {
     let all = state.server_list.get(&state).await?;
     let players = all.iter().map(|s| i64::from(s.players)).sum();
-    Ok(cached(Json(Stats { servers: all.len(), players }).into_response()))
+    Ok(cached(
+        Json(Stats {
+            servers: all.len(),
+            players,
+        })
+        .into_response(),
+    ))
 }
 
 /// A profile picture. Its address changes with the picture, so it is cached for a year.
-async fn avatar(State(state): State<AppState>, Path((user, tag)): Path<(Uuid, String)>) -> ApiResult<Response> {
+async fn avatar(
+    State(state): State<AppState>,
+    Path((user, tag)): Path<(Uuid, String)>,
+) -> ApiResult<Response> {
     if !crate::avatar::is_tag(&tag) {
         return Err(ApiError::NotFound);
     }
-    let current: Option<Option<String>> = sqlx::query_scalar("SELECT avatar FROM users WHERE id = $1 AND disabled_at IS NULL")
-        .bind(user)
-        .fetch_optional(&state.db)
-        .await?;
+    let current: Option<Option<String>> =
+        sqlx::query_scalar("SELECT avatar FROM users WHERE id = $1 AND disabled_at IS NULL")
+            .bind(user)
+            .fetch_optional(&state.db)
+            .await?;
     if current.flatten().as_deref() != Some(tag.as_str()) {
         return Err(ApiError::NotFound);
     }
-    let png = state.storage.get(&crate::avatar::key(user, &tag)).await.map_err(|_| ApiError::NotFound)?;
+    let png = state
+        .storage
+        .get(&crate::avatar::key(user, &tag))
+        .await
+        .map_err(|_| ApiError::NotFound)?;
     Ok(immutable_picture("image/png", png))
 }

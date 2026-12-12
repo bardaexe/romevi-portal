@@ -40,7 +40,13 @@ fn proxied_ip(state: &AppState, headers: &HeaderMap) -> Option<IpAddr> {
     if !bool::from(given.ct_eq(secret.as_bytes())) {
         return None;
     }
-    headers.get("x-romevi-client-ip")?.to_str().ok()?.trim().parse().ok()
+    headers
+        .get("x-romevi-client-ip")?
+        .to_str()
+        .ok()?
+        .trim()
+        .parse()
+        .ok()
 }
 
 fn resolve_ip(state: &AppState, request: &Request) -> IpAddr {
@@ -54,9 +60,9 @@ fn resolve_ip(state: &AppState, request: &Request) -> IpAddr {
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.split(',').next())
             .and_then(|v| v.trim().parse::<IpAddr>().ok())
-        {
-            return ip;
-        }
+    {
+        return ip;
+    }
     request
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
@@ -65,7 +71,11 @@ fn resolve_ip(state: &AppState, request: &Request) -> IpAddr {
 }
 
 /// Records the client's address and applies the per-address request limit.
-pub async fn client_ip(State(state): State<AppState>, mut request: Request, next: Next) -> Response {
+pub async fn client_ip(
+    State(state): State<AppState>,
+    mut request: Request,
+    next: Next,
+) -> Response {
     let ip = resolve_ip(&state, &request);
     if let Err(e) = limits::check(&state.limits.general, &ip) {
         return e.into_response();
@@ -86,7 +96,10 @@ pub async fn client_ip(State(state): State<AppState>, mut request: Request, next
 /// endpoints use no cookie either: a code is useless without the verifier only its client holds,
 /// and a token is its own credential.
 pub async fn csrf(State(state): State<AppState>, request: Request, next: Next) -> Response {
-    let safe = matches!(*request.method(), Method::GET | Method::HEAD | Method::OPTIONS);
+    let safe = matches!(
+        *request.method(),
+        Method::GET | Method::HEAD | Method::OPTIONS
+    );
     let path = request.uri().path();
     let launcher = crate::routes::launcher::bearer(request.headers()).is_some()
         && (path.starts_with("/api/v1/launcher/") || path.starts_with("/api/v1/bench"));
@@ -95,26 +108,32 @@ pub async fn csrf(State(state): State<AppState>, request: Request, next: Next) -
         || path == "/api/v1/oauth/token"
         || path == "/api/v1/oauth/revoke"
         || launcher;
-    if !safe && !exempt
-        && let Err(e) = check_csrf(&state, request.headers()) {
-            return e.into_response();
-        }
+    if !safe
+        && !exempt
+        && let Err(e) = check_csrf(&state, request.headers())
+    {
+        return e.into_response();
+    }
     next.run(request).await
 }
 
 fn check_csrf(state: &AppState, headers: &HeaderMap) -> ApiResult<()> {
-    let forbidden = ApiError::Forbidden("this request was refused: it did not come from the portal");
+    let forbidden =
+        ApiError::Forbidden("this request was refused: it did not come from the portal");
     if headers.get("x-romevi-csrf").and_then(|v| v.to_str().ok()) != Some("1") {
         return Err(forbidden);
     }
     if let Some(origin) = headers.get(header::ORIGIN)
-        && origin.to_str().ok() != Some(state.config.origin().as_str()) {
-            return Err(forbidden);
-        }
+        && origin.to_str().ok() != Some(state.config.origin().as_str())
+    {
+        return Err(forbidden);
+    }
     if let Some(site) = headers.get("sec-fetch-site").and_then(|v| v.to_str().ok())
-        && site != "same-origin" && site != "none" {
-            return Err(forbidden);
-        }
+        && site != "same-origin"
+        && site != "none"
+    {
+        return Err(forbidden);
+    }
     Ok(())
 }
 
@@ -123,15 +142,25 @@ fn check_csrf(state: &AppState, headers: &HeaderMap) -> ApiResult<()> {
 pub async fn api_headers(request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
     let h = response.headers_mut();
-    h.entry(header::CACHE_CONTROL).or_insert(HeaderValue::from_static("no-store"));
-    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    h.entry(header::CACHE_CONTROL)
+        .or_insert(HeaderValue::from_static("no-store"));
+    h.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
     h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
-    h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    h.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
     h.insert(
         header::CONTENT_SECURITY_POLICY,
         HeaderValue::from_static("default-src 'none'; frame-ancestors 'none'"),
     );
-    h.insert("cross-origin-resource-policy", HeaderValue::from_static("same-origin"));
+    h.insert(
+        "cross-origin-resource-policy",
+        HeaderValue::from_static("same-origin"),
+    );
     response
 }
 

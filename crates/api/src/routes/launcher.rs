@@ -13,9 +13,9 @@
 //! and folders removed there) to support, as a bug ticket they follow on the portal.
 
 use axum::extract::{FromRequestParts, Path, State};
+use axum::http::StatusCode;
 use axum::http::header::HeaderMap;
 use axum::http::request::Parts;
-use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
@@ -26,9 +26,9 @@ use uuid::Uuid;
 use crate::error::{ApiError, ApiResult};
 use crate::http::ClientIp;
 use crate::limits::check;
-use crate::signing::{ticket_id, TICKET_SECONDS};
 use crate::routes::oauth::{self, SCOPE_LAUNCHER};
 use crate::session::{Auth, User};
+use crate::signing::{TICKET_SECONDS, ticket_id};
 use crate::state::AppState;
 
 pub fn routes() -> Router<AppState> {
@@ -56,8 +56,14 @@ pub async fn load(headers: &HeaderMap, state: &AppState) -> ApiResult<Option<Use
 impl FromRequestParts<AppState> for LauncherAuth {
     type Rejection = ApiError;
 
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
-        load(&parts.headers, state).await?.map(LauncherAuth).ok_or(ApiError::Unauthorized)
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        load(&parts.headers, state)
+            .await?
+            .map(LauncherAuth)
+            .ok_or(ApiError::Unauthorized)
     }
 }
 
@@ -75,7 +81,14 @@ pub struct LauncherUser {
 
 impl From<&User> for LauncherUser {
     fn from(u: &User) -> Self {
-        Self { id: u.id, username: u.username.clone(), nickname: u.nickname.clone(), roles: u.roles.clone(), trusted: u.trusted(), avatar_url: u.avatar_url.clone() }
+        Self {
+            id: u.id,
+            username: u.username.clone(),
+            nickname: u.nickname.clone(),
+            roles: u.roles.clone(),
+            trusted: u.trusted(),
+            avatar_url: u.avatar_url.clone(),
+        }
     }
 }
 
@@ -105,7 +118,10 @@ async fn join(
     check(&state.limits.oauth, &ip.0)?;
     let audience = body.audience.trim().to_ascii_lowercase();
     if audience.len() != 64 || !audience.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err(ApiError::bad("audience", "audience must be the server's 64-character sign-in key"));
+        return Err(ApiError::bad(
+            "audience",
+            "audience must be the server's 64-character sign-in key",
+        ));
     }
     let now = OffsetDateTime::now_utc().unix_timestamp();
     let ticket = state.signer.sign(&json!({
@@ -120,7 +136,10 @@ async fn join(
         "exp": now + TICKET_SECONDS,
         "jti": ticket_id(),
     }));
-    Ok(Json(JoinTicket { ticket, expires_in: TICKET_SECONDS }))
+    Ok(Json(JoinTicket {
+        ticket,
+        expires_in: TICKET_SECONDS,
+    }))
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -146,7 +165,11 @@ async fn signins(State(state): State<AppState>, Auth(user): Auth) -> ApiResult<J
     ))
 }
 
-async fn revoke(State(state): State<AppState>, Auth(user): Auth, Path(id): Path<Uuid>) -> ApiResult<StatusCode> {
+async fn revoke(
+    State(state): State<AppState>,
+    Auth(user): Auth,
+    Path(id): Path<Uuid>,
+) -> ApiResult<StatusCode> {
     let gone = sqlx::query("DELETE FROM oauth_grants WHERE id = $1 AND user_id = $2")
         .bind(id)
         .bind(user.id)
@@ -179,8 +202,12 @@ async fn report(
     LauncherAuth(user): LauncherAuth,
     Json(body): Json<ProblemReport>,
 ) -> ApiResult<(StatusCode, Json<ReportSent>)> {
-    let id = crate::routes::support::open_ticket(&state, &user, &body.subject, "bug", &body.body).await?;
-    let number: i64 = sqlx::query_scalar("SELECT number FROM tickets WHERE id = $1").bind(id).fetch_one(&state.db).await?;
+    let id = crate::routes::support::open_ticket(&state, &user, &body.subject, "bug", &body.body)
+        .await?;
+    let number: i64 = sqlx::query_scalar("SELECT number FROM tickets WHERE id = $1")
+        .bind(id)
+        .fetch_one(&state.db)
+        .await?;
     let url = state.config.link(&format!("/support/{id}"));
     Ok((StatusCode::CREATED, Json(ReportSent { id, number, url })))
 }

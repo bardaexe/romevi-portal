@@ -49,7 +49,9 @@ pub struct Packaged {
 }
 
 fn junk(path: &str) -> bool {
-    path.split('/').any(|part| part == "__MACOSX" || part == ".git" || part == ".DS_Store" || part == "Thumbs.db")
+    path.split('/').any(|part| {
+        part == "__MACOSX" || part == ".git" || part == ".DS_Store" || part == "Thumbs.db"
+    })
 }
 
 pub fn package(upload: &[u8]) -> Result<Packaged, PackageError> {
@@ -60,7 +62,9 @@ pub fn package(upload: &[u8]) -> Result<Packaged, PackageError> {
     let mut files: Vec<(String, Vec<u8>)> = Vec::new();
     let mut total = 0u64;
     for i in 0..archive.len() {
-        let mut entry = archive.by_index(i).map_err(|e| PackageError::Corrupt(e.to_string()))?;
+        let mut entry = archive
+            .by_index(i)
+            .map_err(|e| PackageError::Corrupt(e.to_string()))?;
         let raw_name = entry.name().to_owned();
         if entry.is_dir() {
             continue;
@@ -93,7 +97,10 @@ pub fn package(upload: &[u8]) -> Result<Packaged, PackageError> {
 
     // Zipping a folder puts everything under its name: accept that and strip it.
     if !files.iter().any(|(p, _)| p == MANIFEST) {
-        let top = files.first().and_then(|(p, _)| p.split_once('/')).map(|(t, _)| format!("{t}/"));
+        let top = files
+            .first()
+            .and_then(|(p, _)| p.split_once('/'))
+            .map(|(t, _)| format!("{t}/"));
         match top {
             Some(top)
                 if files.iter().all(|(p, _)| p.starts_with(&top))
@@ -117,12 +124,23 @@ pub fn package(upload: &[u8]) -> Result<Packaged, PackageError> {
         if path.to_ascii_lowercase().ends_with(".lua") {
             std::str::from_utf8(&bytes).map_err(|_| PackageError::NotText(path.clone()))?;
         }
-        out.start_file(path.as_str(), options).map_err(|e| PackageError::Corrupt(e.to_string()))?;
-        out.write_all(&bytes).map_err(|e| PackageError::Corrupt(e.to_string()))?;
-        listing.push(FileEntry { path, size: bytes.len() as u64 });
+        out.start_file(path.as_str(), options)
+            .map_err(|e| PackageError::Corrupt(e.to_string()))?;
+        out.write_all(&bytes)
+            .map_err(|e| PackageError::Corrupt(e.to_string()))?;
+        listing.push(FileEntry {
+            path,
+            size: bytes.len() as u64,
+        });
     }
-    let zip = out.finish().map_err(|e| PackageError::Corrupt(e.to_string()))?.into_inner();
-    Ok(Packaged { zip, files: listing })
+    let zip = out
+        .finish()
+        .map_err(|e| PackageError::Corrupt(e.to_string()))?
+        .into_inner();
+    Ok(Packaged {
+        zip,
+        files: listing,
+    })
 }
 
 #[cfg(test)]
@@ -150,7 +168,10 @@ pub mod tests {
         let manifest = "fx_version 'cerulean'\nserver_script 'server.lua'\n";
         let upload = zip_of(&[
             ("myres/manifest.lua", manifest),
-            ("myres/server.lua", "local secretName = 'hidden value' print(secretName)"),
+            (
+                "myres/server.lua",
+                "local secretName = 'hidden value' print(secretName)",
+            ),
             ("myres/ui/index.html", "<p>hi</p>"),
             ("myres/.git/config", "x"),
         ]);
@@ -158,19 +179,33 @@ pub mod tests {
         let paths: Vec<_> = p.files.iter().map(|f| f.path.as_str()).collect();
         assert_eq!(paths, ["manifest.lua", "server.lua", "ui/index.html"]);
         assert_eq!(read(&p.zip, "manifest.lua"), manifest);
-        assert_eq!(read(&p.zip, "server.lua"), "local secretName = 'hidden value' print(secretName)");
+        assert_eq!(
+            read(&p.zip, "server.lua"),
+            "local secretName = 'hidden value' print(secretName)"
+        );
         assert_eq!(read(&p.zip, "ui/index.html"), "<p>hi</p>");
     }
 
     #[test]
     fn bad_uploads_are_refused() {
         assert!(matches!(package(b"not a zip"), Err(PackageError::NotZip)));
-        assert!(matches!(package(&zip_of(&[("a.lua", "print(1)")])), Err(PackageError::NoManifest)));
-        assert!(matches!(package(&zip_of(&[("manifest.lua", ""), ("../evil.lua", "x")])), Err(PackageError::UnsafePath(_))));
+        assert!(matches!(
+            package(&zip_of(&[("a.lua", "print(1)")])),
+            Err(PackageError::NoManifest)
+        ));
+        assert!(matches!(
+            package(&zip_of(&[("manifest.lua", ""), ("../evil.lua", "x")])),
+            Err(PackageError::UnsafePath(_))
+        ));
         let mut w = ZipWriter::new(Cursor::new(Vec::new()));
-        w.start_file("manifest.lua", SimpleFileOptions::default()).unwrap();
-        w.start_file("bad.lua", SimpleFileOptions::default()).unwrap();
+        w.start_file("manifest.lua", SimpleFileOptions::default())
+            .unwrap();
+        w.start_file("bad.lua", SimpleFileOptions::default())
+            .unwrap();
         w.write_all(&[0xff, 0xfe, 0x00]).unwrap();
-        assert!(matches!(package(&w.finish().unwrap().into_inner()), Err(PackageError::NotText(_))));
+        assert!(matches!(
+            package(&w.finish().unwrap().into_inner()),
+            Err(PackageError::NotText(_))
+        ));
     }
 }

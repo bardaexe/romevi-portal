@@ -2,8 +2,8 @@ use std::ops::Deref;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;
+use sqlx::postgres::PgPoolOptions;
 
 use crate::config::Config;
 use crate::limits::Limits;
@@ -52,7 +52,9 @@ impl AppState {
             .await?;
         crate::MIGRATOR.run(&db).await?;
         let mailer = match (&config.cloudflare_email, &config.smtp_url) {
-            (Some((account, token)), _) => Mailer::cloudflare(account, token, config.mail_from.clone())?,
+            (Some((account, token)), _) => {
+                Mailer::cloudflare(account, token, config.mail_from.clone())?
+            }
             (None, Some(url)) => Mailer::smtp(url, config.mail_from.clone())?,
             (None, None) => Mailer::Log,
         };

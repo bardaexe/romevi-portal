@@ -7,16 +7,16 @@
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 
+use axum::Router;
 use axum::body::Body;
 use axum::http::{HeaderMap, Method, Request, StatusCode};
-use axum::Router;
 use base64::Engine;
 use http_body_util::BodyExt;
+use postgresql_embedded::PostgreSQL;
 use romevi_portal_api::config::Config;
 use romevi_portal_api::mail::{Mail, Mailer};
 use romevi_portal_api::state::AppState;
-use postgresql_embedded::PostgreSQL;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tower::ServiceExt;
 
 struct Env {
@@ -32,8 +32,14 @@ async fn env(pg: &PostgreSQL, name: &str) -> Env {
     let db = sqlx::PgPool::connect(&config.database_url).await.unwrap();
     romevi_portal_api::MIGRATOR.run(&db).await.unwrap();
     let mail = Arc::new(Mutex::new(Vec::new()));
-    let state = AppState::with(config, db, Mailer::Memory(mail.clone())).await.unwrap();
-    Env { app: romevi_portal_api::router(state.clone()), state, mail }
+    let state = AppState::with(config, db, Mailer::Memory(mail.clone()))
+        .await
+        .unwrap();
+    Env {
+        app: romevi_portal_api::router(state.clone()),
+        state,
+        mail,
+    }
 }
 
 /// One browser (or game server): its own address and cookie jar.
@@ -58,7 +64,12 @@ impl Answer {
 
 impl<'a> Client<'a> {
     fn new(env: &'a Env, ip: &str) -> Self {
-        Self { env, ip: ip.into(), cookies: Vec::new(), auth: None }
+        Self {
+            env,
+            ip: ip.into(),
+            cookies: Vec::new(),
+            auth: None,
+        }
     }
 
     async fn send(&mut self, request: Request<Body>) -> Answer {
@@ -76,7 +87,11 @@ impl<'a> Client<'a> {
         }
         let bytes = response.into_body().collect().await.unwrap().to_bytes();
         let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-        Answer { status, body, headers }
+        Answer {
+            status,
+            body,
+            headers,
+        }
     }
 
     fn request(&self, method: Method, path: &str) -> axum::http::request::Builder {
@@ -86,7 +101,11 @@ impl<'a> Client<'a> {
             .header("x-real-ip", &self.ip)
             .header("x-romevi-csrf", "1");
         if !self.cookies.is_empty() {
-            let jar: Vec<String> = self.cookies.iter().map(|(k, v)| format!("{k}={v}")).collect();
+            let jar: Vec<String> = self
+                .cookies
+                .iter()
+                .map(|(k, v)| format!("{k}={v}"))
+                .collect();
             b = b.header("cookie", jar.join("; "));
         }
         if let Some(auth) = &self.auth {
@@ -98,7 +117,10 @@ impl<'a> Client<'a> {
     async fn call(&mut self, method: Method, path: &str, body: Option<Value>) -> Answer {
         let b = self.request(method, path);
         let request = match body {
-            Some(v) => b.header("content-type", "application/json").body(Body::from(v.to_string())).unwrap(),
+            Some(v) => b
+                .header("content-type", "application/json")
+                .body(Body::from(v.to_string()))
+                .unwrap(),
             None => b.body(Body::empty()).unwrap(),
         };
         self.send(request).await
@@ -114,7 +136,9 @@ impl<'a> Client<'a> {
 
     /// A form-encoded POST, as OAuth clients send to the token and revocation endpoints.
     async fn form(&mut self, path: &str, pairs: &[(&str, &str)]) -> Answer {
-        let body = url::form_urlencoded::Serializer::new(String::new()).extend_pairs(pairs).finish();
+        let body = url::form_urlencoded::Serializer::new(String::new())
+            .extend_pairs(pairs)
+            .finish();
         let request = Request::builder()
             .method(Method::POST)
             .uri(path)
@@ -128,9 +152,17 @@ impl<'a> Client<'a> {
 
 fn last_link(env: &Env, to: &str) -> String {
     let mail = env.mail.lock().unwrap();
-    let m = mail.iter().rev().find(|m| m.to == to).expect("an email was sent");
+    let m = mail
+        .iter()
+        .rev()
+        .find(|m| m.to == to)
+        .expect("an email was sent");
     let start = m.body.find("token=").unwrap() + "token=".len();
-    m.body[start..].split_whitespace().next().unwrap().to_owned()
+    m.body[start..]
+        .split_whitespace()
+        .next()
+        .unwrap()
+        .to_owned()
 }
 
 async fn register<'a>(env: &'a Env, ip: &str, username: &str, email: &str) -> Client<'a> {
@@ -148,7 +180,9 @@ async fn register<'a>(env: &'a Env, ip: &str, username: &str, email: &str) -> Cl
 async fn verified<'a>(env: &'a Env, ip: &str, username: &str, email: &str) -> Client<'a> {
     let mut c = register(env, ip, username, email).await;
     let token = last_link(env, email);
-    let a = c.post("/api/v1/auth/email/verify", json!({ "token": token })).await;
+    let a = c
+        .post("/api/v1/auth/email/verify", json!({ "token": token }))
+        .await;
     assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
     c
 }
@@ -187,33 +221,89 @@ async fn accounts(env: &Env) {
     // Username and email are each unique on their own, case-insensitively.
     let mut b = Client::new(env, "10.0.0.2");
     let body = |u: &str, e: &str| json!({ "username": u, "email": e, "nickname": "x", "password": "a long enough password" });
-    let r = b.post("/api/v1/auth/register", body("DORB1201", "other@example.com")).await;
-    assert_eq!((r.status, r.code()), (StatusCode::CONFLICT, "username_taken"));
-    let r = b.post("/api/v1/auth/register", body("someone_else", "FIRST@example.com")).await;
+    let r = b
+        .post(
+            "/api/v1/auth/register",
+            body("DORB1201", "other@example.com"),
+        )
+        .await;
+    assert_eq!(
+        (r.status, r.code()),
+        (StatusCode::CONFLICT, "username_taken")
+    );
+    let r = b
+        .post(
+            "/api/v1/auth/register",
+            body("someone_else", "FIRST@example.com"),
+        )
+        .await;
     assert_eq!((r.status, r.code()), (StatusCode::CONFLICT, "email_taken"));
 
     // The availability check (bloom filter, confirmed in the database).
-    let r = b.get("/api/v1/auth/availability?username=Dorb1201&email=first@example.com").await;
+    let r = b
+        .get("/api/v1/auth/availability?username=Dorb1201&email=first@example.com")
+        .await;
     assert_eq!(r.body, json!({ "username": false, "email": false }));
-    let r = b.get("/api/v1/auth/availability?username=free_name&email=free@example.com").await;
+    let r = b
+        .get("/api/v1/auth/availability?username=free_name&email=free@example.com")
+        .await;
     assert_eq!(r.body, json!({ "username": true, "email": true }));
 
     // Sign out, then in with the username or the email; wrong passwords are refused.
-    assert_eq!(a.post("/api/v1/auth/logout", json!({})).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        a.post("/api/v1/auth/logout", json!({})).await.status,
+        StatusCode::NO_CONTENT
+    );
     assert_eq!(a.get("/api/v1/auth/me").await.body["user"], Value::Null);
-    let r = a.post("/api/v1/auth/login", json!({ "login": "dorb1201", "password": "wrong password!" })).await;
-    assert_eq!((r.status, r.code()), (StatusCode::UNAUTHORIZED, "invalid_credentials"));
-    let r = a.post("/api/v1/auth/login", json!({ "login": "nobody", "password": "wrong password!" })).await;
-    assert_eq!((r.status, r.code()), (StatusCode::UNAUTHORIZED, "invalid_credentials"));
-    let r = a.post("/api/v1/auth/login", json!({ "login": "First@Example.com", "password": "a long enough password" })).await;
+    let r = a
+        .post(
+            "/api/v1/auth/login",
+            json!({ "login": "dorb1201", "password": "wrong password!" }),
+        )
+        .await;
+    assert_eq!(
+        (r.status, r.code()),
+        (StatusCode::UNAUTHORIZED, "invalid_credentials")
+    );
+    let r = a
+        .post(
+            "/api/v1/auth/login",
+            json!({ "login": "nobody", "password": "wrong password!" }),
+        )
+        .await;
+    assert_eq!(
+        (r.status, r.code()),
+        (StatusCode::UNAUTHORIZED, "invalid_credentials")
+    );
+    let r = a
+        .post(
+            "/api/v1/auth/login",
+            json!({ "login": "First@Example.com", "password": "a long enough password" }),
+        )
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
-    assert_eq!(a.get("/api/v1/auth/me").await.body["user"]["username"], "dorb1201");
+    assert_eq!(
+        a.get("/api/v1/auth/me").await.body["user"]["username"],
+        "dorb1201"
+    );
 
     // Sessions: list, and the cookie is HttpOnly + Secure + __Host-.
     let s = a.get("/api/v1/account/sessions").await;
-    assert_eq!(s.body.as_array().unwrap().iter().filter(|x| x["current"] == true).count(), 1);
+    assert_eq!(
+        s.body
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|x| x["current"] == true)
+            .count(),
+        1
+    );
     let cookie = r.headers.get("set-cookie").unwrap().to_str().unwrap();
-    assert!(cookie.starts_with("__Host-romevi_session=") && cookie.contains("HttpOnly") && cookie.contains("Secure"));
+    assert!(
+        cookie.starts_with("__Host-romevi_session=")
+            && cookie.contains("HttpOnly")
+            && cookie.contains("Secure")
+    );
 
     // Weak passwords and bad names are refused.
     let r = b.post("/api/v1/auth/register", json!({ "username": "ab", "email": "x@example.com", "nickname": "x", "password": "a long enough password" })).await;
@@ -225,21 +315,59 @@ async fn accounts(env: &Env) {
 async fn email_and_password_reset(env: &Env) {
     let mut a = register(env, "10.0.1.1", "resetme", "reset@example.com").await;
     let token = last_link(env, "reset@example.com");
-    assert_eq!(a.post("/api/v1/auth/email/verify", json!({ "token": token })).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        a.post("/api/v1/auth/email/verify", json!({ "token": token }))
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
     // Single use.
-    assert_eq!(a.post("/api/v1/auth/email/verify", json!({ "token": token })).await.code(), "invalid_token");
+    assert_eq!(
+        a.post("/api/v1/auth/email/verify", json!({ "token": token }))
+            .await
+            .code(),
+        "invalid_token"
+    );
     assert!(a.get("/api/v1/auth/me").await.body["user"]["email_verified_at"].is_string());
 
     let mut other = Client::new(env, "10.0.1.2");
     // Unknown addresses look the same as known ones.
-    assert_eq!(other.post("/api/v1/auth/password/forgot", json!({ "email": "nobody@example.com" })).await.status, StatusCode::NO_CONTENT);
-    assert_eq!(other.post("/api/v1/auth/password/forgot", json!({ "email": "reset@example.com" })).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        other
+            .post(
+                "/api/v1/auth/password/forgot",
+                json!({ "email": "nobody@example.com" })
+            )
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        other
+            .post(
+                "/api/v1/auth/password/forgot",
+                json!({ "email": "reset@example.com" })
+            )
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
     let token = last_link(env, "reset@example.com");
-    let r = other.post("/api/v1/auth/password/reset", json!({ "token": token, "password": "a brand new password" })).await;
+    let r = other
+        .post(
+            "/api/v1/auth/password/reset",
+            json!({ "token": token, "password": "a brand new password" }),
+        )
+        .await;
     assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
     // Every session ended.
     assert_eq!(a.get("/api/v1/auth/me").await.body["user"], Value::Null);
-    let r = other.post("/api/v1/auth/login", json!({ "login": "resetme", "password": "a brand new password" })).await;
+    let r = other
+        .post(
+            "/api/v1/auth/login",
+            json!({ "login": "resetme", "password": "a brand new password" }),
+        )
+        .await;
     assert_eq!(r.status, StatusCode::OK);
 }
 
@@ -269,19 +397,28 @@ async fn cross_site_requests_are_refused(env: &Env) {
 
 async fn servers_and_licenses(env: &Env) {
     let mut unverified = register(env, "10.0.3.1", "unverified", "unverified@example.com").await;
-    let r = unverified.post("/api/v1/servers", json!({ "name": "Nope" })).await;
+    let r = unverified
+        .post("/api/v1/servers", json!({ "name": "Nope" }))
+        .await;
     assert_eq!(r.status, StatusCode::FORBIDDEN);
 
     let mut owner = verified(env, "10.0.3.2", "owner", "owner@example.com").await;
-    let r = owner.post("/api/v1/servers", json!({ "name": "Leonida RP" })).await;
+    let r = owner
+        .post("/api/v1/servers", json!({ "name": "Leonida RP" }))
+        .await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
     let key = r.body["license_key"].as_str().unwrap().to_owned();
     let server_id = r.body["server"]["id"].as_str().unwrap().to_owned();
     assert!(key.starts_with("romevi_sk_"));
     assert_eq!(r.body["server"]["online"], false);
     // The free plan allows one server.
-    let r = owner.post("/api/v1/servers", json!({ "name": "Second" })).await;
-    assert_eq!((r.status, r.code()), (StatusCode::PAYMENT_REQUIRED, "plan_limit"));
+    let r = owner
+        .post("/api/v1/servers", json!({ "name": "Second" }))
+        .await;
+    assert_eq!(
+        (r.status, r.code()),
+        (StatusCode::PAYMENT_REQUIRED, "plan_limit")
+    );
 
     // The game server starts a session; a second copy with the same key is refused.
     let mut game = Client::new(env, "203.0.113.7");
@@ -297,13 +434,31 @@ async fn servers_and_licenses(env: &Env) {
     assert!(owner_id.is_string());
     assert_eq!(r.body["owner_id"], owner_id);
     let r = game.post("/api/v1/game/session", session(second)).await;
-    assert_eq!((r.status, r.code()), (StatusCode::CONFLICT, "license_in_use"));
+    assert_eq!(
+        (r.status, r.code()),
+        (StatusCode::CONFLICT, "license_in_use")
+    );
     // The same instance may start again (a restart of its own session).
-    assert_eq!(game.post("/api/v1/game/session", session(first)).await.status, StatusCode::OK);
+    assert_eq!(
+        game.post("/api/v1/game/session", session(first))
+            .await
+            .status,
+        StatusCode::OK
+    );
 
-    let r = game.post("/api/v1/game/heartbeat", json!({ "instance_id": first, "players": 12, "max_players": 32 })).await;
+    let r = game
+        .post(
+            "/api/v1/game/heartbeat",
+            json!({ "instance_id": first, "players": 12, "max_players": 32 }),
+        )
+        .await;
     assert_eq!(r.status, StatusCode::OK);
-    let r = game.post("/api/v1/game/heartbeat", json!({ "instance_id": second, "players": 1 })).await;
+    let r = game
+        .post(
+            "/api/v1/game/heartbeat",
+            json!({ "instance_id": second, "players": 1 }),
+        )
+        .await;
     assert_eq!(r.code(), "lease_lost");
 
     // Listed publicly, at the address the request came from.
@@ -311,40 +466,105 @@ async fn servers_and_licenses(env: &Env) {
     let list = anyone.get("/api/v1/public/servers").await;
     assert_eq!(list.body["total"], 1);
     let entry = &list.body["servers"][0];
-    assert_eq!((entry["address"].as_str(), entry["port"].as_i64(), entry["players"].as_i64()), (Some("203.0.113.7"), Some(30120), Some(12)));
-    assert_eq!(entry["tags"], json!([]), "a page an older server sends from server.cfg is ignored");
-    assert!(list.headers.get("cache-control").unwrap().to_str().unwrap().contains("max-age"));
-    assert_eq!(anyone.get("/api/v1/public/servers?q=nomatch").await.body["total"], 0);
+    assert_eq!(
+        (
+            entry["address"].as_str(),
+            entry["port"].as_i64(),
+            entry["players"].as_i64()
+        ),
+        (Some("203.0.113.7"), Some(30120), Some(12))
+    );
+    assert_eq!(
+        entry["tags"],
+        json!([]),
+        "a page an older server sends from server.cfg is ignored"
+    );
+    assert!(
+        list.headers
+            .get("cache-control")
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .contains("max-age")
+    );
+    assert_eq!(
+        anyone.get("/api/v1/public/servers?q=nomatch").await.body["total"],
+        0
+    );
     let mine = owner.get(&format!("/api/v1/servers/{server_id}")).await;
-    assert_eq!((mine.body["online"].as_bool(), mine.body["players"].as_i64()), (Some(true), Some(12)));
+    assert_eq!(
+        (mine.body["online"].as_bool(), mine.body["players"].as_i64()),
+        (Some(true), Some(12))
+    );
 
     // A clean stop frees the key at once.
-    assert_eq!(game.post("/api/v1/game/release", json!({ "instance_id": first })).await.status, StatusCode::NO_CONTENT);
-    assert_eq!(game.post("/api/v1/game/session", session(second)).await.status, StatusCode::OK);
+    assert_eq!(
+        game.post("/api/v1/game/release", json!({ "instance_id": first }))
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        game.post("/api/v1/game/session", session(second))
+            .await
+            .status,
+        StatusCode::OK
+    );
 
     // Unlisting hides it; rotating the key cuts the running server off.
-    let r = owner.call(Method::PATCH, &format!("/api/v1/servers/{server_id}"), Some(json!({ "listed": false }))).await;
+    let r = owner
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/servers/{server_id}"),
+            Some(json!({ "listed": false })),
+        )
+        .await;
     assert_eq!(r.status, StatusCode::OK);
     assert_eq!(anyone.get("/api/v1/public/servers").await.body["total"], 0);
-    let r = owner.post(&format!("/api/v1/servers/{server_id}/license"), json!({})).await;
+    let r = owner
+        .post(&format!("/api/v1/servers/{server_id}/license"), json!({}))
+        .await;
     let new_key = r.body["license_key"].as_str().unwrap().to_owned();
     assert_ne!(new_key, key);
-    let r = game.post("/api/v1/game/heartbeat", json!({ "instance_id": second })).await;
-    assert_eq!((r.status, r.code()), (StatusCode::UNAUTHORIZED, "license_invalid"));
+    let r = game
+        .post("/api/v1/game/heartbeat", json!({ "instance_id": second }))
+        .await;
+    assert_eq!(
+        (r.status, r.code()),
+        (StatusCode::UNAUTHORIZED, "license_invalid")
+    );
     game.auth = Some(format!("License {new_key}"));
-    assert_eq!(game.post("/api/v1/game/heartbeat", json!({ "instance_id": second })).await.code(), "lease_lost");
+    assert_eq!(
+        game.post("/api/v1/game/heartbeat", json!({ "instance_id": second }))
+            .await
+            .code(),
+        "lease_lost"
+    );
 
     // Another user cannot see or touch it.
     let mut stranger = verified(env, "10.0.3.3", "stranger", "stranger@example.com").await;
-    assert_eq!(stranger.get(&format!("/api/v1/servers/{server_id}")).await.status, StatusCode::NOT_FOUND);
-    let r = stranger.call(Method::DELETE, &format!("/api/v1/servers/{server_id}"), None).await;
+    assert_eq!(
+        stranger
+            .get(&format!("/api/v1/servers/{server_id}"))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    let r = stranger
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/servers/{server_id}"),
+            None,
+        )
+        .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
 
 fn zip_of(files: &[(&str, &str)]) -> Vec<u8> {
     let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     for (name, body) in files {
-        w.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+        w.start_file(*name, zip::write::SimpleFileOptions::default())
+            .unwrap();
         w.write_all(body.as_bytes()).unwrap();
     }
     w.finish().unwrap().into_inner()
@@ -352,16 +572,29 @@ fn zip_of(files: &[(&str, &str)]) -> Vec<u8> {
 
 async fn assets_reach_only_their_servers(env: &Env) {
     let mut owner = verified(env, "10.0.4.1", "scripter", "scripter@example.com").await;
-    let server = owner.post("/api/v1/servers", json!({ "name": "Mine" })).await;
+    let server = owner
+        .post("/api/v1/servers", json!({ "name": "Mine" }))
+        .await;
     let key = server.body["license_key"].as_str().unwrap().to_owned();
     let server_id = server.body["server"]["id"].as_str().unwrap().to_owned();
-    let asset = owner.post("/api/v1/assets", json!({ "name": "bank-heist", "description": "Heists" })).await;
+    let asset = owner
+        .post(
+            "/api/v1/assets",
+            json!({ "name": "bank-heist", "description": "Heists" }),
+        )
+        .await;
     assert_eq!(asset.status, StatusCode::CREATED, "{}", asset.body);
     let asset_id = asset.body["id"].as_str().unwrap().to_owned();
 
     let package = zip_of(&[
-        ("bank-heist/manifest.lua", "fx_version 'cerulean'\nserver_script 'server.lua'\n"),
-        ("bank-heist/server.lua", "local vaultCode = 'top secret 4471' print(vaultCode)"),
+        (
+            "bank-heist/manifest.lua",
+            "fx_version 'cerulean'\nserver_script 'server.lua'\n",
+        ),
+        (
+            "bank-heist/server.lua",
+            "local vaultCode = 'top secret 4471' print(vaultCode)",
+        ),
     ]);
     let boundary = "romeviboundary";
     let mut body = format!(
@@ -372,7 +605,10 @@ async fn assets_reach_only_their_servers(env: &Env) {
     body.extend(format!("\r\n--{boundary}--\r\n").as_bytes());
     let request = owner
         .request(Method::POST, &format!("/api/v1/assets/{asset_id}/versions"))
-        .header("content-type", format!("multipart/form-data; boundary={boundary}"))
+        .header(
+            "content-type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
         .body(Body::from(body))
         .unwrap();
     let up = owner.send(request).await;
@@ -384,64 +620,143 @@ async fn assets_reach_only_their_servers(env: &Env) {
     let mut game = Client::new(env, "198.51.100.4");
     game.auth = Some(format!("License {key}"));
     let instance = uuid::Uuid::new_v4();
-    game.post("/api/v1/game/session", json!({ "instance_id": instance, "port": 30120 })).await;
-    let list = game.send(game.request(Method::GET, "/api/v1/game/assets").header("x-romevi-instance", instance.to_string()).body(Body::empty()).unwrap()).await;
+    game.post(
+        "/api/v1/game/session",
+        json!({ "instance_id": instance, "port": 30120 }),
+    )
+    .await;
+    let list = game
+        .send(
+            game.request(Method::GET, "/api/v1/game/assets")
+                .header("x-romevi-instance", instance.to_string())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
     assert_eq!(list.body, json!([]));
 
-    let r = owner.call(Method::PUT, &format!("/api/v1/assets/{asset_id}/servers"), Some(json!({ "server_ids": [server_id] }))).await;
+    let r = owner
+        .call(
+            Method::PUT,
+            &format!("/api/v1/assets/{asset_id}/servers"),
+            Some(json!({ "server_ids": [server_id] })),
+        )
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
-    let list = game.send(game.request(Method::GET, "/api/v1/game/assets").header("x-romevi-instance", instance.to_string()).body(Body::empty()).unwrap()).await;
+    let list = game
+        .send(
+            game.request(Method::GET, "/api/v1/game/assets")
+                .header("x-romevi-instance", instance.to_string())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
     assert_eq!(list.body[0]["version_id"], version_id.as_str());
 
     // The package, as uploaded, matching the listed SHA-256.
     let response = env
         .app
         .clone()
-        .oneshot(game.request(Method::GET, &format!("/api/v1/game/assets/{version_id}/package")).header("x-romevi-instance", instance.to_string()).body(Body::empty()).unwrap())
+        .oneshot(
+            game.request(
+                Method::GET,
+                &format!("/api/v1/game/assets/{version_id}/package"),
+            )
+            .header("x-romevi-instance", instance.to_string())
+            .body(Body::empty())
+            .unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let package = response.into_body().collect().await.unwrap().to_bytes();
-    assert_eq!(hex::encode(romevi_portal_api::crypto::sha256(&package)), list.body[0]["sha256"].as_str().unwrap());
+    assert_eq!(
+        hex::encode(romevi_portal_api::crypto::sha256(&package)),
+        list.body[0]["sha256"].as_str().unwrap()
+    );
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(package.to_vec())).unwrap();
     let mut server_lua = String::new();
-    std::io::Read::read_to_string(&mut zip.by_name("server.lua").unwrap(), &mut server_lua).unwrap();
-    assert_eq!(server_lua, "local vaultCode = 'top secret 4471' print(vaultCode)");
+    std::io::Read::read_to_string(&mut zip.by_name("server.lua").unwrap(), &mut server_lua)
+        .unwrap();
+    assert_eq!(
+        server_lua,
+        "local vaultCode = 'top secret 4471' print(vaultCode)"
+    );
 
     // Another user's license gets none of it, even knowing the version id.
     let mut other = verified(env, "10.0.4.2", "otherdev", "otherdev@example.com").await;
-    let other_key = other.post("/api/v1/servers", json!({ "name": "Theirs" })).await.body["license_key"].as_str().unwrap().to_owned();
+    let other_key = other
+        .post("/api/v1/servers", json!({ "name": "Theirs" }))
+        .await
+        .body["license_key"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let mut thief = Client::new(env, "198.51.100.5");
     thief.auth = Some(format!("License {other_key}"));
     let thief_instance = uuid::Uuid::new_v4();
-    thief.post("/api/v1/game/session", json!({ "instance_id": thief_instance, "port": 30120 })).await;
+    thief
+        .post(
+            "/api/v1/game/session",
+            json!({ "instance_id": thief_instance, "port": 30120 }),
+        )
+        .await;
     let r = thief
-        .send(thief.request(Method::GET, &format!("/api/v1/game/assets/{version_id}/package")).header("x-romevi-instance", thief_instance.to_string()).body(Body::empty()).unwrap())
+        .send(
+            thief
+                .request(
+                    Method::GET,
+                    &format!("/api/v1/game/assets/{version_id}/package"),
+                )
+                .header("x-romevi-instance", thief_instance.to_string())
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
     // And they cannot assign servers they do not own.
     let r = other.post("/api/v1/assets", json!({ "name": "x" })).await;
     let theirs = r.body["id"].as_str().unwrap().to_owned();
-    let r = other.call(Method::PUT, &format!("/api/v1/assets/{theirs}/servers"), Some(json!({ "server_ids": [server_id] }))).await;
+    let r = other
+        .call(
+            Method::PUT,
+            &format!("/api/v1/assets/{theirs}/servers"),
+            Some(json!({ "server_ids": [server_id] })),
+        )
+        .await;
     assert_eq!(r.code(), "invalid_servers");
 
     // A bad package is refused with the reason.
     let bad = zip_of(&[("manifest.lua", ""), ("../broken.lua", "print(1)")]);
-    let mut body = format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"b.zip\"\r\n\r\n").into_bytes();
+    let mut body = format!(
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"b.zip\"\r\n\r\n"
+    )
+    .into_bytes();
     body.extend(&bad);
     body.extend(format!("\r\n--{boundary}--\r\n").as_bytes());
     let request = owner
         .request(Method::POST, &format!("/api/v1/assets/{asset_id}/versions"))
-        .header("content-type", format!("multipart/form-data; boundary={boundary}"))
+        .header(
+            "content-type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
         .body(Body::from(body))
         .unwrap();
     let r = owner.send(request).await;
     assert_eq!(r.code(), "invalid_package");
-    assert!(r.body["error"]["message"].as_str().unwrap().contains("broken.lua"));
+    assert!(
+        r.body["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("broken.lua")
+    );
 
     // The owner updates the script: a named version with notes becomes what the server gets.
     let v2 = zip_of(&[
-        ("bank-heist/manifest.lua", "fx_version 'cerulean'\nserver_script 'server.lua'\n"),
+        (
+            "bank-heist/manifest.lua",
+            "fx_version 'cerulean'\nserver_script 'server.lua'\n",
+        ),
         ("bank-heist/server.lua", "print('v2')"),
     ]);
     let named = |label: &str, notes: &str, zip: &[u8]| {
@@ -457,129 +772,411 @@ async fn assets_reach_only_their_servers(env: &Env) {
     };
     let request = owner
         .request(Method::POST, &format!("/api/v1/assets/{asset_id}/versions"))
-        .header("content-type", format!("multipart/form-data; boundary={boundary}"))
+        .header(
+            "content-type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
         .body(Body::from(named("1.1.0", "Faster vault.", &v2)))
         .unwrap();
     let up = owner.send(request).await;
-    assert_eq!((up.status, up.body["version"].as_i64()), (StatusCode::CREATED, Some(2)), "{}", up.body);
+    assert_eq!(
+        (up.status, up.body["version"].as_i64()),
+        (StatusCode::CREATED, Some(2)),
+        "{}",
+        up.body
+    );
     let v2_id = up.body["version_id"].as_str().unwrap().to_owned();
-    let list = game.send(game.request(Method::GET, "/api/v1/game/assets").header("x-romevi-instance", instance.to_string()).body(Body::empty()).unwrap()).await;
+    let list = game
+        .send(
+            game.request(Method::GET, "/api/v1/game/assets")
+                .header("x-romevi-instance", instance.to_string())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
     assert_eq!(list.body[0]["version_id"], v2_id.as_str());
     let detail = owner.get(&format!("/api/v1/assets/{asset_id}")).await;
-    assert_eq!((detail.body["versions"][0]["label"].as_str(), detail.body["versions"][0]["notes"].as_str()), (Some("1.1.0"), Some("Faster vault.")));
+    assert_eq!(
+        (
+            detail.body["versions"][0]["label"].as_str(),
+            detail.body["versions"][0]["notes"].as_str()
+        ),
+        (Some("1.1.0"), Some("Faster vault."))
+    );
     // A version name is used once per asset.
     let request = owner
         .request(Method::POST, &format!("/api/v1/assets/{asset_id}/versions"))
-        .header("content-type", format!("multipart/form-data; boundary={boundary}"))
+        .header(
+            "content-type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
         .body(Body::from(named("1.1.0", "", &v2)))
         .unwrap();
     assert_eq!(owner.send(request).await.code(), "version_exists");
 
     // Withdrawing a bad version sends servers back to the previous one; restoring undoes it.
     let path = format!("/api/v1/assets/{asset_id}/versions/{v2_id}");
-    let r = owner.call(Method::PATCH, &path, Some(json!({ "withdrawn": true }))).await;
+    let r = owner
+        .call(Method::PATCH, &path, Some(json!({ "withdrawn": true })))
+        .await;
     assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
-    let list = game.send(game.request(Method::GET, "/api/v1/game/assets").header("x-romevi-instance", instance.to_string()).body(Body::empty()).unwrap()).await;
+    let list = game
+        .send(
+            game.request(Method::GET, "/api/v1/game/assets")
+                .header("x-romevi-instance", instance.to_string())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
     assert_eq!(list.body[0]["version_id"], version_id.as_str());
-    assert_eq!(owner.get(&format!("/api/v1/assets/{asset_id}")).await.body["latest_version"], 1);
-    let gone = game.send(game.request(Method::GET, &format!("/api/v1/game/assets/{v2_id}/package")).header("x-romevi-instance", instance.to_string()).body(Body::empty()).unwrap()).await;
+    assert_eq!(
+        owner.get(&format!("/api/v1/assets/{asset_id}")).await.body["latest_version"],
+        1
+    );
+    let gone = game
+        .send(
+            game.request(Method::GET, &format!("/api/v1/game/assets/{v2_id}/package"))
+                .header("x-romevi-instance", instance.to_string())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
     assert_eq!(gone.status, StatusCode::NOT_FOUND);
-    assert_eq!(other.call(Method::PATCH, &path, Some(json!({ "withdrawn": false }))).await.status, StatusCode::NOT_FOUND);
-    owner.call(Method::PATCH, &path, Some(json!({ "withdrawn": false, "notes": "Faster vault, fixed." }))).await;
-    let list = game.send(game.request(Method::GET, "/api/v1/game/assets").header("x-romevi-instance", instance.to_string()).body(Body::empty()).unwrap()).await;
+    assert_eq!(
+        other
+            .call(Method::PATCH, &path, Some(json!({ "withdrawn": false })))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    owner
+        .call(
+            Method::PATCH,
+            &path,
+            Some(json!({ "withdrawn": false, "notes": "Faster vault, fixed." })),
+        )
+        .await;
+    let list = game
+        .send(
+            game.request(Method::GET, "/api/v1/game/assets")
+                .header("x-romevi-instance", instance.to_string())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
     assert_eq!(list.body[0]["version_id"], v2_id.as_str());
 }
 
 async fn support_and_admin(env: &Env) {
     let mut user = verified(env, "10.0.5.1", "needshelp", "help@example.com").await;
-    let t = user.post("/api/v1/support/tickets", json!({ "subject": "Server not listed", "category": "server", "body": "Help please" })).await;
+    let t = user
+        .post(
+            "/api/v1/support/tickets",
+            json!({ "subject": "Server not listed", "category": "server", "body": "Help please" }),
+        )
+        .await;
     assert_eq!(t.status, StatusCode::CREATED, "{}", t.body);
     let ticket = t.body["id"].as_str().unwrap().to_owned();
 
     let mut staff = verified(env, "10.0.5.2", "helper", "helper@example.com").await;
-    assert_eq!(staff.get("/api/v1/support/staff/tickets").await.status, StatusCode::FORBIDDEN);
-    assert_eq!(staff.get(&format!("/api/v1/support/tickets/{ticket}")).await.status, StatusCode::NOT_FOUND);
-    sqlx::query("UPDATE users SET roles = '{support}' WHERE username = 'helper'").execute(&env.state.db).await.unwrap();
-    assert_eq!(staff.get("/api/v1/support/staff/tickets").await.body.as_array().unwrap().len(), 1);
-    let r = staff.post(&format!("/api/v1/support/tickets/{ticket}/messages"), json!({ "body": "On it." })).await;
+    assert_eq!(
+        staff.get("/api/v1/support/staff/tickets").await.status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        staff
+            .get(&format!("/api/v1/support/tickets/{ticket}"))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    sqlx::query("UPDATE users SET roles = '{support}' WHERE username = 'helper'")
+        .execute(&env.state.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        staff
+            .get("/api/v1/support/staff/tickets")
+            .await
+            .body
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let r = staff
+        .post(
+            &format!("/api/v1/support/tickets/{ticket}/messages"),
+            json!({ "body": "On it." }),
+        )
+        .await;
     assert_eq!(r.body["status"], "answered");
     let seen = user.get(&format!("/api/v1/support/tickets/{ticket}")).await;
     assert_eq!(seen.body["messages"][1]["staff"], true);
-    assert_eq!(seen.body["messages"][1]["author"], Value::Null, "staff names stay private");
+    assert_eq!(
+        seen.body["messages"][1]["author"],
+        Value::Null,
+        "staff names stay private"
+    );
 
     // Admin: only for admins; plan changes take effect.
-    assert_eq!(staff.get("/api/v1/admin/users").await.status, StatusCode::FORBIDDEN);
-    sqlx::query("UPDATE users SET roles = '{admin}' WHERE username = 'helper'").execute(&env.state.db).await.unwrap();
+    assert_eq!(
+        staff.get("/api/v1/admin/users").await.status,
+        StatusCode::FORBIDDEN
+    );
+    sqlx::query("UPDATE users SET roles = '{admin}' WHERE username = 'helper'")
+        .execute(&env.state.db)
+        .await
+        .unwrap();
     let r = staff
         .call(Method::PUT, "/api/v1/admin/plans/pro", Some(json!({ "name": "Pro", "max_servers": 5, "max_assets": 50, "max_slots": 128, "price_cents": 999 })))
         .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     let users = staff.get("/api/v1/admin/users?q=needs").await;
     let uid = users.body[0]["id"].as_str().unwrap().to_owned();
-    let r = staff.call(Method::PATCH, &format!("/api/v1/admin/users/{uid}"), Some(json!({ "plan_id": "pro" }))).await;
+    let r = staff
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/admin/users/{uid}"),
+            Some(json!({ "plan_id": "pro" })),
+        )
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
-    assert_eq!(user.get("/api/v1/subscription").await.body["plan"]["max_servers"], 5);
+    assert_eq!(
+        user.get("/api/v1/subscription").await.body["plan"]["max_servers"],
+        5
+    );
     let plans = user.get("/api/v1/plans").await;
     assert_eq!(plans.body.as_array().unwrap().len(), 2);
     // Disabling ends their sessions.
-    staff.call(Method::PATCH, &format!("/api/v1/admin/users/{uid}"), Some(json!({ "disabled": true }))).await;
+    staff
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/admin/users/{uid}"),
+            Some(json!({ "disabled": true })),
+        )
+        .await;
     assert_eq!(user.get("/api/v1/auth/me").await.body["user"], Value::Null);
 }
 
 async fn downloads(env: &Env) {
-    env.state.storage.put("releases/launcher/release/1.0.0/ROME-VI-Setup.exe", b"binary".to_vec()).await.unwrap();
-    env.state.storage.put("releases/build/dev/0.1.0/build.zip", b"dev build".to_vec()).await.unwrap();
+    env.state
+        .storage
+        .put(
+            "releases/launcher/release/1.0.0/ROME-VI-Setup.exe",
+            b"binary".to_vec(),
+        )
+        .await
+        .unwrap();
+    env.state
+        .storage
+        .put("releases/build/dev/0.1.0/build.zip", b"dev build".to_vec())
+        .await
+        .unwrap();
     let mut tool = Client::new(env, "10.0.6.1");
-    let release = |product: &str, channel: &str, version: &str, file: &str, key: &str| {
-        json!({ "product": product, "channel": channel, "version": version, "file_name": file, "storage_key": key, "size": 6, "sha256": "00".repeat(32) })
-    };
-    let r = tool.post("/api/v1/releases", release("launcher", "release", "1.0.0", "ROME-VI-Setup.exe", "releases/launcher/release/1.0.0/ROME-VI-Setup.exe")).await;
+    let release = |product: &str, channel: &str, version: &str, file: &str, key: &str| json!({ "product": product, "channel": channel, "version": version, "file_name": file, "storage_key": key, "size": 6, "sha256": "00".repeat(32) });
+    let r = tool
+        .post(
+            "/api/v1/releases",
+            release(
+                "launcher",
+                "release",
+                "1.0.0",
+                "ROME-VI-Setup.exe",
+                "releases/launcher/release/1.0.0/ROME-VI-Setup.exe",
+            ),
+        )
+        .await;
     assert_eq!(r.status, StatusCode::UNAUTHORIZED);
     tool.auth = Some("Bearer release-token-for-tests".into());
-    let r = tool.post("/api/v1/releases", release("launcher", "release", "1.0.0", "ROME-VI-Setup.exe", "releases/launcher/release/1.0.0/ROME-VI-Setup.exe")).await;
+    let r = tool
+        .post(
+            "/api/v1/releases",
+            release(
+                "launcher",
+                "release",
+                "1.0.0",
+                "ROME-VI-Setup.exe",
+                "releases/launcher/release/1.0.0/ROME-VI-Setup.exe",
+            ),
+        )
+        .await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
     let launcher = r.body["id"].as_str().unwrap().to_owned();
-    tool.post("/api/v1/releases", release("build", "dev", "0.1.0", "build.zip", "releases/build/dev/0.1.0/build.zip")).await;
-    let r = tool.post("/api/v1/releases", release("build", "beta", "0.1.0", "x.zip", "releases/missing")).await;
+    tool.post(
+        "/api/v1/releases",
+        release(
+            "build",
+            "dev",
+            "0.1.0",
+            "build.zip",
+            "releases/build/dev/0.1.0/build.zip",
+        ),
+    )
+    .await;
+    let r = tool
+        .post(
+            "/api/v1/releases",
+            release("build", "beta", "0.1.0", "x.zip", "releases/missing"),
+        )
+        .await;
     assert_eq!(r.code(), "missing_file");
     // The dedicated server, one file per system; the same version may exist for each.
-    env.state.storage.put("releases/server/release/0.2.0/server-linux.zip", b"linux".to_vec()).await.unwrap();
-    env.state.storage.put("releases/server/release/0.2.0/server-windows.zip", b"windows".to_vec()).await.unwrap();
-    for (platform, file) in [("linux", "server-linux.zip"), ("windows", "server-windows.zip")] {
-        let mut body = release("server", "release", "0.2.0", file, &format!("releases/server/release/0.2.0/{file}"));
+    env.state
+        .storage
+        .put(
+            "releases/server/release/0.2.0/server-linux.zip",
+            b"linux".to_vec(),
+        )
+        .await
+        .unwrap();
+    env.state
+        .storage
+        .put(
+            "releases/server/release/0.2.0/server-windows.zip",
+            b"windows".to_vec(),
+        )
+        .await
+        .unwrap();
+    for (platform, file) in [
+        ("linux", "server-linux.zip"),
+        ("windows", "server-windows.zip"),
+    ] {
+        let mut body = release(
+            "server",
+            "release",
+            "0.2.0",
+            file,
+            &format!("releases/server/release/0.2.0/{file}"),
+        );
         body["platform"] = platform.into();
         let r = tool.post("/api/v1/releases", body).await;
-        assert_eq!((r.status, r.body["platform"].as_str()), (StatusCode::CREATED, Some(platform)), "{}", r.body);
+        assert_eq!(
+            (r.status, r.body["platform"].as_str()),
+            (StatusCode::CREATED, Some(platform)),
+            "{}",
+            r.body
+        );
         // Notes can be written afterwards.
         let path = format!("/api/v1/releases/{}", r.body["id"].as_str().unwrap());
-        let edited = tool.call(Method::PATCH, &path, Some(json!({ "notes": "- Fixed things." }))).await;
+        let edited = tool
+            .call(
+                Method::PATCH,
+                &path,
+                Some(json!({ "notes": "- Fixed things." })),
+            )
+            .await;
         assert_eq!(edited.body["notes"], "- Fixed things.", "{}", edited.body);
     }
-    let mut again = release("server", "release", "0.2.0", "server-linux.zip", "releases/server/release/0.2.0/server-linux.zip");
+    let mut again = release(
+        "server",
+        "release",
+        "0.2.0",
+        "server-linux.zip",
+        "releases/server/release/0.2.0/server-linux.zip",
+    );
     again["platform"] = "linux".into();
-    assert_eq!(tool.post("/api/v1/releases", again).await.code(), "release_exists");
-    let mut wrong = release("server", "release", "0.3.0", "x.zip", "releases/server/release/0.2.0/server-linux.zip");
+    assert_eq!(
+        tool.post("/api/v1/releases", again).await.code(),
+        "release_exists"
+    );
+    let mut wrong = release(
+        "server",
+        "release",
+        "0.3.0",
+        "x.zip",
+        "releases/server/release/0.2.0/server-linux.zip",
+    );
     wrong["platform"] = "amiga".into();
-    assert_eq!(tool.post("/api/v1/releases", wrong).await.code(), "invalid_release");
+    assert_eq!(
+        tool.post("/api/v1/releases", wrong).await.code(),
+        "invalid_release"
+    );
     // Upload links: a taken key or a bad name is refused; memory storage cannot sign one.
     let upload = |version: &str, file: &str| json!({ "product": "server", "channel": "release", "platform": "linux", "version": version, "file_name": file });
-    env.state.storage.put("releases/server/release/linux/0.2.0/server-linux.zip", b"linux".to_vec()).await.unwrap();
-    assert_eq!(tool.post("/api/v1/releases/uploads", upload("0.2.0", "server-linux.zip")).await.code(), "release_exists");
-    assert_eq!(tool.post("/api/v1/releases/uploads", upload("0.3.0", "../x.zip")).await.code(), "invalid_release");
-    assert_eq!(tool.post("/api/v1/releases/uploads", upload("0.3.0", "x.zip")).await.status, StatusCode::SERVICE_UNAVAILABLE);
+    env.state
+        .storage
+        .put(
+            "releases/server/release/linux/0.2.0/server-linux.zip",
+            b"linux".to_vec(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        tool.post(
+            "/api/v1/releases/uploads",
+            upload("0.2.0", "server-linux.zip")
+        )
+        .await
+        .code(),
+        "release_exists"
+    );
+    assert_eq!(
+        tool.post("/api/v1/releases/uploads", upload("0.3.0", "../x.zip"))
+            .await
+            .code(),
+        "invalid_release"
+    );
+    assert_eq!(
+        tool.post("/api/v1/releases/uploads", upload("0.3.0", "x.zip"))
+            .await
+            .status,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
 
     // The dev channel only shows to developers.
     let mut anyone = Client::new(env, "10.0.6.2");
-    assert_eq!(anyone.get("/api/v1/downloads").await.body.as_array().unwrap().len(), 3);
+    assert_eq!(
+        anyone
+            .get("/api/v1/downloads")
+            .await
+            .body
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
     let mut dev = verified(env, "10.0.6.3", "developer1", "dev@example.com").await;
-    sqlx::query("UPDATE users SET roles = '{developer}' WHERE username = 'developer1'").execute(&env.state.db).await.unwrap();
-    assert_eq!(dev.get("/api/v1/downloads").await.body.as_array().unwrap().len(), 4);
+    sqlx::query("UPDATE users SET roles = '{developer}' WHERE username = 'developer1'")
+        .execute(&env.state.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        dev.get("/api/v1/downloads")
+            .await
+            .body
+            .as_array()
+            .unwrap()
+            .len(),
+        4
+    );
 
     let link = anyone.get(&format!("/api/v1/downloads/{launcher}")).await;
     let url = link.body["url"].as_str().unwrap().to_owned();
-    let response = env.app.clone().oneshot(anyone.request(Method::GET, &url).body(Body::empty()).unwrap()).await.unwrap();
-    assert!(response.headers().get("content-disposition").unwrap().to_str().unwrap().contains("ROME-VI-Setup.exe"));
-    assert_eq!(&response.into_body().collect().await.unwrap().to_bytes()[..], b"binary");
+    let response = env
+        .app
+        .clone()
+        .oneshot(
+            anyone
+                .request(Method::GET, &url)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(
+        response
+            .headers()
+            .get("content-disposition")
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .contains("ROME-VI-Setup.exe")
+    );
+    assert_eq!(
+        &response.into_body().collect().await.unwrap().to_bytes()[..],
+        b"binary"
+    );
 }
 
 const LAUNCHER: &str = "romevi-launcher";
@@ -601,16 +1198,26 @@ fn authorize_query(challenge: &str, method: &str, redirect: &str, client: &str) 
 }
 
 fn query_of(url: &str) -> std::collections::HashMap<String, String> {
-    url::Url::parse(url).unwrap().query_pairs().into_owned().collect()
+    url::Url::parse(url)
+        .unwrap()
+        .query_pairs()
+        .into_owned()
+        .collect()
 }
 
 /// Approves a launcher sign-in in `browser` with `challenge` and returns the code.
 async fn approved_code(browser: &mut Client<'_>, challenge: &str) -> String {
     let query = authorize_query(challenge, "S256", CALLBACK, LAUNCHER);
-    let asked = browser.get(&format!("/api/v1/oauth/authorize?{query}")).await;
+    let asked = browser
+        .get(&format!("/api/v1/oauth/authorize?{query}"))
+        .await;
     assert_eq!(asked.body["status"], "ask", "{}", asked.body);
     assert_eq!(asked.body["client_name"], "ROME VI launcher");
-    let mut answer: Value = query_of(&format!("http://x/?{query}")).into_iter().map(|(k, v)| (k, Value::String(v))).collect::<serde_json::Map<_, _>>().into();
+    let mut answer: Value = query_of(&format!("http://x/?{query}"))
+        .into_iter()
+        .map(|(k, v)| (k, Value::String(v)))
+        .collect::<serde_json::Map<_, _>>()
+        .into();
     answer["approve"] = true.into();
     let a = browser.post("/api/v1/oauth/authorize", answer).await;
     assert_eq!(a.status, StatusCode::OK, "{}", a.body);
@@ -626,7 +1233,8 @@ async fn approved_code(browser: &mut Client<'_>, challenge: &str) -> String {
 /// PKCE over loopback) and returns its access and refresh tokens.
 async fn launcher_tokens(env: &Env, browser: &mut Client<'_>, ip: &str) -> (String, String) {
     let verifier = format!("v{}", "0123456789".repeat(5));
-    let challenge = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(romevi_portal_api::crypto::sha256(verifier.as_bytes()));
+    let challenge = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .encode(romevi_portal_api::crypto::sha256(verifier.as_bytes()));
     let code = approved_code(browser, &challenge).await;
     let mut launcher = Client::new(env, ip);
     let exchange = [
@@ -639,16 +1247,31 @@ async fn launcher_tokens(env: &Env, browser: &mut Client<'_>, ip: &str) -> (Stri
     ];
     let t = launcher.form("/api/v1/oauth/token", &exchange).await;
     assert_eq!(t.status, StatusCode::OK, "{}", t.body);
-    assert_eq!((t.body["token_type"].as_str(), t.body["expires_in"].as_i64(), t.body["scope"].as_str()), (Some("Bearer"), Some(3600), Some("launcher")));
+    assert_eq!(
+        (
+            t.body["token_type"].as_str(),
+            t.body["expires_in"].as_i64(),
+            t.body["scope"].as_str()
+        ),
+        (Some("Bearer"), Some(3600), Some("launcher"))
+    );
     assert_eq!(t.headers.get("cache-control").unwrap(), "no-store");
     // A code works once.
     let again = launcher.form("/api/v1/oauth/token", &exchange).await;
-    assert_eq!((again.status, again.body["error"].as_str()), (StatusCode::BAD_REQUEST, Some("invalid_grant")));
-    (t.body["access_token"].as_str().unwrap().to_owned(), t.body["refresh_token"].as_str().unwrap().to_owned())
+    assert_eq!(
+        (again.status, again.body["error"].as_str()),
+        (StatusCode::BAD_REQUEST, Some("invalid_grant"))
+    );
+    (
+        t.body["access_token"].as_str().unwrap().to_owned(),
+        t.body["refresh_token"].as_str().unwrap().to_owned(),
+    )
 }
 
 fn bench_fixture(name: &str) -> Value {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/bench/valid").join(name);
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/bench/valid")
+        .join(name);
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
@@ -658,38 +1281,97 @@ async fn launcher_and_bench(env: &Env) {
     // Clients find the endpoints at the standard address.
     let meta = browser.get("/.well-known/oauth-authorization-server").await;
     assert_eq!(meta.body["issuer"], "http://localhost:5173");
-    assert_eq!(meta.body["token_endpoint"], "http://localhost:5173/api/v1/oauth/token");
-    assert_eq!(meta.body["code_challenge_methods_supported"], json!(["S256"]));
+    assert_eq!(
+        meta.body["token_endpoint"],
+        "http://localhost:5173/api/v1/oauth/token"
+    );
+    assert_eq!(
+        meta.body["code_challenge_methods_supported"],
+        json!(["S256"])
+    );
 
     // Unknown programs and non-loopback addresses are refused on the page, never redirected to.
     let c = "c".repeat(43);
-    let r = browser.get(&format!("/api/v1/oauth/authorize?{}", authorize_query(&c, "S256", "https://evil.example/callback", LAUNCHER))).await;
-    assert_eq!((r.body["status"].as_str(), r.body["error"].as_str()), (Some("refused"), Some("invalid_redirect_uri")));
-    let r = browser.get(&format!("/api/v1/oauth/authorize?{}", authorize_query(&c, "S256", CALLBACK, "someone-else"))).await;
+    let r = browser
+        .get(&format!(
+            "/api/v1/oauth/authorize?{}",
+            authorize_query(&c, "S256", "https://evil.example/callback", LAUNCHER)
+        ))
+        .await;
+    assert_eq!(
+        (r.body["status"].as_str(), r.body["error"].as_str()),
+        (Some("refused"), Some("invalid_redirect_uri"))
+    );
+    let r = browser
+        .get(&format!(
+            "/api/v1/oauth/authorize?{}",
+            authorize_query(&c, "S256", CALLBACK, "someone-else")
+        ))
+        .await;
     assert_eq!(r.body["error"], "invalid_client");
     // Other mistakes go back to the program; PKCE is required.
-    let r = browser.get(&format!("/api/v1/oauth/authorize?{}", authorize_query(&c, "plain", CALLBACK, LAUNCHER))).await;
+    let r = browser
+        .get(&format!(
+            "/api/v1/oauth/authorize?{}",
+            authorize_query(&c, "plain", CALLBACK, LAUNCHER)
+        ))
+        .await;
     assert_eq!(r.body["status"], "redirect");
     let back = query_of(r.body["redirect"].as_str().unwrap());
-    assert_eq!((back["error"].as_str(), back["state"].as_str()), ("invalid_request", "state-0123456789"));
+    assert_eq!(
+        (back["error"].as_str(), back["state"].as_str()),
+        ("invalid_request", "state-0123456789")
+    );
     // Declining tells the program so.
-    let mut no: Value = query_of(&format!("http://x/?{}", authorize_query(&c, "S256", CALLBACK, LAUNCHER))).into_iter().map(|(k, v)| (k, Value::String(v))).collect::<serde_json::Map<_, _>>().into();
+    let mut no: Value = query_of(&format!(
+        "http://x/?{}",
+        authorize_query(&c, "S256", CALLBACK, LAUNCHER)
+    ))
+    .into_iter()
+    .map(|(k, v)| (k, Value::String(v)))
+    .collect::<serde_json::Map<_, _>>()
+    .into();
     no["approve"] = false.into();
     let r = browser.post("/api/v1/oauth/authorize", no).await;
-    assert_eq!(query_of(r.body["redirect"].as_str().unwrap())["error"], "access_denied");
+    assert_eq!(
+        query_of(r.body["redirect"].as_str().unwrap())["error"],
+        "access_denied"
+    );
     // Approving needs a signed-in browser.
     let mut anon = Client::new(env, "10.0.9.8");
-    assert_eq!(anon.post("/api/v1/oauth/authorize", json!({ "approve": true })).await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        anon.post("/api/v1/oauth/authorize", json!({ "approve": true }))
+            .await
+            .status,
+        StatusCode::UNAUTHORIZED
+    );
 
     // A stolen code is useless without the verifier.
     let code = approved_code(&mut browser, &c).await;
     let mut stranger = Client::new(env, "10.0.9.9");
     let stolen = stranger
-        .form("/api/v1/oauth/token", &[("grant_type", "authorization_code"), ("client_id", LAUNCHER), ("code", &code), ("redirect_uri", CALLBACK), ("code_verifier", &"x".repeat(43))])
+        .form(
+            "/api/v1/oauth/token",
+            &[
+                ("grant_type", "authorization_code"),
+                ("client_id", LAUNCHER),
+                ("code", &code),
+                ("redirect_uri", CALLBACK),
+                ("code_verifier", &"x".repeat(43)),
+            ],
+        )
         .await;
     assert_eq!(stolen.body["error"], "invalid_grant");
-    let r = stranger.form("/api/v1/oauth/token", &[("grant_type", "authorization_code"), ("code", &code)]).await;
-    assert_eq!((r.status, r.body["error"].as_str()), (StatusCode::UNAUTHORIZED, Some("invalid_client")));
+    let r = stranger
+        .form(
+            "/api/v1/oauth/token",
+            &[("grant_type", "authorization_code"), ("code", &code)],
+        )
+        .await;
+    assert_eq!(
+        (r.status, r.body["error"].as_str()),
+        (StatusCode::UNAUTHORIZED, Some("invalid_client"))
+    );
 
     let (token, refresh) = launcher_tokens(env, &mut browser, "10.0.9.1").await;
     let mut launcher = Client::new(env, "10.0.9.1");
@@ -698,14 +1380,30 @@ async fn launcher_and_bench(env: &Env) {
     assert_eq!(me.body["username"], "benchy");
     assert_eq!(me.body["trusted"], true);
     // The access token is not a browser session.
-    assert_eq!(launcher.get("/api/v1/auth/me").await.body["user"], Value::Null);
-    assert_eq!(launcher.call(Method::DELETE, "/api/v1/account", None).await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        launcher.get("/api/v1/auth/me").await.body["user"],
+        Value::Null
+    );
+    assert_eq!(
+        launcher
+            .call(Method::DELETE, "/api/v1/account", None)
+            .await
+            .status,
+        StatusCode::UNAUTHORIZED
+    );
     let signins = browser.get("/api/v1/launcher/signins").await;
     assert_eq!(signins.body[0]["device"], "Test PC");
 
     // The launcher reads the Downloads with its token, under the browser's rule: Dev is listed
     // and served only once the account has the developer role.
-    env.state.storage.put("releases/client/dev/windows/0.1.0/client.zip", b"dev client".to_vec()).await.unwrap();
+    env.state
+        .storage
+        .put(
+            "releases/client/dev/windows/0.1.0/client.zip",
+            b"dev client".to_vec(),
+        )
+        .await
+        .unwrap();
     let mut tool = Client::new(env, "10.0.9.9");
     tool.auth = Some("Bearer release-token-for-tests".into());
     let dev = json!({ "product": "client", "channel": "dev", "platform": "windows", "version": "0.1.0", "file_name": "client.zip",
@@ -714,62 +1412,160 @@ async fn launcher_and_bench(env: &Env) {
     assert_eq!(dev.status, StatusCode::CREATED, "{}", dev.body);
     let dev = dev.body["id"].as_str().unwrap().to_owned();
     assert_eq!(launcher.get("/api/v1/downloads").await.body, json!([]));
-    assert_eq!(launcher.get(&format!("/api/v1/downloads/{dev}")).await.status, StatusCode::NOT_FOUND);
-    sqlx::query("UPDATE users SET roles = '{developer}' WHERE username = 'benchy'").execute(&env.state.db).await.unwrap();
+    assert_eq!(
+        launcher
+            .get(&format!("/api/v1/downloads/{dev}"))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    sqlx::query("UPDATE users SET roles = '{developer}' WHERE username = 'benchy'")
+        .execute(&env.state.db)
+        .await
+        .unwrap();
     let listed = launcher.get("/api/v1/downloads").await;
-    assert_eq!((listed.body[0]["channel"].as_str(), listed.body[0]["product"].as_str()), (Some("dev"), Some("client")), "{}", listed.body);
-    assert_eq!(launcher.get(&format!("/api/v1/downloads/{dev}")).await.status, StatusCode::OK);
-    sqlx::query("UPDATE users SET roles = '{}' WHERE username = 'benchy'").execute(&env.state.db).await.unwrap();
+    assert_eq!(
+        (
+            listed.body[0]["channel"].as_str(),
+            listed.body[0]["product"].as_str()
+        ),
+        (Some("dev"), Some("client")),
+        "{}",
+        listed.body
+    );
+    assert_eq!(
+        launcher
+            .get(&format!("/api/v1/downloads/{dev}"))
+            .await
+            .status,
+        StatusCode::OK
+    );
+    sqlx::query("UPDATE users SET roles = '{}' WHERE username = 'benchy'")
+        .execute(&env.state.db)
+        .await
+        .unwrap();
     // A launcher token that is not (or no longer) live is refused rather than read as no one.
     let mut forged = Client::new(env, "10.0.9.7");
     forged.auth = Some(format!("Bearer romevi_at_{}", "0".repeat(43)));
-    assert_eq!(forged.get("/api/v1/downloads").await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        forged.get("/api/v1/downloads").await.status,
+        StatusCode::UNAUTHORIZED
+    );
     assert_eq!(anon.get("/api/v1/downloads").await.body, json!([]));
 
     // A join ticket for one game server, signed with a key from the published set.
     let server_key = "ab".repeat(32);
-    let joined = launcher.post("/api/v1/launcher/join", json!({ "audience": server_key })).await;
+    let joined = launcher
+        .post("/api/v1/launcher/join", json!({ "audience": server_key }))
+        .await;
     assert_eq!(joined.status, StatusCode::OK, "{}", joined.body);
     assert_eq!(joined.body["expires_in"], 60);
     let ticket = joined.body["ticket"].as_str().unwrap();
     let parts: Vec<&str> = ticket.split('.').collect();
     let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
     let claims: Value = serde_json::from_slice(&b64.decode(parts[1]).unwrap()).unwrap();
-    assert_eq!((claims["aud"].as_str(), claims["name"].as_str()), (Some(server_key.as_str()), Some("benchy")));
+    assert_eq!(
+        (claims["aud"].as_str(), claims["name"].as_str()),
+        (Some(server_key.as_str()), Some("benchy"))
+    );
     assert_eq!(claims["iss"], "http://localhost:5173");
-    assert_eq!(claims["exp"].as_i64().unwrap() - claims["iat"].as_i64().unwrap(), 60);
+    assert_eq!(
+        claims["exp"].as_i64().unwrap() - claims["iat"].as_i64().unwrap(),
+        60
+    );
     let header: Value = serde_json::from_slice(&b64.decode(parts[0]).unwrap()).unwrap();
     let keys = anon.get("/api/v1/oauth/jwks").await;
-    let jwk = keys.body["keys"].as_array().unwrap().iter().find(|k| k["kid"] == header["kid"]).expect("the signing key is published");
-    let x: [u8; 32] = b64.decode(jwk["x"].as_str().unwrap()).unwrap().try_into().unwrap();
+    let jwk = keys.body["keys"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|k| k["kid"] == header["kid"])
+        .expect("the signing key is published");
+    let x: [u8; 32] = b64
+        .decode(jwk["x"].as_str().unwrap())
+        .unwrap()
+        .try_into()
+        .unwrap();
     let signature = ed25519_dalek::Signature::from_slice(&b64.decode(parts[2]).unwrap()).unwrap();
-    ed25519_dalek::VerifyingKey::from_bytes(&x).unwrap().verify_strict(format!("{}.{}", parts[0], parts[1]).as_bytes(), &signature).unwrap();
-    assert_eq!(anon.post("/api/v1/launcher/join", json!({ "audience": server_key })).await.status, StatusCode::UNAUTHORIZED);
-    assert_eq!(launcher.post("/api/v1/launcher/join", json!({ "audience": "nope" })).await.status, StatusCode::BAD_REQUEST);
+    ed25519_dalek::VerifyingKey::from_bytes(&x)
+        .unwrap()
+        .verify_strict(format!("{}.{}", parts[0], parts[1]).as_bytes(), &signature)
+        .unwrap();
+    assert_eq!(
+        anon.post("/api/v1/launcher/join", json!({ "audience": server_key }))
+            .await
+            .status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        launcher
+            .post("/api/v1/launcher/join", json!({ "audience": "nope" }))
+            .await
+            .status,
+        StatusCode::BAD_REQUEST
+    );
 
     // A problem report from the launcher is a bug ticket the player follows on the portal.
-    let report = json!({ "subject": "Install failed: Release", "body": "== Installing\nERROR: disk full" });
-    assert_eq!(anon.post("/api/v1/launcher/reports", report.clone()).await.status, StatusCode::UNAUTHORIZED);
+    let report =
+        json!({ "subject": "Install failed: Release", "body": "== Installing\nERROR: disk full" });
+    assert_eq!(
+        anon.post("/api/v1/launcher/reports", report.clone())
+            .await
+            .status,
+        StatusCode::UNAUTHORIZED
+    );
     let r = launcher.post("/api/v1/launcher/reports", report).await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
     let ticket = r.body["id"].as_str().unwrap().to_owned();
-    assert_eq!(r.body["url"], format!("http://localhost:5173/support/{ticket}"));
-    let t = browser.get(&format!("/api/v1/support/tickets/{ticket}")).await;
-    assert_eq!((t.body["category"].as_str(), t.body["subject"].as_str()), (Some("bug"), Some("Install failed: Release")));
-    assert_eq!(t.body["messages"][0]["body"], "== Installing\nERROR: disk full");
+    assert_eq!(
+        r.body["url"],
+        format!("http://localhost:5173/support/{ticket}")
+    );
+    let t = browser
+        .get(&format!("/api/v1/support/tickets/{ticket}"))
+        .await;
+    assert_eq!(
+        (t.body["category"].as_str(), t.body["subject"].as_str()),
+        (Some("bug"), Some("Install failed: Release"))
+    );
+    assert_eq!(
+        t.body["messages"][0]["body"],
+        "== Installing\nERROR: disk full"
+    );
 
     // Refreshing rotates the refresh token; the new access token works.
-    let r = launcher.form("/api/v1/oauth/token", &[("grant_type", "refresh_token"), ("client_id", LAUNCHER), ("refresh_token", &refresh)]).await;
+    let r = launcher
+        .form(
+            "/api/v1/oauth/token",
+            &[
+                ("grant_type", "refresh_token"),
+                ("client_id", LAUNCHER),
+                ("refresh_token", &refresh),
+            ],
+        )
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     let refresh = r.body["refresh_token"].as_str().unwrap().to_owned();
-    launcher.auth = Some(format!("Bearer {}", r.body["access_token"].as_str().unwrap()));
-    assert_eq!(launcher.get("/api/v1/launcher/me").await.status, StatusCode::OK);
+    launcher.auth = Some(format!(
+        "Bearer {}",
+        r.body["access_token"].as_str().unwrap()
+    ));
+    assert_eq!(
+        launcher.get("/api/v1/launcher/me").await.status,
+        StatusCode::OK
+    );
 
     // A new account cannot share yet.
     let payload = bench_fixture("limits.json");
     let early = launcher.post("/api/v1/bench", payload.clone()).await;
-    assert_eq!((early.status, early.code()), (StatusCode::FORBIDDEN, "account-age"));
-    sqlx::query("UPDATE users SET created_at = now() - interval '8 days'").execute(&env.state.db).await.unwrap();
+    assert_eq!(
+        (early.status, early.code()),
+        (StatusCode::FORBIDDEN, "account-age")
+    );
+    sqlx::query("UPDATE users SET created_at = now() - interval '8 days'")
+        .execute(&env.state.db)
+        .await
+        .unwrap();
 
     let ok = launcher.post("/api/v1/bench", payload.clone()).await;
     assert_eq!(ok.status, StatusCode::CREATED, "{}", ok.body);
@@ -781,20 +1577,32 @@ async fn launcher_and_bench(env: &Env) {
 
     let mut broken = payload.clone();
     broken["fps"]["bands"] = json!([90, 0, 0, 0, 0, 0]);
-    assert_eq!(launcher.post("/api/v1/bench", broken).await.code(), "bands-sum");
+    assert_eq!(
+        launcher.post("/api/v1/bench", broken).await.code(),
+        "bands-sum"
+    );
     let mut dev = payload.clone();
     dev["ch"] = "dev".into();
     assert_eq!(launcher.post("/api/v1/bench", dev).await.code(), "channel");
     // Without a launcher token nothing is taken, even with a browser session.
-    assert_eq!(browser.post("/api/v1/bench", payload.clone()).await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        browser.post("/api/v1/bench", payload.clone()).await.status,
+        StatusCode::UNAUTHORIZED
+    );
 
     // Someone else's identical readings are refused.
     let mut other = verified(env, "10.0.9.2", "copycat", "copycat@example.com").await;
-    sqlx::query("UPDATE users SET created_at = now() - interval '8 days'").execute(&env.state.db).await.unwrap();
+    sqlx::query("UPDATE users SET created_at = now() - interval '8 days'")
+        .execute(&env.state.db)
+        .await
+        .unwrap();
     let (other_token, _) = launcher_tokens(env, &mut other, "10.0.9.2").await;
     let mut copycat = Client::new(env, "10.0.9.2");
     copycat.auth = Some(format!("Bearer {other_token}"));
-    assert_eq!(copycat.post("/api/v1/bench", payload.clone()).await.code(), "duplicate");
+    assert_eq!(
+        copycat.post("/api/v1/bench", payload.clone()).await.code(),
+        "duplicate"
+    );
     let mut own = payload.clone();
     own["fps"]["med"] = json!(own["fps"]["med"].as_f64().unwrap() + 0.1);
     let second = copycat.post("/api/v1/bench", own).await;
@@ -810,33 +1618,100 @@ async fn launcher_and_bench(env: &Env) {
     assert_eq!(build["version"], payload["bv"]);
     assert_eq!(build["buckets"][0]["n"], 2);
     assert!(!agg.body.to_string().contains("benchy"));
-    let etag = agg.headers.get("etag").unwrap().to_str().unwrap().to_owned();
-    let request = anyone.request(Method::GET, "/api/v1/bench/aggregate").header("if-none-match", etag).body(Body::empty()).unwrap();
+    let etag = agg
+        .headers
+        .get("etag")
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let request = anyone
+        .request(Method::GET, "/api/v1/bench/aggregate")
+        .header("if-none-match", etag)
+        .body(Body::empty())
+        .unwrap();
     assert_eq!(anyone.send(request).await.status, StatusCode::NOT_MODIFIED);
 
     // A player removes what they shared; revoking the refresh token signs the launcher out.
-    assert_eq!(launcher.get("/api/v1/bench/mine").await.body.as_array().unwrap().len(), 1);
-    assert_eq!(launcher.call(Method::DELETE, "/api/v1/bench/mine", None).await.body["removed"], 1);
-    assert_eq!(launcher.form("/api/v1/oauth/revoke", &[("token", &refresh), ("client_id", LAUNCHER)]).await.status, StatusCode::OK);
-    assert_eq!(launcher.get("/api/v1/launcher/me").await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        launcher
+            .get("/api/v1/bench/mine")
+            .await
+            .body
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        launcher
+            .call(Method::DELETE, "/api/v1/bench/mine", None)
+            .await
+            .body["removed"],
+        1
+    );
+    assert_eq!(
+        launcher
+            .form(
+                "/api/v1/oauth/revoke",
+                &[("token", &refresh), ("client_id", LAUNCHER)]
+            )
+            .await
+            .status,
+        StatusCode::OK
+    );
+    assert_eq!(
+        launcher.get("/api/v1/launcher/me").await.status,
+        StatusCode::UNAUTHORIZED
+    );
 
     // A refresh token used twice was copied: the grant ends for everyone holding it.
     let (token, refresh) = launcher_tokens(env, &mut browser, "10.0.9.1").await;
     let mut fresh = Client::new(env, "10.0.9.1");
-    let rotated = fresh.form("/api/v1/oauth/token", &[("grant_type", "refresh_token"), ("client_id", LAUNCHER), ("refresh_token", &refresh)]).await;
-    fresh.auth = Some(format!("Bearer {}", rotated.body["access_token"].as_str().unwrap()));
-    let replay = fresh.form("/api/v1/oauth/token", &[("grant_type", "refresh_token"), ("client_id", LAUNCHER), ("refresh_token", &refresh)]).await;
+    let rotated = fresh
+        .form(
+            "/api/v1/oauth/token",
+            &[
+                ("grant_type", "refresh_token"),
+                ("client_id", LAUNCHER),
+                ("refresh_token", &refresh),
+            ],
+        )
+        .await;
+    fresh.auth = Some(format!(
+        "Bearer {}",
+        rotated.body["access_token"].as_str().unwrap()
+    ));
+    let replay = fresh
+        .form(
+            "/api/v1/oauth/token",
+            &[
+                ("grant_type", "refresh_token"),
+                ("client_id", LAUNCHER),
+                ("refresh_token", &refresh),
+            ],
+        )
+        .await;
     assert_eq!(replay.body["error"], "invalid_grant");
-    assert_eq!(fresh.get("/api/v1/launcher/me").await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        fresh.get("/api/v1/launcher/me").await.status,
+        StatusCode::UNAUTHORIZED
+    );
     fresh.auth = Some(format!("Bearer {token}"));
-    assert_eq!(fresh.get("/api/v1/launcher/me").await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        fresh.get("/api/v1/launcher/me").await.status,
+        StatusCode::UNAUTHORIZED
+    );
 
     // Changing the password signs every launcher out.
     let r = other
         .post("/api/v1/account/password", json!({ "current_password": "a long enough password", "new_password": "another long password" }))
         .await;
     assert!(r.status.is_success(), "{}", r.body);
-    assert_eq!(copycat.get("/api/v1/launcher/me").await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        copycat.get("/api/v1/launcher/me").await.status,
+        StatusCode::UNAUTHORIZED
+    );
 }
 
 async fn upload_avatar(client: &mut Client<'_>, file: &[u8]) -> Answer {
@@ -849,7 +1724,10 @@ async fn upload_avatar(client: &mut Client<'_>, file: &[u8]) -> Answer {
     body.extend(format!("\r\n--{boundary}--\r\n").as_bytes());
     let request = client
         .request(Method::POST, "/api/v1/account/avatar")
-        .header("content-type", format!("multipart/form-data; boundary={boundary}"))
+        .header(
+            "content-type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
         .body(Body::from(body))
         .unwrap();
     client.send(request).await
@@ -857,59 +1735,111 @@ async fn upload_avatar(client: &mut Client<'_>, file: &[u8]) -> Answer {
 
 /// The raw answer to a GET with no session: (status, content type, body).
 async fn fetch(env: &Env, path: &str) -> (StatusCode, String, Vec<u8>) {
-    let request = Request::builder().uri(path).header("x-real-ip", "10.0.9.9").body(Body::empty()).unwrap();
+    let request = Request::builder()
+        .uri(path)
+        .header("x-real-ip", "10.0.9.9")
+        .body(Body::empty())
+        .unwrap();
     let response = env.app.clone().oneshot(request).await.unwrap();
     let status = response.status();
-    let kind = response.headers().get("content-type").map(|v| v.to_str().unwrap().to_owned()).unwrap_or_default();
-    (status, kind, response.into_body().collect().await.unwrap().to_bytes().to_vec())
+    let kind = response
+        .headers()
+        .get("content-type")
+        .map(|v| v.to_str().unwrap().to_owned())
+        .unwrap_or_default();
+    (
+        status,
+        kind,
+        response
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
 }
 
 async fn avatars(env: &Env) {
     let picture = |w: u32, h: u32| {
         let mut bytes = Vec::new();
         image::DynamicImage::new_rgb8(w, h)
-            .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Jpeg)
+            .write_to(
+                &mut std::io::Cursor::new(&mut bytes),
+                image::ImageFormat::Jpeg,
+            )
             .unwrap();
         bytes
     };
     // An unconfirmed email cannot upload one.
     let mut fresh = register(env, "10.0.9.1", "newface", "newface@example.com").await;
-    assert_ne!(upload_avatar(&mut fresh, &picture(64, 64)).await.status, StatusCode::OK);
+    assert_ne!(
+        upload_avatar(&mut fresh, &picture(64, 64)).await.status,
+        StatusCode::OK
+    );
 
     let mut user = verified(env, "10.0.9.2", "pictured", "pictured@example.com").await;
-    assert_eq!(user.get("/api/v1/auth/me").await.body["user"]["avatar_url"], Value::Null);
+    assert_eq!(
+        user.get("/api/v1/auth/me").await.body["user"]["avatar_url"],
+        Value::Null
+    );
     let bad = upload_avatar(&mut user, b"definitely not a picture").await;
     assert_eq!(bad.status, StatusCode::BAD_REQUEST, "{}", bad.body);
 
     let up = upload_avatar(&mut user, &picture(640, 480)).await;
     assert_eq!(up.status, StatusCode::OK, "{}", up.body);
     let first = up.body["avatar_url"].as_str().unwrap().to_owned();
-    assert_eq!(user.get("/api/v1/auth/me").await.body["user"]["avatar_url"], first.as_str());
+    assert_eq!(
+        user.get("/api/v1/auth/me").await.body["user"]["avatar_url"],
+        first.as_str()
+    );
     let (status, kind, png) = fetch(env, &first).await;
     assert_eq!((status, kind.as_str()), (StatusCode::OK, "image/png"));
     let shown = image::load_from_memory(&png).unwrap();
     assert_eq!((shown.width(), shown.height()), (256, 256));
 
     // A new picture gets a new address; the old one is gone.
-    let second = upload_avatar(&mut user, &picture(100, 300)).await.body["avatar_url"].as_str().unwrap().to_owned();
+    let second = upload_avatar(&mut user, &picture(100, 300)).await.body["avatar_url"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     assert_ne!(first, second);
     assert_eq!(fetch(env, &first).await.0, StatusCode::NOT_FOUND);
     assert_eq!(fetch(env, &second).await.0, StatusCode::OK);
-    assert!(!fetch(env, "/api/v1/public/avatars/not-a-user/0123456789abcdef").await.0.is_success());
+    assert!(
+        !fetch(env, "/api/v1/public/avatars/not-a-user/0123456789abcdef")
+            .await
+            .0
+            .is_success()
+    );
 
     // An admin can take it down; the owner can upload again and remove it themselves.
     let mut admin = verified(env, "10.0.9.3", "moderator", "moderator@example.com").await;
-    sqlx::query("UPDATE users SET roles = '{admin}' WHERE username = 'moderator'").execute(&env.state.db).await.unwrap();
+    sqlx::query("UPDATE users SET roles = '{admin}' WHERE username = 'moderator'")
+        .execute(&env.state.db)
+        .await
+        .unwrap();
     let listed = admin.get("/api/v1/admin/users?q=pictured").await;
     assert_eq!(listed.body[0]["avatar_url"], second.as_str());
     let uid = listed.body[0]["id"].as_str().unwrap().to_owned();
-    let r = admin.call(Method::PATCH, &format!("/api/v1/admin/users/{uid}"), Some(json!({ "remove_avatar": true }))).await;
+    let r = admin
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/admin/users/{uid}"),
+            Some(json!({ "remove_avatar": true })),
+        )
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
-    assert_eq!(user.get("/api/v1/auth/me").await.body["user"]["avatar_url"], Value::Null);
+    assert_eq!(
+        user.get("/api/v1/auth/me").await.body["user"]["avatar_url"],
+        Value::Null
+    );
     assert_eq!(fetch(env, &second).await.0, StatusCode::NOT_FOUND);
     let again = upload_avatar(&mut user, &picture(50, 50)).await;
     assert_eq!(again.status, StatusCode::OK, "{}", again.body);
-    let removed = user.call(Method::DELETE, "/api/v1/account/avatar", None).await;
+    let removed = user
+        .call(Method::DELETE, "/api/v1/account/avatar", None)
+        .await;
     assert_eq!(removed.status, StatusCode::OK, "{}", removed.body);
     assert_eq!(removed.body["avatar_url"], Value::Null);
 }
@@ -917,7 +1847,10 @@ async fn avatars(env: &Env) {
 fn jpeg(w: u32, h: u32) -> Vec<u8> {
     let mut bytes = Vec::new();
     image::DynamicImage::new_rgb8(w, h)
-        .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Jpeg)
+        .write_to(
+            &mut std::io::Cursor::new(&mut bytes),
+            image::ImageFormat::Jpeg,
+        )
         .unwrap();
     bytes
 }
@@ -931,25 +1864,43 @@ async fn put_picture(owner: &mut Client<'_>, server_id: &str, kind: &str, file: 
     body.extend(file);
     body.extend(format!("\r\n--{boundary}--\r\n").as_bytes());
     let request = owner
-        .request(Method::POST, &format!("/api/v1/servers/{server_id}/pictures/{kind}"))
-        .header("content-type", format!("multipart/form-data; boundary={boundary}"))
+        .request(
+            Method::POST,
+            &format!("/api/v1/servers/{server_id}/pictures/{kind}"),
+        )
+        .header(
+            "content-type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
         .body(Body::from(body))
         .unwrap();
     owner.send(request).await
 }
 
 /// A server with a license, started by its game server; answers (game client, instance, server id).
-async fn running_server<'a>(env: &'a Env, owner: &mut Client<'a>) -> (Client<'a>, uuid::Uuid, String) {
-    let r = owner.post("/api/v1/servers", json!({ "name": "My label" })).await;
+async fn running_server<'a>(
+    env: &'a Env,
+    owner: &mut Client<'a>,
+) -> (Client<'a>, uuid::Uuid, String) {
+    let r = owner
+        .post("/api/v1/servers", json!({ "name": "My label" }))
+        .await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
     let mut game = Client::new(env, "203.0.113.20");
-    game.auth = Some(format!("License {}", r.body["license_key"].as_str().unwrap()));
+    game.auth = Some(format!(
+        "License {}",
+        r.body["license_key"].as_str().unwrap()
+    ));
     let instance = uuid::Uuid::new_v4();
     let s = game
         .post("/api/v1/game/session", json!({ "instance_id": instance, "port": 46060, "hostname": "Leonida Free Roam", "max_players": 8 }))
         .await;
     assert_eq!(s.status, StatusCode::OK, "{}", s.body);
-    (game, instance, r.body["server"]["id"].as_str().unwrap().to_owned())
+    (
+        game,
+        instance,
+        r.body["server"]["id"].as_str().unwrap().to_owned(),
+    )
 }
 
 async fn server_pages(env: &Env) {
@@ -968,36 +1919,91 @@ async fn server_pages(env: &Env) {
     });
     let r = owner.call(Method::PATCH, &path, Some(page)).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
-    assert_eq!((r.body["region"].as_str(), r.body["details"][0]["label"].as_str()), (Some("DE"), Some("Discord")));
+    assert_eq!(
+        (
+            r.body["region"].as_str(),
+            r.body["details"][0]["label"].as_str()
+        ),
+        (Some("DE"), Some("Discord"))
+    );
 
     // Each picture is drawn again at its size; anything but a picture is refused, and only the
     // owner may change one.
-    assert_eq!(put_picture(&mut owner, &server_id, "icon", b"<svg onload=alert(1)>".to_vec()).await.status, StatusCode::BAD_REQUEST);
-    assert_eq!(put_picture(&mut owner, &server_id, "logo", icon.clone()).await.status, StatusCode::NOT_FOUND);
-    assert_eq!(put_picture(&mut owner, &server_id, "background", banner.clone()).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        put_picture(
+            &mut owner,
+            &server_id,
+            "icon",
+            b"<svg onload=alert(1)>".to_vec()
+        )
+        .await
+        .status,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        put_picture(&mut owner, &server_id, "logo", icon.clone())
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        put_picture(&mut owner, &server_id, "background", banner.clone())
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
     let mut stranger = verified(env, "10.0.10.2", "pagestranger", "pagestranger@example.com").await;
-    assert_eq!(put_picture(&mut stranger, &server_id, "icon", icon.clone()).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        put_picture(&mut stranger, &server_id, "icon", icon.clone())
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
     let r = put_picture(&mut owner, &server_id, "icon", icon.clone()).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     assert!(r.body["icon_url"].is_string());
-    assert_eq!(put_picture(&mut owner, &server_id, "banner", banner.clone()).await.status, StatusCode::OK);
+    assert_eq!(
+        put_picture(&mut owner, &server_id, "banner", banner.clone())
+            .await
+            .status,
+        StatusCode::OK
+    );
 
     // The list carries the icon only; the page carries everything, as plain text.
     let mut anyone = Client::new(env, "10.0.10.9");
-    game.post("/api/v1/game/heartbeat", json!({ "instance_id": instance, "players": 5, "max_players": 8 })).await;
+    game.post(
+        "/api/v1/game/heartbeat",
+        json!({ "instance_id": instance, "players": 5, "max_players": 8 }),
+    )
+    .await;
     let entry = anyone.get("/api/v1/public/servers").await.body["servers"][0].clone();
-    assert_eq!(entry["name"], "Leonida Free Roam", "the name the owner set, not sv_hostname");
+    assert_eq!(
+        entry["name"], "Leonida Free Roam",
+        "the name the owner set, not sv_hostname"
+    );
     assert!(entry.get("banner_url").is_none());
     assert_eq!(entry["region"], "DE", "the country, upper-case");
     let icon_url = entry["icon_url"].as_str().unwrap().to_owned();
     let (status, kind, png) = fetch(env, &icon_url).await;
     assert_eq!((status, kind.as_str()), (StatusCode::OK, "image/png"));
     assert_eq!(image::load_from_memory(&png).unwrap().width(), 192);
-    let p = anyone.get(&format!("/api/v1/public/servers/{server_id}/page")).await;
+    let p = anyone
+        .get(&format!("/api/v1/public/servers/{server_id}/page"))
+        .await;
     assert_eq!(p.status, StatusCode::OK, "{}", p.body);
-    assert_eq!((p.body["region"].as_str(), p.body["peak_24h"].as_i64(), p.body["players"].as_i64()), (Some("DE"), Some(5), Some(5)));
+    assert_eq!(
+        (
+            p.body["region"].as_str(),
+            p.body["peak_24h"].as_i64(),
+            p.body["players"].as_i64()
+        ),
+        (Some("DE"), Some(5), Some(5))
+    );
     assert_eq!(p.body["tags"], json!(["freeroam"]));
-    assert_eq!(p.body["details"][1]["value"], "<script>alert(1)</script>", "stored as text; the website escapes it");
+    assert_eq!(
+        p.body["details"][1]["value"], "<script>alert(1)</script>",
+        "stored as text; the website escapes it"
+    );
     let banner_url = p.body["banner_url"].as_str().unwrap().to_owned();
     let (status, kind, jpg) = fetch(env, &banner_url).await;
     assert_eq!((status, kind.as_str()), (StatusCode::OK, "image/jpeg"));
@@ -1005,32 +2011,70 @@ async fn server_pages(env: &Env) {
 
     // A server restart changes nothing of the page, whatever its server.cfg says.
     let restart = json!({ "instance_id": instance, "port": 46060, "hostname": "Other", "max_players": 8, "page": { "description": "from cfg", "pictures": {} } });
-    assert_eq!(game.post("/api/v1/game/session", restart).await.status, StatusCode::OK);
-    let p = anyone.get(&format!("/api/v1/public/servers/{server_id}/page")).await;
-    assert_eq!((p.body["name"].as_str(), p.body["description"].as_str()), (Some("Leonida Free Roam"), Some("Cruise Leonida with friends.")));
+    assert_eq!(
+        game.post("/api/v1/game/session", restart).await.status,
+        StatusCode::OK
+    );
+    let p = anyone
+        .get(&format!("/api/v1/public/servers/{server_id}/page"))
+        .await;
+    assert_eq!(
+        (p.body["name"].as_str(), p.body["description"].as_str()),
+        (
+            Some("Leonida Free Roam"),
+            Some("Cruise Leonida with friends.")
+        )
+    );
     assert_eq!(fetch(env, &banner_url).await.0, StatusCode::OK);
 
     // A replaced picture is gone; a removed one too.
     let r = put_picture(&mut owner, &server_id, "banner", jpeg(1200, 400)).await;
     assert_ne!(r.body["banner_url"].as_str(), Some(banner_url.as_str()));
     assert_eq!(fetch(env, &banner_url).await.0, StatusCode::NOT_FOUND);
-    let r = owner.call(Method::DELETE, &format!("{path}/pictures/banner"), None).await;
-    assert_eq!((r.status, r.body["banner_url"].clone()), (StatusCode::OK, Value::Null));
+    let r = owner
+        .call(Method::DELETE, &format!("{path}/pictures/banner"), None)
+        .await;
+    assert_eq!(
+        (r.status, r.body["banner_url"].clone()),
+        (StatusCode::OK, Value::Null)
+    );
     assert_eq!(fetch(env, &icon_url).await.0, StatusCode::OK);
 
     // Deceptive text and unknown countries are refused.
-    let r = owner.call(Method::PATCH, &path, Some(json!({ "description": "innocent\u{202e}txt.exe" }))).await;
+    let r = owner
+        .call(
+            Method::PATCH,
+            &path,
+            Some(json!({ "description": "innocent\u{202e}txt.exe" })),
+        )
+        .await;
     assert_eq!(r.code(), "invalid_description");
     for region in ["moon", "eu-west", "EU"] {
-        let r = owner.call(Method::PATCH, &path, Some(json!({ "region": region }))).await;
+        let r = owner
+            .call(Method::PATCH, &path, Some(json!({ "region": region })))
+            .await;
         assert_eq!(r.code(), "invalid_region", "{region}");
     }
-    let r = owner.call(Method::PATCH, &path, Some(json!({ "details": [{ "label": "", "value": "x" }] }))).await;
+    let r = owner
+        .call(
+            Method::PATCH,
+            &path,
+            Some(json!({ "details": [{ "label": "", "value": "x" }] })),
+        )
+        .await;
     assert_eq!(r.code(), "invalid_detail_label");
 
     // Unlisted: no page and no pictures.
-    owner.call(Method::PATCH, &path, Some(json!({ "listed": false }))).await;
-    assert_eq!(anyone.get(&format!("/api/v1/public/servers/{server_id}/page")).await.status, StatusCode::NOT_FOUND);
+    owner
+        .call(Method::PATCH, &path, Some(json!({ "listed": false })))
+        .await;
+    assert_eq!(
+        anyone
+            .get(&format!("/api/v1/public/servers/{server_id}/page"))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
     assert_eq!(fetch(env, &icon_url).await.0, StatusCode::NOT_FOUND);
 }
 
@@ -1038,24 +2082,67 @@ async fn friends_and_reports(env: &Env) {
     let mut ana = verified(env, "10.0.11.1", "ana", "ana@example.com").await;
     let mut ben = verified(env, "10.0.11.2", "ben", "ben@example.com").await;
     let mut cat = verified(env, "10.0.11.3", "cat", "cat@example.com").await;
-    let ben_id = ben.get("/api/v1/auth/me").await.body["user"]["id"].as_str().unwrap().to_owned();
-    let ana_id = ana.get("/api/v1/auth/me").await.body["user"]["id"].as_str().unwrap().to_owned();
+    let ben_id = ben.get("/api/v1/auth/me").await.body["user"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let ana_id = ana.get("/api/v1/auth/me").await.body["user"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     // A request, then acceptance.
-    assert_eq!(ana.post("/api/v1/friends/requests", json!({ "username": "nobody" })).await.code(), "unknown_player");
-    assert_eq!(ana.post("/api/v1/friends/requests", json!({ "username": "ana" })).await.code(), "self");
-    let r = ana.post("/api/v1/friends/requests", json!({ "username": "@Ben" })).await;
+    assert_eq!(
+        ana.post("/api/v1/friends/requests", json!({ "username": "nobody" }))
+            .await
+            .code(),
+        "unknown_player"
+    );
+    assert_eq!(
+        ana.post("/api/v1/friends/requests", json!({ "username": "ana" }))
+            .await
+            .code(),
+        "self"
+    );
+    let r = ana
+        .post("/api/v1/friends/requests", json!({ "username": "@Ben" }))
+        .await;
     assert_eq!(r.body["status"], "requested", "{}", r.body);
-    assert_eq!(ana.get("/api/v1/friends").await.body["outgoing"][0]["username"], "ben");
+    assert_eq!(
+        ana.get("/api/v1/friends").await.body["outgoing"][0]["username"],
+        "ben"
+    );
     let theirs = ben.get("/api/v1/friends").await;
     assert_eq!(theirs.body["incoming"][0]["username"], "ana");
-    assert_eq!(ben.post(&format!("/api/v1/friends/{ana_id}/accept"), json!({})).await.status, StatusCode::NO_CONTENT);
-    assert_eq!(ana.post("/api/v1/friends/requests", json!({ "username": "ben" })).await.code(), "already_friends");
+    assert_eq!(
+        ben.post(&format!("/api/v1/friends/{ana_id}/accept"), json!({}))
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        ana.post("/api/v1/friends/requests", json!({ "username": "ben" }))
+            .await
+            .code(),
+        "already_friends"
+    );
 
     // Two people asking each other become friends.
-    cat.post("/api/v1/friends/requests", json!({ "username": "ana" })).await;
-    assert_eq!(ana.post("/api/v1/friends/requests", json!({ "username": "cat" })).await.body["status"], "friends");
-    assert_eq!(ana.get("/api/v1/friends").await.body["friends"].as_array().unwrap().len(), 2);
+    cat.post("/api/v1/friends/requests", json!({ "username": "ana" }))
+        .await;
+    assert_eq!(
+        ana.post("/api/v1/friends/requests", json!({ "username": "cat" }))
+            .await
+            .body["status"],
+        "friends"
+    );
+    assert_eq!(
+        ana.get("/api/v1/friends").await.body["friends"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
 
     // Ben plays on a listed server: Ana sees which one.
     let mut owner = verified(env, "10.0.11.4", "hoster", "hoster@example.com").await;
@@ -1066,41 +2153,156 @@ async fn friends_and_reports(env: &Env) {
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     let list = ana.get("/api/v1/friends").await.body;
     let first = &list["friends"][0];
-    assert_eq!((first["username"].as_str(), first["playing"].as_bool()), (Some("ben"), Some(true)), "playing friends first");
-    assert_eq!((first["server"]["id"].as_str(), first["server"]["name"].as_str()), (Some(server_id.as_str()), Some("My label")));
+    assert_eq!(
+        (first["username"].as_str(), first["playing"].as_bool()),
+        (Some("ben"), Some(true)),
+        "playing friends first"
+    );
+    assert_eq!(
+        (
+            first["server"]["id"].as_str(),
+            first["server"]["name"].as_str()
+        ),
+        (Some(server_id.as_str()), Some("My label"))
+    );
     assert_eq!(list["friends"][1]["server"], Value::Null);
     // Unlisted: playing, but where stays private. Leaving clears it.
-    owner.call(Method::PATCH, &format!("/api/v1/servers/{server_id}"), Some(json!({ "listed": false }))).await;
+    owner
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/servers/{server_id}"),
+            Some(json!({ "listed": false })),
+        )
+        .await;
     let first = ana.get("/api/v1/friends").await.body["friends"][0].clone();
-    assert_eq!((first["playing"].as_bool(), first["server"].clone()), (Some(true), Value::Null));
-    game.post("/api/v1/game/heartbeat", json!({ "instance_id": instance, "players": 0, "max_players": 8, "accounts": [] })).await;
-    assert_eq!(ana.get("/api/v1/friends").await.body["friends"][0]["playing"], false);
+    assert_eq!(
+        (first["playing"].as_bool(), first["server"].clone()),
+        (Some(true), Value::Null)
+    );
+    game.post(
+        "/api/v1/game/heartbeat",
+        json!({ "instance_id": instance, "players": 0, "max_players": 8, "accounts": [] }),
+    )
+    .await;
+    assert_eq!(
+        ana.get("/api/v1/friends").await.body["friends"][0]["playing"],
+        false
+    );
 
     // Removing, then blocking: no requests either way until unblocked.
-    assert_eq!(ana.call(Method::DELETE, &format!("/api/v1/friends/{ben_id}"), None).await.status, StatusCode::NO_CONTENT);
-    assert_eq!(ana.call(Method::PUT, &format!("/api/v1/friends/{ben_id}/block"), None).await.status, StatusCode::NO_CONTENT);
-    assert_eq!(ben.post("/api/v1/friends/requests", json!({ "username": "ana" })).await.code(), "cannot_add");
-    assert_eq!(ana.post("/api/v1/friends/requests", json!({ "username": "ben" })).await.code(), "blocked");
-    assert_eq!(ana.get("/api/v1/friends").await.body["blocked"][0]["username"], "ben");
-    ana.call(Method::DELETE, &format!("/api/v1/friends/{ben_id}/block"), None).await;
-    assert_eq!(ana.post("/api/v1/friends/requests", json!({ "username": "ben" })).await.body["status"], "requested");
+    assert_eq!(
+        ana.call(Method::DELETE, &format!("/api/v1/friends/{ben_id}"), None)
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        ana.call(
+            Method::PUT,
+            &format!("/api/v1/friends/{ben_id}/block"),
+            None
+        )
+        .await
+        .status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        ben.post("/api/v1/friends/requests", json!({ "username": "ana" }))
+            .await
+            .code(),
+        "cannot_add"
+    );
+    assert_eq!(
+        ana.post("/api/v1/friends/requests", json!({ "username": "ben" }))
+            .await
+            .code(),
+        "blocked"
+    );
+    assert_eq!(
+        ana.get("/api/v1/friends").await.body["blocked"][0]["username"],
+        "ben"
+    );
+    ana.call(
+        Method::DELETE,
+        &format!("/api/v1/friends/{ben_id}/block"),
+        None,
+    )
+    .await;
+    assert_eq!(
+        ana.post("/api/v1/friends/requests", json!({ "username": "ben" }))
+            .await
+            .body["status"],
+        "requested"
+    );
 
     // Reports reach staff, once per open report.
     let report = json!({ "kind": "player", "target": ben_id, "reason": "cheating", "details": "Flying cars." });
-    assert_eq!(ana.post("/api/v1/reports", report.clone()).await.status, StatusCode::ACCEPTED);
-    assert_eq!(ana.post("/api/v1/reports", report).await.status, StatusCode::ACCEPTED);
-    let r = ana.post("/api/v1/reports", json!({ "kind": "player", "target": ben_id, "reason": "made_up" })).await;
+    assert_eq!(
+        ana.post("/api/v1/reports", report.clone()).await.status,
+        StatusCode::ACCEPTED
+    );
+    assert_eq!(
+        ana.post("/api/v1/reports", report).await.status,
+        StatusCode::ACCEPTED
+    );
+    let r = ana
+        .post(
+            "/api/v1/reports",
+            json!({ "kind": "player", "target": ben_id, "reason": "made_up" }),
+        )
+        .await;
     assert_eq!(r.code(), "invalid_reason");
-    owner.call(Method::PATCH, &format!("/api/v1/servers/{server_id}"), Some(json!({ "listed": true }))).await;
-    let r = cat.post("/api/v1/reports", json!({ "kind": "server", "target": server_id, "reason": "scam" })).await;
+    owner
+        .call(
+            Method::PATCH,
+            &format!("/api/v1/servers/{server_id}"),
+            Some(json!({ "listed": true })),
+        )
+        .await;
+    let r = cat
+        .post(
+            "/api/v1/reports",
+            json!({ "kind": "server", "target": server_id, "reason": "scam" }),
+        )
+        .await;
     assert_eq!(r.status, StatusCode::ACCEPTED, "{}", r.body);
-    assert_eq!(cat.get("/api/v1/reports/staff").await.status, StatusCode::FORBIDDEN);
-    sqlx::query("UPDATE users SET roles = '{support}' WHERE username = 'cat'").execute(&env.state.db).await.unwrap();
+    assert_eq!(
+        cat.get("/api/v1/reports/staff").await.status,
+        StatusCode::FORBIDDEN
+    );
+    sqlx::query("UPDATE users SET roles = '{support}' WHERE username = 'cat'")
+        .execute(&env.state.db)
+        .await
+        .unwrap();
     let queue = cat.get("/api/v1/reports/staff").await.body;
     assert_eq!(queue.as_array().unwrap().len(), 2, "{queue}");
-    assert_eq!((queue[1]["kind"].as_str(), queue[1]["target_name"].as_str()), (Some("player"), Some("ben")));
+    assert_eq!(
+        (queue[1]["kind"].as_str(), queue[1]["target_name"].as_str()),
+        (Some("player"), Some("ben"))
+    );
     let id = queue[0]["id"].as_str().unwrap();
-    assert_eq!(cat.post(&format!("/api/v1/reports/{id}/close"), json!({})).await.status, StatusCode::NO_CONTENT);
-    assert_eq!(cat.get("/api/v1/reports/staff").await.body.as_array().unwrap().len(), 1);
-    assert_eq!(cat.get("/api/v1/reports/staff?closed=true").await.body.as_array().unwrap().len(), 1);
+    assert_eq!(
+        cat.post(&format!("/api/v1/reports/{id}/close"), json!({}))
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        cat.get("/api/v1/reports/staff")
+            .await
+            .body
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        cat.get("/api/v1/reports/staff?closed=true")
+            .await
+            .body
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
 }

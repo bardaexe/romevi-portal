@@ -13,9 +13,9 @@
 use std::time::Duration;
 
 use axum::extract::{FromRequestParts, Path, Query, State};
+use axum::http::StatusCode;
 use axum::http::header::{self, HeaderValue};
 use axum::http::request::Parts;
-use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get};
 use axum::{Json, Router};
@@ -24,8 +24,8 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::crypto;
-use crate::error::{is_unique, ApiError, ApiResult};
-use crate::session::{role, MaybeAuth, User};
+use crate::error::{ApiError, ApiResult, is_unique};
+use crate::session::{MaybeAuth, User, role};
 use crate::state::AppState;
 
 pub fn routes() -> Router<AppState> {
@@ -67,7 +67,10 @@ struct Viewer(Option<User>);
 impl FromRequestParts<AppState> for Viewer {
     type Rejection = ApiError;
 
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
         if let MaybeAuth(Some(user)) = MaybeAuth::from_request_parts(parts, state).await? {
             return Ok(Viewer(Some(user)));
         }
@@ -85,7 +88,10 @@ impl FromRequestParts<AppState> for Viewer {
 
 fn channels_for(user: &Viewer) -> Vec<&'static str> {
     let developer = user.0.as_ref().is_some_and(|u| u.has_role(role::DEVELOPER));
-    CHANNELS.into_iter().filter(|c| *c != "dev" || developer).collect()
+    CHANNELS
+        .into_iter()
+        .filter(|c| *c != "dev" || developer)
+        .collect()
 }
 
 /// The newest release of each product on each channel and system the caller may see.
@@ -109,7 +115,11 @@ struct HistoryQuery {
     platform: Option<String>,
 }
 
-async fn history(State(state): State<AppState>, user: Viewer, Query(q): Query<HistoryQuery>) -> ApiResult<Json<Vec<Release>>> {
+async fn history(
+    State(state): State<AppState>,
+    user: Viewer,
+    Query(q): Query<HistoryQuery>,
+) -> ApiResult<Json<Vec<Release>>> {
     if !channels_for(&user).contains(&q.channel.as_str()) {
         return Err(ApiError::NotFound);
     }
@@ -128,12 +138,14 @@ async fn history(State(state): State<AppState>, user: Viewer, Query(q): Query<Hi
 
 async fn visible(state: &AppState, user: &Viewer, id: Uuid) -> ApiResult<(String, String)> {
     let channels = channels_for(user);
-    sqlx::query_as::<_, (String, String)>("SELECT storage_key, file_name FROM releases WHERE id = $1 AND channel = ANY($2)")
-        .bind(id)
-        .bind(&channels)
-        .fetch_optional(&state.db)
-        .await?
-        .ok_or(ApiError::NotFound)
+    sqlx::query_as::<_, (String, String)>(
+        "SELECT storage_key, file_name FROM releases WHERE id = $1 AND channel = ANY($2)",
+    )
+    .bind(id)
+    .bind(&channels)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(ApiError::NotFound)
 }
 
 #[derive(Serialize)]
@@ -141,9 +153,17 @@ struct Link {
     url: String,
 }
 
-async fn link(State(state): State<AppState>, user: Viewer, Path(id): Path<Uuid>) -> ApiResult<Json<Link>> {
+async fn link(
+    State(state): State<AppState>,
+    user: Viewer,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<Link>> {
     let (key, _) = visible(&state, &user, id).await?;
-    let url = match state.storage.signed_get(&key, Duration::from_secs(600)).await? {
+    let url = match state
+        .storage
+        .signed_get(&key, Duration::from_secs(600))
+        .await?
+    {
         Some(url) => url,
         None => format!("/api/v1/downloads/{id}/file"),
     };
@@ -151,14 +171,27 @@ async fn link(State(state): State<AppState>, user: Viewer, Path(id): Path<Uuid>)
 }
 
 /// The file through the API, when storage cannot sign URLs (development).
-async fn file(State(state): State<AppState>, user: Viewer, Path(id): Path<Uuid>) -> ApiResult<Response> {
+async fn file(
+    State(state): State<AppState>,
+    user: Viewer,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Response> {
     let (key, file_name) = visible(&state, &user, id).await?;
     let bytes = state.storage.get(&key).await?;
-    let disposition = format!("attachment; filename=\"{}\"", file_name.replace(['"', '\\', '\r', '\n'], "_"));
+    let disposition = format!(
+        "attachment; filename=\"{}\"",
+        file_name.replace(['"', '\\', '\r', '\n'], "_")
+    );
     Ok((
         [
-            (header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream")),
-            (header::CONTENT_DISPOSITION, HeaderValue::from_str(&disposition).map_err(anyhow::Error::from)?),
+            (
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("application/octet-stream"),
+            ),
+            (
+                header::CONTENT_DISPOSITION,
+                HeaderValue::from_str(&disposition).map_err(anyhow::Error::from)?,
+            ),
         ],
         bytes,
     )
@@ -171,15 +204,25 @@ struct ReleaseTool;
 impl FromRequestParts<AppState> for ReleaseTool {
     type Rejection = ApiError;
 
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
-        let expected = state.config.release_token.as_ref().ok_or(ApiError::Unavailable("release registration"))?;
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        let expected = state
+            .config
+            .release_token
+            .as_ref()
+            .ok_or(ApiError::Unavailable("release registration"))?;
         let given = parts
             .headers
             .get(header::AUTHORIZATION)
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.strip_prefix("Bearer "))
             .unwrap_or_default();
-        if crypto::same(&crypto::sha256(given.as_bytes()), &crypto::sha256(expected.as_bytes())) {
+        if crypto::same(
+            &crypto::sha256(given.as_bytes()),
+            &crypto::sha256(expected.as_bytes()),
+        ) {
             Ok(ReleaseTool)
         } else {
             Err(ApiError::Unauthorized)
@@ -209,11 +252,16 @@ fn segment(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 128
         && !value.starts_with('.')
-        && value.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-+".contains(&b))
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-+".contains(&b))
 }
 
 fn check_kind(product: &str, channel: &str, platform: &str) -> ApiResult<()> {
-    if !PRODUCTS.contains(&product) || !CHANNELS.contains(&channel) || !PLATFORMS.contains(&platform) {
+    if !PRODUCTS.contains(&product)
+        || !CHANNELS.contains(&channel)
+        || !PLATFORMS.contains(&platform)
+    {
         return Err(ApiError::bad(
             "invalid_release",
             "product is launcher, build, client or server; channel is release, beta, alpha or dev; platform is windows, linux, macos or any",
@@ -224,21 +272,36 @@ fn check_kind(product: &str, channel: &str, platform: &str) -> ApiResult<()> {
 
 /// Where a release's file goes, and a link to put it there. A key already holding a file is
 /// refused: a published file never changes under its checksum.
-async fn upload_link(State(state): State<AppState>, _: ReleaseTool, Json(body): Json<NewUpload>) -> ApiResult<Json<UploadLink>> {
+async fn upload_link(
+    State(state): State<AppState>,
+    _: ReleaseTool,
+    Json(body): Json<NewUpload>,
+) -> ApiResult<Json<UploadLink>> {
     check_kind(&body.product, &body.channel, &body.platform)?;
     let (version, file_name) = (body.version.trim(), body.file_name.trim());
     if !segment(version) || !segment(file_name) {
-        return Err(ApiError::bad("invalid_release", "version and file_name are letters, digits and . _ - +"));
+        return Err(ApiError::bad(
+            "invalid_release",
+            "version and file_name are letters, digits and . _ - +",
+        ));
     }
-    let storage_key = format!("releases/{}/{}/{}/{version}/{file_name}", body.product, body.channel, body.platform);
+    let storage_key = format!(
+        "releases/{}/{}/{}/{version}/{file_name}",
+        body.product, body.channel, body.platform
+    );
     if state.storage.exists(&storage_key).await? {
-        return Err(ApiError::conflict("release_exists", "a file is already uploaded for that release"));
+        return Err(ApiError::conflict(
+            "release_exists",
+            "a file is already uploaded for that release",
+        ));
     }
     let url = state
         .storage
         .signed_put(&storage_key, Duration::from_secs(3600))
         .await?
-        .ok_or(ApiError::Unavailable("upload links (storage cannot sign URLs)"))?;
+        .ok_or(ApiError::Unavailable(
+            "upload links (storage cannot sign URLs)",
+        ))?;
     Ok(Json(UploadLink { storage_key, url }))
 }
 
@@ -262,11 +325,29 @@ fn any_platform() -> String {
     "any".into()
 }
 
-async fn register(State(state): State<AppState>, _: ReleaseTool, Json(body): Json<NewRelease>) -> ApiResult<(StatusCode, Json<Release>)> {
+async fn register(
+    State(state): State<AppState>,
+    _: ReleaseTool,
+    Json(body): Json<NewRelease>,
+) -> ApiResult<(StatusCode, Json<Release>)> {
     check_kind(&body.product, &body.channel, &body.platform)?;
-    let sha = hex::decode(body.sha256.trim()).ok().filter(|b| b.len() == 32).ok_or(ApiError::bad("invalid_release", "sha256 must be 64 hex digits"))?;
-    if !state.storage.exists(&body.storage_key).await.unwrap_or(false) {
-        return Err(ApiError::bad("missing_file", "upload the file to storage_key first"));
+    let sha = hex::decode(body.sha256.trim())
+        .ok()
+        .filter(|b| b.len() == 32)
+        .ok_or(ApiError::bad(
+            "invalid_release",
+            "sha256 must be 64 hex digits",
+        ))?;
+    if !state
+        .storage
+        .exists(&body.storage_key)
+        .await
+        .unwrap_or(false)
+    {
+        return Err(ApiError::bad(
+            "missing_file",
+            "upload the file to storage_key first",
+        ));
     }
     let id = Uuid::now_v7();
     sqlx::query(
@@ -292,7 +373,10 @@ async fn register(State(state): State<AppState>, _: ReleaseTool, Json(body): Jso
             e.into()
         }
     })?;
-    let release = sqlx::query_as::<_, Release>(&format!("{SELECT} WHERE id = $1")).bind(id).fetch_one(&state.db).await?;
+    let release = sqlx::query_as::<_, Release>(&format!("{SELECT} WHERE id = $1"))
+        .bind(id)
+        .fetch_one(&state.db)
+        .await?;
     Ok((StatusCode::CREATED, Json(release)))
 }
 
@@ -302,17 +386,38 @@ struct EditRelease {
 }
 
 /// Replaces a release's notes (written by CI, corrected afterwards).
-async fn edit(State(state): State<AppState>, _: ReleaseTool, Path(id): Path<Uuid>, Json(body): Json<EditRelease>) -> ApiResult<Json<Release>> {
-    let changed = sqlx::query("UPDATE releases SET notes = $2 WHERE id = $1").bind(id).bind(&body.notes).execute(&state.db).await?.rows_affected();
+async fn edit(
+    State(state): State<AppState>,
+    _: ReleaseTool,
+    Path(id): Path<Uuid>,
+    Json(body): Json<EditRelease>,
+) -> ApiResult<Json<Release>> {
+    let changed = sqlx::query("UPDATE releases SET notes = $2 WHERE id = $1")
+        .bind(id)
+        .bind(&body.notes)
+        .execute(&state.db)
+        .await?
+        .rows_affected();
     if changed == 0 {
         return Err(ApiError::NotFound);
     }
-    let release = sqlx::query_as::<_, Release>(&format!("{SELECT} WHERE id = $1")).bind(id).fetch_one(&state.db).await?;
+    let release = sqlx::query_as::<_, Release>(&format!("{SELECT} WHERE id = $1"))
+        .bind(id)
+        .fetch_one(&state.db)
+        .await?;
     Ok(Json(release))
 }
 
-async fn unregister(State(state): State<AppState>, _: ReleaseTool, Path(id): Path<Uuid>) -> ApiResult<StatusCode> {
-    let gone = sqlx::query("DELETE FROM releases WHERE id = $1").bind(id).execute(&state.db).await?.rows_affected();
+async fn unregister(
+    State(state): State<AppState>,
+    _: ReleaseTool,
+    Path(id): Path<Uuid>,
+) -> ApiResult<StatusCode> {
+    let gone = sqlx::query("DELETE FROM releases WHERE id = $1")
+        .bind(id)
+        .execute(&state.db)
+        .await?
+        .rows_affected();
     if gone == 0 {
         return Err(ApiError::NotFound);
     }

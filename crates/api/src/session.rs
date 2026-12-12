@@ -68,7 +68,9 @@ impl User {
         if self.has_role(role) {
             Ok(())
         } else {
-            Err(ApiError::Forbidden("your account does not have access to this"))
+            Err(ApiError::Forbidden(
+                "your account does not have access to this",
+            ))
         }
     }
 }
@@ -118,15 +120,24 @@ async fn load(parts: &Parts, state: &AppState) -> ApiResult<Option<User>> {
 impl FromRequestParts<AppState> for Auth {
     type Rejection = ApiError;
 
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
-        load(parts, state).await?.map(Auth).ok_or(ApiError::Unauthorized)
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        load(parts, state)
+            .await?
+            .map(Auth)
+            .ok_or(ApiError::Unauthorized)
     }
 }
 
 impl FromRequestParts<AppState> for MaybeAuth {
     type Rejection = ApiError;
 
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
         Ok(MaybeAuth(load(parts, state).await?))
     }
 }
@@ -155,7 +166,10 @@ pub async fn start(
     Ok(http::set_cookie(COOKIE, &token, lifetime.as_secs()))
 }
 
-pub fn with_cookie(mut response: axum::response::Response, cookie: HeaderValue) -> axum::response::Response {
+pub fn with_cookie(
+    mut response: axum::response::Response,
+    cookie: HeaderValue,
+) -> axum::response::Response {
     response.headers_mut().append(header::SET_COOKIE, cookie);
     response
 }
@@ -167,13 +181,15 @@ pub async fn audit(
     action: &str,
     detail: serde_json::Value,
 ) {
-    let result = sqlx::query("INSERT INTO audit_log (user_id, ip, action, detail) VALUES ($1, $2::inet, $3, $4)")
-        .bind(user_id)
-        .bind(ip.map(|i| i.0.to_string()))
-        .bind(action)
-        .bind(detail)
-        .execute(&state.db)
-        .await;
+    let result = sqlx::query(
+        "INSERT INTO audit_log (user_id, ip, action, detail) VALUES ($1, $2::inet, $3, $4)",
+    )
+    .bind(user_id)
+    .bind(ip.map(|i| i.0.to_string()))
+    .bind(action)
+    .bind(detail)
+    .execute(&state.db)
+    .await;
     if let Err(error) = result {
         tracing::error!(%error, action, "audit log write failed");
     }

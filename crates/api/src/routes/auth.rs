@@ -11,11 +11,11 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use crate::crypto;
-use crate::error::{is_unique, ApiError, ApiResult};
+use crate::error::{ApiError, ApiResult, is_unique};
 use crate::http::{self, ClientIp};
 use crate::limits::check;
 use crate::mail::{self, Mail};
-use crate::session::{self, Auth, MaybeAuth, User, USER_COLUMNS};
+use crate::session::{self, Auth, MaybeAuth, USER_COLUMNS, User};
 use crate::state::AppState;
 use crate::validate;
 
@@ -89,10 +89,20 @@ async fn register(
         .map_err(taken)?;
     state.names.add(Some(&username), Some(&email));
     send_verification(&state, id, &email).await?;
-    session::audit(&state, Some(id), Some(ip), "account.created", json!({ "method": "password" })).await;
+    session::audit(
+        &state,
+        Some(id),
+        Some(ip),
+        "account.created",
+        json!({ "method": "password" }),
+    )
+    .await;
     let cookie = session::start(&state, id, ip, &headers).await?;
     let user = user_by_id(&state, id).await?;
-    Ok(session::with_cookie((StatusCode::CREATED, Json(Me { user: Some(user) })).into_response(), cookie))
+    Ok(session::with_cookie(
+        (StatusCode::CREATED, Json(Me { user: Some(user) })).into_response(),
+        cookie,
+    ))
 }
 
 #[derive(Deserialize)]
@@ -111,7 +121,10 @@ async fn login(
     check(&state.limits.auth, &ip.0)?;
     let login = body.login.trim().to_lowercase();
     if login.is_empty() || login.len() > 254 || body.password.len() > 1024 {
-        return Err(ApiError::denied("invalid_credentials", "wrong username, email or password"));
+        return Err(ApiError::denied(
+            "invalid_credentials",
+            "wrong username, email or password",
+        ));
     }
     check(&state.limits.login_account, &login)?;
     let row: Option<(Uuid, Option<String>, bool)> = sqlx::query_as(
@@ -128,15 +141,30 @@ async fn login(
     let ok = crypto::verify_password(body.password, hash).await?;
     let (Some(id), true) = (id, ok) else {
         session::audit(&state, id, Some(ip), "login.failed", json!({})).await;
-        return Err(ApiError::denied("invalid_credentials", "wrong username, email or password"));
+        return Err(ApiError::denied(
+            "invalid_credentials",
+            "wrong username, email or password",
+        ));
     };
     if disabled {
-        return Err(ApiError::Forbidden("this account is disabled; contact support"));
+        return Err(ApiError::Forbidden(
+            "this account is disabled; contact support",
+        ));
     }
     let cookie = session::start(&state, id, ip, &headers).await?;
-    session::audit(&state, Some(id), Some(ip), "login", json!({ "method": "password" })).await;
+    session::audit(
+        &state,
+        Some(id),
+        Some(ip),
+        "login",
+        json!({ "method": "password" }),
+    )
+    .await;
     let user = user_by_id(&state, id).await?;
-    Ok(session::with_cookie(Json(Me { user: Some(user) }).into_response(), cookie))
+    Ok(session::with_cookie(
+        Json(Me { user: Some(user) }).into_response(),
+        cookie,
+    ))
 }
 
 async fn logout(State(state): State<AppState>, MaybeAuth(user): MaybeAuth) -> ApiResult<Response> {
@@ -146,7 +174,10 @@ async fn logout(State(state): State<AppState>, MaybeAuth(user): MaybeAuth) -> Ap
             .execute(&state.db)
             .await?;
     }
-    Ok(session::with_cookie(StatusCode::NO_CONTENT.into_response(), http::clear_cookie(session::COOKIE)))
+    Ok(session::with_cookie(
+        StatusCode::NO_CONTENT.into_response(),
+        http::clear_cookie(session::COOKIE),
+    ))
 }
 
 async fn me(MaybeAuth(user): MaybeAuth) -> Json<Me> {
@@ -175,14 +206,19 @@ async fn availability(
     Query(q): Query<AvailabilityQuery>,
 ) -> ApiResult<Json<Availability>> {
     check(&state.limits.availability, &ip.0)?;
-    let mut out = Availability { username: None, email: None };
+    let mut out = Availability {
+        username: None,
+        email: None,
+    };
     if let Some(u) = q.username {
         let u = validate::username(&u)?;
         out.username = Some(if state.names.may_have_username(&u) {
-            !sqlx::query_scalar::<_, bool>("SELECT EXISTS (SELECT 1 FROM users WHERE username = $1)")
-                .bind(&u)
-                .fetch_one(&state.db)
-                .await?
+            !sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS (SELECT 1 FROM users WHERE username = $1)",
+            )
+            .bind(&u)
+            .fetch_one(&state.db)
+            .await?
         } else {
             true
         });
@@ -217,8 +253,13 @@ pub async fn send_verification(state: &AppState, user_id: Uuid, email: &str) -> 
     .bind(email)
     .execute(&state.db)
     .await?;
-    let (subject, body) = mail::verify_email(&state.config.link(&format!("/verify-email?token={token}")));
-    state.mailer.send(Mail { to: email.to_owned(), subject, body });
+    let (subject, body) =
+        mail::verify_email(&state.config.link(&format!("/verify-email?token={token}")));
+    state.mailer.send(Mail {
+        to: email.to_owned(),
+        subject,
+        body,
+    });
     Ok(())
 }
 
@@ -227,7 +268,11 @@ struct TokenBody {
     token: String,
 }
 
-async fn verify_email(State(state): State<AppState>, ip: ClientIp, Json(body): Json<TokenBody>) -> ApiResult<StatusCode> {
+async fn verify_email(
+    State(state): State<AppState>,
+    ip: ClientIp,
+    Json(body): Json<TokenBody>,
+) -> ApiResult<StatusCode> {
     check(&state.limits.auth, &ip.0)?;
     let hash = crypto::sha256(body.token.trim().as_bytes());
     let mut tx = state.db.begin().await?;
@@ -239,7 +284,10 @@ async fn verify_email(State(state): State<AppState>, ip: ClientIp, Json(body): J
     .fetch_optional(&mut *tx)
     .await?;
     let Some((user_id, email)) = row else {
-        return Err(ApiError::bad("invalid_token", "this link is invalid or expired; ask for a new one"));
+        return Err(ApiError::bad(
+            "invalid_token",
+            "this link is invalid or expired; ask for a new one",
+        ));
     };
     // Only if the account still has that address.
     let changed = sqlx::query("UPDATE users SET email_verified_at = now(), updated_at = now() WHERE id = $1 AND email = $2")
@@ -249,19 +297,31 @@ async fn verify_email(State(state): State<AppState>, ip: ClientIp, Json(body): J
         .await?
         .rows_affected();
     if changed == 0 {
-        return Err(ApiError::bad("invalid_token", "this link is for an address the account no longer uses"));
+        return Err(ApiError::bad(
+            "invalid_token",
+            "this link is for an address the account no longer uses",
+        ));
     }
     tx.commit().await?;
     session::audit(&state, Some(user_id), Some(ip), "email.verified", json!({})).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn resend_verification(State(state): State<AppState>, Auth(user): Auth) -> ApiResult<StatusCode> {
+async fn resend_verification(
+    State(state): State<AppState>,
+    Auth(user): Auth,
+) -> ApiResult<StatusCode> {
     let Some(email) = &user.email else {
-        return Err(ApiError::bad("no_email", "add an email to your account first"));
+        return Err(ApiError::bad(
+            "no_email",
+            "add an email to your account first",
+        ));
     };
     if user.email_verified_at.is_some() {
-        return Err(ApiError::conflict("already_verified", "this email is already confirmed"));
+        return Err(ApiError::conflict(
+            "already_verified",
+            "this email is already confirmed",
+        ));
     }
     send_verification(&state, user.id, email).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -273,7 +333,11 @@ struct Forgot {
 }
 
 /// Always answers 204, so it cannot tell anyone whether an account exists.
-async fn forgot_password(State(state): State<AppState>, ip: ClientIp, Json(body): Json<Forgot>) -> ApiResult<StatusCode> {
+async fn forgot_password(
+    State(state): State<AppState>,
+    ip: ClientIp,
+    Json(body): Json<Forgot>,
+) -> ApiResult<StatusCode> {
     check(&state.limits.auth, &ip.0)?;
     let Ok(email) = validate::email(&body.email) else {
         return Ok(StatusCode::NO_CONTENT);
@@ -281,10 +345,11 @@ async fn forgot_password(State(state): State<AppState>, ip: ClientIp, Json(body)
     if check(&state.limits.email_sends, &email).is_err() {
         return Ok(StatusCode::NO_CONTENT);
     }
-    let user: Option<Uuid> = sqlx::query_scalar("SELECT id FROM users WHERE email = $1 AND disabled_at IS NULL")
-        .bind(&email)
-        .fetch_optional(&state.db)
-        .await?;
+    let user: Option<Uuid> =
+        sqlx::query_scalar("SELECT id FROM users WHERE email = $1 AND disabled_at IS NULL")
+            .bind(&email)
+            .fetch_optional(&state.db)
+            .await?;
     if let Some(user_id) = user {
         let (token, hash) = crypto::token("");
         sqlx::query(
@@ -296,9 +361,21 @@ async fn forgot_password(State(state): State<AppState>, ip: ClientIp, Json(body)
         .bind(&email)
         .execute(&state.db)
         .await?;
-        let (subject, body) = mail::reset_password(&state.config.link(&format!("/reset-password?token={token}")));
-        state.mailer.send(Mail { to: email, subject, body });
-        session::audit(&state, Some(user_id), Some(ip), "password.reset_requested", json!({})).await;
+        let (subject, body) =
+            mail::reset_password(&state.config.link(&format!("/reset-password?token={token}")));
+        state.mailer.send(Mail {
+            to: email,
+            subject,
+            body,
+        });
+        session::audit(
+            &state,
+            Some(user_id),
+            Some(ip),
+            "password.reset_requested",
+            json!({}),
+        )
+        .await;
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -311,7 +388,11 @@ struct Reset {
 
 /// Sets a new password from an emailed link, ends every session, and confirms the email (the
 /// link proved the person reads it).
-async fn reset_password(State(state): State<AppState>, ip: ClientIp, Json(body): Json<Reset>) -> ApiResult<StatusCode> {
+async fn reset_password(
+    State(state): State<AppState>,
+    ip: ClientIp,
+    Json(body): Json<Reset>,
+) -> ApiResult<StatusCode> {
     check(&state.limits.auth, &ip.0)?;
     let hash = crypto::sha256(body.token.trim().as_bytes());
     let mut tx = state.db.begin().await?;
@@ -324,7 +405,10 @@ async fn reset_password(State(state): State<AppState>, ip: ClientIp, Json(body):
     .fetch_optional(&mut *tx)
     .await?;
     let Some((user_id, email, username)) = row else {
-        return Err(ApiError::bad("invalid_token", "this link is invalid or expired; ask for a new one"));
+        return Err(ApiError::bad(
+            "invalid_token",
+            "this link is invalid or expired; ask for a new one",
+        ));
     };
     validate::password(&body.password, &username)?;
     let password_hash = crypto::hash_password(body.password).await?;
@@ -338,8 +422,14 @@ async fn reset_password(State(state): State<AppState>, ip: ClientIp, Json(body):
     .bind(&email)
     .execute(&mut *tx)
     .await?;
-    sqlx::query("DELETE FROM sessions WHERE user_id = $1").bind(user_id).execute(&mut *tx).await?;
-    sqlx::query("DELETE FROM oauth_grants WHERE user_id = $1").bind(user_id).execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM sessions WHERE user_id = $1")
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM oauth_grants WHERE user_id = $1")
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
     sqlx::query("UPDATE email_tokens SET used_at = now() WHERE user_id = $1 AND purpose = 'reset' AND used_at IS NULL")
         .bind(user_id)
         .execute(&mut *tx)

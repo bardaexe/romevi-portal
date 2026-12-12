@@ -36,7 +36,9 @@ pub fn routes() -> Router<AppState> {
         .route("/{id}/license", post(rotate))
         .route(
             "/{id}/pictures/{kind}",
-            post(set_picture).delete(remove_picture).layer(DefaultBodyLimit::max(picture::MAX_BYTES + 64 * 1024)),
+            post(set_picture)
+                .delete(remove_picture)
+                .layer(DefaultBodyLimit::max(picture::MAX_BYTES + 64 * 1024)),
         )
 }
 
@@ -88,16 +90,21 @@ const SELECT: &str = "SELECT s.id, s.name, s.description, s.tags, s.region, s.de
 impl Server {
     fn with_urls(mut self) -> Self {
         self.icon_url = self.icon.as_deref().map(|tag| Kind::Icon.url(self.id, tag));
-        self.banner_url = self.banner.as_deref().map(|tag| Kind::Banner.url(self.id, tag));
+        self.banner_url = self
+            .banner
+            .as_deref()
+            .map(|tag| Kind::Banner.url(self.id, tag));
         self
     }
 }
 
 async fn list(State(state): State<AppState>, Auth(user): Auth) -> ApiResult<Json<Vec<Server>>> {
-    let servers = sqlx::query_as::<_, Server>(&format!("{SELECT} WHERE s.owner_id = $1 ORDER BY s.created_at"))
-        .bind(user.id)
-        .fetch_all(&state.db)
-        .await?;
+    let servers = sqlx::query_as::<_, Server>(&format!(
+        "{SELECT} WHERE s.owner_id = $1 ORDER BY s.created_at"
+    ))
+    .bind(user.id)
+    .fetch_all(&state.db)
+    .await?;
     Ok(Json(servers.into_iter().map(Server::with_urls).collect()))
 }
 
@@ -111,7 +118,11 @@ async fn fetch(state: &AppState, owner: Uuid, id: Uuid) -> ApiResult<Server> {
         .ok_or(ApiError::NotFound)
 }
 
-async fn one(State(state): State<AppState>, Auth(user): Auth, Path(id): Path<Uuid>) -> ApiResult<Json<Server>> {
+async fn one(
+    State(state): State<AppState>,
+    Auth(user): Auth,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<Server>> {
     Ok(Json(fetch(&state, user.id, id).await?))
 }
 
@@ -168,8 +179,21 @@ async fn create(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    session::audit(&state, Some(user.id), Some(ip), "server.created", json!({ "server_id": id })).await;
-    Ok((StatusCode::CREATED, Json(WithLicense { server: fetch(&state, user.id, id).await?, license_key: key })))
+    session::audit(
+        &state,
+        Some(user.id),
+        Some(ip),
+        "server.created",
+        json!({ "server_id": id }),
+    )
+    .await;
+    Ok((
+        StatusCode::CREATED,
+        Json(WithLicense {
+            server: fetch(&state, user.id, id).await?,
+            license_key: key,
+        }),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -188,11 +212,28 @@ async fn update(
     Path(id): Path<Uuid>,
     Json(body): Json<ServerPatch>,
 ) -> ApiResult<Json<Server>> {
-    let name = body.name.as_deref().map(|n| validate::shown(n, "invalid_name", 1, 64)).transpose()?;
-    let description = body.description.as_deref().map(|d| validate::shown(d, "invalid_description", 0, 500)).transpose()?;
+    let name = body
+        .name
+        .as_deref()
+        .map(|n| validate::shown(n, "invalid_name", 1, 64))
+        .transpose()?;
+    let description = body
+        .description
+        .as_deref()
+        .map(|d| validate::shown(d, "invalid_description", 0, 500))
+        .transpose()?;
     let tags = body.tags.as_deref().map(validate::tags).transpose()?;
-    let region = body.region.as_deref().map(server_page::region).transpose()?;
-    let details = match body.details.as_deref().map(server_page::details).transpose()? {
+    let region = body
+        .region
+        .as_deref()
+        .map(server_page::region)
+        .transpose()?;
+    let details = match body
+        .details
+        .as_deref()
+        .map(server_page::details)
+        .transpose()?
+    {
         Some(details) => Some(serde_json::to_value(details).map_err(anyhow::Error::from)?),
         None => None,
     };
@@ -219,7 +260,12 @@ async fn update(
     Ok(Json(fetch(&state, user.id, id).await?))
 }
 
-async fn remove(State(state): State<AppState>, ip: ClientIp, Auth(user): Auth, Path(id): Path<Uuid>) -> ApiResult<StatusCode> {
+async fn remove(
+    State(state): State<AppState>,
+    ip: ClientIp,
+    Auth(user): Auth,
+    Path(id): Path<Uuid>,
+) -> ApiResult<StatusCode> {
     let gone = sqlx::query("DELETE FROM servers WHERE id = $1 AND owner_id = $2")
         .bind(id)
         .bind(user.id)
@@ -230,7 +276,14 @@ async fn remove(State(state): State<AppState>, ip: ClientIp, Auth(user): Auth, P
         return Err(ApiError::NotFound);
     }
     state.server_list.invalidate().await;
-    session::audit(&state, Some(user.id), Some(ip), "server.deleted", json!({ "server_id": id })).await;
+    session::audit(
+        &state,
+        Some(user.id),
+        Some(ip),
+        "server.deleted",
+        json!({ "server_id": id }),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -257,11 +310,24 @@ async fn rotate(
     if changed == 0 {
         return Err(ApiError::NotFound);
     }
-    sqlx::query("DELETE FROM server_leases WHERE server_id = $1").bind(id).execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM server_leases WHERE server_id = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     state.server_list.invalidate().await;
-    session::audit(&state, Some(user.id), Some(ip), "server.license_rotated", json!({ "server_id": id })).await;
-    Ok(Json(WithLicense { server: fetch(&state, user.id, id).await?, license_key: key }))
+    session::audit(
+        &state,
+        Some(user.id),
+        Some(ip),
+        "server.license_rotated",
+        json!({ "server_id": id }),
+    )
+    .await;
+    Ok(Json(WithLicense {
+        server: fetch(&state, user.id, id).await?,
+        license_key: key,
+    }))
 }
 
 /// The server's logo or banner: multipart `file` (PNG, JPEG, WebP or GIF, at most 4 MB), cropped
@@ -277,8 +343,10 @@ async fn set_picture(
     check(&state.limits.uploads, &user.id)?;
     fetch(&state, user.id, id).await?;
     let mut file = None;
-    while let Some(field) =
-        form.next_field().await.map_err(|_| ApiError::bad("invalid_upload", "the upload was cut off; try again"))?
+    while let Some(field) = form
+        .next_field()
+        .await
+        .map_err(|_| ApiError::bad("invalid_upload", "the upload was cut off; try again"))?
     {
         if field.name() == Some("file") {
             let bytes = field.bytes().await.map_err(|e| match e.status() {

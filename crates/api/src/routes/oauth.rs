@@ -26,12 +26,12 @@
 //! the browser API: a stolen token cannot change a password, an email or delete an account.
 
 use axum::extract::{Query, State};
-use axum::http::{header, HeaderValue, StatusCode};
+use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Form, Json, Router};
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use subtle::ConstantTimeEq;
@@ -41,7 +41,7 @@ use crate::crypto;
 use crate::error::{ApiError, ApiResult};
 use crate::http::ClientIp;
 use crate::limits::check;
-use crate::session::{self, Auth, User, USER_COLUMNS};
+use crate::session::{self, Auth, USER_COLUMNS, User};
 use crate::state::AppState;
 
 /// Access tokens start with this, refresh tokens with [`REFRESH_PREFIX`], so a leaked one is
@@ -68,7 +68,11 @@ pub struct Client {
     pub scopes: &'static [&'static str],
 }
 
-pub const CLIENTS: &[Client] = &[Client { id: "romevi-launcher", name: "ROME VI launcher", scopes: &[SCOPE_LAUNCHER] }];
+pub const CLIENTS: &[Client] = &[Client {
+    id: "romevi-launcher",
+    name: "ROME VI launcher",
+    scopes: &[SCOPE_LAUNCHER],
+}];
 
 fn client(id: &str) -> Option<&'static Client> {
     CLIENTS.iter().find(|c| c.id == id)
@@ -86,7 +90,10 @@ pub fn routes() -> Router<AppState> {
 /// The keys server join tickets are signed with (RFC 7517; see `crate::signing`).
 async fn jwks(State(state): State<AppState>) -> Response {
     let mut response = Json(state.signer.jwks()).into_response();
-    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=300"));
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("public, max-age=300"),
+    );
     response
 }
 
@@ -144,7 +151,9 @@ enum Refusal {
 /// or the IPv6 form, on a port a program may open without privileges. Not `localhost`, which a
 /// hosts file can point elsewhere.
 pub fn loopback(redirect: &str) -> bool {
-    let Ok(url) = url::Url::parse(redirect) else { return false };
+    let Ok(url) = url::Url::parse(redirect) else {
+        return false;
+    };
     let host_ok = matches!(url.host_str(), Some("127.0.0.1") | Some("[::1]"));
     redirect.len() <= 255
         && url.scheme() == "http"
@@ -158,11 +167,19 @@ pub fn loopback(redirect: &str) -> bool {
 }
 
 fn url_safe(text: &str, min: usize, max: usize, extra: &[u8]) -> bool {
-    (min..=max).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || extra.contains(&b))
+    (min..=max).contains(&text.len())
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || extra.contains(&b))
 }
 
 /// The client's redirect URI with the answer's parameters, and `iss` (RFC 9207).
-fn answer_url(state: &AppState, redirect_uri: &str, params: &[(&str, &str)], client_state: Option<&str>) -> ApiResult<String> {
+fn answer_url(
+    state: &AppState,
+    redirect_uri: &str,
+    params: &[(&str, &str)],
+    client_state: Option<&str>,
+) -> ApiResult<String> {
     let mut url = url::Url::parse(redirect_uri).map_err(|e| ApiError::Internal(e.into()))?;
     {
         let mut q = url.query_pairs_mut();
@@ -179,36 +196,66 @@ fn answer_url(state: &AppState, redirect_uri: &str, params: &[(&str, &str)], cli
 
 fn validate(state: &AppState, q: &AuthorizeRequest) -> ApiResult<Result<Valid, Refusal>> {
     let Some(client) = q.client_id.as_deref().and_then(client) else {
-        return Ok(Err(Refusal::Shown("invalid_client", "This program is not one the portal knows.")));
+        return Ok(Err(Refusal::Shown(
+            "invalid_client",
+            "This program is not one the portal knows.",
+        )));
     };
     let Some(redirect_uri) = q.redirect_uri.as_deref().filter(|r| loopback(r)) else {
-        return Ok(Err(Refusal::Shown("invalid_redirect_uri", "A program can only be signed in on this computer.")));
+        return Ok(Err(Refusal::Shown(
+            "invalid_redirect_uri",
+            "A program can only be signed in on this computer.",
+        )));
     };
     // From here on the client is told at its own address.
     let client_state = q.state.as_deref().filter(|s| url_safe(s, 1, 128, b".~"));
     let redirect = |error: &str, description: &str| -> ApiResult<Result<Valid, Refusal>> {
         Ok(Err(Refusal::Redirected {
-            redirect: answer_url(state, redirect_uri, &[("error", error), ("error_description", description)], client_state)?,
+            redirect: answer_url(
+                state,
+                redirect_uri,
+                &[("error", error), ("error_description", description)],
+                client_state,
+            )?,
         }))
     };
     if q.response_type.as_deref() != Some("code") {
-        return redirect("unsupported_response_type", "only response_type=code is supported");
+        return redirect(
+            "unsupported_response_type",
+            "only response_type=code is supported",
+        );
     }
     if q.code_challenge_method.as_deref() != Some("S256") {
-        return redirect("invalid_request", "PKCE with code_challenge_method=S256 is required");
+        return redirect(
+            "invalid_request",
+            "PKCE with code_challenge_method=S256 is required",
+        );
     }
-    let Some(challenge) = q.code_challenge.as_deref().filter(|c| url_safe(c, 43, 43, &[])) else {
-        return redirect("invalid_request", "code_challenge must be a base64url SHA-256 (43 characters)");
+    let Some(challenge) = q
+        .code_challenge
+        .as_deref()
+        .filter(|c| url_safe(c, 43, 43, &[]))
+    else {
+        return redirect(
+            "invalid_request",
+            "code_challenge must be a base64url SHA-256 (43 characters)",
+        );
     };
     let Some(client_state) = client_state.filter(|s| s.len() >= 16) else {
-        return redirect("invalid_request", "state is required: at least 16 random characters");
+        return redirect(
+            "invalid_request",
+            "state is required: at least 16 random characters",
+        );
     };
     let requested: Vec<&str> = match q.scope.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         Some(scope) => scope.split(' ').filter(|s| !s.is_empty()).collect(),
         None => client.scopes.to_vec(),
     };
     if requested.iter().any(|s| !client.scopes.contains(s)) {
-        return redirect("invalid_scope", "a requested scope is not available to this client");
+        return redirect(
+            "invalid_scope",
+            "a requested scope is not available to this client",
+        );
     }
     let mut scopes: Vec<&str> = requested;
     scopes.sort_unstable();
@@ -226,17 +273,31 @@ fn validate(state: &AppState, q: &AuthorizeRequest) -> ApiResult<Result<Valid, R
 #[serde(tag = "status", rename_all = "snake_case")]
 enum Checked {
     /// Show the approval page.
-    Ask { client_id: &'static str, client_name: &'static str, scope: Vec<String> },
+    Ask {
+        client_id: &'static str,
+        client_name: &'static str,
+        scope: Vec<String>,
+    },
     /// Refused: tell the person, with no link back to the program.
-    Refused { error: &'static str, message: &'static str },
+    Refused {
+        error: &'static str,
+        message: &'static str,
+    },
     /// Refused: send the browser back to the program, which shows why.
     Redirect { redirect: String },
 }
 
 /// What the approval page shows for a request. Needs no sign-in: it only reads the request.
-async fn check_request(State(state): State<AppState>, Query(q): Query<AuthorizeRequest>) -> ApiResult<Json<Checked>> {
+async fn check_request(
+    State(state): State<AppState>,
+    Query(q): Query<AuthorizeRequest>,
+) -> ApiResult<Json<Checked>> {
     Ok(Json(match validate(&state, &q)? {
-        Ok(v) => Checked::Ask { client_id: v.client.id, client_name: v.client.name, scope: v.scope.split(' ').map(str::to_owned).collect() },
+        Ok(v) => Checked::Ask {
+            client_id: v.client.id,
+            client_name: v.client.name,
+            scope: v.scope.split(' ').map(str::to_owned).collect(),
+        },
         Err(Refusal::Shown(error, message)) => Checked::Refused { error, message },
         Err(Refusal::Redirected { redirect }) => Checked::Redirect { redirect },
     }))
@@ -256,7 +317,12 @@ struct Answered {
 }
 
 /// The signed-in person's answer. Approving issues a one-time code for the client.
-async fn answer(State(state): State<AppState>, Auth(user): Auth, ip: ClientIp, Json(body): Json<Answer>) -> ApiResult<Json<Answered>> {
+async fn answer(
+    State(state): State<AppState>,
+    Auth(user): Auth,
+    ip: ClientIp,
+    Json(body): Json<Answer>,
+) -> ApiResult<Json<Answered>> {
     check(&state.limits.oauth, &ip.0)?;
     let v = match validate(&state, &body.request)? {
         Ok(v) => v,
@@ -264,7 +330,15 @@ async fn answer(State(state): State<AppState>, Auth(user): Auth, ip: ClientIp, J
         Err(Refusal::Redirected { redirect }) => return Ok(Json(Answered { redirect })),
     };
     if !body.approve {
-        let redirect = answer_url(&state, &v.redirect_uri, &[("error", "access_denied"), ("error_description", "the person declined")], Some(&v.state))?;
+        let redirect = answer_url(
+            &state,
+            &v.redirect_uri,
+            &[
+                ("error", "access_denied"),
+                ("error_description", "the person declined"),
+            ],
+            Some(&v.state),
+        )?;
         return Ok(Json(Answered { redirect }));
     }
     let (code, hash) = crypto::token("");
@@ -281,7 +355,9 @@ async fn answer(State(state): State<AppState>, Auth(user): Auth, ip: ClientIp, J
     .bind(CODE_SECONDS as f64)
     .execute(&state.db)
     .await?;
-    Ok(Json(Answered { redirect: answer_url(&state, &v.redirect_uri, &[("code", &code)], Some(&v.state))? }))
+    Ok(Json(Answered {
+        redirect: answer_url(&state, &v.redirect_uri, &[("code", &code)], Some(&v.state))?,
+    }))
 }
 
 // ---- The token endpoint --------------------------------------------------------------------
@@ -295,7 +371,11 @@ pub struct OAuthError {
 
 impl OAuthError {
     fn new(error: &'static str, description: &'static str) -> Self {
-        Self { status: StatusCode::BAD_REQUEST, error, description }
+        Self {
+            status: StatusCode::BAD_REQUEST,
+            error,
+            description,
+        }
     }
 
     fn grant(description: &'static str) -> Self {
@@ -305,9 +385,16 @@ impl OAuthError {
 
 impl IntoResponse for OAuthError {
     fn into_response(self) -> Response {
-        let mut response = (self.status, Json(json!({ "error": self.error, "error_description": self.description }))).into_response();
+        let mut response = (
+            self.status,
+            Json(json!({ "error": self.error, "error_description": self.description })),
+        )
+            .into_response();
         if self.status == StatusCode::UNAUTHORIZED {
-            response.headers_mut().insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Basic realm=\"romevi\""));
+            response.headers_mut().insert(
+                header::WWW_AUTHENTICATE,
+                HeaderValue::from_static("Basic realm=\"romevi\""),
+            );
         }
         response
     }
@@ -316,10 +403,18 @@ impl IntoResponse for OAuthError {
 impl From<ApiError> for OAuthError {
     fn from(e: ApiError) -> Self {
         match e {
-            ApiError::RateLimited => Self { status: StatusCode::TOO_MANY_REQUESTS, error: "slow_down", description: "too many requests; try again shortly" },
+            ApiError::RateLimited => Self {
+                status: StatusCode::TOO_MANY_REQUESTS,
+                error: "slow_down",
+                description: "too many requests; try again shortly",
+            },
             other => {
                 tracing::error!(error = ?other, "token request failed");
-                Self { status: StatusCode::INTERNAL_SERVER_ERROR, error: "server_error", description: "the portal could not answer; try again" }
+                Self {
+                    status: StatusCode::INTERNAL_SERVER_ERROR,
+                    error: "server_error",
+                    description: "the portal could not answer; try again",
+                }
             }
         }
     }
@@ -361,15 +456,26 @@ fn no_store(body: TokenResponse) -> Response {
     response
 }
 
-async fn token(State(state): State<AppState>, ip: ClientIp, Form(form): Form<TokenForm>) -> Result<Response, OAuthError> {
+async fn token(
+    State(state): State<AppState>,
+    ip: ClientIp,
+    Form(form): Form<TokenForm>,
+) -> Result<Response, OAuthError> {
     check(&state.limits.oauth, &ip.0)?;
     let Some(client) = form.client_id.as_deref().and_then(client) else {
-        return Err(OAuthError { status: StatusCode::UNAUTHORIZED, error: "invalid_client", description: "unknown client_id" });
+        return Err(OAuthError {
+            status: StatusCode::UNAUTHORIZED,
+            error: "invalid_client",
+            description: "unknown client_id",
+        });
     };
     match form.grant_type.as_deref() {
         Some("authorization_code") => exchange_code(&state, ip, client, form).await,
         Some("refresh_token") => refresh(&state, client, form).await,
-        Some(_) => Err(OAuthError::new("unsupported_grant_type", "use authorization_code or refresh_token")),
+        Some(_) => Err(OAuthError::new(
+            "unsupported_grant_type",
+            "use authorization_code or refresh_token",
+        )),
         None => Err(OAuthError::new("invalid_request", "grant_type is required")),
     }
 }
@@ -384,7 +490,10 @@ async fn enabled_user(state: &AppState, id: Uuid) -> Result<Option<User>, OAuthE
 }
 
 /// A new access token for a grant.
-async fn access_token<'e>(db: impl sqlx::PgExecutor<'e>, grant: Uuid) -> Result<String, OAuthError> {
+async fn access_token<'e>(
+    db: impl sqlx::PgExecutor<'e>,
+    grant: Uuid,
+) -> Result<String, OAuthError> {
     let (token, hash) = crypto::token(ACCESS_PREFIX);
     sqlx::query("INSERT INTO oauth_access_tokens (token_hash, grant_id, expires_at) VALUES ($1, $2, now() + make_interval(secs => $3))")
         .bind(&hash[..])
@@ -395,9 +504,21 @@ async fn access_token<'e>(db: impl sqlx::PgExecutor<'e>, grant: Uuid) -> Result<
     Ok(token)
 }
 
-async fn exchange_code(state: &AppState, ip: ClientIp, client: &'static Client, form: TokenForm) -> Result<Response, OAuthError> {
-    let (Some(code), Some(verifier), Some(redirect_uri)) = (form.code.as_deref(), form.code_verifier.as_deref(), form.redirect_uri.as_deref()) else {
-        return Err(OAuthError::new("invalid_request", "code, code_verifier and redirect_uri are required"));
+async fn exchange_code(
+    state: &AppState,
+    ip: ClientIp,
+    client: &'static Client,
+    form: TokenForm,
+) -> Result<Response, OAuthError> {
+    let (Some(code), Some(verifier), Some(redirect_uri)) = (
+        form.code.as_deref(),
+        form.code_verifier.as_deref(),
+        form.redirect_uri.as_deref(),
+    ) else {
+        return Err(OAuthError::new(
+            "invalid_request",
+            "code, code_verifier and redirect_uri are required",
+        ));
     };
     let expired = || OAuthError::grant("this sign-in has expired; sign in again");
     if code.len() > 128 || !url_safe(verifier, 43, 128, b".~") {
@@ -414,13 +535,21 @@ async fn exchange_code(state: &AppState, ip: ClientIp, client: &'static Client, 
     .await?;
     let (client_id, user_id, challenge, expected_redirect, scope) = row.ok_or_else(expired)?;
     let expected = URL_SAFE_NO_PAD.encode(crypto::sha256(verifier.as_bytes()));
-    if client_id != client.id || expected_redirect != redirect_uri || !bool::from(expected.as_bytes().ct_eq(challenge.as_bytes())) {
+    if client_id != client.id
+        || expected_redirect != redirect_uri
+        || !bool::from(expected.as_bytes().ct_eq(challenge.as_bytes()))
+    {
         return Err(expired());
     }
     let user = enabled_user(state, user_id).await?.ok_or_else(expired)?;
     let device: Option<String> = form
         .device
-        .map(|d| d.chars().filter(|c| !c.is_control()).take(64).collect::<String>())
+        .map(|d| {
+            d.chars()
+                .filter(|c| !c.is_control())
+                .take(64)
+                .collect::<String>()
+        })
         .filter(|d| !d.trim().is_empty());
 
     let grant = Uuid::now_v7();
@@ -450,13 +579,33 @@ async fn exchange_code(state: &AppState, ip: ClientIp, client: &'static Client, 
     .await?;
     let access_token = access_token(&mut *tx, grant).await?;
     tx.commit().await?;
-    session::audit(state, Some(user.id), Some(ip), "oauth.granted", json!({ "client": client.id, "scope": scope, "device": device })).await;
-    Ok(no_store(TokenResponse { access_token, token_type: "Bearer", expires_in: ACCESS_SECONDS, refresh_token, scope }))
+    session::audit(
+        state,
+        Some(user.id),
+        Some(ip),
+        "oauth.granted",
+        json!({ "client": client.id, "scope": scope, "device": device }),
+    )
+    .await;
+    Ok(no_store(TokenResponse {
+        access_token,
+        token_type: "Bearer",
+        expires_in: ACCESS_SECONDS,
+        refresh_token,
+        scope,
+    }))
 }
 
-async fn refresh(state: &AppState, client: &'static Client, form: TokenForm) -> Result<Response, OAuthError> {
+async fn refresh(
+    state: &AppState,
+    client: &'static Client,
+    form: TokenForm,
+) -> Result<Response, OAuthError> {
     let Some(presented) = form.refresh_token.as_deref() else {
-        return Err(OAuthError::new("invalid_request", "refresh_token is required"));
+        return Err(OAuthError::new(
+            "invalid_request",
+            "refresh_token is required",
+        ));
     };
     let signed_out = || OAuthError::grant("this sign-in has ended; sign in again");
     if !presented.starts_with(REFRESH_PREFIX) || presented.len() > 128 {
@@ -479,13 +628,22 @@ async fn refresh(state: &AppState, client: &'static Client, form: TokenForm) -> 
     .await?;
     let Some((grant, user_id, scope)) = rotated else {
         // A refresh token that was already used: someone else has a copy. End the grant.
-        let ended: Option<Uuid> = sqlx::query_scalar("DELETE FROM oauth_grants WHERE previous_refresh_hash = $1 RETURNING user_id")
-            .bind(&old[..])
-            .fetch_optional(&mut *tx)
-            .await?;
+        let ended: Option<Uuid> = sqlx::query_scalar(
+            "DELETE FROM oauth_grants WHERE previous_refresh_hash = $1 RETURNING user_id",
+        )
+        .bind(&old[..])
+        .fetch_optional(&mut *tx)
+        .await?;
         tx.commit().await?;
         if let Some(user_id) = ended {
-            session::audit(state, Some(user_id), None, "oauth.reused_refresh_token", json!({ "client": client.id })).await;
+            session::audit(
+                state,
+                Some(user_id),
+                None,
+                "oauth.reused_refresh_token",
+                json!({ "client": client.id }),
+            )
+            .await;
         }
         return Err(signed_out());
     };
@@ -494,7 +652,13 @@ async fn refresh(state: &AppState, client: &'static Client, form: TokenForm) -> 
     }
     let access_token = access_token(&mut *tx, grant).await?;
     tx.commit().await?;
-    Ok(no_store(TokenResponse { access_token, token_type: "Bearer", expires_in: ACCESS_SECONDS, refresh_token: new_token, scope }))
+    Ok(no_store(TokenResponse {
+        access_token,
+        token_type: "Bearer",
+        expires_in: ACCESS_SECONDS,
+        refresh_token: new_token,
+        scope,
+    }))
 }
 
 #[derive(Deserialize)]
@@ -504,7 +668,11 @@ struct RevokeForm {
 
 /// RFC 7009. Either token ends the whole grant. The answer is 200 whether or not the token was
 /// live, so it tells nothing about tokens.
-async fn revoke(State(state): State<AppState>, ip: ClientIp, Form(form): Form<RevokeForm>) -> Result<StatusCode, OAuthError> {
+async fn revoke(
+    State(state): State<AppState>,
+    ip: ClientIp,
+    Form(form): Form<RevokeForm>,
+) -> Result<StatusCode, OAuthError> {
     check(&state.limits.oauth, &ip.0)?;
     let Some(token) = form.token.filter(|t| t.len() <= 128) else {
         return Err(OAuthError::new("invalid_request", "token is required"));
@@ -534,8 +702,14 @@ pub fn bearer(headers: &axum::http::HeaderMap) -> Option<&str> {
 
 /// The person an access token speaks for, if it is live and was granted `scope`. `session_id`
 /// is the grant's id.
-pub async fn user_for(headers: &axum::http::HeaderMap, state: &AppState, scope: &str) -> ApiResult<Option<User>> {
-    let Some(token) = bearer(headers) else { return Ok(None) };
+pub async fn user_for(
+    headers: &axum::http::HeaderMap,
+    state: &AppState,
+    scope: &str,
+) -> ApiResult<Option<User>> {
+    let Some(token) = bearer(headers) else {
+        return Ok(None);
+    };
     let hash = crypto::sha256(token.as_bytes());
     Ok(sqlx::query_as::<_, User>(&format!(
         "SELECT {USER_COLUMNS}, g.id AS session_id FROM oauth_access_tokens a \
@@ -572,7 +746,11 @@ mod tests {
     #[test]
     fn every_client_has_a_known_scope() {
         for c in super::CLIENTS {
-            assert!(!c.scopes.is_empty() && c.scopes.iter().all(|s| *s == super::SCOPE_LAUNCHER), "{}", c.id);
+            assert!(
+                !c.scopes.is_empty() && c.scopes.iter().all(|s| *s == super::SCOPE_LAUNCHER),
+                "{}",
+                c.id
+            );
         }
     }
 }

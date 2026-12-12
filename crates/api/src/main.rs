@@ -1,16 +1,20 @@
 //! `portal-api [serve | migrate | grant-role <username> <role> | revoke-role <username> <role> |
 //! set-plan <username> <plan>]`
 
-use anyhow::{bail, Context};
+use anyhow::{Context, bail};
 use romevi_portal_api::config::Config;
 use romevi_portal_api::session::role;
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,sqlx=warn,tower_http=info"));
+    let filter = EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| EnvFilter::new("info,sqlx=warn,tower_http=info"));
     if std::env::var("PORTAL_LOG_FORMAT").as_deref() == Ok("json") {
-        tracing_subscriber::fmt().with_env_filter(filter).json().init();
+        tracing_subscriber::fmt()
+            .with_env_filter(filter)
+            .json()
+            .init();
     } else {
         tracing_subscriber::fmt().with_env_filter(filter).init();
     }
@@ -29,13 +33,15 @@ async fn main() -> anyhow::Result<()> {
         ["revoke-role", username, name] => change_role(username, name, false).await,
         ["set-plan", username, plan] => {
             let db = connect().await?;
-            let changed = sqlx::query("UPDATE users SET plan_id = $2, updated_at = now() WHERE username = $1")
-                .bind(username)
-                .bind(plan)
-                .execute(&db)
-                .await
-                .context("no such plan?")?
-                .rows_affected();
+            let changed = sqlx::query(
+                "UPDATE users SET plan_id = $2, updated_at = now() WHERE username = $1",
+            )
+            .bind(username)
+            .bind(plan)
+            .execute(&db)
+            .await
+            .context("no such plan?")?
+            .rows_affected();
             if changed == 0 {
                 bail!("no user {username}");
             }
@@ -64,11 +70,16 @@ async fn change_role(username: &str, name: &str, grant: bool) -> anyhow::Result<
     } else {
         "UPDATE users SET roles = array_remove(roles, $2), updated_at = now() WHERE username = $1"
     };
-    sqlx::query(sql).bind(username).bind(name).execute(&db).await?;
-    let roles: Option<Vec<String>> = sqlx::query_scalar("SELECT roles FROM users WHERE username = $1")
+    sqlx::query(sql)
         .bind(username)
-        .fetch_optional(&db)
+        .bind(name)
+        .execute(&db)
         .await?;
+    let roles: Option<Vec<String>> =
+        sqlx::query_scalar("SELECT roles FROM users WHERE username = $1")
+            .bind(username)
+            .fetch_optional(&db)
+            .await?;
     match roles {
         Some(r) => println!("{username}: [{}]", r.join(", ")),
         None => bail!("no user {username}"),

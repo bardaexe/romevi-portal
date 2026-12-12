@@ -7,10 +7,10 @@
 
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::{Algorithm, Argon2, Params, Version};
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
-use rand::rngs::OsRng;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use rand::RngCore;
+use rand::rngs::OsRng;
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
@@ -60,14 +60,21 @@ static DUMMY_HASH: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
         .expect("dummy hash")
 });
 
-pub async fn verify_password(password: Zeroizing<String>, phc: Option<String>) -> anyhow::Result<bool> {
+pub async fn verify_password(
+    password: Zeroizing<String>,
+    phc: Option<String>,
+) -> anyhow::Result<bool> {
     tokio::task::spawn_blocking(move || {
         let (phc, real) = match phc {
             Some(phc) => (phc, true),
             None => (DUMMY_HASH.clone(), false),
         };
-        let parsed = PasswordHash::new(&phc).map_err(|e| anyhow::anyhow!("stored hash unreadable: {e}"))?;
-        Ok(argon2().verify_password(password.as_bytes(), &parsed).is_ok() && real)
+        let parsed =
+            PasswordHash::new(&phc).map_err(|e| anyhow::anyhow!("stored hash unreadable: {e}"))?;
+        Ok(argon2()
+            .verify_password(password.as_bytes(), &parsed)
+            .is_ok()
+            && real)
     })
     .await?
 }
@@ -84,10 +91,24 @@ mod tests {
 
     #[tokio::test]
     async fn passwords_verify() {
-        let hash = hash_password(Zeroizing::new("correct horse".into())).await.unwrap();
-        assert!(verify_password(Zeroizing::new("correct horse".into()), Some(hash.clone())).await.unwrap());
-        assert!(!verify_password(Zeroizing::new("wrong".into()), Some(hash)).await.unwrap());
-        assert!(!verify_password(Zeroizing::new("anything".into()), None).await.unwrap());
+        let hash = hash_password(Zeroizing::new("correct horse".into()))
+            .await
+            .unwrap();
+        assert!(
+            verify_password(Zeroizing::new("correct horse".into()), Some(hash.clone()))
+                .await
+                .unwrap()
+        );
+        assert!(
+            !verify_password(Zeroizing::new("wrong".into()), Some(hash))
+                .await
+                .unwrap()
+        );
+        assert!(
+            !verify_password(Zeroizing::new("anything".into()), None)
+                .await
+                .unwrap()
+        );
     }
 
     #[test]

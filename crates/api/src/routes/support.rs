@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::error::{ApiError, ApiResult};
 use crate::limits::check;
-use crate::session::{role, Auth, User};
+use crate::session::{Auth, User, role};
 use crate::state::AppState;
 use crate::validate;
 
@@ -62,10 +62,12 @@ struct TicketDetail {
 
 async fn mine(State(state): State<AppState>, Auth(user): Auth) -> ApiResult<Json<Vec<Ticket>>> {
     Ok(Json(
-        sqlx::query_as::<_, Ticket>(&format!("{SELECT} WHERE t.user_id = $1 ORDER BY t.updated_at DESC LIMIT 200"))
-            .bind(user.id)
-            .fetch_all(&state.db)
-            .await?,
+        sqlx::query_as::<_, Ticket>(&format!(
+            "{SELECT} WHERE t.user_id = $1 ORDER BY t.updated_at DESC LIMIT 200"
+        ))
+        .bind(user.id)
+        .fetch_all(&state.db)
+        .await?,
     ))
 }
 
@@ -76,14 +78,24 @@ struct NewTicket {
     body: String,
 }
 
-async fn open(State(state): State<AppState>, Auth(user): Auth, Json(body): Json<NewTicket>) -> ApiResult<(StatusCode, Json<TicketDetail>)> {
+async fn open(
+    State(state): State<AppState>,
+    Auth(user): Auth,
+    Json(body): Json<NewTicket>,
+) -> ApiResult<(StatusCode, Json<TicketDetail>)> {
     let id = open_ticket(&state, &user, &body.subject, &body.category, &body.body).await?;
     Ok((StatusCode::CREATED, Json(detail(&state, &user, id).await?)))
 }
 
 /// Opens a ticket with its first message; answers its id. Also how the launcher's problem
 /// reports arrive (`routes::launcher`).
-pub async fn open_ticket(state: &AppState, user: &User, subject: &str, category: &str, body: &str) -> ApiResult<Uuid> {
+pub async fn open_ticket(
+    state: &AppState,
+    user: &User,
+    subject: &str,
+    category: &str,
+    body: &str,
+) -> ApiResult<Uuid> {
     check(&state.limits.support, &user.id)?;
     let subject = validate::text(subject, "invalid_subject", 3, 120)?;
     let text = validate::text(body, "invalid_body", 1, 10_000)?;
@@ -91,13 +103,21 @@ pub async fn open_ticket(state: &AppState, user: &User, subject: &str, category:
         return Err(ApiError::bad("invalid_category", "pick a category"));
     }
     let mut tx = state.db.begin().await?;
-    sqlx::query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE").bind(user.id).execute(&mut *tx).await?;
-    let open: i64 = sqlx::query_scalar("SELECT count(*) FROM tickets WHERE user_id = $1 AND status <> 'closed'")
+    sqlx::query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE")
         .bind(user.id)
-        .fetch_one(&mut *tx)
+        .execute(&mut *tx)
         .await?;
+    let open: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM tickets WHERE user_id = $1 AND status <> 'closed'",
+    )
+    .bind(user.id)
+    .fetch_one(&mut *tx)
+    .await?;
     if open >= OPEN_LIMIT {
-        return Err(ApiError::conflict("too_many_tickets", "you have 5 open tickets; close one or wait for an answer"));
+        return Err(ApiError::conflict(
+            "too_many_tickets",
+            "you have 5 open tickets; close one or wait for an answer",
+        ));
     }
     let id = Uuid::now_v7();
     sqlx::query("INSERT INTO tickets (id, user_id, subject, category) VALUES ($1, $2, $3, $4)")
@@ -123,13 +143,15 @@ fn is_staff(user: &User) -> bool {
 }
 
 async fn detail(state: &AppState, user: &User, id: Uuid) -> ApiResult<TicketDetail> {
-    let ticket = sqlx::query_as::<_, Ticket>(&format!("{SELECT} WHERE t.id = $1 AND (t.user_id = $2 OR $3)"))
-        .bind(id)
-        .bind(user.id)
-        .bind(is_staff(user))
-        .fetch_optional(&state.db)
-        .await?
-        .ok_or(ApiError::NotFound)?;
+    let ticket = sqlx::query_as::<_, Ticket>(&format!(
+        "{SELECT} WHERE t.id = $1 AND (t.user_id = $2 OR $3)"
+    ))
+    .bind(id)
+    .bind(user.id)
+    .bind(is_staff(user))
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(ApiError::NotFound)?;
     // Staff names are not shown to users: replies come from "ROME VI Support".
     let messages = sqlx::query_as::<_, Message>(
         "SELECT m.id, m.staff, CASE WHEN m.staff AND NOT $2 THEN NULL ELSE u.username::text END AS author, m.body, m.created_at \
@@ -142,7 +164,11 @@ async fn detail(state: &AppState, user: &User, id: Uuid) -> ApiResult<TicketDeta
     Ok(TicketDetail { ticket, messages })
 }
 
-async fn one(State(state): State<AppState>, Auth(user): Auth, Path(id): Path<Uuid>) -> ApiResult<Json<TicketDetail>> {
+async fn one(
+    State(state): State<AppState>,
+    Auth(user): Auth,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<TicketDetail>> {
     Ok(Json(detail(&state, &user, id).await?))
 }
 
@@ -160,11 +186,17 @@ async fn reply(
     check(&state.limits.support, &user.id)?;
     let text = validate::text(&body.body, "invalid_body", 1, 10_000)?;
     let ticket = detail(&state, &user, id).await?.ticket;
-    let owner = sqlx::query_scalar::<_, Uuid>("SELECT user_id FROM tickets WHERE id = $1").bind(id).fetch_one(&state.db).await?;
+    let owner = sqlx::query_scalar::<_, Uuid>("SELECT user_id FROM tickets WHERE id = $1")
+        .bind(id)
+        .fetch_one(&state.db)
+        .await?;
     // Staff answering someone else's ticket answers as staff.
     let as_staff = is_staff(&user) && owner != user.id;
     if ticket.status == "closed" && !as_staff {
-        return Err(ApiError::conflict("ticket_closed", "this ticket is closed; open a new one"));
+        return Err(ApiError::conflict(
+            "ticket_closed",
+            "this ticket is closed; open a new one",
+        ));
     }
     let mut tx = state.db.begin().await?;
     sqlx::query("INSERT INTO ticket_messages (id, ticket_id, author_id, staff, body) VALUES ($1, $2, $3, $4, $5)")
@@ -184,7 +216,11 @@ async fn reply(
     Ok(Json(detail(&state, &user, id).await?))
 }
 
-async fn close(State(state): State<AppState>, Auth(user): Auth, Path(id): Path<Uuid>) -> ApiResult<Json<TicketDetail>> {
+async fn close(
+    State(state): State<AppState>,
+    Auth(user): Auth,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<TicketDetail>> {
     let changed = sqlx::query("UPDATE tickets SET status = 'closed', updated_at = now() WHERE id = $1 AND (user_id = $2 OR $3)")
         .bind(id)
         .bind(user.id)
@@ -205,7 +241,11 @@ struct StaffQuery {
     offset: i64,
 }
 
-async fn staff_list(State(state): State<AppState>, Auth(user): Auth, Query(q): Query<StaffQuery>) -> ApiResult<Json<Vec<Ticket>>> {
+async fn staff_list(
+    State(state): State<AppState>,
+    Auth(user): Auth,
+    Query(q): Query<StaffQuery>,
+) -> ApiResult<Json<Vec<Ticket>>> {
     user.require_role(role::SUPPORT)?;
     Ok(Json(
         sqlx::query_as::<_, Ticket>(&format!(

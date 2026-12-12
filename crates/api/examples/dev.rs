@@ -17,7 +17,9 @@ use postgresql_embedded::{PostgreSQL, Settings};
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::new("info,sqlx=warn,tower_http=info,postgresql=warn"))
+        .with_env_filter(tracing_subscriber::EnvFilter::new(
+            "info,sqlx=warn,tower_http=info,postgresql=warn",
+        ))
         .init();
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target");
     let settings = Settings {

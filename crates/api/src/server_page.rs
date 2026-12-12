@@ -36,19 +36,34 @@ impl Kind {
 
     pub fn shape(self) -> Shape {
         match self {
-            Kind::Icon => Shape { width: 192, height: 192, encoding: Encoding::Png },
-            Kind::Banner => Shape { width: 1200, height: 400, encoding: Encoding::Jpeg(80) },
+            Kind::Icon => Shape {
+                width: 192,
+                height: 192,
+                encoding: Encoding::Png,
+            },
+            Kind::Banner => Shape {
+                width: 1200,
+                height: 400,
+                encoding: Encoding::Jpeg(80),
+            },
         }
     }
 
     /// Where the picture is kept.
     pub fn key(self, server: Uuid, tag: &str) -> String {
-        format!("servers/{server}/{}/{tag}.{}", self.name(), self.shape().extension())
+        format!(
+            "servers/{server}/{}/{tag}.{}",
+            self.name(),
+            self.shape().extension()
+        )
     }
 
     /// Where the website loads it from.
     pub fn url(self, server: Uuid, tag: &str) -> String {
-        format!("/api/v1/public/servers/{server}/pictures/{}/{tag}", self.name())
+        format!(
+            "/api/v1/public/servers/{server}/pictures/{}/{tag}",
+            self.name()
+        )
     }
 }
 
@@ -83,7 +98,10 @@ pub struct Detail {
 pub fn region(text: &str) -> ApiResult<String> {
     let region = text.trim().to_ascii_uppercase();
     if !region.is_empty() && !COUNTRIES.contains(&region.as_str()) {
-        return Err(ApiError::bad("invalid_region", "region is a country's ISO 3166-1 two-letter code, such as US or DE"));
+        return Err(ApiError::bad(
+            "invalid_region",
+            "region is a country's ISO 3166-1 two-letter code, such as US or DE",
+        ));
     }
     Ok(region)
 }
@@ -91,7 +109,10 @@ pub fn region(text: &str) -> ApiResult<String> {
 /// Extra details shown as label and value, in the owner's order.
 pub fn details(given: &[Detail]) -> ApiResult<Vec<Detail>> {
     if given.len() > MAX_DETAILS {
-        return Err(ApiError::bad("invalid_details", format!("at most {MAX_DETAILS} details")));
+        return Err(ApiError::bad(
+            "invalid_details",
+            format!("at most {MAX_DETAILS} details"),
+        ));
     }
     given
         .iter()
@@ -121,8 +142,14 @@ mod tests {
 
     #[test]
     fn details_are_checked() {
-        let d = |label: &str, value: &str| Detail { label: label.into(), value: value.into() };
-        assert_eq!(details(&[d(" Discord ", "https://discord.gg/x")]).unwrap(), [d("Discord", "https://discord.gg/x")]);
+        let d = |label: &str, value: &str| Detail {
+            label: label.into(),
+            value: value.into(),
+        };
+        assert_eq!(
+            details(&[d(" Discord ", "https://discord.gg/x")]).unwrap(),
+            [d("Discord", "https://discord.gg/x")]
+        );
         assert!(details(&[d("", "x")]).is_err());
         assert!(details(&[d("a", "")]).is_err());
         assert!(details(&[d("a", "evil \u{202e}txt.exe")]).is_err());
@@ -132,8 +159,14 @@ mod tests {
     #[test]
     fn picture_names() {
         let id = Uuid::nil();
-        assert_eq!(Kind::Banner.key(id, "0123456789abcdef"), "servers/00000000-0000-0000-0000-000000000000/banner/0123456789abcdef.jpg");
-        assert_eq!(Kind::Icon.url(id, "0123456789abcdef"), "/api/v1/public/servers/00000000-0000-0000-0000-000000000000/pictures/icon/0123456789abcdef");
+        assert_eq!(
+            Kind::Banner.key(id, "0123456789abcdef"),
+            "servers/00000000-0000-0000-0000-000000000000/banner/0123456789abcdef.jpg"
+        );
+        assert_eq!(
+            Kind::Icon.url(id, "0123456789abcdef"),
+            "/api/v1/public/servers/00000000-0000-0000-0000-000000000000/pictures/icon/0123456789abcdef"
+        );
         assert_eq!(Kind::parse("banner"), Some(Kind::Banner));
         assert_eq!(Kind::parse("thumbnail"), None);
     }

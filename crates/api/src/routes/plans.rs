@@ -13,7 +13,9 @@ use crate::session::Auth;
 use crate::state::AppState;
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/plans", get(list)).route("/subscription", get(subscription))
+    Router::new()
+        .route("/plans", get(list))
+        .route("/subscription", get(subscription))
 }
 
 #[derive(Clone, Debug, Serialize, sqlx::FromRow)]
@@ -28,14 +30,15 @@ pub struct Plan {
     pub price_cents: i32,
 }
 
-const PLAN_COLUMNS: &str =
-    "p.id, p.name, p.max_servers, p.max_assets, p.max_asset_bytes, p.max_slots, p.monthly_upvotes, p.price_cents";
+const PLAN_COLUMNS: &str = "p.id, p.name, p.max_servers, p.max_assets, p.max_asset_bytes, p.max_slots, p.monthly_upvotes, p.price_cents";
 
 async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<Plan>>> {
     Ok(Json(
-        sqlx::query_as::<_, Plan>(&format!("SELECT {PLAN_COLUMNS} FROM plans p WHERE p.public ORDER BY p.sort, p.price_cents"))
-            .fetch_all(&state.db)
-            .await?,
+        sqlx::query_as::<_, Plan>(&format!(
+            "SELECT {PLAN_COLUMNS} FROM plans p WHERE p.public ORDER BY p.sort, p.price_cents"
+        ))
+        .fetch_all(&state.db)
+        .await?,
     ))
 }
 
@@ -82,7 +85,10 @@ struct Subscription {
     usage: Usage,
 }
 
-async fn subscription(State(state): State<AppState>, Auth(user): Auth) -> ApiResult<Json<Subscription>> {
+async fn subscription(
+    State(state): State<AppState>,
+    Auth(user): Auth,
+) -> ApiResult<Json<Subscription>> {
     let plan = plan_of(&state, user.id).await?;
     let (servers, assets, asset_bytes, online_servers): (i64, i64, i64, i64) = sqlx::query_as(
         "SELECT (SELECT count(*) FROM servers WHERE owner_id = $1), \
@@ -93,5 +99,13 @@ async fn subscription(State(state): State<AppState>, Auth(user): Auth) -> ApiRes
     .bind(user.id)
     .fetch_one(&state.db)
     .await?;
-    Ok(Json(Subscription { plan, usage: Usage { servers, assets, asset_bytes, online_servers } }))
+    Ok(Json(Subscription {
+        plan,
+        usage: Usage {
+            servers,
+            assets,
+            asset_bytes,
+            online_servers,
+        },
+    }))
 }

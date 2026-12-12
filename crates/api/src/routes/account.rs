@@ -43,7 +43,11 @@ struct Profile {
     nickname: String,
 }
 
-async fn update_profile(State(state): State<AppState>, Auth(user): Auth, Json(body): Json<Profile>) -> ApiResult<Json<User>> {
+async fn update_profile(
+    State(state): State<AppState>,
+    Auth(user): Auth,
+    Json(body): Json<Profile>,
+) -> ApiResult<Json<User>> {
     let nickname = validate::nickname(&body.nickname)?;
     sqlx::query("UPDATE users SET nickname = $2, updated_at = now() WHERE id = $1")
         .bind(user.id)
@@ -55,7 +59,11 @@ async fn update_profile(State(state): State<AppState>, Auth(user): Auth, Json(bo
 
 /// A new profile picture: multipart `file` (PNG, JPEG, WebP or GIF, at most 4 MB). Needs a
 /// confirmed email. The answer is the account with its new `avatar_url`.
-async fn set_avatar(State(state): State<AppState>, Auth(user): Auth, mut form: Multipart) -> ApiResult<Json<User>> {
+async fn set_avatar(
+    State(state): State<AppState>,
+    Auth(user): Auth,
+    mut form: Multipart,
+) -> ApiResult<Json<User>> {
     user.require_trusted()?;
     check(&state.limits.uploads, &user.id)?;
     let mut file = None;
@@ -92,7 +100,11 @@ async fn set_avatar(State(state): State<AppState>, Auth(user): Auth, mut form: M
     .await?;
     forget_avatar(&state, user.id, old);
     let avatar_url = Some(format!("/api/v1/public/avatars/{}/{tag}", user.id));
-    Ok(Json(User { avatar: Some(tag), avatar_url, ..user }))
+    Ok(Json(User {
+        avatar: Some(tag),
+        avatar_url,
+        ..user
+    }))
 }
 
 async fn remove_avatar(State(state): State<AppState>, Auth(user): Auth) -> ApiResult<Json<User>> {
@@ -101,7 +113,11 @@ async fn remove_avatar(State(state): State<AppState>, Auth(user): Auth) -> ApiRe
         .execute(&state.db)
         .await?;
     forget_avatar(&state, user.id, user.avatar.clone());
-    Ok(Json(User { avatar: None, avatar_url: None, ..user }))
+    Ok(Json(User {
+        avatar: None,
+        avatar_url: None,
+        ..user
+    }))
 }
 
 /// Deletes a replaced or removed picture from storage, in the background.
@@ -119,7 +135,11 @@ pub fn forget_avatar(state: &AppState, user: Uuid, tag: Option<String>) {
 }
 
 /// Checks the current password when the account has one.
-async fn confirm_password(state: &AppState, user: &User, password: Option<Zeroizing<String>>) -> ApiResult<()> {
+async fn confirm_password(
+    state: &AppState,
+    user: &User,
+    password: Option<Zeroizing<String>>,
+) -> ApiResult<()> {
     if !user.has_password {
         return Ok(());
     }
@@ -132,7 +152,10 @@ async fn confirm_password(state: &AppState, user: &User, password: Option<Zeroiz
     if ok {
         Ok(())
     } else {
-        Err(ApiError::denied("invalid_password", "the current password is wrong"))
+        Err(ApiError::denied(
+            "invalid_password",
+            "the current password is wrong",
+        ))
     }
 }
 
@@ -154,12 +177,14 @@ async fn change_email(
         return Ok(Json(user));
     }
     confirm_password(&state, &user, body.password).await?;
-    sqlx::query("UPDATE users SET email = $2, email_verified_at = NULL, updated_at = now() WHERE id = $1")
-        .bind(user.id)
-        .bind(&email)
-        .execute(&state.db)
-        .await
-        .map_err(taken)?;
+    sqlx::query(
+        "UPDATE users SET email = $2, email_verified_at = NULL, updated_at = now() WHERE id = $1",
+    )
+    .bind(user.id)
+    .bind(&email)
+    .execute(&state.db)
+    .await
+    .map_err(taken)?;
     state.names.add(None, Some(&email));
     auth_routes::send_verification(&state, user.id, &email).await?;
     session::audit(&state, Some(user.id), Some(ip), "email.changed", json!({})).await;
@@ -194,9 +219,19 @@ async fn change_password(
         .bind(user.session_id)
         .execute(&mut *tx)
         .await?;
-    sqlx::query("DELETE FROM oauth_grants WHERE user_id = $1").bind(user.id).execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM oauth_grants WHERE user_id = $1")
+        .bind(user.id)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
-    session::audit(&state, Some(user.id), Some(ip), "password.changed", json!({})).await;
+    session::audit(
+        &state,
+        Some(user.id),
+        Some(ip),
+        "password.changed",
+        json!({}),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -212,7 +247,10 @@ struct SessionInfo {
     current: bool,
 }
 
-async fn sessions(State(state): State<AppState>, Auth(user): Auth) -> ApiResult<Json<Vec<SessionInfo>>> {
+async fn sessions(
+    State(state): State<AppState>,
+    Auth(user): Auth,
+) -> ApiResult<Json<Vec<SessionInfo>>> {
     Ok(Json(
         sqlx::query_as::<_, SessionInfo>(
             "SELECT id, created_at, last_seen_at, host(ip) AS ip, user_agent, id = $2 AS current \
@@ -225,7 +263,11 @@ async fn sessions(State(state): State<AppState>, Auth(user): Auth) -> ApiResult<
     ))
 }
 
-async fn end_session(State(state): State<AppState>, Auth(user): Auth, Path(id): Path<Uuid>) -> ApiResult<Response> {
+async fn end_session(
+    State(state): State<AppState>,
+    Auth(user): Auth,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Response> {
     let gone = sqlx::query("DELETE FROM sessions WHERE id = $1 AND user_id = $2")
         .bind(id)
         .bind(user.id)
@@ -236,17 +278,27 @@ async fn end_session(State(state): State<AppState>, Auth(user): Auth, Path(id): 
         return Err(ApiError::NotFound);
     }
     let response = StatusCode::NO_CONTENT.into_response();
-    Ok(if id == user.session_id { session::with_cookie(response, http::clear_cookie(session::COOKIE)) } else { response })
+    Ok(if id == user.session_id {
+        session::with_cookie(response, http::clear_cookie(session::COOKIE))
+    } else {
+        response
+    })
 }
 
-async fn end_other_sessions(State(state): State<AppState>, Auth(user): Auth) -> ApiResult<StatusCode> {
+async fn end_other_sessions(
+    State(state): State<AppState>,
+    Auth(user): Auth,
+) -> ApiResult<StatusCode> {
     sqlx::query("DELETE FROM sessions WHERE user_id = $1 AND id <> $2")
         .bind(user.id)
         .bind(user.session_id)
         .execute(&state.db)
         .await?;
     // Signing out everywhere else includes launchers.
-    sqlx::query("DELETE FROM oauth_grants WHERE user_id = $1").bind(user.id).execute(&state.db).await?;
+    sqlx::query("DELETE FROM oauth_grants WHERE user_id = $1")
+        .bind(user.id)
+        .execute(&state.db)
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -276,8 +328,18 @@ async fn delete_account(
     .bind(user.id)
     .fetch_all(&state.db)
     .await?;
-    sqlx::query("DELETE FROM users WHERE id = $1").bind(user.id).execute(&state.db).await?;
-    session::audit(&state, None, Some(ip), "account.deleted", json!({ "user_id": user.id })).await;
+    sqlx::query("DELETE FROM users WHERE id = $1")
+        .bind(user.id)
+        .execute(&state.db)
+        .await?;
+    session::audit(
+        &state,
+        None,
+        Some(ip),
+        "account.deleted",
+        json!({ "user_id": user.id }),
+    )
+    .await;
     forget_avatar(&state, user.id, user.avatar.clone());
     let storage = state.storage.clone();
     tokio::spawn(async move {
@@ -287,5 +349,8 @@ async fn delete_account(
             }
         }
     });
-    Ok(session::with_cookie(StatusCode::NO_CONTENT.into_response(), http::clear_cookie(session::COOKIE)))
+    Ok(session::with_cookie(
+        StatusCode::NO_CONTENT.into_response(),
+        http::clear_cookie(session::COOKIE),
+    ))
 }

@@ -14,8 +14,8 @@ use std::hash::BuildHasher;
 use std::sync::RwLock;
 use std::time::Duration;
 
-use sqlx::postgres::PgListener;
 use sqlx::PgPool;
+use sqlx::postgres::PgListener;
 
 pub struct Bloom {
     bits: Vec<u64>,
@@ -41,11 +41,8 @@ impl Bloom {
     }
 
     fn positions(&self, item: &str) -> impl Iterator<Item = usize> + use<> {
-        
-        
         let h1 = self.keys.hash_one(item);
-        
-        
+
         let h2 = self.keys.hash_one((item, 0x9e37_79b9u32)) | 1;
         let m = (self.bits.len() * 64) as u64;
         (0..u64::from(self.hashes)).map(move |i| (h1.wrapping_add(i.wrapping_mul(h2)) % m) as usize)
@@ -59,7 +56,8 @@ impl Bloom {
     }
 
     pub fn may_contain(&self, item: &str) -> bool {
-        self.positions(item).all(|p| self.bits[p / 64] & (1 << (p % 64)) != 0)
+        self.positions(item)
+            .all(|p| self.bits[p / 64] & (1 << (p % 64)) != 0)
     }
 
     pub fn full(&self) -> bool {
@@ -82,7 +80,12 @@ pub fn normalise(name: &str) -> String {
 
 impl NameFilter {
     pub fn empty() -> Self {
-        Self { filters: RwLock::new(Filters { usernames: Bloom::new(0), emails: Bloom::new(0) }) }
+        Self {
+            filters: RwLock::new(Filters {
+                usernames: Bloom::new(0),
+                emails: Bloom::new(0),
+            }),
+        }
     }
 
     pub fn add(&self, username: Option<&str>, email: Option<&str>) {
@@ -113,9 +116,14 @@ impl NameFilter {
     /// Rebuilds both filters from the table, sized for twice the current count.
     pub async fn reload(&self, db: &PgPool) -> anyhow::Result<()> {
         use futures::TryStreamExt;
-        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM users").fetch_one(db).await?;
+        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM users")
+            .fetch_one(db)
+            .await?;
         let capacity = (count as usize).saturating_mul(2).max(100_000);
-        let mut fresh = Filters { usernames: Bloom::new(capacity), emails: Bloom::new(capacity) };
+        let mut fresh = Filters {
+            usernames: Bloom::new(capacity),
+            emails: Bloom::new(capacity),
+        };
         let mut rows = sqlx::query_as::<_, (String, Option<String>)>(
             "SELECT lower(username::text), lower(email::text) FROM users",
         )
@@ -187,7 +195,9 @@ mod tests {
             bloom.insert(&format!("user{i}"));
         }
         assert!((0..10_000).all(|i| bloom.may_contain(&format!("user{i}"))));
-        let false_positives = (0..10_000).filter(|i| bloom.may_contain(&format!("other{i}"))).count();
+        let false_positives = (0..10_000)
+            .filter(|i| bloom.may_contain(&format!("other{i}")))
+            .count();
         assert!(false_positives < 50, "{false_positives} false positives");
     }
 

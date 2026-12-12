@@ -26,7 +26,13 @@ pub struct Storage {
 impl Storage {
     pub fn new(config: &StorageConfig) -> anyhow::Result<Self> {
         Ok(match config {
-            StorageConfig::S3 { endpoint, bucket, region, access_key_id, secret_access_key } => {
+            StorageConfig::S3 {
+                endpoint,
+                bucket,
+                region,
+                access_key_id,
+                secret_access_key,
+            } => {
                 let s3 = Arc::new(
                     AmazonS3Builder::new()
                         .with_endpoint(endpoint)
@@ -37,18 +43,29 @@ impl Storage {
                         .with_virtual_hosted_style_request(false)
                         .build()?,
                 );
-                Self { store: s3.clone(), signer: Some(s3) }
+                Self {
+                    store: s3.clone(),
+                    signer: Some(s3),
+                }
             }
             StorageConfig::Local(dir) => {
                 std::fs::create_dir_all(dir)?;
-                Self { store: Arc::new(LocalFileSystem::new_with_prefix(dir)?), signer: None }
+                Self {
+                    store: Arc::new(LocalFileSystem::new_with_prefix(dir)?),
+                    signer: None,
+                }
             }
-            StorageConfig::Memory => Self { store: Arc::new(InMemory::new()), signer: None },
+            StorageConfig::Memory => Self {
+                store: Arc::new(InMemory::new()),
+                signer: None,
+            },
         })
     }
 
     pub async fn put(&self, key: &str, bytes: Vec<u8>) -> anyhow::Result<()> {
-        self.store.put(&Path::parse(key)?, PutPayload::from(bytes)).await?;
+        self.store
+            .put(&Path::parse(key)?, PutPayload::from(bytes))
+            .await?;
         Ok(())
     }
 
@@ -75,7 +92,11 @@ impl Storage {
     /// tooling sends files straight to storage, never through the API.
     pub async fn signed_put(&self, key: &str, ttl: Duration) -> anyhow::Result<Option<String>> {
         match &self.signer {
-            Some(s3) => Ok(Some(s3.signed_url(Method::PUT, &Path::parse(key)?, ttl).await?.to_string())),
+            Some(s3) => Ok(Some(
+                s3.signed_url(Method::PUT, &Path::parse(key)?, ttl)
+                    .await?
+                    .to_string(),
+            )),
             None => Ok(None),
         }
     }
@@ -83,7 +104,11 @@ impl Storage {
     /// A URL that downloads `key` for `ttl`, when the store can make one.
     pub async fn signed_get(&self, key: &str, ttl: Duration) -> anyhow::Result<Option<String>> {
         match &self.signer {
-            Some(s3) => Ok(Some(s3.signed_url(Method::GET, &Path::parse(key)?, ttl).await?.to_string())),
+            Some(s3) => Ok(Some(
+                s3.signed_url(Method::GET, &Path::parse(key)?, ttl)
+                    .await?
+                    .to_string(),
+            )),
             None => Ok(None),
         }
     }

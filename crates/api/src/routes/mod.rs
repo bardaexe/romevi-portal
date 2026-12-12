@@ -1,8 +1,8 @@
 pub mod account;
 pub mod admin;
 pub mod assets;
-pub mod bench;
 pub mod auth;
+pub mod bench;
 pub mod downloads;
 pub mod friends;
 pub mod game;

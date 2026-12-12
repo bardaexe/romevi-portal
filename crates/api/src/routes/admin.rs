@@ -12,7 +12,7 @@ use uuid::Uuid;
 use crate::error::{ApiError, ApiResult};
 use crate::http::ClientIp;
 use crate::routes::plans::Plan;
-use crate::session::{self, role, Auth};
+use crate::session::{self, Auth, role};
 use crate::state::AppState;
 
 pub fn routes() -> Router<AppState> {
@@ -44,11 +44,24 @@ struct UserQuery {
     offset: i64,
 }
 
-async fn users(State(state): State<AppState>, Auth(admin): Auth, Query(q): Query<UserQuery>) -> ApiResult<Json<Vec<AdminUser>>> {
+async fn users(
+    State(state): State<AppState>,
+    Auth(admin): Auth,
+    Query(q): Query<UserQuery>,
+) -> ApiResult<Json<Vec<AdminUser>>> {
     admin.require_role(role::ADMIN)?;
-    let pattern = q.q.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(|s| {
-        format!("%{}%", s.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"))
-    });
+    let pattern =
+        q.q.as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|s| {
+                format!(
+                    "%{}%",
+                    s.replace('\\', "\\\\")
+                        .replace('%', "\\%")
+                        .replace('_', "\\_")
+                )
+            });
     Ok(Json(
         sqlx::query_as::<_, AdminUser>(
             "SELECT u.id, u.username::text AS username, u.email::text AS email, u.nickname, u.roles, u.plan_id, \
@@ -84,14 +97,23 @@ async fn update_user(
     admin.require_role(role::ADMIN)?;
     if let Some(roles) = &body.roles {
         if roles.iter().any(|r| !role::ALL.contains(&r.as_str())) {
-            return Err(ApiError::bad("invalid_roles", "roles are developer, support and admin"));
+            return Err(ApiError::bad(
+                "invalid_roles",
+                "roles are developer, support and admin",
+            ));
         }
         if id == admin.id && !roles.iter().any(|r| r == role::ADMIN) {
-            return Err(ApiError::bad("invalid_roles", "you cannot remove your own admin role"));
+            return Err(ApiError::bad(
+                "invalid_roles",
+                "you cannot remove your own admin role",
+            ));
         }
     }
     if id == admin.id && body.disabled == Some(true) {
-        return Err(ApiError::bad("invalid_disable", "you cannot disable yourself"));
+        return Err(ApiError::bad(
+            "invalid_disable",
+            "you cannot disable yourself",
+        ));
     }
     let mut tx = state.db.begin().await?;
     let removed_avatar: Option<String> = if body.remove_avatar {
@@ -126,8 +148,14 @@ async fn update_user(
         return Err(ApiError::NotFound);
     }
     if body.disabled == Some(true) {
-        sqlx::query("DELETE FROM sessions WHERE user_id = $1").bind(id).execute(&mut *tx).await?;
-        sqlx::query("DELETE FROM oauth_grants WHERE user_id = $1").bind(id).execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM sessions WHERE user_id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM oauth_grants WHERE user_id = $1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
         sqlx::query("DELETE FROM server_leases l USING servers s WHERE l.server_id = s.id AND s.owner_id = $1")
             .bind(id)
             .execute(&mut *tx)
@@ -200,6 +228,13 @@ async fn upsert_plan(
         sqlx::Error::Database(d) if d.is_check_violation() => ApiError::bad("invalid_plan", "check the plan's id and limits"),
         _ => e.into(),
     })?;
-    session::audit(&state, Some(admin.id), Some(ip), "admin.plan_saved", json!({ "plan_id": id })).await;
+    session::audit(
+        &state,
+        Some(admin.id),
+        Some(ip),
+        "admin.plan_saved",
+        json!({ "plan_id": id }),
+    )
+    .await;
     Ok(Json(plan))
 }

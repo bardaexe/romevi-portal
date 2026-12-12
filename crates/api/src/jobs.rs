@@ -7,15 +7,42 @@ use crate::state::AppState;
 
 const STEPS: &[(&str, &str)] = &[
     ("sessions", "DELETE FROM sessions WHERE expires_at < now()"),
-    ("oauth codes", "DELETE FROM oauth_codes WHERE expires_at < now()"),
-    ("oauth access tokens", "DELETE FROM oauth_access_tokens WHERE expires_at < now()"),
-    ("oauth grants", "DELETE FROM oauth_grants WHERE expires_at < now()"),
-    ("email tokens", "DELETE FROM email_tokens WHERE expires_at < now() - interval '7 days'"),
-    ("server leases", "DELETE FROM server_leases WHERE expires_at < now() - interval '10 minutes'"),
-    ("audit log", "DELETE FROM audit_log WHERE created_at < now() - interval '400 days'"),
-    ("player hours", "DELETE FROM server_player_hours WHERE hour < now() - interval '2 days'"),
-    ("presence", "DELETE FROM server_presence WHERE seen_at < now() - interval '10 minutes'"),
-    ("closed reports", "DELETE FROM reports WHERE closed_at < now() - interval '400 days'"),
+    (
+        "oauth codes",
+        "DELETE FROM oauth_codes WHERE expires_at < now()",
+    ),
+    (
+        "oauth access tokens",
+        "DELETE FROM oauth_access_tokens WHERE expires_at < now()",
+    ),
+    (
+        "oauth grants",
+        "DELETE FROM oauth_grants WHERE expires_at < now()",
+    ),
+    (
+        "email tokens",
+        "DELETE FROM email_tokens WHERE expires_at < now() - interval '7 days'",
+    ),
+    (
+        "server leases",
+        "DELETE FROM server_leases WHERE expires_at < now() - interval '10 minutes'",
+    ),
+    (
+        "audit log",
+        "DELETE FROM audit_log WHERE created_at < now() - interval '400 days'",
+    ),
+    (
+        "player hours",
+        "DELETE FROM server_player_hours WHERE hour < now() - interval '2 days'",
+    ),
+    (
+        "presence",
+        "DELETE FROM server_presence WHERE seen_at < now() - interval '10 minutes'",
+    ),
+    (
+        "closed reports",
+        "DELETE FROM reports WHERE closed_at < now() - interval '400 days'",
+    ),
 ];
 
 pub async fn run(state: AppState) {

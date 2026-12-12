@@ -6,7 +6,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use anyhow::{bail, Context};
+use anyhow::{Context, bail};
 use url::Url;
 use zeroize::Zeroizing;
 
@@ -56,7 +56,10 @@ pub struct Config {
 }
 
 fn var(name: &str) -> Option<String> {
-    std::env::var(name).ok().map(|v| v.trim().to_owned()).filter(|v| !v.is_empty())
+    std::env::var(name)
+        .ok()
+        .map(|v| v.trim().to_owned())
+        .filter(|v| !v.is_empty())
 }
 
 fn secret(name: &str) -> Option<Zeroizing<String>> {
@@ -76,20 +79,27 @@ impl Config {
         }
         let storage = match var("PORTAL_S3_BUCKET") {
             Some(bucket) => StorageConfig::S3 {
-                endpoint: var("PORTAL_S3_ENDPOINT").context("PORTAL_S3_ENDPOINT is required with a bucket")?,
+                endpoint: var("PORTAL_S3_ENDPOINT")
+                    .context("PORTAL_S3_ENDPOINT is required with a bucket")?,
                 bucket,
                 region: var("PORTAL_S3_REGION").unwrap_or_else(|| "auto".into()),
-                access_key_id: var("PORTAL_S3_ACCESS_KEY_ID").context("PORTAL_S3_ACCESS_KEY_ID is required")?,
+                access_key_id: var("PORTAL_S3_ACCESS_KEY_ID")
+                    .context("PORTAL_S3_ACCESS_KEY_ID is required")?,
                 secret_access_key: secret("PORTAL_S3_SECRET_ACCESS_KEY")
                     .context("PORTAL_S3_SECRET_ACCESS_KEY is required")?,
             },
             None if production => bail!("PORTAL_S3_BUCKET is required in production"),
             None => StorageConfig::Local(
-                var("PORTAL_STORAGE_DIR").unwrap_or_else(|| "./storage".into()).into(),
+                var("PORTAL_STORAGE_DIR")
+                    .unwrap_or_else(|| "./storage".into())
+                    .into(),
             ),
         };
         let smtp_url = secret("PORTAL_SMTP_URL");
-        let cloudflare_email = match (var("PORTAL_CLOUDFLARE_ACCOUNT_ID"), secret("PORTAL_CLOUDFLARE_EMAIL_TOKEN")) {
+        let cloudflare_email = match (
+            var("PORTAL_CLOUDFLARE_ACCOUNT_ID"),
+            secret("PORTAL_CLOUDFLARE_EMAIL_TOKEN"),
+        ) {
             (Some(account), Some(token)) => {
                 if account.len() != 32 || !account.bytes().all(|b| b.is_ascii_hexdigit()) {
                     bail!("PORTAL_CLOUDFLARE_ACCOUNT_ID must be the 32-character account ID");
@@ -97,10 +107,14 @@ impl Config {
                 Some((account, token))
             }
             (None, None) => None,
-            _ => bail!("set both PORTAL_CLOUDFLARE_ACCOUNT_ID and PORTAL_CLOUDFLARE_EMAIL_TOKEN, or neither"),
+            _ => bail!(
+                "set both PORTAL_CLOUDFLARE_ACCOUNT_ID and PORTAL_CLOUDFLARE_EMAIL_TOKEN, or neither"
+            ),
         };
         if production && smtp_url.is_none() && cloudflare_email.is_none() {
-            bail!("PORTAL_SMTP_URL or PORTAL_CLOUDFLARE_ACCOUNT_ID with PORTAL_CLOUDFLARE_EMAIL_TOKEN is required in production");
+            bail!(
+                "PORTAL_SMTP_URL or PORTAL_CLOUDFLARE_ACCOUNT_ID with PORTAL_CLOUDFLARE_EMAIL_TOKEN is required in production"
+            );
         }
         let session_days: u64 = var("PORTAL_SESSION_DAYS")
             .map(|v| v.parse())
@@ -112,7 +126,8 @@ impl Config {
                 .unwrap_or_else(|| "0.0.0.0:8080".into())
                 .parse()
                 .context("PORTAL_BIND")?,
-            database_url: secret("PORTAL_DATABASE_URL").context("PORTAL_DATABASE_URL is required")?,
+            database_url: secret("PORTAL_DATABASE_URL")
+                .context("PORTAL_DATABASE_URL is required")?,
             database_max_connections: var("PORTAL_DATABASE_MAX_CONNECTIONS")
                 .map(|v| v.parse())
                 .transpose()
@@ -121,13 +136,16 @@ impl Config {
             public_url,
             client_ip_header: var("PORTAL_CLIENT_IP_HEADER").map(|h| h.to_ascii_lowercase()),
             proxy_secret: match secret("PORTAL_PROXY_SECRET") {
-                Some(s) if s.len() < 32 => anyhow::bail!("PORTAL_PROXY_SECRET must be at least 32 characters"),
+                Some(s) if s.len() < 32 => {
+                    anyhow::bail!("PORTAL_PROXY_SECRET must be at least 32 characters")
+                }
                 other => other,
             },
             session_lifetime: Duration::from_secs(session_days.clamp(1, 90) * 86_400),
             smtp_url,
             cloudflare_email,
-            mail_from: var("PORTAL_MAIL_FROM").unwrap_or_else(|| "ROME VI <no-reply@romevi.net>".into()),
+            mail_from: var("PORTAL_MAIL_FROM")
+                .unwrap_or_else(|| "ROME VI <no-reply@romevi.net>".into()),
             storage,
             release_token: secret("PORTAL_RELEASE_TOKEN"),
             production,
@@ -152,7 +170,9 @@ impl Config {
             database_max_connections: 5,
             public_url: "http://localhost:5173".parse().expect("url"),
             client_ip_header: None,
-            proxy_secret: Some(Zeroizing::new("proxy-secret-for-tests-0123456789abcdef".into())),
+            proxy_secret: Some(Zeroizing::new(
+                "proxy-secret-for-tests-0123456789abcdef".into(),
+            )),
             session_lifetime: Duration::from_secs(86_400),
             smtp_url: None,
             cloudflare_email: None,
