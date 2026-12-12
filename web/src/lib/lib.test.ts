@@ -43,3 +43,24 @@ describe('validation matches the API', () => {
     expect(passwordError('dorb1201-is-me', 'dorb1201')).toMatch(/username/);
   });
 });
+
+describe('server pages', () => {
+  it('only web addresses become links', async () => {
+    const { webLink } = await import('./regions');
+    expect(webLink('https://discord.gg/abc')).toBe('https://discord.gg/abc');
+    expect(webLink('http://example.com/rules')).toBe('http://example.com/rules');
+    for (const unsafe of ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', 'data:text/html,<script>alert(1)</script>', '//evil.example', 'discord.gg/abc', ' https:alert(1)', 'vbscript:x']) {
+      expect(webLink(unsafe), unsafe).toBeNull();
+    }
+  });
+
+  it('a region is a country, named in English with its flag', async () => {
+    const { countryName, flagUrl } = await import('./regions');
+    expect(countryName('DE')).toBe('Germany');
+    expect(countryName('br')).toBe('Brazil');
+    expect(countryName('XK')).toBe('Kosovo');
+    for (const none of ['', 'eu-west', 'D', '<b>']) expect(countryName(none), none).toBeNull();
+    expect(flagUrl('de')).toMatch(/DE\.svg/);
+    expect(flagUrl('ZZ')).toBeNull();
+  });
+});

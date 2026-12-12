@@ -3,7 +3,7 @@ import { ChevronRight, Plus, Server as ServerIcon, Users } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { LicenseDialog } from '@/components/license-dialog';
-import { parseTags, ServerForm, useServerFields } from '@/components/server-form';
+import { ServerForm, useServerFields } from '@/components/server-form';
 import { Badge, LiveDot } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -57,12 +57,12 @@ export function ServersPage() {
   const [key, setKey] = useState<string | null>(null);
 
   const create = useMutation({
-    mutationFn: () => api.post<WithLicense>('/servers', { ...fields, tags: parseTags(fields.tags) }),
+    mutationFn: () => api.post<WithLicense>('/servers', fields),
     onSuccess: (r) => {
       queryClient.setQueryData<Server[]>(keys.servers, (list) => [...(list ?? []), r.server]);
       queryClient.invalidateQueries({ queryKey: keys.subscription });
       setOpen(false);
-      setFields({ name: '', description: '', tags: '', listed: true });
+      setFields({ name: '', listed: true });
       setKey(r.license_key);
     },
   });

@@ -1,11 +1,12 @@
 import { Avatar } from '@/components/ui/avatar';
 import { Dialog } from '@base-ui/react/dialog';
 import { useMutation } from '@tanstack/react-query';
-import { Menu as MenuIcon, X } from 'lucide-react';
+import { Menu as MenuIcon, Users, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router';
 import { toast } from 'sonner';
 import { Wordmark } from '@/components/brand';
+import { FriendsPanel, useIncomingCount } from '@/components/friends/friends-panel';
 import { Spinner } from '@/components/ui/spinner';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -15,9 +16,10 @@ import { PENDING_AUTHORIZE } from '@/lib/oauth';
 import type { User } from '@/lib/types';
 
 /*
- * The launcher's layout (vilauncher/docs/DESIGN.md): a black sidebar, the page on `bg-page`, and a
- * tracked uppercase nav at the top right. The nav picks an area; the sidebar lists the area's
- * sections the way the launcher's Settings does, with the accent bar on the current one.
+ * One navbar across the top: the wordmark on the left, a tracked uppercase nav of areas on the
+ * right. Below it, the sidebar lists the current area's sections the way the launcher's Settings
+ * does (the accent bar on the current one), and the friends list mirrors it on the right. Both
+ * sit on the page colour, set off by a hairline only, so the page stays the focus.
  */
 
 interface Section {
@@ -34,18 +36,18 @@ interface Area {
 function areas(user: User): Area[] {
   const list: Area[] = [
     {
+      label: 'Play',
+      sections: [
+        { to: '/browse', label: 'Server list' },
+        { to: '/downloads', label: 'Downloads' },
+      ],
+    },
+    {
       label: 'Manage',
       sections: [
         { to: '/', label: 'Overview', end: true },
         { to: '/servers', label: 'Servers' },
         { to: '/assets', label: 'Assets' },
-      ],
-    },
-    {
-      label: 'Play',
-      sections: [
-        { to: '/browse', label: 'Server list' },
-        { to: '/downloads', label: 'Downloads' },
       ],
     },
     {
@@ -58,7 +60,7 @@ function areas(user: User): Area[] {
     },
   ];
   const staff: Section[] = [];
-  if (hasRole(user, 'support')) staff.push({ to: '/staff/tickets', label: 'Support queue' });
+  if (hasRole(user, 'support')) staff.push({ to: '/staff/tickets', label: 'Support queue' }, { to: '/staff/reports', label: 'Reports' });
   if (hasRole(user, 'admin')) staff.push({ to: '/admin/users', label: 'Users' });
   if (staff.length) list.push({ label: 'Staff', sections: staff });
   return list;
@@ -135,11 +137,8 @@ function UserLink({ user, onNavigate }: { user: User; onNavigate?: () => void })
 
 function Sidebar({ user, area }: { user: User; area: Area }) {
   return (
-    <aside className="fixed inset-y-0 left-0 hidden w-[clamp(232px,22vw,272px)] flex-col bg-sidebar lg:flex">
-      <div className="flex h-[76px] shrink-0 items-end pl-4">
-        <Wordmark />
-      </div>
-      <nav aria-label={area.label} className="min-h-0 flex-1 overflow-y-auto pt-[28px]">
+    <aside className="fixed top-16 bottom-0 left-0 hidden w-[clamp(232px,22vw,272px)] flex-col border-r border-line lg:flex">
+      <nav aria-label={area.label} className="min-h-0 flex-1 overflow-y-auto pt-6">
         <GroupLabel className="pb-2 pl-[22px]">{area.label}</GroupLabel>
         {area.sections.map((s) => (
           <SectionLink key={s.to} section={s} />
@@ -152,7 +151,7 @@ function Sidebar({ user, area }: { user: User; area: Area }) {
   );
 }
 
-/** MANAGE · PLAY · ACCOUNT: told apart by brightness only, no underline, no pill, no accent. */
+/** PLAY · MANAGE · ACCOUNT: told apart by brightness only, no underline, no pill, no accent. */
 function TopNav({ list, area }: { list: Area[]; area: Area }) {
   return (
     <nav aria-label="Areas" className="flex items-center gap-[42px]">
@@ -176,19 +175,71 @@ function TopNav({ list, area }: { list: Area[]; area: Area }) {
   );
 }
 
+/** Wide screens: the friends list down the right edge, the sidebar's mirror. */
+function FriendsRail() {
+  return (
+    <aside aria-label="Friends" className="fixed top-16 right-0 bottom-0 hidden w-[clamp(248px,20vw,288px)] flex-col border-l border-line xl:flex">
+      <FriendsPanel className="h-full" />
+    </aside>
+  );
+}
+
+/** Narrower screens: a button that opens the friends list from the right, with a dot for requests. */
+function FriendsButton({ className }: { className?: string }) {
+  const [open, setOpen] = useState(false);
+  const incoming = useIncomingCount();
+  const location = useLocation();
+  useEffect(() => setOpen(false), [location.pathname]);
+  return (
+    <Dialog.Root open={open} onOpenChange={setOpen}>
+      <Dialog.Trigger
+        className={cn('pressable relative grid size-9 cursor-pointer place-items-center rounded-md text-fg-2 hover:bg-fill-2 hover:text-fg', className)}
+        aria-label={incoming ? `Friends, ${incoming} ${incoming === 1 ? 'request' : 'requests'}` : 'Friends'}
+      >
+        <Users className="size-5" strokeWidth={1.75} />
+        {incoming > 0 && <span aria-hidden className="absolute top-1.5 right-1.5 size-2 rounded-full bg-accent ring-2 ring-page" />}
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="backdrop-motion fixed inset-0 z-40 bg-black/45" />
+        <Dialog.Popup className="sheet-motion-right fixed inset-y-0 right-0 z-50 flex w-[min(300px,88vw)] flex-col border-l border-line bg-ground focus:outline-none">
+          <Dialog.Title className="sr-only">Friends</Dialog.Title>
+          <FriendsPanel className="h-full" onClose={() => setOpen(false)} />
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+/** Wide screens: the navbar over everything, the wordmark on its left and the areas on its right. */
+function TopBar({ list, area }: { list: Area[]; area: Area }) {
+  return (
+    <header className="fixed inset-x-0 top-0 z-30 hidden h-16 items-center justify-between border-b border-line bg-page/85 pr-[53px] pl-4 backdrop-blur-md lg:flex">
+      <NavLink to="/browse" aria-label="ROME VI Portal" className="rounded-md">
+        <Wordmark />
+      </NavLink>
+      <div className="flex items-center gap-6">
+        <TopNav list={list} area={area} />
+        <FriendsButton className="-my-1 xl:hidden" />
+      </div>
+    </header>
+  );
+}
+
 /** Phones and tablets: a bar with the wordmark, and every area in a sheet from the left. */
 function MobileBar({ user, list }: { user: User; list: Area[] }) {
   const [open, setOpen] = useState(false);
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center justify-between bg-sidebar px-4 lg:hidden">
+    <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-page/85 px-4 backdrop-blur-md lg:hidden">
       <Wordmark />
+      <div className="flex items-center gap-1">
+      <FriendsButton />
       <Dialog.Root open={open} onOpenChange={setOpen}>
         <Dialog.Trigger className="pressable grid size-9 cursor-pointer place-items-center rounded-md text-fg-2 hover:bg-fill-2 hover:text-fg" aria-label="Open menu">
           <MenuIcon className="size-5" strokeWidth={1.75} />
         </Dialog.Trigger>
         <Dialog.Portal>
           <Dialog.Backdrop className="backdrop-motion fixed inset-0 z-40 bg-black/45" />
-          <Dialog.Popup className="sheet-motion fixed inset-y-0 left-0 z-50 flex w-[272px] flex-col bg-sidebar focus:outline-none">
+          <Dialog.Popup className="sheet-motion fixed inset-y-0 left-0 z-50 flex w-[272px] flex-col border-r border-line bg-ground focus:outline-none">
             <Dialog.Title className="sr-only">Menu</Dialog.Title>
             <div className="flex h-14 shrink-0 items-center justify-between pr-2 pl-4">
               <Wordmark />
@@ -212,6 +263,7 @@ function MobileBar({ user, list }: { user: User; list: Area[] }) {
           </Dialog.Popup>
         </Dialog.Portal>
       </Dialog.Root>
+      </div>
     </header>
   );
 }
@@ -271,13 +323,12 @@ export function AppShell() {
   const area = currentArea(list, location.pathname);
 
   return (
-    <div className="min-h-dvh bg-page lg:pl-[clamp(232px,22vw,272px)]">
+    <div className="min-h-dvh bg-page lg:pt-16 lg:pl-[clamp(232px,22vw,272px)] xl:pr-[clamp(248px,20vw,288px)]">
+      <TopBar list={list} area={area} />
       <Sidebar user={user} area={area} />
+      <FriendsRail />
       <MobileBar user={user} list={list} />
-      <header className="hidden h-20 items-center justify-end pt-7 pr-[53px] lg:flex">
-        <TopNav list={list} area={area} />
-      </header>
-      <div className="border-line lg:border-t">
+      <div>
         <VerifyBanner user={user} />
         <main className={cn(PAGE_COLUMN, 'pb-16')}>
           <div key={location.pathname} className="page-enter">

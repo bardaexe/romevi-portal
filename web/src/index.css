@@ -168,6 +168,15 @@
   }
 }
 
+/* Friends come in from the right edge, where their rail lives on wide screens. */
+@utility sheet-motion-right {
+  transition: transform 250ms var(--ease-out);
+  &[data-starting-style],
+  &[data-ending-style] {
+    transform: translateX(100%);
+  }
+}
+
 @keyframes fade-in {
   from {
     opacity: 0;

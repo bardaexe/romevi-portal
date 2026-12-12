@@ -34,7 +34,7 @@ pub fn email(value: &str) -> ApiResult<String> {
 pub fn nickname(value: &str) -> ApiResult<String> {
     let v: String = value.split_whitespace().collect::<Vec<_>>().join(" ");
     let count = v.chars().count();
-    if (1..=32).contains(&count) && !v.chars().any(char::is_control) {
+    if (1..=32).contains(&count) && !v.chars().any(|c| c.is_control() || is_deceptive(c)) {
         Ok(v)
     } else {
         Err(ApiError::bad("invalid_nickname", "a nickname is 1 to 32 characters"))
@@ -83,6 +83,22 @@ pub fn tags(values: &[String]) -> ApiResult<Vec<String>> {
     Ok(out)
 }
 
+/// Characters that change how the text around them reads (direction overrides, invisible
+/// joiners and marks): `abc\u{202e}gpj.exe` shows as `abcexe.jpg`. Refused in anything shown to
+/// other people.
+pub fn is_deceptive(c: char) -> bool {
+    matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{2069}' | '\u{feff}' | '\u{061c}')
+}
+
+/// Text other people see (server pages, names): as [`text`], and none of [`is_deceptive`].
+pub fn shown(value: &str, field: &'static str, min: usize, max: usize) -> ApiResult<String> {
+    let v = text(value, field, min, max)?;
+    if v.chars().any(is_deceptive) {
+        return Err(ApiError::bad(field, format!("{} has an invisible or direction-changing character", field.trim_start_matches("invalid_"))));
+    }
+    Ok(v)
+}
+
 pub fn slug(value: &str, field: &'static str) -> ApiResult<String> {
     let v = value.trim().to_lowercase();
     if (1..=48).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-') {
@@ -109,6 +125,9 @@ mod tests {
         assert!(password("dorb1201-is-me", "dorb1201").is_err());
         assert!(password("aaaaaaaaaaaa", "x").is_err());
         assert!(password("correct horse battery", "dorb1201").is_ok());
+        assert!(nickname("evil\u{202e}gpj").is_err());
+        assert!(shown("abc\u{202e}gpj.exe", "invalid_name", 1, 64).is_err());
+        assert_eq!(shown(" Leonida RP ", "invalid_name", 1, 64).unwrap(), "Leonida RP");
         assert_eq!(tags(&["PvP".into(), "pvp".into(), "rp".into()]).unwrap(), vec!["pvp", "rp"]);
     }
 }

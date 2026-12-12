@@ -1,23 +1,34 @@
 import NumberFlow from '@number-flow/react';
 import { Globe, Search, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router';
 import { Virtuoso } from 'react-virtuoso';
 import { CopyButton } from '@/components/ui/copy';
+import { Country } from '@/components/ui/country';
 import { Empty } from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
+import { ServerIcon } from '@/components/ui/picture';
 import { SkeletonRows } from '@/components/ui/skeleton';
 import { PageHeader } from '@/layouts/app-shell';
 import { cn } from '@/lib/cn';
 import { usePublicServers } from '@/lib/queries';
+import { countryName } from '@/lib/regions';
 import type { Listing } from '@/lib/types';
 import { useTitle } from '@/lib/use-title';
 
 function Row({ s }: { s: Listing }) {
   const full = s.max_players > 0 ? s.players / s.max_players : 0;
   return (
-    <div className="flex items-center gap-4 border-b border-line px-5 py-3.5">
+    // The whole row opens the server's page; the copy button stays its own control above the link.
+    <div className="group relative flex items-center gap-4 border-b border-line px-5 py-3.5 transition-colors duration-150 hover:bg-fill-1">
+      <Link to={`/browse/${s.id}`} className="absolute inset-0 focus-visible:-outline-offset-2" aria-label={s.name} />
+      <ServerIcon name={s.name} url={s.icon_url} />
       <div className="min-w-0 flex-1">
-        <div className="truncate font-medium">{s.name}</div>
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate font-medium group-hover:text-fg">{s.name}</span>
+          {/* The country by its flag alone; its name is in the tooltip and for screen readers. */}
+          {s.region && <Country code={s.region} nameless className="shrink-0" />}
+        </div>
         <div className="mt-0.5 flex min-w-0 items-center gap-2 text-secondary text-fg-3">
           <span className="truncate">by {s.owner}</span>
           {s.game_mode && <span className="hidden sm:inline">· {s.game_mode}</span>}
@@ -38,7 +49,7 @@ function Row({ s }: { s: Listing }) {
           <div className={cn('h-full origin-left rounded-full', full >= 0.9 ? 'bg-warn' : 'bg-ok')} style={{ transform: `scaleX(${full})` }} />
         </div>
       </div>
-      <div className="flex items-center gap-1 rounded-lg border border-line bg-page py-0.5 pr-0.5 pl-2.5">
+      <div className="relative z-10 flex items-center gap-1 rounded-lg border border-line bg-page py-0.5 pr-0.5 pl-2.5">
         <code className="tabular-nums font-mono text-caption text-fg-3">
           {s.address}:{s.port}
         </code>
@@ -65,7 +76,7 @@ export function BrowsePage() {
     return (servers ?? []).filter(
       (s) =>
         (!tag || s.tags.includes(tag)) &&
-        (!needle || s.name.toLowerCase().includes(needle) || s.owner.toLowerCase().includes(needle) || s.description.toLowerCase().includes(needle)),
+        (!needle || s.name.toLowerCase().includes(needle) || s.owner.toLowerCase().includes(needle) || s.description.toLowerCase().includes(needle) || (countryName(s.region) ?? '').toLowerCase().includes(needle)),
     );
   }, [servers, q, tag]);
   const players = (servers ?? []).reduce((n, s) => n + s.players, 0);

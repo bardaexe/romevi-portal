@@ -11,15 +11,24 @@
 //! **Listing.** A live lease is what the server list shows. The address is where the request came
 //! from, never one the server names, so the list cannot be pointed at someone else's machine.
 //!
+//! **Page.** With its session the server sends its page from server.cfg (name, description,
+//! tags, region, extra details, and the SHA-256 of each picture file). The answer's `upload`
+//! names the pictures the portal lacks; the server sends each (`PUT /pictures/{kind}`), and the
+//! portal draws it again at its fixed size. A picture server.cfg no longer names is removed.
+//!
+//! **Presence.** Each heartbeat names the portal accounts playing, so their friends see which
+//! server they are on, and records the hour's most players for the 24-hour peak.
+//!
 //! **Assets.** A server with a live lease downloads the newest version of each asset assigned to
 //! it, a zip it checks against the SHA-256 listed here.
 
-use axum::extract::{FromRequestParts, Path, State};
+use axum::body::Bytes;
+use axum::extract::{DefaultBodyLimit, FromRequestParts, Path, State};
 use axum::http::header::{self, HeaderValue};
 use axum::http::request::Parts;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -28,7 +37,9 @@ use crate::crypto;
 use crate::error::{ApiError, ApiResult};
 use crate::http::ClientIp;
 use crate::limits::check;
+use crate::picture;
 use crate::routes::servers::LICENSE_PREFIX;
+use crate::server_page::{Kind, PageReport};
 use crate::state::AppState;
 use crate::validate;
 
@@ -40,6 +51,10 @@ pub fn routes() -> Router<AppState> {
         .route("/session", post(start_session))
         .route("/heartbeat", post(heartbeat))
         .route("/release", post(release))
+        .route(
+            "/pictures/{kind}",
+            put(put_picture).layer(DefaultBodyLimit::max(picture::MAX_BYTES + 64 * 1024)),
+        )
         .route("/assets", get(assets))
         .route("/assets/{version}/package", get(asset_package))
 }
@@ -98,6 +113,9 @@ struct StartSession {
     players: i32,
     #[serde(default)]
     max_players: i32,
+    /// Absent from older servers: their page is left as it is.
+    #[serde(default)]
+    page: Option<PageReport>,
 }
 
 #[derive(Serialize)]
@@ -109,6 +127,9 @@ struct Lease {
     max_players: i32,
     /// The owner's account id (the `sub` of their join tickets): the server makes them admin.
     owner_id: Uuid,
+    /// The pictures to send (`PUT /pictures/{kind}`): only in a session's answer.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    upload: Vec<Kind>,
 }
 
 /// The slots the server reports, capped by the plan (no report: the plan's cap), and players
@@ -151,7 +172,7 @@ async fn start_session(
     .bind(body.instance_id)
     .bind(ip.0.to_string())
     .bind(i32::from(body.port))
-    .bind(short(&body.hostname, 64)?)
+    .bind(validate::shown(&body.hostname, "invalid_hostname", 0, 64)?)
     .bind(short(&body.game_mode, 32)?)
     .bind(short(&body.version, 32)?)
     .bind(players)
@@ -172,6 +193,11 @@ async fn start_session(
             format!("another server is running with this license; it frees up {left} seconds after that server stops"),
         ));
     }
+    record_peak(&state, license.server_id, players).await?;
+    let upload = match body.page {
+        Some(page) => update_page(&state, license.server_id, &body.hostname, page).await?,
+        None => Vec::new(),
+    };
     state.server_list.invalidate().await;
     Ok(Json(Lease {
         server_id: license.server_id,
@@ -179,7 +205,138 @@ async fn start_session(
         heartbeat_seconds: HEARTBEAT_SECONDS,
         max_players,
         owner_id: license.owner_id,
+        upload,
     }))
+}
+
+/// Stores the page server.cfg describes; answers the pictures the portal does not have yet.
+async fn update_page(state: &AppState, server_id: Uuid, hostname: &str, page: PageReport) -> ApiResult<Vec<Kind>> {
+    let page = page.check()?;
+    let hostname = validate::shown(hostname, "invalid_hostname", 0, 64)?;
+    let mut tx = state.db.begin().await?;
+    let stored: serde_json::Value = sqlx::query_scalar("SELECT pictures FROM servers WHERE id = $1 FOR UPDATE")
+        .bind(server_id)
+        .fetch_one(&mut *tx)
+        .await?;
+    let mut kept = serde_json::Map::new();
+    let mut upload = Vec::new();
+    let mut gone = Vec::new();
+    for kind in Kind::ALL {
+        let current = stored.get(kind.name());
+        let wanted = page.pictures.iter().find(|(k, _)| *k == kind).map(|(_, hash)| hash);
+        let same = current.and_then(|c| c.get("source")).and_then(|s| s.as_str()) == wanted.map(String::as_str);
+        match (current, wanted) {
+            (Some(c), Some(_)) if same => {
+                kept.insert(kind.name().into(), c.clone());
+            }
+            (current, wanted) => {
+                if let Some(tag) = current.and_then(|c| c.get("tag")).and_then(|t| t.as_str()) {
+                    gone.push(kind.key(server_id, tag));
+                }
+                if wanted.is_some() {
+                    upload.push(kind);
+                }
+            }
+        }
+    }
+    sqlx::query(
+        "UPDATE servers SET hostname = $2, description = $3, tags = $4, region = $5, details = $6, pictures = $7, \
+         updated_at = now() WHERE id = $1",
+    )
+    .bind(server_id)
+    .bind((!hostname.is_empty()).then_some(hostname))
+    .bind(&page.description)
+    .bind(&page.tags)
+    .bind(&page.region)
+    .bind(serde_json::to_value(&page.details).map_err(anyhow::Error::from)?)
+    .bind(serde_json::Value::Object(kept))
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    for key in gone {
+        if let Err(error) = state.storage.delete(&key).await {
+            tracing::warn!(%error, "removing a replaced server picture");
+        }
+    }
+    Ok(upload)
+}
+
+/// One picture of the page, the file server.cfg names; the portal draws it again at its size.
+async fn put_picture(
+    State(state): State<AppState>,
+    license: License,
+    headers: axum::http::HeaderMap,
+    Path(kind): Path<String>,
+    bytes: Bytes,
+) -> ApiResult<StatusCode> {
+    let kind = Kind::parse(&kind).ok_or(ApiError::NotFound)?;
+    require_lease(&state, license.server_id, instance_header(&headers)?).await?;
+    if bytes.is_empty() || bytes.len() > picture::MAX_BYTES {
+        return Err(ApiError::bad("invalid_picture", "a picture is at most 4 MB"));
+    }
+    let source = hex(&crypto::sha256(&bytes));
+    let shape = kind.shape();
+    let drawn = tokio::task::spawn_blocking(move || picture::normalize(&bytes, shape))
+        .await
+        .map_err(anyhow::Error::from)?
+        .map_err(|why| ApiError::bad("invalid_picture", why))?;
+    let tag = picture::tag();
+    state.storage.put(&kind.key(license.server_id, &tag), drawn).await?;
+    let old: Option<String> = sqlx::query_scalar(
+        "WITH old AS (SELECT pictures -> $2 ->> 'tag' AS tag FROM servers WHERE id = $1 FOR UPDATE) \
+         UPDATE servers SET pictures = pictures || jsonb_build_object($2::text, jsonb_build_object('tag', $3::text, 'source', $4::text)), \
+         updated_at = now() WHERE id = $1 RETURNING (SELECT tag FROM old)",
+    )
+    .bind(license.server_id)
+    .bind(kind.name())
+    .bind(&tag)
+    .bind(&source)
+    .fetch_one(&state.db)
+    .await?;
+    if let Some(old) = old.filter(|old| *old != tag)
+        && let Err(error) = state.storage.delete(&kind.key(license.server_id, &old)).await
+    {
+        tracing::warn!(%error, "removing a replaced server picture");
+    }
+    state.server_list.invalidate().await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The most players this hour; the 24-hour peak is the largest of the last 24 hours.
+async fn record_peak(state: &AppState, server_id: Uuid, players: i32) -> ApiResult<()> {
+    sqlx::query(
+        "INSERT INTO server_player_hours (server_id, hour, peak) VALUES ($1, date_trunc('hour', now()), $2) \
+         ON CONFLICT (server_id, hour) DO UPDATE SET peak = greatest(server_player_hours.peak, EXCLUDED.peak)",
+    )
+    .bind(server_id)
+    .bind(players)
+    .execute(&state.db)
+    .await?;
+    Ok(())
+}
+
+/// Who plays on the server now: these accounts (those that exist), no one else.
+async fn record_presence(state: &AppState, server_id: Uuid, accounts: &[Uuid]) -> ApiResult<()> {
+    let mut tx = state.db.begin().await?;
+    sqlx::query("DELETE FROM server_presence WHERE server_id = $1 AND NOT (user_id = ANY($2))")
+        .bind(server_id)
+        .bind(accounts)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "INSERT INTO server_presence (user_id, server_id, seen_at) SELECT id, $1, now() FROM users WHERE id = ANY($2) \
+         ON CONFLICT (user_id) DO UPDATE SET server_id = EXCLUDED.server_id, seen_at = now()",
+    )
+    .bind(server_id)
+    .bind(accounts)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -189,6 +346,9 @@ struct Heartbeat {
     players: i32,
     #[serde(default)]
     max_players: i32,
+    /// The portal accounts playing now; absent from older servers (presence is left alone).
+    #[serde(default)]
+    accounts: Option<Vec<String>>,
 }
 
 async fn heartbeat(State(state): State<AppState>, license: License, Json(body): Json<Heartbeat>) -> ApiResult<Json<Lease>> {
@@ -209,12 +369,19 @@ async fn heartbeat(State(state): State<AppState>, license: License, Json(body): 
     if renewed == 0 {
         return Err(ApiError::conflict("lease_lost", "this server no longer holds the license; start a new session"));
     }
+    record_peak(&state, license.server_id, players).await?;
+    if let Some(accounts) = body.accounts {
+        // No more than the seats it has; anything that is not an account id is ignored.
+        let ids: Vec<Uuid> = accounts.iter().filter_map(|a| a.parse().ok()).take(usize::try_from(max_players).unwrap_or(0)).collect();
+        record_presence(&state, license.server_id, &ids).await?;
+    }
     Ok(Json(Lease {
         server_id: license.server_id,
         lease_seconds: LEASE_SECONDS,
         heartbeat_seconds: HEARTBEAT_SECONDS,
         max_players,
         owner_id: license.owner_id,
+        upload: Vec::new(),
     }))
 }
 
@@ -230,6 +397,7 @@ async fn release(State(state): State<AppState>, license: License, Json(body): Js
         .bind(body.instance_id)
         .execute(&state.db)
         .await?;
+    sqlx::query("DELETE FROM server_presence WHERE server_id = $1").bind(license.server_id).execute(&state.db).await?;
     state.server_list.invalidate().await;
     Ok(StatusCode::NO_CONTENT)
 }

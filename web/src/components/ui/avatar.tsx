@@ -18,7 +18,17 @@ export function Avatar({ name, url, className }: { name: string; url: string | n
       {broken === DEFAULT_AVATAR ? (
         <span aria-hidden>{name.slice(0, 1).toUpperCase()}</span>
       ) : (
-        <img src={shown} alt="" className="size-full object-cover" draggable={false} onError={() => setBroken(shown)} />
+        <img
+          src={shown}
+          alt=""
+          width={64}
+          height={64}
+          loading="lazy"
+          decoding="async"
+          className="size-full object-cover"
+          draggable={false}
+          onError={() => setBroken(shown)}
+        />
       )}
     </span>
   );

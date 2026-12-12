@@ -45,12 +45,15 @@ every change, so it is cached for a year.
 | Method | Path | |
 | --- | --- | --- |
 | GET | `/servers` | yours, with live status |
-| POST | `/servers` | `{name, description?, tags?, listed?}` → `201 {server, license_key}`; the key is shown only here |
-| GET/PATCH/DELETE | `/servers/{id}` | |
+| POST | `/servers` | `{name, listed?}` → `201 {server, license_key}`; the key is shown only here |
+| GET/PATCH/DELETE | `/servers/{id}` | PATCH `{name?, listed?}` |
 | POST | `/servers/{id}/license` | a new key; the old one stops at once and its lease ends |
 
 Creating servers and assets needs a confirmed email or a linked provider account, and is limited
 by the plan (`402 plan_limit`).
+
+`name` is the owner's own label. What players see (the listed name, description, tags, region,
+extra details and pictures) comes from the server's server.cfg with its session (see Game servers).
 
 ## Public — `/public` (no sign-in)
 
@@ -58,17 +61,52 @@ by the plan (`402 plan_limit`).
 busiest first; cached 5 s) · `GET /public/servers/{id}` · `GET /public/stats` → `{servers, players}` ·
 `GET /public/avatars/{user id}/{tag}` → the profile picture (PNG; 404 once replaced or removed).
 
+Each listing has `icon_url` (or null), the only picture the list carries, and `region`: the
+server's country as its ISO 3166-1 two-letter code (upper-case, `XK` for Kosovo), or empty.
+
+`GET /public/servers/{id}/page` → a listed server's page, online or not: `{id, name, owner,
+description, tags, region, details: [{label, value}], upvotes, online, address, port, players,
+max_players, version, online_since, peak_24h, icon_url, banner_url}` (cached 5 s). `GET
+/public/servers/{id}/pictures/{icon|banner}/{tag}` → the picture (icon, the server's logo: PNG
+192×192; banner: JPEG 1200×400), cached for a year, `nosniff` and a sandboxing CSP; 404 once replaced or unlisted.
+All text is plain: clients must render it as text, never as HTML.
+
+## Friends — `/friends`
+
+| Method | Path | |
+| --- | --- | --- |
+| GET | `/friends` | `{friends: [{id, username, nickname, avatar_url, playing, server: {id, name, icon_url} \| null}], incoming, outgoing, blocked}`; `server` is null on an unlisted server |
+| POST | `/friends/requests` | `{username}` → `{status: "requested" \| "friends"}` (friends when they had asked you); `unknown_player`, `already_friends`, `blocked` (you blocked them), `cannot_add` (they blocked you), `too_many_friends` (500 with requests) |
+| POST | `/friends/{user}/accept` | accept their request |
+| DELETE | `/friends/{user}` | unfriend, decline or withdraw |
+| PUT / DELETE | `/friends/{user}/block` | block (ends the friendship, stops requests both ways) / unblock |
+
+## Reports — `/reports`
+
+`POST /reports {kind: "player" | "server", target, reason, details?}` → `202`. Player reasons:
+`cheating`, `harassment`, `hate`, `scam`, `name_or_picture`, `other`; server reasons:
+`inappropriate`, `scam`, `cheats`, `impersonation`, `other`. One open report per reporter and
+target. Staff (support role): `GET /reports/staff?closed=` · `POST /reports/{id}/close`.
+
 ## Game servers — `/game`
 
 All with `Authorization: License <key>`.
 
 | Method | Path | |
 | --- | --- | --- |
-| POST | `/game/session` | `{instance_id, port, hostname, game_mode, version, players, max_players}` → `{server_id, lease_seconds, heartbeat_seconds, max_players, owner_id}` (`owner_id`: the owning account, whom the server makes an admin); `409 license_in_use` while another instance holds the key |
-| POST | `/game/heartbeat` | `{instance_id, players, max_players}` every `heartbeat_seconds`; `409 lease_lost` means start a new session |
+| POST | `/game/session` | `{instance_id, port, hostname, game_mode, version, players, max_players, page?}` → `{server_id, lease_seconds, heartbeat_seconds, max_players, owner_id, upload?}` (`owner_id`: the owning account, whom the server makes an admin); `409 license_in_use` while another instance holds the key |
+| PUT | `/game/pictures/{kind}` | header `X-ROMEVI-Instance`; the picture file (at most 4 MB) for a kind `upload` named |
+| POST | `/game/heartbeat` | `{instance_id, players, max_players, accounts?}` every `heartbeat_seconds`; `accounts`: the portal account ids playing now; `409 lease_lost` means start a new session |
 | POST | `/game/release` | `{instance_id}` on shutdown |
 | GET | `/game/assets` | header `X-ROMEVI-Instance`; the newest version of each assigned asset |
 | GET | `/game/assets/{version_id}/package` | header `X-ROMEVI-Instance`; the package zip (or a redirect to a five-minute storage link) |
+
+`page` is the server's page from server.cfg: `{description, tags, region, details: [{label,
+value}], pictures: {icon?, banner?}}`, each picture named by the SHA-256
+(hex) of its file. The answer's `upload` lists the pictures the portal does not have; a picture
+left out is removed. Text is checked as anywhere else shown to players (no control or
+direction-changing characters), `region` is a country's ISO 3166-1 two-letter code (any case; or
+empty), and `hostname` (sv_hostname) names the server in the list.
 
 `instance_id` is a random UUID the server process makes once at startup. The listed address is
 the address the request came from; `port` is the game port players connect to. `max_players` is
@@ -168,7 +206,9 @@ are made.
 
 - `GET /plans` · `GET /subscription` → `{plan, usage}`
 - `GET /downloads` (newest per product, channel and platform; `dev` only for the developer role) ·
-  `GET /downloads/history?product=&channel=&platform=` · `GET /downloads/{id}` → `{url}`
+  `GET /downloads/history?product=&channel=&platform=` · `GET /downloads/{id}` → `{url}`. Read with the
+  browser session or the launcher's access token (`Authorization: Bearer romevi_at_…`), under the same
+  rule; a launcher token that is not live is 401.
 - `POST /releases` (release token) `{product: launcher|build|client|server, channel, platform?: windows|linux|macos|any (default any), version, file_name, storage_key, size, sha256, notes?}`
   after uploading the file to `storage_key` · `POST /releases/uploads {product, channel, platform, version, file_name}` →
   `{storage_key, url}` (a PUT link to storage for an hour) · `PATCH /releases/{id} {notes}` · `DELETE /releases/{id}`.

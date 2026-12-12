@@ -1,5 +1,10 @@
 //! Downloads: the launcher, the client builds and the dedicated server, per channel and system.
-//! The dev channel is for the developer role. Files live in storage (R2).
+//! The dev channel is for the developer role: it is not listed and its files are not served to
+//! anyone else. Files live in storage (R2).
+//!
+//! Reading is open to the browser session and to the launcher's access token (`Viewer`), so the
+//! launcher installs each channel's newest client from here under the same rule. The token is
+//! accepted by these reads only, as by `routes::launcher`.
 //!
 //! Release tooling (scripts/publish-release.py), with the release token (`Authorization: Bearer
 //! …`): asks for an upload link (`POST /releases/uploads`), sends the file straight to storage
@@ -20,7 +25,7 @@ use uuid::Uuid;
 
 use crate::crypto;
 use crate::error::{is_unique, ApiError, ApiResult};
-use crate::session::{role, MaybeAuth};
+use crate::session::{role, MaybeAuth, User};
 use crate::state::AppState;
 
 pub fn routes() -> Router<AppState> {
@@ -55,13 +60,36 @@ struct Release {
 
 const SELECT: &str = "SELECT id, product, channel, platform, version, file_name, size, encode(sha256, 'hex') AS sha256, notes, published_at FROM releases";
 
-fn channels_for(user: &MaybeAuth) -> Vec<&'static str> {
+/// Who reads the Downloads: the browser session's user, else the launcher's (its access token),
+/// else no one (the public channels only).
+struct Viewer(Option<User>);
+
+impl FromRequestParts<AppState> for Viewer {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+        if let MaybeAuth(Some(user)) = MaybeAuth::from_request_parts(parts, state).await? {
+            return Ok(Viewer(Some(user)));
+        }
+        if crate::routes::launcher::bearer(&parts.headers).is_none() {
+            return Ok(Viewer(None));
+        }
+        // A token that is not (or no longer) a launcher's is refused, so the launcher signs in again
+        // rather than silently losing the Dev channel.
+        match crate::routes::launcher::load(&parts.headers, state).await? {
+            Some(user) => Ok(Viewer(Some(user))),
+            None => Err(ApiError::Unauthorized),
+        }
+    }
+}
+
+fn channels_for(user: &Viewer) -> Vec<&'static str> {
     let developer = user.0.as_ref().is_some_and(|u| u.has_role(role::DEVELOPER));
     CHANNELS.into_iter().filter(|c| *c != "dev" || developer).collect()
 }
 
 /// The newest release of each product on each channel and system the caller may see.
-async fn latest(State(state): State<AppState>, user: MaybeAuth) -> ApiResult<Json<Vec<Release>>> {
+async fn latest(State(state): State<AppState>, user: Viewer) -> ApiResult<Json<Vec<Release>>> {
     let channels = channels_for(&user);
     Ok(Json(
         sqlx::query_as::<_, Release>(&format!(
@@ -81,7 +109,7 @@ struct HistoryQuery {
     platform: Option<String>,
 }
 
-async fn history(State(state): State<AppState>, user: MaybeAuth, Query(q): Query<HistoryQuery>) -> ApiResult<Json<Vec<Release>>> {
+async fn history(State(state): State<AppState>, user: Viewer, Query(q): Query<HistoryQuery>) -> ApiResult<Json<Vec<Release>>> {
     if !channels_for(&user).contains(&q.channel.as_str()) {
         return Err(ApiError::NotFound);
     }
@@ -98,7 +126,7 @@ async fn history(State(state): State<AppState>, user: MaybeAuth, Query(q): Query
     ))
 }
 
-async fn visible(state: &AppState, user: &MaybeAuth, id: Uuid) -> ApiResult<(String, String)> {
+async fn visible(state: &AppState, user: &Viewer, id: Uuid) -> ApiResult<(String, String)> {
     let channels = channels_for(user);
     sqlx::query_as::<_, (String, String)>("SELECT storage_key, file_name FROM releases WHERE id = $1 AND channel = ANY($2)")
         .bind(id)
@@ -113,7 +141,7 @@ struct Link {
     url: String,
 }
 
-async fn link(State(state): State<AppState>, user: MaybeAuth, Path(id): Path<Uuid>) -> ApiResult<Json<Link>> {
+async fn link(State(state): State<AppState>, user: Viewer, Path(id): Path<Uuid>) -> ApiResult<Json<Link>> {
     let (key, _) = visible(&state, &user, id).await?;
     let url = match state.storage.signed_get(&key, Duration::from_secs(600)).await? {
         Some(url) => url,
@@ -123,7 +151,7 @@ async fn link(State(state): State<AppState>, user: MaybeAuth, Path(id): Path<Uui
 }
 
 /// The file through the API, when storage cannot sign URLs (development).
-async fn file(State(state): State<AppState>, user: MaybeAuth, Path(id): Path<Uuid>) -> ApiResult<Response> {
+async fn file(State(state): State<AppState>, user: Viewer, Path(id): Path<Uuid>) -> ApiResult<Response> {
     let (key, file_name) = visible(&state, &user, id).await?;
     let bytes = state.storage.get(&key).await?;
     let disposition = format!("attachment; filename=\"{}\"", file_name.replace(['"', '\\', '\r', '\n'], "_"));

@@ -57,6 +57,71 @@ export interface Listing {
   version: string;
   upvotes: number;
   online_since: string;
+  /** The server's icon, the only picture the list carries. */
+  icon_url: string | null;
+  /** The server's country (ISO 3166-1 two-letter code), or empty. */
+  region: string;
+}
+
+export interface Detail {
+  label: string;
+  value: string;
+}
+
+/** A server's page: what its server.cfg describes, and how it is doing. */
+export interface ServerPage {
+  id: string;
+  name: string;
+  owner: string;
+  description: string;
+  tags: string[];
+  /** The server's country (ISO 3166-1 two-letter code), or empty. */
+  region: string;
+  details: Detail[];
+  upvotes: number;
+  online: boolean;
+  address: string | null;
+  port: number | null;
+  players: number | null;
+  max_players: number | null;
+  version: string | null;
+  online_since: string | null;
+  peak_24h: number;
+  icon_url: string | null;
+  banner_url: string | null;
+}
+
+export interface Person {
+  id: string;
+  username: string;
+  nickname: string;
+  avatar_url: string | null;
+}
+
+export interface Friend extends Person {
+  /** On a server now. */
+  playing: boolean;
+  /** Which one, when it is listed; an unlisted server stays private. */
+  server: { id: string; name: string; icon_url: string | null } | null;
+}
+
+export interface Friends {
+  friends: Friend[];
+  incoming: Person[];
+  outgoing: Person[];
+  blocked: Person[];
+}
+
+export interface StaffReport {
+  id: string;
+  reason: string;
+  details: string;
+  reporter: string;
+  kind: 'player' | 'server';
+  target_id: string;
+  target_name: string;
+  created_at: string;
+  closed_at: string | null;
 }
 
 export interface ListingPage {

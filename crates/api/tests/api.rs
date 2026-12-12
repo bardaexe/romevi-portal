@@ -172,6 +172,8 @@ async fn api() {
     downloads(&env(&pg, "downloads").await).await;
     launcher_and_bench(&env(&pg, "bench").await).await;
     avatars(&env(&pg, "avatars").await).await;
+    server_pages(&env(&pg, "pages").await).await;
+    friends_and_reports(&env(&pg, "friends").await).await;
 
     pg.stop().await.unwrap();
 }
@@ -271,7 +273,7 @@ async fn servers_and_licenses(env: &Env) {
     assert_eq!(r.status, StatusCode::FORBIDDEN);
 
     let mut owner = verified(env, "10.0.3.2", "owner", "owner@example.com").await;
-    let r = owner.post("/api/v1/servers", json!({ "name": "Leonida RP", "tags": ["RP", "economy"] })).await;
+    let r = owner.post("/api/v1/servers", json!({ "name": "Leonida RP" })).await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
     let key = r.body["license_key"].as_str().unwrap().to_owned();
     let server_id = r.body["server"]["id"].as_str().unwrap().to_owned();
@@ -286,7 +288,7 @@ async fn servers_and_licenses(env: &Env) {
     game.auth = Some(format!("License {key}"));
     let first = uuid::Uuid::new_v4();
     let second = uuid::Uuid::new_v4();
-    let session = |id: uuid::Uuid| json!({ "instance_id": id, "port": 30120, "hostname": "Leonida RP", "game_mode": "roleplay", "version": "1.0.0", "max_players": 500 });
+    let session = |id: uuid::Uuid| json!({ "instance_id": id, "port": 30120, "hostname": "Leonida RP", "game_mode": "roleplay", "version": "1.0.0", "max_players": 500, "page": { "tags": ["RP", "economy"] } });
     let r = game.post("/api/v1/game/session", session(first)).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     assert_eq!(r.body["max_players"], 32, "capped by the free plan");
@@ -701,6 +703,29 @@ async fn launcher_and_bench(env: &Env) {
     let signins = browser.get("/api/v1/launcher/signins").await;
     assert_eq!(signins.body[0]["device"], "Test PC");
 
+    // The launcher reads the Downloads with its token, under the browser's rule: Dev is listed
+    // and served only once the account has the developer role.
+    env.state.storage.put("releases/client/dev/windows/0.1.0/client.zip", b"dev client".to_vec()).await.unwrap();
+    let mut tool = Client::new(env, "10.0.9.9");
+    tool.auth = Some("Bearer release-token-for-tests".into());
+    let dev = json!({ "product": "client", "channel": "dev", "platform": "windows", "version": "0.1.0", "file_name": "client.zip",
+        "storage_key": "releases/client/dev/windows/0.1.0/client.zip", "size": 10, "sha256": "00".repeat(32) });
+    let dev = tool.post("/api/v1/releases", dev).await;
+    assert_eq!(dev.status, StatusCode::CREATED, "{}", dev.body);
+    let dev = dev.body["id"].as_str().unwrap().to_owned();
+    assert_eq!(launcher.get("/api/v1/downloads").await.body, json!([]));
+    assert_eq!(launcher.get(&format!("/api/v1/downloads/{dev}")).await.status, StatusCode::NOT_FOUND);
+    sqlx::query("UPDATE users SET roles = '{developer}' WHERE username = 'benchy'").execute(&env.state.db).await.unwrap();
+    let listed = launcher.get("/api/v1/downloads").await;
+    assert_eq!((listed.body[0]["channel"].as_str(), listed.body[0]["product"].as_str()), (Some("dev"), Some("client")), "{}", listed.body);
+    assert_eq!(launcher.get(&format!("/api/v1/downloads/{dev}")).await.status, StatusCode::OK);
+    sqlx::query("UPDATE users SET roles = '{}' WHERE username = 'benchy'").execute(&env.state.db).await.unwrap();
+    // A launcher token that is not (or no longer) live is refused rather than read as no one.
+    let mut forged = Client::new(env, "10.0.9.7");
+    forged.auth = Some(format!("Bearer romevi_at_{}", "0".repeat(43)));
+    assert_eq!(forged.get("/api/v1/downloads").await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(anon.get("/api/v1/downloads").await.body, json!([]));
+
     // A join ticket for one game server, signed with a key from the published set.
     let server_key = "ab".repeat(32);
     let joined = launcher.post("/api/v1/launcher/join", json!({ "audience": server_key })).await;
@@ -876,4 +901,190 @@ async fn avatars(env: &Env) {
     let removed = user.call(Method::DELETE, "/api/v1/account/avatar", None).await;
     assert_eq!(removed.status, StatusCode::OK, "{}", removed.body);
     assert_eq!(removed.body["avatar_url"], Value::Null);
+}
+
+fn jpeg(w: u32, h: u32) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    image::DynamicImage::new_rgb8(w, h)
+        .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Jpeg)
+        .unwrap();
+    bytes
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+async fn put_picture(game: &mut Client<'_>, instance: uuid::Uuid, kind: &str, bytes: Vec<u8>) -> Answer {
+    let request = game
+        .request(Method::PUT, &format!("/api/v1/game/pictures/{kind}"))
+        .header("x-romevi-instance", instance.to_string())
+        .header("content-type", "application/octet-stream")
+        .body(Body::from(bytes))
+        .unwrap();
+    game.send(request).await
+}
+
+/// A server with a license, started by its game server; answers (game client, instance, server id).
+async fn running_server<'a>(env: &'a Env, owner: &mut Client<'a>, page: Value) -> (Client<'a>, uuid::Uuid, String) {
+    let r = owner.post("/api/v1/servers", json!({ "name": "My label" })).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let mut game = Client::new(env, "203.0.113.20");
+    game.auth = Some(format!("License {}", r.body["license_key"].as_str().unwrap()));
+    let instance = uuid::Uuid::new_v4();
+    let s = game
+        .post("/api/v1/game/session", json!({ "instance_id": instance, "port": 46060, "hostname": "Leonida Free Roam", "max_players": 8, "page": page }))
+        .await;
+    assert_eq!(s.status, StatusCode::OK, "{}", s.body);
+    (game, instance, r.body["server"]["id"].as_str().unwrap().to_owned())
+}
+
+async fn server_pages(env: &Env) {
+    let mut owner = verified(env, "10.0.10.1", "pageowner", "pageowner@example.com").await;
+    let (icon, banner) = (jpeg(300, 300), jpeg(900, 300));
+    let page = json!({
+        "description": "Cruise Leonida with friends.",
+        "tags": ["Freeroam"],
+        "region": "de",
+        "details": [{ "label": "Discord", "value": "https://discord.gg/example" }, { "label": "<b>Rules</b>", "value": "<script>alert(1)</script>" }],
+        "pictures": { "icon": sha256_hex(&icon), "banner": sha256_hex(&banner) },
+    });
+    let mut game = Client::new(env, "203.0.113.20");
+    let r = owner.post("/api/v1/servers", json!({ "name": "My label" })).await;
+    game.auth = Some(format!("License {}", r.body["license_key"].as_str().unwrap()));
+    let server_id = r.body["server"]["id"].as_str().unwrap().to_owned();
+    let instance = uuid::Uuid::new_v4();
+    let start = |page: Value| json!({ "instance_id": instance, "port": 46060, "hostname": "Leonida Free Roam", "max_players": 8, "page": page });
+    let s = game.post("/api/v1/game/session", start(page.clone())).await;
+    assert_eq!(s.status, StatusCode::OK, "{}", s.body);
+    assert_eq!(s.body["upload"], json!(["icon", "banner"]), "the portal asks for the pictures it lacks");
+
+    // Each picture is drawn again at its size; anything but a picture is refused.
+    assert_eq!(put_picture(&mut game, instance, "icon", b"<svg onload=alert(1)>".to_vec()).await.status, StatusCode::BAD_REQUEST);
+    assert_eq!(put_picture(&mut game, instance, "logo", icon.clone()).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(put_picture(&mut game, uuid::Uuid::new_v4(), "icon", icon.clone()).await.code(), "lease_lost");
+    assert_eq!(put_picture(&mut game, instance, "icon", icon.clone()).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(put_picture(&mut game, instance, "banner", banner.clone()).await.status, StatusCode::NO_CONTENT);
+
+    // The list carries the icon only; the page carries everything, as plain text.
+    let mut anyone = Client::new(env, "10.0.10.9");
+    game.post("/api/v1/game/heartbeat", json!({ "instance_id": instance, "players": 5, "max_players": 8 })).await;
+    let entry = anyone.get("/api/v1/public/servers").await.body["servers"][0].clone();
+    assert_eq!(entry["name"], "Leonida Free Roam", "sv_hostname names it in the list");
+    assert!(entry.get("banner_url").is_none());
+    assert_eq!(entry["region"], "DE", "the country, upper-case");
+    let icon_url = entry["icon_url"].as_str().unwrap().to_owned();
+    let (status, kind, png) = fetch(env, &icon_url).await;
+    assert_eq!((status, kind.as_str()), (StatusCode::OK, "image/png"));
+    assert_eq!(image::load_from_memory(&png).unwrap().width(), 192);
+    let p = anyone.get(&format!("/api/v1/public/servers/{server_id}/page")).await;
+    assert_eq!(p.status, StatusCode::OK, "{}", p.body);
+    assert_eq!((p.body["region"].as_str(), p.body["peak_24h"].as_i64(), p.body["players"].as_i64()), (Some("DE"), Some(5), Some(5)));
+    assert_eq!(p.body["tags"], json!(["freeroam"]));
+    assert_eq!(p.body["details"][1]["value"], "<script>alert(1)</script>", "stored as text; the website escapes it");
+    assert!(p.body.get("thumbnail_url").is_none() && p.body.get("background_url").is_none(), "only the icon and the banner");
+    let banner_url = p.body["banner_url"].as_str().unwrap().to_owned();
+    let (status, kind, jpg) = fetch(env, &banner_url).await;
+    assert_eq!((status, kind.as_str()), (StatusCode::OK, "image/jpeg"));
+    assert_eq!(image::load_from_memory(&jpg).unwrap().height(), 400);
+
+    // A restart with the same files sends nothing; one without the banner removes it.
+    let s = game.post("/api/v1/game/session", start(page.clone())).await;
+    assert!(s.body.get("upload").is_none(), "{}", s.body);
+    let mut fewer = page.clone();
+    fewer["pictures"] = json!({ "icon": sha256_hex(&icon) });
+    game.post("/api/v1/game/session", start(fewer)).await;
+    assert_eq!(fetch(env, &banner_url).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(fetch(env, &icon_url).await.0, StatusCode::OK);
+
+    // Deceptive text, unknown countries and the old pictures are refused.
+    let mut bad = page.clone();
+    bad["description"] = json!("innocent\u{202e}txt.exe");
+    assert_eq!(game.post("/api/v1/game/session", start(bad)).await.code(), "invalid_description");
+    for region in ["moon", "eu-west", "EU"] {
+        let mut bad = page.clone();
+        bad["region"] = json!(region);
+        assert_eq!(game.post("/api/v1/game/session", start(bad)).await.code(), "invalid_region", "{region}");
+    }
+    let mut bad = page;
+    bad["pictures"] = json!({ "thumbnail": sha256_hex(&icon) });
+    assert_eq!(game.post("/api/v1/game/session", start(bad)).await.code(), "invalid_picture");
+    assert_eq!(put_picture(&mut game, instance, "background", banner.clone()).await.status, StatusCode::NOT_FOUND);
+
+    // Unlisted: no page and no pictures.
+    owner.call(Method::PATCH, &format!("/api/v1/servers/{server_id}"), Some(json!({ "listed": false }))).await;
+    assert_eq!(anyone.get(&format!("/api/v1/public/servers/{server_id}/page")).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(fetch(env, &icon_url).await.0, StatusCode::NOT_FOUND);
+}
+
+async fn friends_and_reports(env: &Env) {
+    let mut ana = verified(env, "10.0.11.1", "ana", "ana@example.com").await;
+    let mut ben = verified(env, "10.0.11.2", "ben", "ben@example.com").await;
+    let mut cat = verified(env, "10.0.11.3", "cat", "cat@example.com").await;
+    let ben_id = ben.get("/api/v1/auth/me").await.body["user"]["id"].as_str().unwrap().to_owned();
+    let ana_id = ana.get("/api/v1/auth/me").await.body["user"]["id"].as_str().unwrap().to_owned();
+
+    // A request, then acceptance.
+    assert_eq!(ana.post("/api/v1/friends/requests", json!({ "username": "nobody" })).await.code(), "unknown_player");
+    assert_eq!(ana.post("/api/v1/friends/requests", json!({ "username": "ana" })).await.code(), "self");
+    let r = ana.post("/api/v1/friends/requests", json!({ "username": "@Ben" })).await;
+    assert_eq!(r.body["status"], "requested", "{}", r.body);
+    assert_eq!(ana.get("/api/v1/friends").await.body["outgoing"][0]["username"], "ben");
+    let theirs = ben.get("/api/v1/friends").await;
+    assert_eq!(theirs.body["incoming"][0]["username"], "ana");
+    assert_eq!(ben.post(&format!("/api/v1/friends/{ana_id}/accept"), json!({})).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(ana.post("/api/v1/friends/requests", json!({ "username": "ben" })).await.code(), "already_friends");
+
+    // Two people asking each other become friends.
+    cat.post("/api/v1/friends/requests", json!({ "username": "ana" })).await;
+    assert_eq!(ana.post("/api/v1/friends/requests", json!({ "username": "cat" })).await.body["status"], "friends");
+    assert_eq!(ana.get("/api/v1/friends").await.body["friends"].as_array().unwrap().len(), 2);
+
+    // Ben plays on a listed server: Ana sees which one.
+    let mut owner = verified(env, "10.0.11.4", "hoster", "hoster@example.com").await;
+    let (mut game, instance, server_id) = running_server(env, &mut owner, json!({})).await;
+    let r = game
+        .post("/api/v1/game/heartbeat", json!({ "instance_id": instance, "players": 1, "max_players": 8, "accounts": [ben_id, "not-an-id"] }))
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let list = ana.get("/api/v1/friends").await.body;
+    let first = &list["friends"][0];
+    assert_eq!((first["username"].as_str(), first["playing"].as_bool()), (Some("ben"), Some(true)), "playing friends first");
+    assert_eq!((first["server"]["id"].as_str(), first["server"]["name"].as_str()), (Some(server_id.as_str()), Some("Leonida Free Roam")));
+    assert_eq!(list["friends"][1]["server"], Value::Null);
+    // Unlisted: playing, but where stays private. Leaving clears it.
+    owner.call(Method::PATCH, &format!("/api/v1/servers/{server_id}"), Some(json!({ "listed": false }))).await;
+    let first = ana.get("/api/v1/friends").await.body["friends"][0].clone();
+    assert_eq!((first["playing"].as_bool(), first["server"].clone()), (Some(true), Value::Null));
+    game.post("/api/v1/game/heartbeat", json!({ "instance_id": instance, "players": 0, "max_players": 8, "accounts": [] })).await;
+    assert_eq!(ana.get("/api/v1/friends").await.body["friends"][0]["playing"], false);
+
+    // Removing, then blocking: no requests either way until unblocked.
+    assert_eq!(ana.call(Method::DELETE, &format!("/api/v1/friends/{ben_id}"), None).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(ana.call(Method::PUT, &format!("/api/v1/friends/{ben_id}/block"), None).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(ben.post("/api/v1/friends/requests", json!({ "username": "ana" })).await.code(), "cannot_add");
+    assert_eq!(ana.post("/api/v1/friends/requests", json!({ "username": "ben" })).await.code(), "blocked");
+    assert_eq!(ana.get("/api/v1/friends").await.body["blocked"][0]["username"], "ben");
+    ana.call(Method::DELETE, &format!("/api/v1/friends/{ben_id}/block"), None).await;
+    assert_eq!(ana.post("/api/v1/friends/requests", json!({ "username": "ben" })).await.body["status"], "requested");
+
+    // Reports reach staff, once per open report.
+    let report = json!({ "kind": "player", "target": ben_id, "reason": "cheating", "details": "Flying cars." });
+    assert_eq!(ana.post("/api/v1/reports", report.clone()).await.status, StatusCode::ACCEPTED);
+    assert_eq!(ana.post("/api/v1/reports", report).await.status, StatusCode::ACCEPTED);
+    let r = ana.post("/api/v1/reports", json!({ "kind": "player", "target": ben_id, "reason": "made_up" })).await;
+    assert_eq!(r.code(), "invalid_reason");
+    owner.call(Method::PATCH, &format!("/api/v1/servers/{server_id}"), Some(json!({ "listed": true }))).await;
+    let r = cat.post("/api/v1/reports", json!({ "kind": "server", "target": server_id, "reason": "scam" })).await;
+    assert_eq!(r.status, StatusCode::ACCEPTED, "{}", r.body);
+    assert_eq!(cat.get("/api/v1/reports/staff").await.status, StatusCode::FORBIDDEN);
+    sqlx::query("UPDATE users SET roles = '{support}' WHERE username = 'cat'").execute(&env.state.db).await.unwrap();
+    let queue = cat.get("/api/v1/reports/staff").await.body;
+    assert_eq!(queue.as_array().unwrap().len(), 2, "{queue}");
+    assert_eq!((queue[1]["kind"].as_str(), queue[1]["target_name"].as_str()), (Some("player"), Some("ben")));
+    let id = queue[0]["id"].as_str().unwrap();
+    assert_eq!(cat.post(&format!("/api/v1/reports/{id}/close"), json!({})).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(cat.get("/api/v1/reports/staff").await.body.as_array().unwrap().len(), 1);
+    assert_eq!(cat.get("/api/v1/reports/staff?closed=true").await.body.as_array().unwrap().len(), 1);
 }

@@ -4,7 +4,10 @@ import type {
   AdminUser,
   Asset,
   AssetDetail,
+  Friends,
   ListingPage,
+  ServerPage,
+  StaffReport,
   Plan,
   Release,
   Server,
@@ -35,6 +38,9 @@ export const keys = {
   adminUsers: (q: string) => ['admin-users', q] as const,
   publicServers: ['public-servers'] as const,
   publicStats: ['public-stats'] as const,
+  serverPage: (id: string) => ['server-page', id] as const,
+  friends: ['friends'] as const,
+  staffReports: (closed: boolean) => ['staff-reports', closed] as const,
 };
 
 export function useMe() {
@@ -135,6 +141,31 @@ export function usePublicStats() {
     queryKey: keys.publicStats,
     queryFn: ({ signal }) => api.get<{ servers: number; players: number }>('/public/stats', signal),
     refetchInterval: 15_000,
+  });
+}
+
+export function useServerPage(id: string) {
+  return useQuery({
+    queryKey: keys.serverPage(id),
+    queryFn: ({ signal }) => api.get<ServerPage>(`/public/servers/${id}/page`, signal),
+    refetchInterval: 15_000,
+  });
+}
+
+/** Friends and requests. Refreshed every 30 s while the tab is in view, for who plays where. */
+export function useFriends() {
+  return useQuery({
+    queryKey: keys.friends,
+    queryFn: ({ signal }) => api.get<Friends>('/friends', signal),
+    refetchInterval: 30_000,
+  });
+}
+
+export function useStaffReports(closed: boolean) {
+  return useQuery({
+    queryKey: keys.staffReports(closed),
+    queryFn: ({ signal }) => api.get<StaffReport[]>(`/reports/staff${closed ? '?closed=true' : ''}`, signal),
+    placeholderData: keepPreviousData,
   });
 }
 

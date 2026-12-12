@@ -13,6 +13,9 @@ const STEPS: &[(&str, &str)] = &[
     ("email tokens", "DELETE FROM email_tokens WHERE expires_at < now() - interval '7 days'"),
     ("server leases", "DELETE FROM server_leases WHERE expires_at < now() - interval '10 minutes'"),
     ("audit log", "DELETE FROM audit_log WHERE created_at < now() - interval '400 days'"),
+    ("player hours", "DELETE FROM server_player_hours WHERE hour < now() - interval '2 days'"),
+    ("presence", "DELETE FROM server_presence WHERE seen_at < now() - interval '10 minutes'"),
+    ("closed reports", "DELETE FROM reports WHERE closed_at < now() - interval '400 days'"),
 ];
 
 pub async fn run(state: AppState) {

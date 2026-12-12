@@ -22,8 +22,8 @@
 //!    and gets a one-hour access token and a refresh token.
 //!
 //! Access tokens are accepted only by the endpoints of the scopes granted (`launcher`: see
-//! `routes::launcher`), never by the browser API: a stolen token cannot change a password,
-//! an email or delete an account.
+//! `routes::launcher`, and the Downloads' reads in `routes::downloads`), never by the rest of
+//! the browser API: a stolen token cannot change a password, an email or delete an account.
 
 use axum::extract::{Query, State};
 use axum::http::{header, HeaderValue, StatusCode};

@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, KeyRound, Package, RotateCw, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, KeyRound, Package, RotateCw, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { LicenseDialog } from '@/components/license-dialog';
-import { parseTags, ServerForm, useServerFields } from '@/components/server-form';
+import { ServerForm, useServerFields } from '@/components/server-form';
 import { Badge, LiveDot } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
@@ -17,6 +17,14 @@ import { ago, dateTime } from '@/lib/format';
 import { keys, useAssets, useServer } from '@/lib/queries';
 import type { Server, WithLicense } from '@/lib/types';
 import { useTitle } from '@/lib/use-title';
+
+const PAGE_CFG = `sv_hostname "Leonida Free Roam"
+set sv_description "Cruise Leonida with friends."
+set sv_tags "freeroam, racing"
+set sv_region "DE"
+set sv_icon "page/icon.png"
+set sv_banner "page/banner.jpg"
+sets Discord "https://discord.gg/..."`;
 
 function Stat({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -46,20 +54,20 @@ function ServerView({ server }: { server: Server }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const assets = useAssets();
-  const [fields, setFields] = useServerFields({ name: server.name, description: server.description, tags: server.tags.join(', '), listed: server.listed });
+  const [fields, setFields] = useServerFields({ name: server.name, listed: server.listed });
   const [key, setKey] = useState<string | null>(null);
   const [rotating, setRotating] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmName, setConfirmName] = useState('');
 
   useEffect(() => {
-    setFields({ name: server.name, description: server.description, tags: server.tags.join(', '), listed: server.listed });
-  }, [server.id, server.name, server.description, server.tags, server.listed, setFields]);
+    setFields({ name: server.name, listed: server.listed });
+  }, [server.id, server.name, server.listed, setFields]);
 
-  const dirty = fields.name !== server.name || fields.description !== server.description || parseTags(fields.tags).join() !== server.tags.join() || fields.listed !== server.listed;
+  const dirty = fields.name !== server.name || fields.listed !== server.listed;
 
   const save = useMutation({
-    mutationFn: () => api.patch<Server>(`/servers/${server.id}`, { ...fields, tags: parseTags(fields.tags) }),
+    mutationFn: () => api.patch<Server>(`/servers/${server.id}`, fields),
     onSuccess: (s) => {
       queryClient.setQueryData(keys.server(s.id), s);
       queryClient.invalidateQueries({ queryKey: keys.servers });
@@ -135,6 +143,27 @@ function ServerView({ server }: { server: Server }) {
 
         <div className="flex flex-col gap-6">
           <Card>
+            <CardHeader
+              title="Server page"
+              action={
+                server.listed ? (
+                  <Link to={`/browse/${server.id}`} className="inline-flex items-center gap-1 text-secondary text-fg-3 hover:text-fg">
+                    View <ArrowUpRight className="size-3.5" />
+                  </Link>
+                ) : undefined
+              }
+            />
+            <CardBody className="flex flex-col gap-3 text-secondary text-fg-3">
+              <p>
+                Players click your server in the list to open its page. Set it in{' '}
+                <code className="font-mono text-fg">server.cfg</code>; it is sent when the server starts. All optional:
+              </p>
+              <pre className="overflow-x-auto rounded-md border border-line bg-page px-3 py-2.5 font-mono text-caption leading-5 text-fg-2">{PAGE_CFG}</pre>
+              <p>Pictures are files in the server's folder; the portal resizes them. {server.listed ? '' : 'An unlisted server has no public page.'}</p>
+            </CardBody>
+          </Card>
+
+          <Card>
             <CardHeader title="License key" description={`Rotated ${ago(server.license_rotated_at)}`} />
             <CardBody className="flex flex-col gap-4">
               <div className="flex items-center gap-2 rounded-lg border border-line bg-page px-3 py-2 font-mono text-secondary text-fg-3">
@@ -173,9 +202,9 @@ function ServerView({ server }: { server: Server }) {
             <CardHeader title="Running it" />
             <CardBody className="flex flex-col gap-3 text-secondary text-fg-3">
               <p>
-                In <code className="font-mono text-fg">server.cfg</code>, set the key and the portal; the server reports itself and keeps the license while it runs.
+                In <code className="font-mono text-fg">server.cfg</code>, set the key; the server reports itself and keeps the license while it runs.
               </p>
-              <CodeLine value={`set portal_url "${window.location.origin}"`} />
+              <CodeLine value={`set license_key "${server.license_prefix.replace('…', '...')}"`} />
               <p>Created {dateTime(server.created_at)}.</p>
             </CardBody>
           </Card>

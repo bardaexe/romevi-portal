@@ -1,5 +1,9 @@
 //! The signed-in user's game servers and their license keys.
 //!
+//! What players see of a server (its name in the list, description, tags, region, details and
+//! pictures) comes from its server.cfg when it starts (`routes::game`); here the owner names it
+//! for themselves and chooses whether it is listed.
+//!
 //! A license key (`romevi_sk_…`) is what a ROME VI server runs with. It is shown once, when made
 //! or rotated; the portal keeps only its SHA-256 and the first characters to recognise it by.
 
@@ -86,10 +90,6 @@ async fn one(State(state): State<AppState>, Auth(user): Auth, Path(id): Path<Uui
 #[derive(Deserialize)]
 struct NewServer {
     name: String,
-    #[serde(default)]
-    description: String,
-    #[serde(default)]
-    tags: Vec<String>,
     #[serde(default = "yes")]
     listed: bool,
 }
@@ -118,9 +118,7 @@ async fn create(
     Json(body): Json<NewServer>,
 ) -> ApiResult<(StatusCode, Json<WithLicense>)> {
     user.require_trusted()?;
-    let name = validate::text(&body.name, "invalid_name", 1, 64)?;
-    let description = validate::text(&body.description, "invalid_description", 0, 500)?;
-    let tags = validate::tags(&body.tags)?;
+    let name = validate::shown(&body.name, "invalid_name", 1, 64)?;
     let mut tx = state.db.begin().await?;
     let plan = plan_for_update(&mut tx, user.id).await?;
     let count: i64 = sqlx::query_scalar("SELECT count(*) FROM servers WHERE owner_id = $1")
@@ -131,14 +129,11 @@ async fn create(
     let (key, hash, prefix) = new_license();
     let id = Uuid::now_v7();
     sqlx::query(
-        "INSERT INTO servers (id, owner_id, name, description, tags, listed, license_hash, license_prefix) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        "INSERT INTO servers (id, owner_id, name, listed, license_hash, license_prefix) VALUES ($1, $2, $3, $4, $5, $6)",
     )
     .bind(id)
     .bind(user.id)
     .bind(&name)
-    .bind(&description)
-    .bind(&tags)
     .bind(body.listed)
     .bind(&hash[..])
     .bind(&prefix)
@@ -152,8 +147,6 @@ async fn create(
 #[derive(Deserialize)]
 struct ServerPatch {
     name: Option<String>,
-    description: Option<String>,
-    tags: Option<Vec<String>>,
     listed: Option<bool>,
 }
 
@@ -163,19 +156,14 @@ async fn update(
     Path(id): Path<Uuid>,
     Json(body): Json<ServerPatch>,
 ) -> ApiResult<Json<Server>> {
-    let name = body.name.as_deref().map(|n| validate::text(n, "invalid_name", 1, 64)).transpose()?;
-    let description = body.description.as_deref().map(|d| validate::text(d, "invalid_description", 0, 500)).transpose()?;
-    let tags = body.tags.as_deref().map(validate::tags).transpose()?;
+    let name = body.name.as_deref().map(|n| validate::shown(n, "invalid_name", 1, 64)).transpose()?;
     let changed = sqlx::query(
-        "UPDATE servers SET name = coalesce($3, name), description = coalesce($4, description), \
-         tags = coalesce($5, tags), listed = coalesce($6, listed), updated_at = now() \
+        "UPDATE servers SET name = coalesce($3, name), listed = coalesce($4, listed), updated_at = now() \
          WHERE id = $1 AND owner_id = $2",
     )
     .bind(id)
     .bind(user.id)
     .bind(name)
-    .bind(description)
-    .bind(tags)
     .bind(body.listed)
     .execute(&state.db)
     .await?

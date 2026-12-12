@@ -13,8 +13,10 @@ pub mod limits;
 pub mod mail;
 pub mod names;
 pub mod package;
+pub mod picture;
 pub mod bench;
 pub mod routes;
+pub mod server_page;
 pub mod session;
 pub mod signing;
 pub mod state;
@@ -55,6 +57,8 @@ pub fn router(state: AppState) -> Router {
         .nest("/bench", routes::bench::routes())
         .nest("/public", public::routes())
         .nest("/support", support::routes())
+        .nest("/friends", friends::routes())
+        .nest("/reports", reports::routes())
         .nest("/admin", admin::routes())
         .merge(plans::routes())
         .merge(downloads::routes())

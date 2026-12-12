@@ -18,6 +18,7 @@ use tokio::sync::Mutex;
 use uuid::Uuid;
 
 use crate::error::{ApiError, ApiResult};
+use crate::server_page::Kind;
 use crate::state::AppState;
 
 const FRESH_FOR: Duration = Duration::from_secs(5);
@@ -26,6 +27,8 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/servers", get(list))
         .route("/servers/{id}", get(one))
+        .route("/servers/{id}/page", get(page))
+        .route("/servers/{id}/pictures/{kind}/{tag}", get(picture))
         .route("/stats", get(stats))
         .route("/avatars/{user}/{tag}", get(avatar))
 }
@@ -37,6 +40,8 @@ pub struct Listing {
     pub description: String,
     pub tags: Vec<String>,
     pub owner: String,
+    /// The country (ISO 3166-1 two-letter code), or empty.
+    pub region: String,
     pub address: String,
     pub port: i32,
     pub players: i32,
@@ -46,6 +51,11 @@ pub struct Listing {
     pub upvotes: i32,
     #[serde(with = "time::serde::rfc3339")]
     pub online_since: OffsetDateTime,
+    /// The icon's tag; sent as `icon_url`. The list carries no other picture.
+    #[serde(skip)]
+    pub icon: Option<String>,
+    #[sqlx(skip)]
+    pub icon_url: Option<String>,
 }
 
 #[derive(Default)]
@@ -62,16 +72,19 @@ impl ListCache {
             && at.elapsed() < FRESH_FOR {
                 return Ok(list.clone());
             }
-        let list = Arc::new(
+        let list: Arc<Vec<Listing>> = Arc::new(
             sqlx::query_as::<_, Listing>(
-                "SELECT s.id, s.name, s.description, s.tags, u.nickname AS owner, host(l.address) AS address, \
-                 l.port, l.players, l.max_players, l.game_mode, l.version, s.upvotes, l.started_at AS online_since \
+                "SELECT s.id, coalesce(s.hostname, s.name) AS name, s.description, s.tags, u.nickname AS owner, s.region, host(l.address) AS address, \
+                 l.port, l.players, l.max_players, l.game_mode, l.version, s.upvotes, l.started_at AS online_since, s.pictures -> 'icon' ->> 'tag' AS icon \
                  FROM server_leases l JOIN servers s ON s.id = l.server_id JOIN users u ON u.id = s.owner_id \
                  WHERE l.expires_at > now() AND s.listed AND u.disabled_at IS NULL \
                  ORDER BY l.players DESC, s.upvotes DESC, l.started_at LIMIT 5000",
             )
             .fetch_all(&state.db)
-            .await?,
+            .await?
+            .into_iter()
+            .map(|s| Listing { icon_url: s.icon.as_deref().map(|tag| Kind::Icon.url(s.id, tag)), ..s })
+            .collect(),
         );
         *slot = Some((Instant::now(), list.clone()));
         Ok(list)
@@ -131,6 +144,97 @@ async fn one(State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<R
     Ok(cached(Json(server).into_response()))
 }
 
+/// A server's page: what its server.cfg describes, and how it is doing. Listed servers only,
+/// online or not.
+#[derive(Serialize, sqlx::FromRow)]
+struct ServerPage {
+    id: Uuid,
+    name: String,
+    owner: String,
+    description: String,
+    tags: Vec<String>,
+    region: String,
+    details: serde_json::Value,
+    upvotes: i32,
+    online: bool,
+    address: Option<String>,
+    port: Option<i32>,
+    players: Option<i32>,
+    max_players: Option<i32>,
+    version: Option<String>,
+    #[serde(with = "time::serde::rfc3339::option")]
+    online_since: Option<OffsetDateTime>,
+    /// The most players at once in the last 24 hours.
+    peak_24h: i32,
+    #[serde(skip)]
+    pictures: serde_json::Value,
+    #[sqlx(skip)]
+    icon_url: Option<String>,
+    #[sqlx(skip)]
+    banner_url: Option<String>,
+}
+
+async fn page(State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<Response> {
+    let mut page = sqlx::query_as::<_, ServerPage>(
+        "SELECT s.id, coalesce(s.hostname, s.name) AS name, u.nickname AS owner, s.description, s.tags, s.region, \
+         s.details, s.upvotes, s.pictures, coalesce(l.expires_at > now(), false) AS online, \
+         CASE WHEN l.expires_at > now() THEN host(l.address) END AS address, \
+         CASE WHEN l.expires_at > now() THEN l.port END AS port, \
+         CASE WHEN l.expires_at > now() THEN l.players END AS players, \
+         CASE WHEN l.expires_at > now() THEN l.max_players END AS max_players, \
+         CASE WHEN l.expires_at > now() THEN l.version END AS version, \
+         CASE WHEN l.expires_at > now() THEN l.started_at END AS online_since, \
+         coalesce((SELECT max(peak) FROM server_player_hours h WHERE h.server_id = s.id \
+             AND h.hour > now() - interval '24 hours'), 0) AS peak_24h \
+         FROM servers s JOIN users u ON u.id = s.owner_id LEFT JOIN server_leases l ON l.server_id = s.id \
+         WHERE s.id = $1 AND s.listed AND u.disabled_at IS NULL",
+    )
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(ApiError::NotFound)?;
+    let url = |kind: Kind| page.pictures.get(kind.name()).and_then(|p| p.get("tag")).and_then(|t| t.as_str()).map(|tag| kind.url(id, tag));
+    let (icon, banner) = (url(Kind::Icon), url(Kind::Banner));
+    page.icon_url = icon;
+    page.banner_url = banner;
+    Ok(cached(Json(page).into_response()))
+}
+
+/// A server's picture. Its address changes with the picture, so it is cached for a year.
+async fn picture(State(state): State<AppState>, Path((id, kind, tag)): Path<(Uuid, String, String)>) -> ApiResult<Response> {
+    let kind = Kind::parse(&kind).ok_or(ApiError::NotFound)?;
+    if !crate::picture::is_tag(&tag) {
+        return Err(ApiError::NotFound);
+    }
+    let current: Option<Option<String>> = sqlx::query_scalar(
+        "SELECT s.pictures -> $2 ->> 'tag' FROM servers s JOIN users u ON u.id = s.owner_id \
+         WHERE s.id = $1 AND s.listed AND u.disabled_at IS NULL",
+    )
+    .bind(id)
+    .bind(kind.name())
+    .fetch_optional(&state.db)
+    .await?;
+    if current.flatten().as_deref() != Some(tag.as_str()) {
+        return Err(ApiError::NotFound);
+    }
+    let bytes = state.storage.get(&kind.key(id, &tag)).await.map_err(|_| ApiError::NotFound)?;
+    Ok(immutable_picture(kind.shape().content_type(), bytes))
+}
+
+/// A picture's answer: never sniffed as anything else, never run as a document.
+fn immutable_picture(content_type: &'static str, bytes: bytes::Bytes) -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, HeaderValue::from_static(content_type)),
+            (header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable")),
+            (header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")),
+            (header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox")),
+        ],
+        bytes,
+    )
+        .into_response()
+}
+
 #[derive(Serialize)]
 struct Stats {
     servers: usize,
@@ -156,14 +260,5 @@ async fn avatar(State(state): State<AppState>, Path((user, tag)): Path<(Uuid, St
         return Err(ApiError::NotFound);
     }
     let png = state.storage.get(&crate::avatar::key(user, &tag)).await.map_err(|_| ApiError::NotFound)?;
-    Ok((
-        [
-            (header::CONTENT_TYPE, HeaderValue::from_static("image/png")),
-            (header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable")),
-            (header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")),
-            (header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; sandbox")),
-        ],
-        png,
-    )
-        .into_response())
+    Ok(immutable_picture("image/png", png))
 }
