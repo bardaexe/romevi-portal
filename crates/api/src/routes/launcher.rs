@@ -9,6 +9,9 @@
 //! server checks the portal's signature and signs the player in, and never sees a token that
 //! works on the portal.
 //!
+//! `POST /telemetry` gives the launcher a telemetry token for the game it starts
+//! (`crate::routes::telemetry`).
+//!
 //! `POST /reports` sends a problem report the player read in the launcher (its log, with names
 //! and folders removed there) to support, as a bug ticket they follow on the portal.
 
@@ -39,6 +42,7 @@ pub fn routes() -> Router<AppState> {
         .route("/join", post(join))
         .route("/reports", post(report))
         .nest("/friends", crate::routes::friends::routes())
+        .merge(crate::routes::telemetry::launcher_routes())
 }
 
 /// A launcher signed in for this user (an access token with the `launcher` scope); 401 otherwise.

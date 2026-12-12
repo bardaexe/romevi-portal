@@ -454,7 +454,7 @@ function DeleteAccount({ user }: { user: User }) {
   });
   return (
     <Group title="Danger zone">
-      <Row label="Delete account" hint="Deletes your servers, assets, tickets and sessions. Cannot be undone.">
+      <Row label="Delete account" hint="Deletes your servers, assets, tickets, sessions and gameplay telemetry. Cannot be undone.">
         <Button variant="danger" onClick={() => setOpen(true)}>
           Delete account
         </Button>

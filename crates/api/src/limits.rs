@@ -51,6 +51,8 @@ pub struct Limits {
     /// and tokens are 256-bit random (nothing to guess), and many launchers behind one address
     /// refresh every hour.
     pub oauth: DefaultKeyedRateLimiter<IpAddr>,
+    /// Telemetry batches, by player: one a minute is normal, retries come in bursts.
+    pub telemetry: DefaultKeyedRateLimiter<uuid::Uuid>,
 }
 
 impl Limits {
@@ -70,6 +72,7 @@ impl Limits {
             messages: RateLimiter::keyed(quota(Duration::from_secs(1), 20)),
             conversations: RateLimiter::keyed(quota(Duration::from_secs(10), 20)),
             oauth: RateLimiter::keyed(quota(Duration::from_secs(1), 60)),
+            telemetry: RateLimiter::keyed(quota(Duration::from_secs(15), 8)),
         }
     }
 
@@ -89,6 +92,7 @@ impl Limits {
         self.messages.retain_recent();
         self.conversations.retain_recent();
         self.oauth.retain_recent();
+        self.telemetry.retain_recent();
     }
 }
 

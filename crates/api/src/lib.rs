@@ -22,6 +22,7 @@ pub mod session;
 pub mod signing;
 pub mod state;
 pub mod storage;
+pub mod telemetry;
 pub mod validate;
 
 use std::time::Duration;
@@ -63,6 +64,7 @@ pub fn router(state: AppState) -> Router {
         .nest("/users", users::routes())
         .nest("/reports", reports::routes())
         .nest("/admin", admin::routes())
+        .nest("/telemetry", routes::telemetry::routes())
         .merge(plans::routes())
         .merge(downloads::routes())
         .fallback(|| async { ApiError::NotFound });
@@ -103,7 +105,7 @@ pub fn router(state: AppState) -> Router {
 pub async fn serve(config: config::Config) -> anyhow::Result<()> {
     let bind = config.bind;
     let state = AppState::start(config).await?;
-    let app = router(state);
+    let app = router(state.clone());
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!(%bind, "portal API listening");
     axum::serve(
@@ -112,6 +114,14 @@ pub async fn serve(config: config::Config) -> anyhow::Result<()> {
     )
     .with_graceful_shutdown(shutdown())
     .await?;
+    // What telemetry is still in memory goes to the bucket before the process ends.
+    if let Some(telemetry) = &state.telemetry {
+        match tokio::time::timeout(Duration::from_secs(20), telemetry.flush()).await {
+            Ok(Ok(_)) => {}
+            Ok(Err(error)) => tracing::warn!(error = %error, "the last telemetry flush failed"),
+            Err(_) => tracing::warn!("the last telemetry flush took too long"),
+        }
+    }
     Ok(())
 }
 

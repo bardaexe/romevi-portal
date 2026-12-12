@@ -27,6 +27,8 @@ governor = "0.10"
 hex = "0.4"
 # Signs Stream Chat tokens (HS256).
 hmac = "0.12"
+# Telemetry files: Parquet with zstd, without Arrow (the low-level column writer is enough).
+parquet = { version = "60", default-features = false, features = ["zstd"] }
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls", "hostname"] }
 object_store = { version = "0.12", features = ["aws"] }
 # Email through an HTTPS API (Cloudflare Email Sending), where outgoing SMTP is blocked.
@@ -48,6 +50,8 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 url = "2"
 uuid = { version = "1", features = ["v4", "v7", "serde"] }
 zeroize = { version = "1", features = ["serde"] }
+# Telemetry batches arrive zstd-compressed.
+zstd = "0.14"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]

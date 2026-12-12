@@ -61,6 +61,53 @@ PostgreSQL (the production setup: project `romevi-portal`, service `api`):
   HTTPS API: set `PORTAL_CLOUDFLARE_ACCOUNT_ID` and `PORTAL_CLOUDFLARE_EMAIL_TOKEN`. Every send
   is logged (`email sent`, or `an email failed to send` with Cloudflare's reason).
 
+## Player telemetry (Cloudflare R2)
+
+The game sends each player's telemetry to the API ([telemetry.md](telemetry.md)), which keeps
+it in a bucket of its own for 90 days. It is off until four variables are set; without them
+`POST /api/v1/telemetry/batches` answers `503 telemetry_disabled` and the API runs as usual.
+
+| Variable | Value |
+| --- | --- |
+| `TELEMETRY_S3_ENDPOINT` | The bucket's S3 API address without the bucket name: `https://<account-id>.r2.cloudflarestorage.com` (a bucket in the EU jurisdiction: `https://<account-id>.eu.r2.cloudflarestorage.com`) |
+| `TELEMETRY_S3_BUCKET` | `romevi-telemetry` |
+| `TELEMETRY_S3_ACCESS_KEY_ID` | The R2 API token's Access Key ID |
+| `TELEMETRY_S3_SECRET_ACCESS_KEY` | The R2 API token's Secret Access Key |
+| `PORTAL_API_URL` (optional) | `https://api.romevi.net`: where the game is told to send batches, straight to the API rather than through the website's proxy (a Vercel Function per batch). Default: `PORTAL_PUBLIC_URL` |
+
+The owner's steps, in the Cloudflare dashboard (R2 Object Storage):
+
+1. **Create the bucket**: Create bucket, name `romevi-telemetry`, location automatic (or a
+   jurisdiction; the endpoint then names it, as above). Keep it private: no public access, no
+   custom domain.
+2. **Delete after 90 days**: the bucket › Settings › Object lifecycle rules › Add rule: name
+   `delete after 90 days`, applies to all objects (or the prefix `telemetry/`), action
+   *Delete uploaded objects* after **90 days**. This is the retention the privacy page states.
+3. **An API token for this bucket only**: R2 Object Storage › Manage API tokens › Create
+   Account API token (or User API token): permission **Object Read & Write**, *Apply to
+   specific buckets only* › `romevi-telemetry`, no expiry (or a date you will renew before).
+   Copy the Access Key ID and Secret Access Key once; Cloudflare shows the secret only now.
+   The S3 endpoint is on the same page.
+4. **Railway**: project `romevi-portal`, service `api` › Variables: set the four
+   `TELEMETRY_S3_*` variables above and `PORTAL_API_URL=https://api.romevi.net`. Railway
+   redeploys; the log says nothing about telemetry when it is on (`telemetry is off: …` when
+   not), and `POST https://api.romevi.net/api/v1/telemetry/batches` without a token answers
+   `401 invalid_token` instead of `503`.
+
+The API holds batches in memory (at most about 64 MB) and writes them every three minutes, and
+once more on shutdown: one Parquet file per player and server, at
+`telemetry/v1/account=<account id>/date=<YYYY-MM-DD>/<server id>-<time>-<instance>.parquet`.
+When the bucket cannot be reached the batches wait in memory for the next flush, and past the
+cap the oldest are dropped (`telemetry buffer full` or `telemetry storage unreachable` in the
+log). Deleting an account deletes its prefix. Read the files with DuckDB, for example
+(credentials from an R2 token with Object Read):
+
+```sql
+CREATE SECRET r2 (TYPE r2, KEY_ID '…', SECRET '…', ACCOUNT_ID '…');
+SELECT kind, count(*) FROM 'r2://romevi-telemetry/telemetry/v1/account=*/date=2026-12-*/*.parquet'
+GROUP BY kind;
+```
+
 ## Scaling out
 
 The API keeps no state between requests beyond per-instance caches (rate limits, name filters,
@@ -73,4 +120,5 @@ connections) when you outgrow the compose setup.
 ## Backups
 
 Back up PostgreSQL daily (`pg_dump`, or the provider's backups), and the bucket: it holds the
-uploaded assets and the downloads.
+uploaded assets and the downloads. The telemetry bucket is not backed up: it keeps 90 days by
+design, and a deleted account's telemetry must stay deleted.

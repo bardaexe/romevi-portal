@@ -9,7 +9,8 @@ with a fitting status; `code` is stable, `message` is for people.
 `Authorization: Bearer <PORTAL_RELEASE_TOKEN>`. **The launcher** sends
 `Authorization: Bearer romevi_at_…`, an access token it gets through the portal's
 [OAuth 2.0 server](#oauth-20--oauth); it works only on the launcher's endpoints, never on the
-browser API.
+browser API. **The game** sends its player's telemetry with a telemetry token the launcher gets
+for it ([telemetry](#telemetry--telemetry)).
 
 ## Accounts — `/auth`
 
@@ -235,6 +236,24 @@ metadata), `aud`, `sub` (account id), `name` (username), `nickname`, `roles`, `t
 `GET /oauth/jwks` (RFC 7517, `OKP`/`Ed25519` keys, also the metadata's `jwks_uri`), `iss` and
 `aud` are its own, it has not run out, and its `jti` is new. The signing key is made on the
 first start and kept in the database (`signing_keys`); nothing needs configuring.
+
+## Telemetry — `/telemetry`
+
+Each player's game records their play for future anti-cheat work and sends it here directly,
+never through the game server. [telemetry.md](telemetry.md) has the batch format and what the
+launcher and the game do.
+
+- `POST /launcher/telemetry {server}` (launcher) → `{token, expires_in: 3600, url}`: a token
+  for the signed-in player on the server with that portal id, good only for sending
+  telemetry (`unknown_server` when no server has the id). `url` is where batches go.
+- `POST /telemetry/batches` with `Authorization: Bearer <telemetry token>`, `Content-Type:
+  application/vnd.romevi.telemetry+zstd` and a batch as the body → `202 {accepted, duplicate}`.
+  Refusals: `invalid_token` (401), `wrong_server` (403: the batch names another server than
+  its token), `bad_content_type`, `bad_batch`, `unsupported_version`, `bad_time` (400),
+  `too_large` (413: over 256 KiB sent or 4 MiB decompressed, or over 100 000 records),
+  `rate_limited` (429: 8 at once, then one per 15 seconds per player).
+
+Both answer `503 telemetry_disabled` when the portal stores no telemetry.
 
 ## Benchmark — `/bench`
 

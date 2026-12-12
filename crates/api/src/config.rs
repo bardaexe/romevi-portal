@@ -26,6 +26,21 @@ pub enum StorageConfig {
     Memory,
 }
 
+/// Where player telemetry is stored (`crate::telemetry`). None: telemetry is off and its
+/// endpoints answer `503 telemetry_disabled`.
+#[derive(Clone)]
+pub enum TelemetryConfig {
+    /// An S3-compatible bucket (Cloudflare R2), from the four `TELEMETRY_S3_*` variables.
+    S3 {
+        endpoint: String,
+        bucket: String,
+        access_key_id: String,
+        secret_access_key: Zeroizing<String>,
+    },
+    /// In memory, for tests.
+    Memory,
+}
+
 #[derive(Clone)]
 pub struct Config {
     pub bind: SocketAddr,
@@ -50,6 +65,11 @@ pub struct Config {
     pub cloudflare_email: Option<(String, Zeroizing<String>)>,
     pub mail_from: String,
     pub storage: StorageConfig,
+    /// Player telemetry's bucket; None turns telemetry off.
+    pub telemetry: Option<TelemetryConfig>,
+    /// The API's own address, where the game sends telemetry straight (`PORTAL_API_URL`,
+    /// `https://api.romevi.net`), so batches skip the website's proxy. None: the public URL.
+    pub api_url: Option<Url>,
     /// Release tooling registers launcher builds and channel packages with this bearer token.
     pub release_token: Option<Zeroizing<String>>,
     /// Stream Chat ([`crate::chat`]). None: messages and live updates are off.
@@ -75,6 +95,44 @@ fn var(name: &str) -> Option<String> {
 
 fn secret(name: &str) -> Option<Zeroizing<String>> {
     var(name).map(Zeroizing::new)
+}
+
+/// Telemetry's bucket from `TELEMETRY_S3_ENDPOINT`, `TELEMETRY_S3_BUCKET`,
+/// `TELEMETRY_S3_ACCESS_KEY_ID` and `TELEMETRY_S3_SECRET_ACCESS_KEY`. Any missing turns telemetry
+/// off (logged), and the API starts as usual.
+fn telemetry_from_env() -> Option<TelemetryConfig> {
+    let endpoint = var("TELEMETRY_S3_ENDPOINT");
+    let bucket = var("TELEMETRY_S3_BUCKET");
+    let access_key_id = var("TELEMETRY_S3_ACCESS_KEY_ID");
+    let secret_access_key = secret("TELEMETRY_S3_SECRET_ACCESS_KEY");
+    match (endpoint, bucket, access_key_id, secret_access_key) {
+        (Some(endpoint), Some(bucket), Some(access_key_id), Some(secret_access_key)) => {
+            Some(TelemetryConfig::S3 {
+                endpoint: endpoint.trim_end_matches('/').to_owned(),
+                bucket,
+                access_key_id,
+                secret_access_key,
+            })
+        }
+        (None, None, None, None) => {
+            tracing::info!("telemetry is off: the TELEMETRY_S3_* variables are not set");
+            None
+        }
+        (e, b, a, s) => {
+            let missing: Vec<&str> = [
+                ("TELEMETRY_S3_ENDPOINT", e.is_none()),
+                ("TELEMETRY_S3_BUCKET", b.is_none()),
+                ("TELEMETRY_S3_ACCESS_KEY_ID", a.is_none()),
+                ("TELEMETRY_S3_SECRET_ACCESS_KEY", s.is_none()),
+            ]
+            .into_iter()
+            .filter(|(_, missing)| *missing)
+            .map(|(name, _)| name)
+            .collect();
+            tracing::warn!(missing = ?missing, "telemetry is off: set all four TELEMETRY_S3_* variables");
+            None
+        }
+    }
 }
 
 impl Config {
@@ -106,6 +164,11 @@ impl Config {
                     .into(),
             ),
         };
+        let telemetry = telemetry_from_env();
+        let api_url: Option<Url> = var("PORTAL_API_URL")
+            .map(|v| v.trim_end_matches('/').parse())
+            .transpose()
+            .context("PORTAL_API_URL is not a URL")?;
         let smtp_url = secret("PORTAL_SMTP_URL");
         let cloudflare_email = match (
             var("PORTAL_CLOUDFLARE_ACCOUNT_ID"),
@@ -158,6 +221,8 @@ impl Config {
             mail_from: var("PORTAL_MAIL_FROM")
                 .unwrap_or_else(|| "ROME VI <no-reply@romevi.net>".into()),
             storage,
+            telemetry,
+            api_url,
             release_token: secret("PORTAL_RELEASE_TOKEN"),
             stream: match (
                 var("PORTAL_STREAM_API_KEY"),
@@ -189,6 +254,12 @@ impl Config {
         format!("{}{}", self.public_url.as_str().trim_end_matches('/'), path)
     }
 
+    /// A path on the API's own address (`api_url`, else the public URL).
+    pub fn api_link(&self, path: &str) -> String {
+        let base = self.api_url.as_ref().unwrap_or(&self.public_url);
+        format!("{}{}", base.as_str().trim_end_matches('/'), path)
+    }
+
     /// A configuration for tests.
     #[doc(hidden)]
     pub fn for_tests(database_url: String) -> Self {
@@ -206,6 +277,8 @@ impl Config {
             cloudflare_email: None,
             mail_from: "ROME VI <test@localhost>".into(),
             storage: StorageConfig::Memory,
+            telemetry: Some(TelemetryConfig::Memory),
+            api_url: None,
             release_token: Some(Zeroizing::new("release-token-for-tests".into())),
             stream: None,
             production: false,

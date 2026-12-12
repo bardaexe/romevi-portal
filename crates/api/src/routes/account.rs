@@ -373,8 +373,8 @@ struct DeleteAccount {
     confirm: String,
 }
 
-/// Deletes the account and everything it owns (servers, assets, tickets). Asset files are
-/// removed from storage after the rows are gone.
+/// Deletes the account and everything it owns (servers, assets, tickets). Asset files and the
+/// player's telemetry are removed from storage after the rows are gone.
 async fn delete_account(
     State(state): State<AppState>,
     ip: ClientIp,
@@ -416,6 +416,7 @@ async fn delete_account(
     .await;
     forget_avatar(&state, user.id, user.avatar.clone());
     crate::routes::messages::account_deleted(&state, user.id, conversations);
+    crate::routes::telemetry::account_deleted(&state, user.id);
     let storage = state.storage.clone();
     tokio::spawn(async move {
         for key in keys {

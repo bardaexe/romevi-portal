@@ -11,10 +11,14 @@
 //!
 //! The public keys are at `/api/v1/oauth/jwks` (RFC 7517, OKP keys). The signing key is made on
 //! the first start and kept in the database; nothing needs configuring.
+//!
+//! The same key signs telemetry tokens (`typ` `romevi-telemetry+jwt`, `crate::telemetry`),
+//! which only the portal reads back ([`Signer::verify`]). Their `typ` and `aud` differ from a
+//! join ticket's, so neither is ever taken for the other.
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use ed25519_dalek::{Signer as _, SigningKey};
+use ed25519_dalek::{Signature, Signer as _, SigningKey, VerifyingKey};
 use rand::RngCore;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -92,9 +96,14 @@ impl Signer {
         json!({ "keys": keys })
     }
 
-    /// A compact JWS over `claims`.
+    /// A join ticket: a compact JWS over `claims`.
     pub fn sign(&self, claims: &Value) -> String {
-        let header = json!({ "alg": "EdDSA", "typ": TICKET_TYPE, "kid": self.kid });
+        self.sign_as(TICKET_TYPE, claims)
+    }
+
+    /// A compact JWS over `claims` with header `typ`.
+    pub fn sign_as(&self, typ: &str, claims: &Value) -> String {
+        let header = json!({ "alg": "EdDSA", "typ": typ, "kid": self.kid });
         let input = format!(
             "{}.{}",
             URL_SAFE_NO_PAD.encode(header.to_string()),
@@ -102,6 +111,30 @@ impl Signer {
         );
         let signature = self.key.sign(input.as_bytes());
         format!("{input}.{}", URL_SAFE_NO_PAD.encode(signature.to_bytes()))
+    }
+}
+
+impl Signer {
+    /// The claims of a token this portal signed with header `typ`, if its signature checks
+    /// against one of the keys. The caller checks the claims (`exp`, `aud`, …).
+    pub fn verify(&self, token: &str, typ: &str) -> Option<Value> {
+        if token.len() > 2048 {
+            return None;
+        }
+        let (input, signature) = token.rsplit_once('.')?;
+        let (header, claims) = input.split_once('.')?;
+        let header: Value = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(header).ok()?).ok()?;
+        if header["alg"] != "EdDSA" || header["typ"] != typ {
+            return None;
+        }
+        let kid = header["kid"].as_str()?;
+        let (_, public) = self.published.iter().find(|(k, _)| k == kid)?;
+        let signature = Signature::from_slice(&URL_SAFE_NO_PAD.decode(signature).ok()?).ok()?;
+        VerifyingKey::from_bytes(public)
+            .ok()?
+            .verify_strict(input.as_bytes(), &signature)
+            .ok()?;
+        serde_json::from_slice(&URL_SAFE_NO_PAD.decode(claims).ok()?).ok()
     }
 }
 
@@ -115,7 +148,7 @@ pub fn ticket_id() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+    use ed25519_dalek::Verifier;
 
     #[test]
     fn a_ticket_verifies_with_the_published_key() {
@@ -150,5 +183,37 @@ mod tests {
             .unwrap()
             .verify(input.as_bytes(), &signature)
             .unwrap();
+    }
+
+    #[test]
+    fn verify_takes_only_its_own_type_and_an_intact_signature() {
+        let key = SigningKey::from_bytes(&[9; 32]);
+        let public = key.verifying_key().to_bytes();
+        let signer = Signer {
+            kid: kid_of(&public),
+            key,
+            published: vec![(kid_of(&public), public)],
+        };
+        let token = signer.sign_as("romevi-telemetry+jwt", &json!({ "sub": "a" }));
+        assert_eq!(
+            signer.verify(&token, "romevi-telemetry+jwt").unwrap()["sub"],
+            "a"
+        );
+        assert!(signer.verify(&token, TICKET_TYPE).is_none());
+        let ticket = signer.sign(&json!({ "sub": "a" }));
+        assert!(signer.verify(&ticket, "romevi-telemetry+jwt").is_none());
+        // Claims changed after signing.
+        let (head, rest) = token.split_once('.').unwrap();
+        let (_, signature) = rest.split_once('.').unwrap();
+        let forged = format!(
+            "{head}.{}.{signature}",
+            URL_SAFE_NO_PAD.encode(json!({ "sub": "b" }).to_string())
+        );
+        assert!(signer.verify(&forged, "romevi-telemetry+jwt").is_none());
+        assert!(
+            signer
+                .verify("not.a.token", "romevi-telemetry+jwt")
+                .is_none()
+        );
     }
 }

@@ -91,8 +91,8 @@ pub async fn client_ip(
 /// grants. When the browser says where the request came from (`Origin`, `Sec-Fetch-Site`),
 /// that must be the portal too. Session cookies are `SameSite=Lax` on top of this.
 ///
-/// Game servers, release tooling and the launcher authenticate with a header credential, not a
-/// cookie, so they cannot be forged this way and are exempt. The OAuth token and revocation
+/// Game servers, release tooling, the launcher and the game's telemetry authenticate with a
+/// header credential, not a cookie, so they cannot be forged this way and are exempt. The OAuth token and revocation
 /// endpoints use no cookie either: a code is useless without the verifier only its client holds,
 /// and a token is its own credential.
 pub async fn csrf(State(state): State<AppState>, request: Request, next: Next) -> Response {
@@ -107,6 +107,7 @@ pub async fn csrf(State(state): State<AppState>, request: Request, next: Next) -
         || path.starts_with("/api/v1/releases")
         || path == "/api/v1/oauth/token"
         || path == "/api/v1/oauth/revoke"
+        || path == "/api/v1/telemetry/batches"
         || launcher;
     if !safe
         && !exempt

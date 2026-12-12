@@ -33,6 +33,13 @@ checks them offline against the published keys, so it never holds anything that 
 portal, and a ticket a server receives cannot be used at another one. The signing key lives in
 the database; anyone with database access could make tickets, as they could change accounts.
 
+Telemetry tokens ([telemetry](telemetry.md)) are signed with the same key but have their own
+`typ` (`romevi-telemetry+jwt`) and `aud`, so a game server never takes one as a join ticket nor
+the portal a ticket as one. A token names one account and one server, lasts an hour, and
+only sends that account's telemetry: it reads nothing and changes nothing else. Telemetry
+comes from the player's own game, never from a game server, so a server cannot put words in
+a player's record; what the game itself sends is the player's claim, kept as such.
+
 ## Cross-site requests
 
 Every state-changing browser request needs `X-ROMEVI-CSRF: 1`, which a cross-site page cannot add
@@ -45,7 +52,7 @@ take no cookie.
 
 Per address: every request, sign-in/up/reset, availability checks. Per account: sign-in attempts
 (slows distributed guessing). Per email address: emails sent. Per license: game API. Per user:
-uploads, support messages and benchmark sessions. Per address, looser: OAuth approvals, token
+uploads, support messages, benchmark sessions and telemetry batches. Per address, looser: OAuth approvals, token
 exchanges and revocations. Limits are kept in memory per instance (GCRA).
 
 ## License keys

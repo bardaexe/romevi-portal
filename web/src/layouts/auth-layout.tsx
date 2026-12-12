@@ -1,4 +1,4 @@
-import { Navigate, Outlet, useLocation } from 'react-router';
+import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import { Wordmark } from '@/components/brand';
 import { useMe } from '@/lib/queries';
 
@@ -29,6 +29,11 @@ export function AuthLayout() {
         </div>
         <div className="page-enter">
           <Outlet />
+        </div>
+        <div className="mt-6 text-center">
+          <Link to="/privacy" className="text-caption text-fg-4 hover:text-fg-3">
+            Privacy
+          </Link>
         </div>
       </div>
     </div>

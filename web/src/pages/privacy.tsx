@@ -1,0 +1,129 @@
+import type { ReactNode } from 'react';
+import { Link } from 'react-router';
+import { Wordmark } from '@/components/brand';
+import { READABLE } from '@/lib/layout';
+import { useTitle } from '@/lib/use-title';
+
+/*
+ * The privacy policy. Public: anyone can read it, signed in or not, so it has its own plain
+ * layout (the ground colour, the wordmark, one readable column) instead of the app shell.
+ * Points open with a bold lead, as the launcher's legal notice does. When what ROME VI records
+ * changes, change this page and its date in the same commit.
+ */
+
+const UPDATED = '13 December 2026';
+
+function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <section id={id} className="mt-10 scroll-mt-8">
+      <h2 className="font-display text-section font-semibold tracking-[-0.01em] text-fg">{title}</h2>
+      <div className="mt-3 space-y-3 text-body text-fg-2">{children}</div>
+    </section>
+  );
+}
+
+function Point({ lead, children }: { lead: string; children: ReactNode }) {
+  return (
+    <p>
+      <b className="font-semibold text-fg">{lead}</b> {children}
+    </p>
+  );
+}
+
+export function PrivacyPage() {
+  useTitle('Privacy');
+  return (
+    <div className="min-h-dvh bg-ground px-6 py-12 sm:px-12">
+      <div className={`mx-auto ${READABLE}`}>
+        <Link to="/" aria-label="ROME VI portal" className="inline-block">
+          <Wordmark />
+        </Link>
+        <h1 className="mt-10 font-display text-title font-semibold tracking-[-0.015em] text-fg">Privacy</h1>
+        <p className="mt-2 text-secondary text-fg-3">Last updated {UPDATED}</p>
+        <p className="mt-6 text-lead text-fg-2">
+          ROME VI (Rage Online Modding Engine VI) is a multiplayer mod: this portal, the launcher and the game client are made by the ROME VI
+          team. This page says what they record about you, why, where it is kept and for how long.
+        </p>
+
+        <Section id="account" title="Your account">
+          <Point lead="What you give us.">
+            Your username, nickname, email address and password when you sign up, and a profile picture and an about text if you add them. The
+            password is stored only as a one-way hash.
+          </Point>
+          <Point lead="Signing in.">
+            Each browser and launcher signed in to your account is kept with the address it signed in from and its browser name, so you can see and
+            end them on the Account page.
+          </Point>
+          <Point lead="Security log.">
+            Sign-ins, password and email changes and similar account actions are logged with the address they came from, and kept for 400 days.
+          </Point>
+          <Point lead="What you make.">
+            Your servers, assets, support tickets, reports, friends and messages are kept until you delete them or your account. Messages are
+            carried by Stream (getstream.io).
+          </Point>
+        </Section>
+
+        <Section id="launcher" title="The launcher">
+          <Point lead="Community benchmark.">
+            When you finish playing a ROME VI build, the launcher sends that session's numbers to ROME VI's community benchmark under your account:
+            frame rate, memory, how it ended, the game settings, and your graphics card, processor, memory and system version. The portal publishes
+            them without names, and the launcher's Settings › Privacy turns sending off.
+          </Point>
+          <Point lead="Problem reports.">
+            The problem-report button builds text on your PC and shows it to you first; only when you press Send does it go to ROME VI support, as a
+            ticket in your account's name. Names and your folders are removed before anything is sent.
+          </Point>
+        </Section>
+
+        <Section id="telemetry" title="Gameplay telemetry">
+          <Point lead="What is recorded.">
+            While you play on a ROME VI server, the game records what your player does: your position and heading ten times a second; your actions
+            (shooting, aiming, melee, reloading, getting in and out of vehicles, interactions); the path of every shot you fire (where it started and
+            its direction); what your shots and blows hit (what was hit, with which weapon, where on the body and from how far); the damage you give
+            and take, and your deaths; and the server's decisions on these. It is linked to your ROME VI account.
+          </Point>
+          <Point lead="Why.">
+            To detect and prevent cheating, including building ROME VI's future anti-cheat, which needs to know what real play looks like.
+          </Point>
+          <Point lead="How it travels.">
+            ROME VI's own code in the game sends it directly to ROME VI, about once a minute, signed in as you. It does not pass through the server
+            you play on, and that server's owner cannot read it, change it or add to it.
+          </Point>
+          <Point lead="On by default.">
+            Telemetry is on unless a server's owner turns it off for their server; nothing is recorded while you play on a server where it is off.
+          </Point>
+          <Point lead="Where, and for how long.">
+            It is stored with Cloudflare R2, Cloudflare's storage service, kept for 90 days and then deleted automatically. Deleting your account
+            deletes it too.
+          </Point>
+        </Section>
+
+        <Section id="services" title="Where your data is kept">
+          <p>
+            The portal's database runs on Railway. Files (assets, downloads, pictures) and gameplay telemetry are stored with Cloudflare R2, and
+            emails are sent through Cloudflare. The website is served by Vercel, which also measures page visits and loading speed without cookies
+            (Vercel Web Analytics and Speed Insights) and checks the sign-up and sign-in forms for automated requests.
+          </p>
+        </Section>
+
+        <Section id="deleting" title="Deleting your data">
+          <p>
+            Account › Delete account deletes your account and everything in it, including your benchmark sessions and your gameplay telemetry. The
+            security log keeps its entries, no longer linked to your account, until they expire. You can also remove your benchmark sessions on
+            their own, or end any sign-in, from the Account page.
+          </p>
+        </Section>
+
+        <Section id="questions" title="Questions">
+          <p>
+            Ask ROME VI support:{' '}
+            <Link to="/support" className="font-medium text-accent-fg hover:underline">
+              open a ticket
+            </Link>
+            .
+          </p>
+        </Section>
+      </div>
+    </div>
+  );
+}

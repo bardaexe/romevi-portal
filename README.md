@@ -12,7 +12,7 @@ and assets. Accounts sign in with a password; there is no third-party sign-in.
 | `migrations` | The database schema, applied by the API on start. |
 | `web` | The portal website: React, TypeScript, Tailwind, Base UI. A static build. |
 | `deploy` | Dockerfiles, `docker-compose.yml`, Caddyfile and `.env.example`. |
-| `docs` | [API](docs/api.md), [community benchmark](docs/bench.md), [security design](docs/security.md), [deployment](docs/deploy.md). |
+| `docs` | [API](docs/api.md), [community benchmark](docs/bench.md), [player telemetry](docs/telemetry.md), [security design](docs/security.md), [deployment](docs/deploy.md). |
 
 ## Design
 

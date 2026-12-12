@@ -6,6 +6,8 @@ import { AuthLayout } from './layouts/auth-layout';
 const page = (path: string, load: () => Promise<{ Component: React.ComponentType }>): RouteObject => ({ path, lazy: load });
 
 export const router = createBrowserRouter([
+  // Public, signed in or not.
+  page('/privacy', () => import('./pages/privacy').then((m) => ({ Component: m.PrivacyPage }))),
   {
     element: <AuthLayout />,
     children: [

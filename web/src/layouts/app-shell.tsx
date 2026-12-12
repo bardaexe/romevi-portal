@@ -3,7 +3,7 @@ import { Dialog } from '@base-ui/react/dialog';
 import { useMutation } from '@tanstack/react-query';
 import { Menu as MenuIcon, Users, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Navigate, NavLink, Outlet, useLocation } from 'react-router';
+import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router';
 import { toast } from 'sonner';
 import { Wordmark } from '@/components/brand';
 import { FriendsPanel, useIncomingCount } from '@/components/friends/friends-panel';
@@ -150,6 +150,9 @@ function Sidebar({ user, area }: { user: User; area: Area }) {
       </nav>
       <div className="pt-[22px] pb-[14px]">
         <UserLink user={user} />
+        <Link to="/privacy" className="mt-1 block pl-[22px] text-caption text-fg-4 hover:text-fg-3">
+          Privacy
+        </Link>
       </div>
     </aside>
   );
