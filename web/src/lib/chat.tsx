@@ -61,6 +61,9 @@ interface ChatContextValue {
   markRead: (id: string) => void;
   reload: () => void;
   subscribe: (listener: Listener) => () => void;
+  /** The conversation shown in the friends list, if one is. */
+  shown: string | null;
+  show: (id: string | null) => void;
 }
 
 const ChatContext = createContext<ChatContextValue | null>(null);
@@ -116,6 +119,7 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
   const [channelType, setChannelType] = useState('romevi');
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [shown, setShown] = useState<string | null>(null);
   const listeners = useRef(new Set<Listener>());
   const open = useRef<string | null>(null);
   const reloadTimer = useRef<number | undefined>(undefined);
@@ -262,8 +266,10 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
         listeners.current.add(l);
         return () => listeners.current.delete(l);
       },
+      shown,
+      show: setShown,
     }),
-    [status, client, userId, channelType, conversations, loaded, markRead, load],
+    [status, client, userId, channelType, conversations, loaded, markRead, load, shown],
   );
 
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
@@ -275,7 +281,7 @@ export function useChat(): ChatContextValue {
   return v;
 }
 
-/** How many messages wait unread, across conversations: for the navigation's badge. */
+/** How many messages wait unread, across conversations: for the friends button's dot. */
 export function useUnreadMessages() {
   return useContext(ChatContext)?.unread ?? 0;
 }

@@ -1,9 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, Clock, MessageSquare, UserPlus } from 'lucide-react';
-import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { api, ApiError } from '@/lib/api';
+import { useChat } from '@/lib/chat';
 import { keys } from '@/lib/queries';
 import type { Profile } from '@/lib/types';
 
@@ -23,7 +23,7 @@ function failed(e: unknown) {
  */
 export function useProfileActions(profile: Profile | undefined) {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const chat = useChat();
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ['profile'] });
     void queryClient.invalidateQueries({ queryKey: keys.friends });
@@ -54,7 +54,7 @@ export function useProfileActions(profile: Profile | undefined) {
   });
   const message = useMutation({
     mutationFn: () => api.post<{ id: string }>('/chat/direct', { user: profile!.id }),
-    onSuccess: (r) => navigate(`/messages/${r.id}`),
+    onSuccess: (r) => chat.show(r.id),
     onError: failed,
   });
   return { request, remove, block, message };

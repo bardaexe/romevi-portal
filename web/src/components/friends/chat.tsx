@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, LogOut, MessageSquare, MessagesSquare, Pencil, Plus, Search, SendHorizontal, Settings2, Trash2, UserMinus, UserPlus, Users } from 'lucide-react';
+import { ArrowLeft, LogOut, MessageSquare, Pencil, SendHorizontal, Settings2, Trash2, UserMinus, UserPlus, Users } from 'lucide-react';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { sentence } from '@/components/users/profile-actions';
 import { UserName } from '@/components/users/user-name';
@@ -10,20 +9,18 @@ import { Button } from '@/components/ui/button';
 import { Confirm, Dialog } from '@/components/ui/dialog';
 import { Empty } from '@/components/ui/empty';
 import { Field, Input } from '@/components/ui/input';
-import { Menu, MenuItem } from '@/components/ui/menu';
 import { Spinner } from '@/components/ui/spinner';
 import { Checkbox } from '@/components/ui/switch';
 import { api, ApiError } from '@/lib/api';
-import { chatMessage, title, useChat, type ChatMessage, type ChatUser, type Conversation } from '@/lib/chat';
+import { chatMessage, title, useChat, type ChatMessage, type ChatUser } from '@/lib/chat';
 import { cn } from '@/lib/cn';
 import { keys, useFriends } from '@/lib/queries';
 import type { ConversationView, Person } from '@/lib/types';
-import { useTitle } from '@/lib/use-title';
 
 /*
- * Messages: your conversations down the left, newest first, with what was said last and how much
- * waits unread; the open one on the right. Direct messages are with friends; a group's owner adds
- * friends to it. On a phone, one side at a time.
+ * A conversation, inside the friends list: opened from a friend's message button or a group in
+ * the list, closed with the back arrow. Direct messages are with friends; a group's owner adds
+ * friends to it.
  */
 
 const MAX_MESSAGE = 2000;
@@ -50,145 +47,6 @@ function dayLabel(iso: string) {
   return d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
 }
 
-export function MessagesPage() {
-  const { id } = useParams();
-  const chat = useChat();
-  useTitle(chat.unread ? `Messages (${chat.unread})` : 'Messages');
-
-  if (chat.status === 'off' || chat.status === 'error') {
-    return (
-      <div className="pt-16">
-        <Empty icon={MessagesSquare} title={chat.status === 'off' ? 'Messages are not available yet' : 'Messages could not connect'}>
-          {chat.status === 'off' ? 'They are being set up. Check back soon.' : 'Reload the page to try again.'}
-        </Empty>
-      </div>
-    );
-  }
-
-  return (
-    <div className="pt-8">
-      <div className="grid h-[calc(100dvh-8.5rem)] min-h-[460px] overflow-hidden rounded-xl border border-line bg-ground/40 lg:h-[calc(100dvh-10rem)] lg:grid-cols-[320px_minmax(0,1fr)]">
-        <aside className={cn('min-h-0 flex-col border-line lg:flex lg:border-r', id ? 'hidden' : 'flex')}>
-          <List current={id} />
-        </aside>
-        <section className={cn('min-h-0 flex-col', id ? 'flex' : 'hidden lg:flex')}>
-          {id ? (
-            <Thread key={id} id={id} />
-          ) : (
-            <div className="grid flex-1 place-items-center p-8">
-              <Empty icon={MessageSquare} title="Pick a conversation">
-                Or start one with a friend.
-              </Empty>
-            </div>
-          )}
-        </section>
-      </div>
-    </div>
-  );
-}
-
-function ConversationAvatar({ c, me, className }: { c: Conversation; me: string | null; className?: string }) {
-  if (c.kind === 'group') {
-    return (
-      <span className={cn('grid size-10 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent-fg', className)}>
-        <Users className="size-[18px]" />
-      </span>
-    );
-  }
-  const other = c.members.find((m) => m.id !== me);
-  return <Avatar name={other?.name ?? '?'} url={other?.image ?? null} className={cn('size-10 rounded-lg', className)} />;
-}
-
-function List({ current }: { current?: string }) {
-  const chat = useChat();
-  const [query, setQuery] = useState('');
-  const [making, setMaking] = useState<'direct' | 'group' | null>(null);
-  const q = query.trim().toLowerCase();
-  const shown = chat.conversations.filter((c) => !q || title(c, chat.me).toLowerCase().includes(q) || c.members.some((m) => m.name.toLowerCase().includes(q)));
-
-  return (
-    <>
-      <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-4">
-        <h1 className="font-display text-section font-semibold text-fg">Messages</h1>
-        <Menu
-          align="end"
-          trigger={
-            <Button size="icon-sm" variant="ghost" aria-label="New conversation">
-              <Plus />
-            </Button>
-          }
-        >
-          <MenuItem onClick={() => setMaking('direct')}>
-            <MessageSquare className="size-4 text-fg-3" /> Message a friend
-          </MenuItem>
-          <MenuItem onClick={() => setMaking('group')}>
-            <Users className="size-4 text-fg-3" /> New group
-          </MenuItem>
-        </Menu>
-      </div>
-      <div className="px-4 pt-3 pb-2">
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-fg-4" aria-hidden />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search conversations"
-            aria-label="Search conversations"
-            className="h-8 w-full rounded-md border border-transparent bg-fill-1 pr-2.5 pl-8 text-secondary text-fg placeholder:text-fg-4 hover:bg-fill-2 focus-visible:border-accent/60 focus-visible:bg-fill-2 focus-visible:ring-2 focus-visible:ring-accent/25 focus-visible:outline-none [&::-webkit-search-cancel-button]:hidden"
-          />
-        </div>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-        {!chat.loaded ? (
-          <div className="grid h-32 place-items-center text-accent">
-            <Spinner className="size-4" />
-          </div>
-        ) : shown.length === 0 ? (
-          <div className="flex flex-col items-start gap-1 px-3 pt-4">
-            <p className="text-body font-medium text-fg">{q ? 'Nothing matches' : 'No conversations yet'}</p>
-            {!q && <p className="text-secondary text-fg-3">Message a friend, or start a group with a few of them.</p>}
-          </div>
-        ) : (
-          <ul className="flex flex-col gap-0.5">
-            {shown.map((c) => {
-              const last = c.last;
-              const preview = last ? `${last.user.id === chat.me ? 'You: ' : c.kind === 'group' ? `${last.user.name}: ` : ''}${last.text}` : c.kind === 'group' ? 'Group created' : 'Say hello';
-              return (
-                <li key={c.id}>
-                  <Link
-                    to={`/messages/${c.id}`}
-                    aria-current={c.id === current ? 'page' : undefined}
-                    className={cn('flex items-center gap-3 rounded-lg px-2.5 py-2 transition-colors duration-150', c.id === current ? 'bg-fill-2' : 'hover:bg-fill-1')}
-                  >
-                    <ConversationAvatar c={c} me={chat.me} />
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-baseline gap-2">
-                        <span className={cn('min-w-0 flex-1 truncate text-body', c.unread ? 'font-semibold text-fg' : 'font-medium text-fg')}>{title(c, chat.me)}</span>
-                        <span className="shrink-0 text-caption text-fg-4">{clock(c.at)}</span>
-                      </span>
-                      <span className="flex items-center gap-2">
-                        <span className={cn('min-w-0 flex-1 truncate text-secondary', c.unread ? 'text-fg-2' : 'text-fg-3')}>{preview}</span>
-                        {c.unread > 0 && (
-                          <span className="tabular-nums grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full bg-accent px-1.5 text-[11px] font-semibold text-white">
-                            {c.unread > 99 ? '99+' : c.unread}
-                          </span>
-                        )}
-                      </span>
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-      <NewDirect open={making === 'direct'} onClose={() => setMaking(null)} />
-      <NewGroup open={making === 'group'} onClose={() => setMaking(null)} />
-    </>
-  );
-}
-
 function useView(id: string) {
   return useQuery({
     queryKey: keys.conversation(id),
@@ -197,7 +55,7 @@ function useView(id: string) {
   });
 }
 
-function Thread({ id }: { id: string }) {
+export function Thread({ id, onBack }: { id: string; onBack: () => void }) {
   const chat = useChat();
   const view = useView(id);
   const queryClient = useQueryClient();
@@ -306,10 +164,17 @@ function Thread({ id }: { id: string }) {
 
   if (view.isError) {
     return (
-      <div className="grid flex-1 place-items-center p-8">
-        <Empty icon={MessageSquare} title="Not found">
-          This conversation does not exist, or you are no longer in it.
-        </Empty>
+      <div className="flex flex-1 flex-col">
+        <header className="flex h-[52px] shrink-0 items-center px-2">
+          <Button size="icon-sm" variant="ghost" aria-label="Back to friends" onClick={onBack}>
+            <ArrowLeft />
+          </Button>
+        </header>
+        <div className="grid flex-1 place-items-center p-6">
+          <Empty icon={MessageSquare} title="Not found">
+            This conversation does not exist, or you are no longer in it.
+          </Empty>
+        </div>
       </div>
     );
   }
@@ -320,14 +185,14 @@ function Thread({ id }: { id: string }) {
 
   return (
     <>
-      <header className="flex h-[60px] shrink-0 items-center gap-3 border-b border-line px-4">
-        <Link to="/messages" className="pressable -ml-1 grid size-8 place-items-center rounded-md text-fg-3 hover:bg-fill-2 hover:text-fg lg:hidden" aria-label="Back to conversations">
-          <ArrowLeft className="size-4" />
-        </Link>
+      <header className="flex h-[56px] shrink-0 items-center gap-2 border-b border-line pr-2 pl-1.5">
+        <Button size="icon-sm" variant="ghost" aria-label="Back to friends" onClick={onBack}>
+          <ArrowLeft />
+        </Button>
         {other ? (
-          <Avatar name={other.nickname} url={other.avatar_url} className="size-9 rounded-lg" />
+          <Avatar name={other.nickname} url={other.avatar_url} className="size-8" />
         ) : (
-          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent-fg">
+          <span className="grid size-8 shrink-0 place-items-center rounded-md bg-accent-soft text-accent-fg">
             <Users className="size-4" />
           </span>
         )}
@@ -348,7 +213,7 @@ function Thread({ id }: { id: string }) {
           const el = e.currentTarget;
           pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
         }}
-        className="min-h-0 flex-1 overflow-y-auto px-4 py-4"
+        className="min-h-0 flex-1 overflow-y-auto px-1.5 py-3"
         aria-live="polite"
       >
         {messages === null ? (
@@ -378,13 +243,13 @@ function Thread({ id }: { id: string }) {
                       <span className="h-px flex-1 bg-line" />
                     </div>
                   )}
-                  <div className={cn('group flex gap-3 rounded-md px-2 hover:bg-fill-1', joined ? 'py-0.5' : 'mt-2 pt-1.5 pb-0.5')}>
+                  <div className={cn('group flex gap-2.5 rounded-md px-1.5 hover:bg-fill-1', joined ? 'py-0.5' : 'mt-2 pt-1.5 pb-0.5')}>
                     {joined ? (
-                      <span className="w-9 shrink-0 pt-0.5 text-right text-[10px] leading-5 text-fg-4 opacity-0 group-hover:opacity-100">
+                      <span className="w-8 shrink-0 pt-0.5 text-right text-[10px] leading-5 text-fg-4 opacity-0 group-hover:opacity-100">
                         {new Date(m.created_at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
                       </span>
                     ) : (
-                      <Avatar name={nameOf(m.user)} url={pictureOf(m.user)} className="size-9 rounded-lg" />
+                      <Avatar name={nameOf(m.user)} url={pictureOf(m.user)} className="size-8" />
                     )}
                     <div className="min-w-0 flex-1">
                       {!joined && (
@@ -406,7 +271,7 @@ function Thread({ id }: { id: string }) {
       </div>
 
       {v && !v.can_send ? (
-        <p className="shrink-0 border-t border-line px-5 py-4 text-secondary text-fg-3">
+        <p className="shrink-0 border-t border-line px-4 py-3 text-secondary text-fg-3">
           {v.reason === 'not_friends' ? `You and ${heading} are not friends any more, so you can't write here. What was said stays.` : `You can't message ${heading}.`}
         </p>
       ) : (
@@ -435,7 +300,7 @@ function Composer({ onSend, sending, disabled, placeholder }: { onSend: (text: s
   };
   return (
     <form
-      className="shrink-0 border-t border-line p-3"
+      className="shrink-0 border-t border-line p-2"
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
@@ -500,25 +365,8 @@ function FriendPicker({ picked, onToggle, exclude = [], single }: { picked: stri
   );
 }
 
-function NewDirect({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const navigate = useNavigate();
-  const start = useMutation({
-    mutationFn: (user: string) => api.post<{ id: string }>('/chat/direct', { user }),
-    onSuccess: (r) => {
-      onClose();
-      navigate(`/messages/${r.id}`);
-    },
-    onError: failed,
-  });
-  return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()} title="Message a friend" description="Only friends who take messages can be written to.">
-      <FriendPicker single picked={[]} onToggle={(p) => !start.isPending && start.mutate(p.id)} />
-    </Dialog>
-  );
-}
-
-function NewGroup({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const navigate = useNavigate();
+export function NewGroup({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const chat = useChat();
   const [name, setName] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
   useEffect(() => {
@@ -531,7 +379,8 @@ function NewGroup({ open, onClose }: { open: boolean; onClose: () => void }) {
     mutationFn: () => api.post<{ id: string }>('/chat/groups', { name: name.trim(), members: picked }),
     onSuccess: (r) => {
       onClose();
-      navigate(`/messages/${r.id}`);
+      chat.reload();
+      chat.show(r.id);
     },
     onError: failed,
   });
@@ -563,7 +412,6 @@ function NewGroup({ open, onClose }: { open: boolean; onClose: () => void }) {
 function GroupSettings({ view, open, onClose }: { view: ConversationView; open: boolean; onClose: () => void }) {
   const chat = useChat();
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const owner = view.owner_id === chat.me;
   const [name, setName] = useState(view.name ?? '');
   const [adding, setAdding] = useState<string[] | null>(null);
@@ -596,7 +444,7 @@ function GroupSettings({ view, open, onClose }: { view: ConversationView; open: 
       if (user === chat.me) {
         onClose();
         chat.reload();
-        navigate('/messages');
+        chat.show(null);
       } else fresh();
     },
     onError: failed,
@@ -606,7 +454,7 @@ function GroupSettings({ view, open, onClose }: { view: ConversationView; open: 
     onSuccess: () => {
       onClose();
       chat.reload();
-      navigate('/messages');
+      chat.show(null);
     },
     onError: failed,
   });

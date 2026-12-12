@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronDown, Ellipsis, Flag, Gamepad2, MessageSquare, Search, ShieldBan, UserMinus, UserPlus, Users, X } from 'lucide-react';
+import { Check, ChevronDown, Ellipsis, Flag, Gamepad2, MessageSquare, MessageSquarePlus, Search, ShieldBan, UserMinus, UserPlus, Users, X } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { UserName } from '@/components/users/user-name';
@@ -11,14 +11,18 @@ import { Menu, MenuItem, MenuSeparator } from '@/components/ui/menu';
 import { ServerIcon } from '@/components/ui/picture';
 import { Spinner } from '@/components/ui/spinner';
 import { api, ApiError } from '@/lib/api';
+import { title, useChat, type Conversation } from '@/lib/chat';
 import { cn } from '@/lib/cn';
 import { keys, useFriends } from '@/lib/queries';
 import type { Friend, Friends, Person } from '@/lib/types';
+import { NewGroup, Thread } from './chat';
 
 /*
  * The friends list: the rows are the sidebar's profile row (avatar, name, a quiet line under it),
  * one per friend. The line is the server they play on, when they play on one. Friends playing
- * come first. Requests to you sit on top; the ones you sent and the people you blocked below.
+ * come first. Requests to you sit on top, then your groups; the ones you sent and the people you
+ * blocked below. Messages live here too: a friend's message button, or a group, opens the
+ * conversation in the panel's place, and its back arrow returns to the list.
  */
 
 const iconButton =
@@ -46,6 +50,35 @@ function Row({ person, below, actions, dim }: { person: Person; below?: ReactNod
         <span className="block truncate text-[12px] leading-[16px] text-fg-3">{below ?? `@${person.username}`}</span>
       </span>
       {actions && <span className="relative flex shrink-0 items-center gap-0.5">{actions}</span>}
+    </li>
+  );
+}
+
+function Unread({ count }: { count: number }) {
+  if (!count) return null;
+  return (
+    <span className="tabular-nums grid h-[18px] min-w-[18px] place-items-center rounded-full bg-accent px-1.5 text-[11px] font-semibold text-white" aria-label={`${count} unread`}>
+      {count > 99 ? '99+' : count}
+    </span>
+  );
+}
+
+/** A group conversation: its name, what was said last, how much waits unread. */
+function GroupRow({ c, me, onOpen }: { c: Conversation; me: string | null; onOpen: () => void }) {
+  const last = c.last ? `${c.last.user.id === me ? 'You' : c.last.user.name}: ${c.last.text}` : `${c.members.length} ${c.members.length === 1 ? 'person' : 'people'}`;
+  return (
+    <li className="group/row relative flex h-[52px] items-center gap-3 pr-[14px] pl-4">
+      <span aria-hidden className="absolute inset-y-[4px] right-[10px] left-[10px] rounded-lg transition-colors duration-150 group-hover/row:bg-fill-1 group-focus-within/row:bg-fill-1" />
+      <span className="relative ml-[2px] grid size-8 shrink-0 place-items-center rounded-md bg-accent-soft text-accent-fg">
+        <Users className="size-4" />
+      </span>
+      <button className="relative min-w-0 flex-1 cursor-pointer text-left after:absolute after:inset-[-10px] focus-visible:outline-none" onClick={onOpen}>
+        <span className={cn('block truncate text-body font-semibold', c.unread ? 'text-fg' : 'text-fg-2')}>{title(c, me)}</span>
+        <span className="block truncate text-[12px] leading-[16px] text-fg-3">{last}</span>
+      </button>
+      <span className="relative shrink-0">
+        <Unread count={c.unread} />
+      </span>
     </li>
   );
 }
@@ -81,6 +114,20 @@ function matching<T extends Person>(people: T[], query: string): T[] {
 
 /** The friends list. In a sheet, `onClose` adds a close button beside the title. */
 export function FriendsPanel({ className, onClose }: { className?: string; onClose?: () => void }) {
+  const chat = useChat();
+  if (chat.shown) {
+    return (
+      <div className={cn('flex min-h-0 flex-col', className)}>
+        <Thread key={chat.shown} id={chat.shown} onBack={() => chat.show(null)} />
+      </div>
+    );
+  }
+  return <FriendsList className={className} onClose={onClose} />;
+}
+
+function FriendsList({ className, onClose }: { className?: string; onClose?: () => void }) {
+  const chat = useChat();
+  const [grouping, setGrouping] = useState(false);
   const friends = useFriends();
   const queryClient = useQueryClient();
   const [adding, setAdding] = useState(false);
@@ -113,12 +160,14 @@ export function FriendsPanel({ className, onClose }: { className?: string; onClo
   });
   const busy = (path: string) => act.isPending && act.variables?.path === path;
   const navigate = useNavigate();
+  const messages = chat.status === 'ready' || chat.status === 'connecting';
+  const direct = (f: Person) => chat.conversations.find((c) => c.kind === 'direct' && c.members.some((m) => m.id === f.id));
   const message = useMutation({
-    mutationFn: (user: string) => api.post<{ id: string }>('/chat/direct', { user }),
-    onSuccess: (r) => {
-      onClose?.();
-      navigate(`/messages/${r.id}`);
+    mutationFn: (user: string) => {
+      const known = chat.conversations.find((c) => c.kind === 'direct' && c.members.some((m) => m.id === user));
+      return known ? Promise.resolve({ id: known.id }) : api.post<{ id: string }>('/chat/direct', { user });
     },
+    onSuccess: (r) => chat.show(r.id),
     onError: (e) => toast.error(e instanceof ApiError ? sentence(e.message) : 'That did not work. Try again.'),
   });
 
@@ -136,6 +185,20 @@ export function FriendsPanel({ className, onClose }: { className?: string; onClo
   const playing = data?.friends.filter((f) => f.playing) ?? [];
   const resting = data?.friends.filter((f) => !f.playing) ?? [];
 
+  const groups = chat.conversations.filter((c) => c.kind === 'group' && (!searching || title(c, chat.me).toLowerCase().includes(query.trim().toLowerCase())));
+
+  const friendActions = (f: Friend) => (
+    <>
+      {messages && (
+        <button className={cn(iconButton, 'relative')} aria-label={`Message ${f.nickname}`} title="Message" disabled={message.isPending && message.variables === f.id} onClick={() => message.mutate(f.id)}>
+          {message.isPending && message.variables === f.id ? <Spinner className="size-3.5" /> : <MessageSquare />}
+          {!!direct(f)?.unread && <span aria-hidden className="absolute top-1 right-1 size-2 rounded-full bg-accent ring-2 ring-page" />}
+        </button>
+      )}
+      {friendMenu(f)}
+    </>
+  );
+
   const friendMenu = (f: Friend) => (
     <Menu
       align="end"
@@ -148,9 +211,6 @@ export function FriendsPanel({ className, onClose }: { className?: string; onClo
         </button>
       }
     >
-      <MenuItem onClick={() => message.mutate(f.id)}>
-        <MessageSquare className="size-4 text-fg-3" /> Message
-      </MenuItem>
       <MenuItem onClick={() => navigate(`/u/${f.username}`)}>
         <Users className="size-4 text-fg-3" /> View profile
       </MenuItem>
@@ -173,6 +233,11 @@ export function FriendsPanel({ className, onClose }: { className?: string; onClo
       <div className="flex shrink-0 items-center justify-between gap-1 pt-[18px] pr-[14px] pl-[22px]">
         <h2 className="text-[11px] leading-[16px] font-semibold tracking-[0.12em] text-fg-4 uppercase">Friends</h2>
         <span className="flex-1" />
+        {chat.status === 'ready' && (
+          <button className={cn(iconButton, 'size-8 [&_svg]:size-4')} aria-label="New group" title="New group" onClick={() => setGrouping(true)}>
+            <MessageSquarePlus />
+          </button>
+        )}
         <button
           className={cn(iconButton, 'size-8 [&_svg]:size-4', adding && 'bg-fill-2 text-fg')}
           aria-label="Add a friend"
@@ -292,12 +357,23 @@ export function FriendsPanel({ className, onClose }: { className?: string; onClo
               </section>
             )}
 
+            {groups.length > 0 && (
+              <section aria-label="Groups">
+                <Label count={groups.length}>Groups</Label>
+                <ul>
+                  {groups.map((c) => (
+                    <GroupRow key={c.id} c={c} me={chat.me} onOpen={() => chat.show(c.id)} />
+                  ))}
+                </ul>
+              </section>
+            )}
+
             {playing.length > 0 && (
               <section aria-label="Playing now">
                 <Label count={playing.length}>Playing</Label>
                 <ul>
                   {playing.map((f) => (
-                    <Row key={f.id} person={f} below={<Where friend={f} />} actions={friendMenu(f)} />
+                    <Row key={f.id} person={f} below={<Where friend={f} />} actions={friendActions(f)} />
                   ))}
                 </ul>
               </section>
@@ -308,7 +384,7 @@ export function FriendsPanel({ className, onClose }: { className?: string; onClo
                 <Label count={resting.length}>{playing.length ? 'Not playing' : 'Friends'}</Label>
                 <ul>
                   {resting.map((f) => (
-                    <Row key={f.id} person={f} dim actions={friendMenu(f)} />
+                    <Row key={f.id} person={f} dim actions={friendActions(f)} />
                   ))}
                 </ul>
               </section>
@@ -400,6 +476,7 @@ export function FriendsPanel({ className, onClose }: { className?: string; onClo
         onConfirm={() => pending && act.mutate({ method: 'put', path: `/friends/${pending.person.id}/block` })}
       />
       <ReportDialog target={reporting} onClose={() => setReporting(null)} />
+      <NewGroup open={grouping} onClose={() => setGrouping(false)} />
     </div>
   );
 }

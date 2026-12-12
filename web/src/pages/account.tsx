@@ -99,7 +99,7 @@ function Profile({ user }: { user: User }) {
     },
   });
   return (
-    <Group title="Profile">
+    <Group title="You">
       <Picture user={user} />
       <Row label="Username" hint={`Member since ${date(user.created_at)}. Usernames can't be changed.`}>
         <span className="font-mono text-body text-fg-2">@{user.username}</span>
@@ -495,6 +495,31 @@ function SignOut() {
   );
 }
 
+/** Your profile: what people see of you, and who sees what. */
+export function ProfileSettingsPage() {
+  useTitle('Profile');
+  const { data: user } = useMe();
+
+  if (!user) return null;
+  return (
+    <>
+      <PageHeader
+        title="Profile"
+        description="What other players see of you, and who sees what."
+        action={
+          <Link to={`/u/${user.username}`} className="pressable inline-flex h-9 items-center rounded-md px-4 text-body font-medium text-fg-2 glass-thin hover:text-fg">
+            View your profile
+          </Link>
+        }
+      />
+      <FlatGroups>
+        <Profile user={user} />
+        <PrivacySettings user={user} />
+      </FlatGroups>
+    </>
+  );
+}
+
 export function AccountPage() {
   useTitle('Account');
   const { data: user } = useMe();
@@ -504,8 +529,6 @@ export function AccountPage() {
     <>
       <PageHeader title="Account" description={`Signed in as @${user.username}.`} action={<SignOut />} />
       <FlatGroups>
-        <Profile user={user} />
-        <PrivacySettings user={user} />
         <Email user={user} />
         <Password user={user} />
         <Sessions />
