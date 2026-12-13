@@ -23,7 +23,7 @@
     "commands": 36,
     "convars": 12,
     "events": 42,
-    "functions": 198,
+    "functions": 199,
     "manifest": 41,
     "natives": 6829,
     "principals": 7,
@@ -49,10 +49,10 @@
         },
         {
           "name": "model",
-          "type": "integer",
+          "type": "integer|string",
           "optional": false,
           "variadic": false,
-          "doc": "The door's model key."
+          "doc": "The door's model: its name or its 64-bit key (`GetModelKey(name)`)."
         },
         {
           "name": "x",
@@ -74,6 +74,27 @@
           "optional": false,
           "variadic": false,
           "doc": ""
+        },
+        {
+          "name": "p5",
+          "type": "boolean",
+          "optional": true,
+          "variadic": false,
+          "doc": "Ignored (FiveM)."
+        },
+        {
+          "name": "scriptDoor",
+          "type": "boolean",
+          "optional": true,
+          "variadic": false,
+          "doc": "Ignored (FiveM)."
+        },
+        {
+          "name": "isLocal",
+          "type": "boolean",
+          "optional": true,
+          "variadic": false,
+          "doc": "Ignored (FiveM)."
         }
       ],
       "returns": [],
@@ -779,10 +800,10 @@
       "params": [
         {
           "name": "model",
-          "type": "integer",
+          "type": "integer|string",
           "optional": false,
           "variadic": false,
-          "doc": "The game's model key."
+          "doc": "The model's name or its 64-bit key (`GetModelKey(name)`); not `GetHashKey`, a 32-bit name hash."
         },
         {
           "name": "x",
@@ -815,8 +836,15 @@
       "overloads": [],
       "type": null,
       "since": null,
-      "see": [],
-      "examples": [],
+      "see": [
+        "ref:function/GetModelKey"
+      ],
+      "examples": [
+        {
+          "title": "A barrier, by its model's name",
+          "lua": "local barrier = CreateObject('prop_am_barrier_rope_01c', 452.3, -982.1, 30.7)\nFreezeEntityPosition(barrier, true)\n"
+        }
+      ],
       "defined_in": "crates/romevi-server/src/resources/objects.api.toml"
     },
     {
@@ -831,10 +859,10 @@
       "params": [
         {
           "name": "model",
-          "type": "integer",
+          "type": "integer|string",
           "optional": false,
           "variadic": false,
-          "doc": ""
+          "doc": "The model's name or its 64-bit key."
         },
         {
           "name": "x",
@@ -890,10 +918,10 @@
         },
         {
           "name": "model",
-          "type": "integer",
+          "type": "integer|string",
           "optional": false,
           "variadic": false,
-          "doc": "The game's model key."
+          "doc": "The model's name or its 64-bit key (`GetModelKey(name)`); not `GetHashKey`, a 32-bit name hash."
         },
         {
           "name": "x",
@@ -934,13 +962,14 @@
       "type": null,
       "since": null,
       "see": [
+        "ref:function/GetModelKey",
         "ref:setting/resource_ped_limit",
         "ref:event/romevi:pedDied"
       ],
       "examples": [
         {
           "title": "A guard who stands, hostile to players",
-          "lua": "local _, guards = AddRelationshipGroup('GUARDS')\nSetRelationshipBetweenGroups(5, guards, GetHashKey('PLAYER'))\nlocal guard = CreatePed(4, model, 450.0, -980.0, 30.7, 90.0)\nSetPedRelationshipGroupHash(guard, guards)\nGiveWeaponToPed(guard, GetHashKey('WEAPONSPEC_PISTOL_SERVICE_DEFAULT'))\nTaskStandStill(guard, -1)\n"
+          "lua": "local _, guards = AddRelationshipGroup('GUARDS')\nSetRelationshipBetweenGroups(5, guards, GetHashKey('PLAYER'))\nlocal guard = CreatePed(4, 's_m_x_mc_tacticalheavy_00', 450.0, -980.0, 30.7, 90.0)\nSetPedRelationshipGroupHash(guard, guards)\nGiveWeaponToPed(guard, GetHashKey('WEAPONSPEC_PISTOL_SERVICE_DEFAULT'))\nTaskStandStill(guard, -1)\n"
         }
       ],
       "defined_in": "crates/romevi-server/src/resources/peds.api.toml"
@@ -971,10 +1000,10 @@
         },
         {
           "name": "model",
-          "type": "integer",
+          "type": "integer|string",
           "optional": false,
           "variadic": false,
-          "doc": "The game's model key."
+          "doc": "The model's name or its 64-bit key (`GetModelKey(name)`); not `GetHashKey`, a 32-bit name hash."
         },
         {
           "name": "seat",
@@ -1009,10 +1038,10 @@
       "params": [
         {
           "name": "model",
-          "type": "integer",
+          "type": "integer|string",
           "optional": false,
           "variadic": false,
-          "doc": "The game's model key."
+          "doc": "The model's name or its 64-bit key (`GetModelKey(name)`); not `GetHashKey`, a 32-bit name hash."
         },
         {
           "name": "x",
@@ -1106,10 +1135,10 @@
       "params": [
         {
           "name": "model",
-          "type": "integer",
+          "type": "integer|string",
           "optional": false,
           "variadic": false,
-          "doc": "The game's 64-bit model key: what `romevi:entityCreated` reports for cars players bring in."
+          "doc": "The model's name (`'airbus'`) or its 64-bit key (`GetModelKey(name)`, what `GetEntityModel` and `romevi:entityCreated` give). Not `GetHashKey`: that is a 32-bit name hash, never a model key."
         },
         {
           "name": "x",
@@ -1150,6 +1179,7 @@
       "type": null,
       "since": null,
       "see": [
+        "ref:function/GetModelKey",
         "ref:event/romevi:entityCreated",
         "ref:function/SetEntityOrphanMode",
         "ref:setting/vehicle_abandon_seconds"
@@ -1157,7 +1187,7 @@
       "examples": [
         {
           "title": "A car next to the player who asks",
-          "lua": "RegisterCommand('car', function(source)\n    local at = GetEntityCoords(source)\n    local car = CreateVehicle(model, at.x + 3.0, at.y, at.z, 0.0)\n    SetPedIntoVehicle(source, car, -1)\nend, true)\n"
+          "lua": "RegisterCommand('car', function(source)\n    local at = GetEntityCoords(source)\n    local car = CreateVehicle('airbus', at.x + 3.0, at.y, at.z, 0.0)\n    SetPedIntoVehicle(source, car, -1)\nend, true)\n"
         }
       ],
       "defined_in": "crates/romevi-server/src/resources/vehicles.api.toml"
@@ -1836,8 +1866,8 @@
       "sides": [
         "server"
       ],
-      "summary": "An entity's model key; 0 for a player or no such entity.",
-      "description": "",
+      "summary": "An entity's 64-bit model key; 0 for a player or no such entity.",
+      "description": "The same key `GetModelKey(name)` gives, the `model` of `romevi:entityCreated` and\n`romevi:streetEntity`, and `GET_ENTITY_MODEL` in a player's game: a Lua integer, all 64 bits\n(often negative). Compare it with `GetModelKey('name')`, never with `GetHashKey`.",
       "params": [
         {
           "name": "entity",
@@ -1856,8 +1886,15 @@
       "overloads": [],
       "type": null,
       "since": null,
-      "see": [],
-      "examples": [],
+      "see": [
+        "ref:function/GetModelKey"
+      ],
+      "examples": [
+        {
+          "title": "Is it that model?",
+          "lua": "if GetEntityModel(vehicle) == GetModelKey('airbus') then\n    print('an airbus')\nend\n"
+        }
+      ],
       "defined_in": "crates/romevi-server/src/resources/vehicles.api.toml"
     },
     {
@@ -2042,7 +2079,7 @@
         "legacy"
       ],
       "summary": "The game's 32-bit hash of a name (Jenkins one-at-a-time over the lowercased name).",
-      "description": "Weapons are named by their `WEAPONSPEC_` names' hashes, relationship groups and controls by\ntheirs. GTA VI's model keys are 64-bit: a model's hash may not be its key.",
+      "description": "Weapons are named by their `WEAPONSPEC_` names' hashes, relationship groups and controls by\ntheirs, as in FiveM. It is not a model key: vehicles, peds and objects are named by 64-bit keys\n(`GetModelKey`), and a model native given a 32-bit hash finds no such model.",
       "params": [
         {
           "name": "name",
@@ -2061,7 +2098,9 @@
       "overloads": [],
       "type": null,
       "since": null,
-      "see": [],
+      "see": [
+        "ref:function/GetModelKey"
+      ],
       "examples": [],
       "defined_in": "crates/romevi-script/src/natives.api.toml"
     },
@@ -2095,6 +2134,48 @@
       "see": [],
       "examples": [],
       "defined_in": "crates/romevi-server/src/resources/vehicles.api.toml"
+    },
+    {
+      "id": "ref:function/GetModelKey",
+      "name": "GetModelKey",
+      "kind": "function",
+      "sides": [
+        "server",
+        "ingame",
+        "legacy"
+      ],
+      "summary": "The game's 64-bit key of a vehicle, ped or object model, from its name.",
+      "description": "What model natives take (`REQUEST_MODEL`, `IS_MODEL_VALID`, `HAS_MODEL_LOADED`, ...), what\n`CreateVehicle`, `CreatePed` and `CreateObject` take, and what `GetEntityModel`,\n`GET_ENTITY_MODEL` and the `model` of events give: MurmurHash3 (x64, 128-bit, seed 0) of the\nlowercased name, its first 64 bits. A Lua integer with all 64 bits, often negative: compare it\nwith `==`, never through a float. Those functions also take the name itself, so this is for\ncomparing and storing keys. Not `GetHashKey`, which gives a name's 32-bit hash.",
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "optional": false,
+          "variadic": false,
+          "doc": "The model's name, in any case (`'airbus'`)."
+        }
+      ],
+      "returns": [
+        {
+          "type": "integer",
+          "doc": "Its 64-bit model key (`airbus`: `0xEEBAE6AD3830E800`)."
+        }
+      ],
+      "overloads": [],
+      "type": null,
+      "since": null,
+      "see": [
+        "ref:function/GetHashKey",
+        "ref:function/GetEntityModel",
+        "ref:function/CreateVehicle"
+      ],
+      "examples": [
+        {
+          "title": "Is the car a player brought in an airbus?",
+          "lua": "AddEventHandler('romevi:entityCreated', function(created)\n    if created.kind == 'vehicle' and created.model == GetModelKey('airbus') then\n        print(('player %d brought in an airbus'):format(source))\n    end\nend)\n"
+        }
+      ],
+      "defined_in": "crates/romevi-script/src/natives.api.toml"
     },
     {
       "id": "ref:function/GetPedArmour",
@@ -2677,6 +2758,27 @@
           "optional": false,
           "variadic": false,
           "doc": "The weapon's hash."
+        },
+        {
+          "name": "ammoCount",
+          "type": "integer",
+          "optional": true,
+          "variadic": false,
+          "doc": "Ignored: FiveM's ammunition count."
+        },
+        {
+          "name": "isHidden",
+          "type": "boolean",
+          "optional": true,
+          "variadic": false,
+          "doc": "Ignored (FiveM)."
+        },
+        {
+          "name": "forceInHand",
+          "type": "boolean",
+          "optional": true,
+          "variadic": false,
+          "doc": "Ignored (FiveM)."
         }
       ],
       "returns": [],
@@ -3530,7 +3632,7 @@
         "server"
       ],
       "summary": "Loads models, animation dictionaries and collision in a player's game; returns a task that ends when all are loaded.",
-      "description": "It fails after `timeout` milliseconds (10000 by default), naming what did not load. A model is the\ngame's model key; a name is hashed with `GetHashKey`, which may not match GTA VI's 64-bit model\nkeys. One of ROME VI's own in-game functions.",
+      "description": "It fails after `timeout` milliseconds (10000 by default), naming what did not load. A model is its\nname or its 64-bit model key (`GetModelKey`); an animation dictionary its name or its hash. One of\nROME VI's own in-game functions.",
       "params": [
         {
           "name": "player",
@@ -3560,7 +3662,7 @@
       "examples": [
         {
           "title": "Load a model before spawning",
-          "lua": "CreateThread(function()\n    Preload(player, { models = { model }, timeout = 5000 }):await()\n    SpawnPlayer(player, x, y, z)\nend)\n"
+          "lua": "CreateThread(function()\n    Preload(player, { models = { 'airbus' }, timeout = 5000 }):await()\n    SpawnPlayer(player, x, y, z)\nend)\n"
         }
       ],
       "defined_in": "crates/romevi-script/src/ingame/server.api.toml"
@@ -5028,10 +5130,10 @@
       "params": [
         {
           "name": "model",
-          "type": "integer",
+          "type": "integer|string",
           "optional": false,
           "variadic": false,
-          "doc": "The game's model key (not 0)."
+          "doc": "The model's name or its 64-bit key (`GetModelKey(name)`); either names the same model."
         },
         {
           "name": "allowed",
@@ -5046,7 +5148,8 @@
       "type": null,
       "since": null,
       "see": [
-        "ref:event/romevi:streetEntity"
+        "ref:event/romevi:streetEntity",
+        "ref:function/GetModelKey"
       ],
       "examples": [],
       "defined_in": "crates/romevi-server/src/resources/vehicles.api.toml"
@@ -7657,7 +7760,7 @@
           "name": "model",
           "type": "integer",
           "optional": false,
-          "doc": "Its model key."
+          "doc": "Its 64-bit model key, as `GetEntityModel` and `GetModelKey(name)` give it."
         },
         {
           "name": "creator",
@@ -8069,7 +8172,7 @@
           "name": "model",
           "type": "integer",
           "optional": false,
-          "doc": ""
+          "doc": "The pickup's 64-bit model key, as `GetEntityModel` and `GetModelKey(name)` give it."
         }
       ],
       "cancellable": true,
@@ -8113,7 +8216,7 @@
           "name": "model",
           "type": "integer",
           "optional": false,
-          "doc": ""
+          "doc": "The pickup's 64-bit model key, as `GetEntityModel` and `GetModelKey(name)` give it."
         }
       ],
       "cancellable": false,
@@ -8437,7 +8540,7 @@
           "name": "model",
           "type": "integer",
           "optional": false,
-          "doc": "The model key."
+          "doc": "Its 64-bit model key, as `GetEntityModel` and `GetModelKey(name)` give it."
         },
         {
           "name": "kind",
@@ -8524,7 +8627,7 @@
           "name": "model",
           "type": "integer",
           "optional": false,
-          "doc": "The car's model key."
+          "doc": "The car's 64-bit model key, as `GetEntityModel` and `GetModelKey(name)` give it."
         },
         {
           "name": "position",
@@ -12954,7 +13057,7 @@
         "examples": [
           {
             "title": "Enable stall warning sounds, from a server script",
-            "lua": "RegisterCommand('enablestallwarningsounds', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'ENABLE_STALL_WARNING_SOUNDS', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('enablestallwarningsounds', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'ENABLE_STALL_WARNING_SOUNDS', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -13915,7 +14018,7 @@
         "examples": [
           {
             "title": "Set horn enabled, from a server script",
-            "lua": "RegisterCommand('sethornenabled', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_HORN_ENABLED', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('sethornenabled', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_HORN_ENABLED', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -14121,7 +14224,7 @@
         "examples": [
           {
             "title": "Set siren with no driver, from a server script",
-            "lua": "RegisterCommand('setsirenwithnodriver', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_SIREN_WITH_NO_DRIVER', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setsirenwithnodriver', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_SIREN_WITH_NO_DRIVER', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -22001,7 +22104,7 @@
         "examples": [
           {
             "title": "Has door been registered, from a server script",
-            "lua": "RegisterCommand('hasdoorbeenregistered', function(player)\n    CreateThread(function()\n        local result = AwaitNative(player, '_HAS_DOOR_BEEN_REGISTERED', 'DOOR')\n        print(result)\n    end)\nend, false)\n"
+            "lua": "-- door: a door's 64-bit handle, from _GET_DOOR_FROM_ENTITY in this player's game\nlocal function HasDoorBeenRegistered(player, door)\n    CreateThread(function()\n        local result = AwaitNative(player, '_HAS_DOOR_BEEN_REGISTERED', door)\n        print(result)\n    end)\nend\n"
           }
         ]
       },
@@ -28804,7 +28907,12 @@
         "refused": null,
         "fully_documented": false,
         "docs_page": "docs/natives/ENTITY.md",
-        "examples": []
+        "examples": [
+          {
+            "title": "Check which car a player drives, from a server script",
+            "lua": "RegisterCommand('inairbus', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local car = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local model = AwaitNative(player, 'GET_ENTITY_MODEL', car)\n        print(model == GetModelKey('airbus'))\n    end)\nend, false)\n"
+          }
+        ]
       },
       {
         "id": "ref:native/GET_ENTITY_POPULATION_TYPE",
@@ -80965,7 +81073,7 @@
         "examples": [
           {
             "title": "Is door closed, from a server script",
-            "lua": "RegisterCommand('isdoorclosed', function(player)\n    CreateThread(function()\n        local result = AwaitNative(player, 'IS_DOOR_CLOSED', 'DOOR')\n        print(result)\n    end)\nend, false)\n"
+            "lua": "-- door: a door's 64-bit handle, from _GET_DOOR_FROM_ENTITY in this player's game\nlocal function IsDoorClosed(player, door)\n    CreateThread(function()\n        local result = AwaitNative(player, 'IS_DOOR_CLOSED', door)\n        print(result)\n    end)\nend\n"
           }
         ]
       },
@@ -82661,7 +82769,7 @@
         "examples": [
           {
             "title": "Get door open ratio, from a server script",
-            "lua": "RegisterCommand('getdooropenratio', function(player)\n    CreateThread(function()\n        local result = AwaitNative(player, '_GET_DOOR_OPEN_RATIO', 'DOOR')\n        print(result)\n    end)\nend, false)\n"
+            "lua": "-- door: a door's 64-bit handle, from _GET_DOOR_FROM_ENTITY in this player's game\nlocal function GetDoorOpenRatio(player, door)\n    CreateThread(function()\n        local result = AwaitNative(player, '_GET_DOOR_OPEN_RATIO', door)\n        print(result)\n    end)\nend\n"
           }
         ]
       },
@@ -83250,7 +83358,7 @@
         "examples": [
           {
             "title": "Is locked door, from a server script",
-            "lua": "RegisterCommand('islockeddoor', function(player)\n    CreateThread(function()\n        local result = AwaitNative(player, '_IS_LOCKED_DOOR', 'DOOR')\n        print(result)\n    end)\nend, false)\n"
+            "lua": "-- door: a door's 64-bit handle, from _GET_DOOR_FROM_ENTITY in this player's game\nlocal function IsLockedDoor(player, door)\n    CreateThread(function()\n        local result = AwaitNative(player, '_IS_LOCKED_DOOR', door)\n        print(result)\n    end)\nend\n"
           }
         ]
       },
@@ -84021,7 +84129,7 @@
         "examples": [
           {
             "title": "Set door lock state, from a server script",
-            "lua": "RegisterCommand('setdoorlockstate', function(player)\n    InvokeNative(player, '_SET_DOOR_LOCK_STATE', 0 --[[ DOOR ]], 1)\nend, false)\n"
+            "lua": "-- door: a door's 64-bit handle, from _GET_DOOR_FROM_ENTITY in this player's game\nlocal function SetDoorLockState(player, door)\n    InvokeNative(player, '_SET_DOOR_LOCK_STATE', door, 1)\nend\n"
           }
         ]
       },
@@ -87070,7 +87178,7 @@
         "examples": [
           {
             "title": "Is point on road, from a server script",
-            "lua": "RegisterCommand('ispointonroad', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        local result = AwaitNative(player, 'IS_POINT_ON_ROAD', { x = 215.0, y = -810.0, z = 30.7 }, vehicle)\n        print(result)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('ispointonroad', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local result = AwaitNative(player, 'IS_POINT_ON_ROAD', { x = 215.0, y = -810.0, z = 30.7 }, vehicle)\n        print(result)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -91933,7 +92041,7 @@
         "examples": [
           {
             "title": "Is ped sitting in vehicle, from a server script",
-            "lua": "RegisterCommand('ispedsittinginvehicle', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        local result = AwaitNative(player, 'IS_PED_SITTING_IN_VEHICLE', ped, vehicle)\n        print(result)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('ispedsittinginvehicle', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local result = AwaitNative(player, 'IS_PED_SITTING_IN_VEHICLE', ped, vehicle)\n        print(result)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -94337,7 +94445,7 @@
         "examples": [
           {
             "title": "Set ped into vehicle, from a server script",
-            "lua": "RegisterCommand('setpedintovehicle', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_PED_INTO_VEHICLE', ped, vehicle, 0)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setpedintovehicle', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_PED_INTO_VEHICLE', ped, vehicle, 0)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -138885,7 +138993,12 @@
         "refused": null,
         "fully_documented": false,
         "docs_page": "docs/natives/STREAMING.md",
-        "examples": []
+        "examples": [
+          {
+            "title": "Load a model by its name, from an in-game function",
+            "lua": "local LoadModel = InGameFunction(function(name)\n    if not IS_MODEL_VALID(name) then return false end\n    REQUEST_MODEL(name, false)\n    while not HAS_MODEL_LOADED(name) do Wait(0) end\n    return true\nend)\n\nRegisterCommand('loadairbus', function(player)\n    LoadModel:run(player, 'airbus')\nend, false)\n"
+          }
+        ]
       },
       {
         "id": "ref:native/REQUEST_NAMED_PTFX_ASSET",
@@ -141542,7 +141655,7 @@
         "examples": [
           {
             "title": "Get active vehicle mission type, from a server script",
-            "lua": "RegisterCommand('getactivevehiclemissiontype', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        local result = AwaitNative(player, 'GET_ACTIVE_VEHICLE_MISSION_TYPE', vehicle)\n        print(result)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('getactivevehiclemissiontype', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local result = AwaitNative(player, 'GET_ACTIVE_VEHICLE_MISSION_TYPE', vehicle)\n        print(result)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -141954,7 +142067,7 @@
         "examples": [
           {
             "title": "Get vehicle waypoint progress, from a server script",
-            "lua": "RegisterCommand('getvehiclewaypointprogress', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        local result = AwaitNative(player, 'GET_VEHICLE_WAYPOINT_PROGRESS', vehicle)\n        print(result)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('getvehiclewaypointprogress', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local result = AwaitNative(player, 'GET_VEHICLE_WAYPOINT_PROGRESS', vehicle)\n        print(result)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -141979,7 +142092,7 @@
         "examples": [
           {
             "title": "Get vehicle waypoint target point, from a server script",
-            "lua": "RegisterCommand('getvehiclewaypointtargetpoint', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        local result = AwaitNative(player, 'GET_VEHICLE_WAYPOINT_TARGET_POINT', vehicle)\n        print(result)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('getvehiclewaypointtargetpoint', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local result = AwaitNative(player, 'GET_VEHICLE_WAYPOINT_TARGET_POINT', vehicle)\n        print(result)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -142855,7 +142968,7 @@
         "examples": [
           {
             "title": "Set mounted weapon target, from a server script",
-            "lua": "RegisterCommand('setmountedweapontarget', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_MOUNTED_WEAPON_TARGET', ped, ped, vehicle, { x = 215.0, y = -810.0, z = 30.7 })\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setmountedweapontarget', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_MOUNTED_WEAPON_TARGET', ped, ped, vehicle, { x = 215.0, y = -810.0, z = 30.7 })\n    end)\nend, false)\n"
           }
         ]
       },
@@ -143350,7 +143463,7 @@
         "examples": [
           {
             "title": "Task boat mission, from a server script",
-            "lua": "RegisterCommand('taskboatmission', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'TASK_BOAT_MISSION', ped, vehicle, vehicle, ped, { x = 215.0, y = -810.0, z = 30.7 }, 0, 30.0, 0.0 --[[ DRIVING_STYLE ]], 2.0, 1)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('taskboatmission', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'TASK_BOAT_MISSION', ped, vehicle, vehicle, ped, { x = 215.0, y = -810.0, z = 30.7 }, 0, 30.0, 0.0 --[[ DRIVING_STYLE ]], 2.0, 1)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -143831,7 +143944,7 @@
         "examples": [
           {
             "title": "Task drive by, from a server script",
-            "lua": "RegisterCommand('taskdriveby', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'TASK_DRIVE_BY', ped, ped, vehicle, { x = 215.0, y = -810.0, z = 30.7 }, 1.0, 1, true, 'FIRING_PATTERN')\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('taskdriveby', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'TASK_DRIVE_BY', ped, ped, vehicle, { x = 215.0, y = -810.0, z = 30.7 }, 1.0, 1, true, 'FIRING_PATTERN')\n    end)\nend, false)\n"
           }
         ]
       },
@@ -143924,7 +144037,7 @@
         "examples": [
           {
             "title": "Task enter vehicle, from a server script",
-            "lua": "RegisterCommand('taskentervehicle', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'TASK_ENTER_VEHICLE', ped, vehicle, 5000, 0, 10.0, 0)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('taskentervehicle', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'TASK_ENTER_VEHICLE', ped, vehicle, 5000, 0, 10.0, 0)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -145015,7 +145128,7 @@
         "examples": [
           {
             "title": "Task go to coord any means extra params, from a server script",
-            "lua": "RegisterCommand('taskgotocoordanymeansextraparams', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'TASK_GO_TO_COORD_ANY_MEANS_EXTRA_PARAMS', ped, { x = 215.0, y = -810.0, z = 30.7 }, 2.0, vehicle, true, 0.0 --[[ DRIVING_FLAGS ]], 1.0, 1.0, 1.0, 1, 1.0)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('taskgotocoordanymeansextraparams', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'TASK_GO_TO_COORD_ANY_MEANS_EXTRA_PARAMS', ped, { x = 215.0, y = -810.0, z = 30.7 }, 2.0, vehicle, true, 0.0 --[[ DRIVING_FLAGS ]], 1.0, 1.0, 1.0, 1, 1.0)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -145954,7 +146067,7 @@
         "examples": [
           {
             "title": "Task open vehicle door, from a server script",
-            "lua": "RegisterCommand('taskopenvehicledoor', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'TASK_OPEN_VEHICLE_DOOR', ped, vehicle, 1, 0, 10.0)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('taskopenvehicledoor', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'TASK_OPEN_VEHICLE_DOOR', ped, vehicle, 1, 0, 10.0)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -146742,7 +146855,7 @@
         "examples": [
           {
             "title": "Task shuffle to next vehicle seat, from a server script",
-            "lua": "RegisterCommand('taskshuffletonextvehicleseat', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'TASK_SHUFFLE_TO_NEXT_VEHICLE_SEAT', ped, vehicle, 1)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('taskshuffletonextvehicleseat', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'TASK_SHUFFLE_TO_NEXT_VEHICLE_SEAT', ped, vehicle, 1)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -147420,7 +147533,7 @@
         "examples": [
           {
             "title": "Task vehicle drive to coord, from a server script",
-            "lua": "RegisterCommand('taskvehicledrivetocoord', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'TASK_VEHICLE_DRIVE_TO_COORD', ped, vehicle, { x = 215.0, y = -810.0, z = 30.7 }, 10.0, 786603, 0 --[[ VEHICLE_MODEL ]], 1, 1.0, 1.0)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('taskvehicledrivetocoord', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'TASK_VEHICLE_DRIVE_TO_COORD', ped, vehicle, { x = 215.0, y = -810.0, z = 30.7 }, 10.0, 786603, 0 --[[ VEHICLE_MODEL ]], 1, 1.0, 1.0)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -147561,7 +147674,7 @@
         "examples": [
           {
             "title": "Task vehicle escort, from a server script",
-            "lua": "RegisterCommand('taskvehicleescort', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'TASK_VEHICLE_ESCORT', ped, vehicle, vehicle, 786603, 5.0, 0.0 --[[ MIN_HEIGHT_ABOVE_TERRAIN ]], 20.0)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('taskvehicleescort', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'TASK_VEHICLE_ESCORT', ped, vehicle, vehicle, 786603, 5.0, 0.0 --[[ MIN_HEIGHT_ABOVE_TERRAIN ]], 20.0)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -147750,7 +147863,7 @@
         "examples": [
           {
             "title": "Task vehicle goto navmesh, from a server script",
-            "lua": "RegisterCommand('taskvehiclegotonavmesh', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'TASK_VEHICLE_GOTO_NAVMESH', ped, vehicle, { x = 215.0, y = -810.0, z = 30.7 }, 10.0, 0.0 --[[ BEHAVIOR_FLAG ]], 1.0)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('taskvehiclegotonavmesh', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'TASK_VEHICLE_GOTO_NAVMESH', ped, vehicle, { x = 215.0, y = -810.0, z = 30.7 }, 10.0, 0.0 --[[ BEHAVIOR_FLAG ]], 1.0)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -147807,7 +147920,7 @@
         "examples": [
           {
             "title": "Task vehicle mission, from a server script",
-            "lua": "RegisterCommand('taskvehiclemission', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'TASK_VEHICLE_MISSION', ped, vehicle, vehicle, 0, 20.0, 0.0 --[[ DRIVING_STYLE ]], 2.0, 10.0, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('taskvehiclemission', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'TASK_VEHICLE_MISSION', ped, vehicle, vehicle, 0, 20.0, 0.0 --[[ DRIVING_STYLE ]], 2.0, 10.0, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -147864,7 +147977,7 @@
         "examples": [
           {
             "title": "Task vehicle mission coors target, from a server script",
-            "lua": "RegisterCommand('taskvehiclemissioncoorstarget', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'TASK_VEHICLE_MISSION_COORS_TARGET', ped, vehicle, { x = 215.0, y = -810.0, z = 30.7 }, 0, 20.0, 0.0 --[[ DRIVING_STYLE ]], 2.0, 10.0, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('taskvehiclemissioncoorstarget', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'TASK_VEHICLE_MISSION_COORS_TARGET', ped, vehicle, { x = 215.0, y = -810.0, z = 30.7 }, 0, 20.0, 0.0 --[[ DRIVING_STYLE ]], 2.0, 10.0, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -147921,7 +148034,7 @@
         "examples": [
           {
             "title": "Task vehicle mission ped target, from a server script",
-            "lua": "RegisterCommand('taskvehiclemissionpedtarget', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'TASK_VEHICLE_MISSION_PED_TARGET', ped, vehicle, ped, 0, 30.0, 0.0 --[[ DRIVING_STYLE ]], 5.0, 10.0, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('taskvehiclemissionpedtarget', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'TASK_VEHICLE_MISSION_PED_TARGET', ped, vehicle, ped, 0, 30.0, 0.0 --[[ DRIVING_STYLE ]], 5.0, 10.0, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -147970,7 +148083,7 @@
         "examples": [
           {
             "title": "Task vehicle park, from a server script",
-            "lua": "RegisterCommand('taskvehiclepark', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'TASK_VEHICLE_PARK', ped, vehicle, { x = 215.0, y = -810.0, z = 30.7 }, 90.0, 0, 5.0, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('taskvehiclepark', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'TASK_VEHICLE_PARK', ped, vehicle, { x = 215.0, y = -810.0, z = 30.7 }, 90.0, 0, 5.0, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -148073,7 +148186,7 @@
         "examples": [
           {
             "title": "Task vehicle temp action, from a server script",
-            "lua": "RegisterCommand('taskvehicletempaction', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'TASK_VEHICLE_TEMP_ACTION', ped, vehicle, 1, 1000)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('taskvehicletempaction', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'TASK_VEHICLE_TEMP_ACTION', ped, vehicle, 1, 1000)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -148300,7 +148413,7 @@
         "examples": [
           {
             "title": "Task warp ped into vehicle, from a server script",
-            "lua": "RegisterCommand('taskwarppedintovehicle', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'TASK_WARP_PED_INTO_VEHICLE', ped, vehicle, 0)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('taskwarppedintovehicle', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'TASK_WARP_PED_INTO_VEHICLE', ped, vehicle, 0)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -148449,7 +148562,7 @@
         "examples": [
           {
             "title": "Vehicle waypoint playback get is paused, from a server script",
-            "lua": "RegisterCommand('vehiclewaypointplaybackgetispaused', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        local result = AwaitNative(player, 'VEHICLE_WAYPOINT_PLAYBACK_GET_IS_PAUSED', vehicle)\n        print(result)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('vehiclewaypointplaybackgetispaused', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local result = AwaitNative(player, 'VEHICLE_WAYPOINT_PLAYBACK_GET_IS_PAUSED', vehicle)\n        print(result)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -148478,7 +148591,7 @@
         "examples": [
           {
             "title": "Vehicle waypoint playback override speed, from a server script",
-            "lua": "RegisterCommand('vehiclewaypointplaybackoverridespeed', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'VEHICLE_WAYPOINT_PLAYBACK_OVERRIDE_SPEED', vehicle, 10.0)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('vehiclewaypointplaybackoverridespeed', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'VEHICLE_WAYPOINT_PLAYBACK_OVERRIDE_SPEED', vehicle, 10.0)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -148503,7 +148616,7 @@
         "examples": [
           {
             "title": "Vehicle waypoint playback pause, from a server script",
-            "lua": "RegisterCommand('vehiclewaypointplaybackpause', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'VEHICLE_WAYPOINT_PLAYBACK_PAUSE', vehicle)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('vehiclewaypointplaybackpause', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'VEHICLE_WAYPOINT_PLAYBACK_PAUSE', vehicle)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -148528,7 +148641,7 @@
         "examples": [
           {
             "title": "Vehicle waypoint playback resume, from a server script",
-            "lua": "RegisterCommand('vehiclewaypointplaybackresume', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'VEHICLE_WAYPOINT_PLAYBACK_RESUME', vehicle)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('vehiclewaypointplaybackresume', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'VEHICLE_WAYPOINT_PLAYBACK_RESUME', vehicle)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -148553,7 +148666,7 @@
         "examples": [
           {
             "title": "Vehicle waypoint playback use default speed, from a server script",
-            "lua": "RegisterCommand('vehiclewaypointplaybackusedefaultspeed', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'VEHICLE_WAYPOINT_PLAYBACK_USE_DEFAULT_SPEED', vehicle)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('vehiclewaypointplaybackusedefaultspeed', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'VEHICLE_WAYPOINT_PLAYBACK_USE_DEFAULT_SPEED', vehicle)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -159545,7 +159658,7 @@
         "examples": [
           {
             "title": "Get driver of vehicle, from a server script",
-            "lua": "RegisterCommand('getdriverofvehicle', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        local result = AwaitNative(player, 'GET_DRIVER_OF_VEHICLE', vehicle)\n        print(result)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('getdriverofvehicle', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local result = AwaitNative(player, 'GET_DRIVER_OF_VEHICLE', vehicle)\n        print(result)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -159734,7 +159847,7 @@
         "examples": [
           {
             "title": "Get last ped in vehicle seat, from a server script",
-            "lua": "RegisterCommand('getlastpedinvehicleseat', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        local result = AwaitNative(player, 'GET_LAST_PED_IN_VEHICLE_SEAT', vehicle, 0)\n        print(result)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('getlastpedinvehicleseat', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local result = AwaitNative(player, 'GET_LAST_PED_IN_VEHICLE_SEAT', vehicle, 0)\n        print(result)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -159825,7 +159938,7 @@
         "examples": [
           {
             "title": "Get ped in vehicle seat, from a server script",
-            "lua": "RegisterCommand('getpedinvehicleseat', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        local result = AwaitNative(player, 'GET_PED_IN_VEHICLE_SEAT', vehicle, 0)\n        print(result)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('getpedinvehicleseat', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local result = AwaitNative(player, 'GET_PED_IN_VEHICLE_SEAT', vehicle, 0)\n        print(result)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -159958,7 +160071,7 @@
         "examples": [
           {
             "title": "Get train carriage, from a server script",
-            "lua": "RegisterCommand('gettraincarriage', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        local result = AwaitNative(player, 'GET_TRAIN_CARRIAGE', vehicle, 1)\n        print(result)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('gettraincarriage', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local result = AwaitNative(player, 'GET_TRAIN_CARRIAGE', vehicle, 1)\n        print(result)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -160029,7 +160142,7 @@
         "examples": [
           {
             "title": "Get vehicle body health, from a server script",
-            "lua": "RegisterCommand('getvehiclebodyhealth', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        local result = AwaitNative(player, 'GET_VEHICLE_BODY_HEALTH', vehicle)\n        print(result)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('getvehiclebodyhealth', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local result = AwaitNative(player, 'GET_VEHICLE_BODY_HEALTH', vehicle)\n        print(result)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -160184,7 +160297,7 @@
         "examples": [
           {
             "title": "Get vehicle door lock status, from a server script",
-            "lua": "RegisterCommand('getvehicledoorlockstatus', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        local result = AwaitNative(player, 'GET_VEHICLE_DOOR_LOCK_STATUS', vehicle)\n        print(result)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('getvehicledoorlockstatus', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local result = AwaitNative(player, 'GET_VEHICLE_DOOR_LOCK_STATUS', vehicle)\n        print(result)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -160209,7 +160322,7 @@
         "examples": [
           {
             "title": "Get vehicle engine health, from a server script",
-            "lua": "RegisterCommand('getvehicleenginehealth', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        local result = AwaitNative(player, 'GET_VEHICLE_ENGINE_HEALTH', vehicle)\n        print(result)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('getvehicleenginehealth', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local result = AwaitNative(player, 'GET_VEHICLE_ENGINE_HEALTH', vehicle)\n        print(result)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -160254,7 +160367,7 @@
         "examples": [
           {
             "title": "Get vehicle estimated max speed, from a server script",
-            "lua": "RegisterCommand('getvehicleestimatedmaxspeed', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        local result = AwaitNative(player, 'GET_VEHICLE_ESTIMATED_MAX_SPEED', vehicle)\n        print(result)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('getvehicleestimatedmaxspeed', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local result = AwaitNative(player, 'GET_VEHICLE_ESTIMATED_MAX_SPEED', vehicle)\n        print(result)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -160345,7 +160458,7 @@
         "examples": [
           {
             "title": "Get vehicle max number of passengers, from a server script",
-            "lua": "RegisterCommand('getvehiclemaxnumberofpassengers', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        local result = AwaitNative(player, 'GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS', vehicle)\n        print(result)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('getvehiclemaxnumberofpassengers', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local result = AwaitNative(player, 'GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS', vehicle)\n        print(result)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -160415,7 +160528,7 @@
         "examples": [
           {
             "title": "Get vehicle number of passengers, from a server script",
-            "lua": "RegisterCommand('getvehiclenumberofpassengers', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        local result = AwaitNative(player, 'GET_VEHICLE_NUMBER_OF_PASSENGERS', vehicle)\n        print(result)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('getvehiclenumberofpassengers', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local result = AwaitNative(player, 'GET_VEHICLE_NUMBER_OF_PASSENGERS', vehicle)\n        print(result)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -160482,7 +160595,7 @@
         "examples": [
           {
             "title": "Get vehicle petrol tank health, from a server script",
-            "lua": "RegisterCommand('getvehiclepetroltankhealth', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        local result = AwaitNative(player, 'GET_VEHICLE_PETROL_TANK_HEALTH', vehicle)\n        print(result)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('getvehiclepetroltankhealth', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local result = AwaitNative(player, 'GET_VEHICLE_PETROL_TANK_HEALTH', vehicle)\n        print(result)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -160758,7 +160871,7 @@
         "examples": [
           {
             "title": "Is entry point for seat clear, from a server script",
-            "lua": "RegisterCommand('isentrypointforseatclear', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        local result = AwaitNative(player, 'IS_ENTRY_POINT_FOR_SEAT_CLEAR', ped, vehicle, 0, true, true)\n        print(result)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('isentrypointforseatclear', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local result = AwaitNative(player, 'IS_ENTRY_POINT_FOR_SEAT_CLEAR', ped, vehicle, 0, true, true)\n        print(result)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -161161,7 +161274,7 @@
         "examples": [
           {
             "title": "Is vehicle door fully open, from a server script",
-            "lua": "RegisterCommand('isvehicledoorfullyopen', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        local result = AwaitNative(player, 'IS_VEHICLE_DOOR_FULLY_OPEN', vehicle, 0)\n        print(result)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('isvehicledoorfullyopen', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local result = AwaitNative(player, 'IS_VEHICLE_DOOR_FULLY_OPEN', vehicle, 0)\n        print(result)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -161258,7 +161371,7 @@
         "examples": [
           {
             "title": "Is vehicle in burnout, from a server script",
-            "lua": "RegisterCommand('isvehicleinburnout', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        local result = AwaitNative(player, 'IS_VEHICLE_IN_BURNOUT', vehicle)\n        print(result)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('isvehicleinburnout', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local result = AwaitNative(player, 'IS_VEHICLE_IN_BURNOUT', vehicle)\n        print(result)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -161287,7 +161400,7 @@
         "examples": [
           {
             "title": "Is vehicle model, from a server script",
-            "lua": "RegisterCommand('isvehiclemodel', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        local result = AwaitNative(player, 'IS_VEHICLE_MODEL', vehicle, 'MODEL')\n        print(result)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('isvehiclemodel', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local result = AwaitNative(player, 'IS_VEHICLE_MODEL', vehicle, 'MODEL')\n        print(result)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -161312,7 +161425,7 @@
         "examples": [
           {
             "title": "Is vehicle on all wheels, from a server script",
-            "lua": "RegisterCommand('isvehicleonallwheels', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        local result = AwaitNative(player, 'IS_VEHICLE_ON_ALL_WHEELS', vehicle)\n        print(result)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('isvehicleonallwheels', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local result = AwaitNative(player, 'IS_VEHICLE_ON_ALL_WHEELS', vehicle)\n        print(result)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -161381,7 +161494,7 @@
         "examples": [
           {
             "title": "Is vehicle seat free, from a server script",
-            "lua": "RegisterCommand('isvehicleseatfree', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        local result = AwaitNative(player, 'IS_VEHICLE_SEAT_FREE', vehicle, 0)\n        print(result)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('isvehicleseatfree', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local result = AwaitNative(player, 'IS_VEHICLE_SEAT_FREE', vehicle, 0)\n        print(result)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -161488,7 +161601,7 @@
         "examples": [
           {
             "title": "Is vehicle stopped, from a server script",
-            "lua": "RegisterCommand('isvehiclestopped', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        local result = AwaitNative(player, 'IS_VEHICLE_STOPPED', vehicle)\n        print(result)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('isvehiclestopped', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local result = AwaitNative(player, 'IS_VEHICLE_STOPPED', vehicle)\n        print(result)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -161561,7 +161674,7 @@
         "examples": [
           {
             "title": "Is vehicle stuck timer up, from a server script",
-            "lua": "RegisterCommand('isvehiclestucktimerup', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        local result = AwaitNative(player, 'IS_VEHICLE_STUCK_TIMER_UP', vehicle, 1, 1000)\n        print(result)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('isvehiclestucktimerup', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local result = AwaitNative(player, 'IS_VEHICLE_STUCK_TIMER_UP', vehicle, 1, 1000)\n        print(result)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -161664,7 +161777,7 @@
         "examples": [
           {
             "title": "Is vehicle window intact, from a server script",
-            "lua": "RegisterCommand('isvehiclewindowintact', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        local result = AwaitNative(player, 'IS_VEHICLE_WINDOW_INTACT', vehicle, 0)\n        print(result)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('isvehiclewindowintact', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local result = AwaitNative(player, 'IS_VEHICLE_WINDOW_INTACT', vehicle, 0)\n        print(result)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -161733,7 +161846,7 @@
         "examples": [
           {
             "title": "Modify vehicle top speed, from a server script",
-            "lua": "RegisterCommand('modifyvehicletopspeed', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'MODIFY_VEHICLE_TOP_SPEED', vehicle, 1.0)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('modifyvehicletopspeed', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'MODIFY_VEHICLE_TOP_SPEED', vehicle, 1.0)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -161893,7 +162006,7 @@
         "examples": [
           {
             "title": "Remove vehicle window, from a server script",
-            "lua": "RegisterCommand('removevehiclewindow', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'REMOVE_VEHICLE_WINDOW', vehicle, 0)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('removevehiclewindow', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'REMOVE_VEHICLE_WINDOW', vehicle, 0)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -161947,7 +162060,7 @@
         "examples": [
           {
             "title": "Request vehicle high detail model, from a server script",
-            "lua": "RegisterCommand('requestvehiclehighdetailmodel', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'REQUEST_VEHICLE_HIGH_DETAIL_MODEL', vehicle)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('requestvehiclehighdetailmodel', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'REQUEST_VEHICLE_HIGH_DETAIL_MODEL', vehicle)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -161976,7 +162089,7 @@
         "examples": [
           {
             "title": "Reset vehicle stuck timer, from a server script",
-            "lua": "RegisterCommand('resetvehiclestucktimer', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'RESET_VEHICLE_STUCK_TIMER', vehicle, 1)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('resetvehiclestucktimer', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'RESET_VEHICLE_STUCK_TIMER', vehicle, 1)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -162149,7 +162262,7 @@
         "examples": [
           {
             "title": "Set allow vehicle explodes on contact, from a server script",
-            "lua": "RegisterCommand('setallowvehicleexplodesoncontact', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_ALLOW_VEHICLE_EXPLODES_ON_CONTACT', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setallowvehicleexplodesoncontact', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_ALLOW_VEHICLE_EXPLODES_ON_CONTACT', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -162302,7 +162415,7 @@
         "examples": [
           {
             "title": "Set boat anchor, from a server script",
-            "lua": "RegisterCommand('setboatanchor', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_BOAT_ANCHOR', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setboatanchor', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_BOAT_ANCHOR', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -162379,7 +162492,7 @@
         "examples": [
           {
             "title": "Set boat low lod anchor distance, from a server script",
-            "lua": "RegisterCommand('setboatlowlodanchordistance', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_BOAT_LOW_LOD_ANCHOR_DISTANCE', vehicle, 1.0)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setboatlowlodanchordistance', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_BOAT_LOW_LOD_ANCHOR_DISTANCE', vehicle, 1.0)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -162436,7 +162549,7 @@
         "examples": [
           {
             "title": "Set boat sinks when wrecked, from a server script",
-            "lua": "RegisterCommand('setboatsinkswhenwrecked', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_BOAT_SINKS_WHEN_WRECKED', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setboatsinkswhenwrecked', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_BOAT_SINKS_WHEN_WRECKED', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -162586,7 +162699,7 @@
         "examples": [
           {
             "title": "Set disable superdummy, from a server script",
-            "lua": "RegisterCommand('setdisablesuperdummy', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_DISABLE_SUPERDUMMY', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setdisablesuperdummy', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_DISABLE_SUPERDUMMY', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -162615,7 +162728,7 @@
         "examples": [
           {
             "title": "Set disable vehicle engine fires, from a server script",
-            "lua": "RegisterCommand('setdisablevehicleenginefires', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_DISABLE_VEHICLE_ENGINE_FIRES', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setdisablevehicleenginefires', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_DISABLE_VEHICLE_ENGINE_FIRES', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -162644,7 +162757,7 @@
         "examples": [
           {
             "title": "Set disable vehicle petrol tank damage, from a server script",
-            "lua": "RegisterCommand('setdisablevehiclepetroltankdamage', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_DISABLE_VEHICLE_PETROL_TANK_DAMAGE', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setdisablevehiclepetroltankdamage', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_DISABLE_VEHICLE_PETROL_TANK_DAMAGE', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -162673,7 +162786,7 @@
         "examples": [
           {
             "title": "Set disable vehicle petrol tank fires, from a server script",
-            "lua": "RegisterCommand('setdisablevehiclepetroltankfires', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_DISABLE_VEHICLE_PETROL_TANK_FIRES', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setdisablevehiclepetroltankfires', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_DISABLE_VEHICLE_PETROL_TANK_FIRES', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -162730,7 +162843,7 @@
         "examples": [
           {
             "title": "Set door allowed to be broken off, from a server script",
-            "lua": "RegisterCommand('setdoorallowedtobebrokenoff', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_DOOR_ALLOWED_TO_BE_BROKEN_OFF', vehicle, 0, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setdoorallowedtobebrokenoff', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_DOOR_ALLOWED_TO_BE_BROKEN_OFF', vehicle, 0, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -162808,7 +162921,7 @@
         "examples": [
           {
             "title": "Set force vehicle engine damage by bullet, from a server script",
-            "lua": "RegisterCommand('setforcevehicleenginedamagebybullet', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_FORCE_VEHICLE_ENGINE_DAMAGE_BY_BULLET', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setforcevehicleenginedamagebybullet', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_FORCE_VEHICLE_ENGINE_DAMAGE_BY_BULLET', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -163211,7 +163324,7 @@
         "examples": [
           {
             "title": "Set train cruise speed, from a server script",
-            "lua": "RegisterCommand('settraincruisespeed', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_TRAIN_CRUISE_SPEED', vehicle, 10.0)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('settraincruisespeed', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_TRAIN_CRUISE_SPEED', vehicle, 10.0)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -163240,7 +163353,7 @@
         "examples": [
           {
             "title": "Set train speed, from a server script",
-            "lua": "RegisterCommand('settrainspeed', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_TRAIN_SPEED', vehicle, 10.0)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('settrainspeed', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_TRAIN_SPEED', vehicle, 10.0)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -163269,7 +163382,7 @@
         "examples": [
           {
             "title": "Set train stops for stations, from a server script",
-            "lua": "RegisterCommand('settrainstopsforstations', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_TRAIN_STOPS_FOR_STATIONS', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('settrainstopsforstations', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_TRAIN_STOPS_FOR_STATIONS', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -163428,7 +163541,7 @@
         "examples": [
           {
             "title": "Set vehicle ai can use exclusive seats, from a server script",
-            "lua": "RegisterCommand('setvehicleaicanuseexclusiveseats', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_AI_CAN_USE_EXCLUSIVE_SEATS', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehicleaicanuseexclusiveseats', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_AI_CAN_USE_EXCLUSIVE_SEATS', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -163481,7 +163594,7 @@
         "examples": [
           {
             "title": "Set vehicle allow homing missle lockon, from a server script",
-            "lua": "RegisterCommand('setvehicleallowhomingmisslelockon', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_ALLOW_HOMING_MISSLE_LOCKON', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehicleallowhomingmisslelockon', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_ALLOW_HOMING_MISSLE_LOCKON', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -163588,7 +163701,7 @@
         "examples": [
           {
             "title": "Set vehicle body health, from a server script",
-            "lua": "RegisterCommand('setvehiclebodyhealth', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_BODY_HEALTH', vehicle, 1.0)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehiclebodyhealth', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_BODY_HEALTH', vehicle, 1.0)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -163691,7 +163804,7 @@
         "examples": [
           {
             "title": "Set vehicle can be targetted, from a server script",
-            "lua": "RegisterCommand('setvehiclecanbetargetted', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_CAN_BE_TARGETTED', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehiclecanbetargetted', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_CAN_BE_TARGETTED', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -163744,7 +163857,7 @@
         "examples": [
           {
             "title": "Set vehicle can be visibly damaged, from a server script",
-            "lua": "RegisterCommand('setvehiclecanbevisiblydamaged', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_CAN_BE_VISIBLY_DAMAGED', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehiclecanbevisiblydamaged', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_CAN_BE_VISIBLY_DAMAGED', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -163773,7 +163886,7 @@
         "examples": [
           {
             "title": "Set vehicle can break, from a server script",
-            "lua": "RegisterCommand('setvehiclecanbreak', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_CAN_BREAK', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehiclecanbreak', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_CAN_BREAK', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -163983,7 +164096,7 @@
         "examples": [
           {
             "title": "Set vehicle dirt level, from a server script",
-            "lua": "RegisterCommand('setvehicledirtlevel', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_DIRT_LEVEL', vehicle, 1.0)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehicledirtlevel', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_DIRT_LEVEL', vehicle, 1.0)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -164060,7 +164173,7 @@
         "examples": [
           {
             "title": "Set vehicle doors locked, from a server script",
-            "lua": "RegisterCommand('setvehicledoorslocked', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_DOORS_LOCKED', vehicle, 1)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehicledoorslocked', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_DOORS_LOCKED', vehicle, 1)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -164089,7 +164202,7 @@
         "examples": [
           {
             "title": "Set vehicle doors locked for all players, from a server script",
-            "lua": "RegisterCommand('setvehicledoorslockedforallplayers', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_DOORS_LOCKED_FOR_ALL_PLAYERS', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehicledoorslockedforallplayers', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_DOORS_LOCKED_FOR_ALL_PLAYERS', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -164150,7 +164263,7 @@
         "examples": [
           {
             "title": "Set vehicle doors shut, from a server script",
-            "lua": "RegisterCommand('setvehicledoorsshut', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_DOORS_SHUT', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehicledoorsshut', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_DOORS_SHUT', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -164183,7 +164296,7 @@
         "examples": [
           {
             "title": "Set vehicle door broken, from a server script",
-            "lua": "RegisterCommand('setvehicledoorbroken', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_DOOR_BROKEN', vehicle, 0, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehicledoorbroken', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_DOOR_BROKEN', vehicle, 0, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -164220,7 +164333,7 @@
         "examples": [
           {
             "title": "Set vehicle door control, from a server script",
-            "lua": "RegisterCommand('setvehicledoorcontrol', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_DOOR_CONTROL', vehicle, 0, 10, 45.0)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehicledoorcontrol', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_DOOR_CONTROL', vehicle, 0, 10, 45.0)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -164293,7 +164406,7 @@
         "examples": [
           {
             "title": "Set vehicle door open, from a server script",
-            "lua": "RegisterCommand('setvehicledooropen', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_DOOR_OPEN', vehicle, 0, true, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehicledooropen', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_DOOR_OPEN', vehicle, 0, true, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -164354,7 +164467,7 @@
         "examples": [
           {
             "title": "Set vehicle door shut, from a server script",
-            "lua": "RegisterCommand('setvehicledoorshut', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_DOOR_SHUT', vehicle, 0, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehicledoorshut', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_DOOR_SHUT', vehicle, 0, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -164383,7 +164496,7 @@
         "examples": [
           {
             "title": "Set vehicle engine can degrade, from a server script",
-            "lua": "RegisterCommand('setvehicleenginecandegrade', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_ENGINE_CAN_DEGRADE', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehicleenginecandegrade', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_ENGINE_CAN_DEGRADE', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -164412,7 +164525,7 @@
         "examples": [
           {
             "title": "Set vehicle engine health, from a server script",
-            "lua": "RegisterCommand('setvehicleenginehealth', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_ENGINE_HEALTH', vehicle, 100.0)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehicleenginehealth', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_ENGINE_HEALTH', vehicle, 100.0)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -164449,7 +164562,7 @@
         "examples": [
           {
             "title": "Set vehicle engine on, from a server script",
-            "lua": "RegisterCommand('setvehicleengineon', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_ENGINE_ON', vehicle, true, true, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehicleengineon', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_ENGINE_ON', vehicle, true, true, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -164482,7 +164595,7 @@
         "examples": [
           {
             "title": "Set vehicle exclusive driver, from a server script",
-            "lua": "RegisterCommand('setvehicleexclusivedriver', function(player)\n    CreateThread(function()\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        InvokeNative(player, 'SET_VEHICLE_EXCLUSIVE_DRIVER', vehicle, ped, 0)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehicleexclusivedriver', function(player)\n    CreateThread(function()\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        InvokeNative(player, 'SET_VEHICLE_EXCLUSIVE_DRIVER', vehicle, ped, 0)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -164511,7 +164624,7 @@
         "examples": [
           {
             "title": "Set vehicle explodes on high explosion damage, from a server script",
-            "lua": "RegisterCommand('setvehicleexplodesonhighexplosiondamage', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_EXPLODES_ON_HIGH_EXPLOSION_DAMAGE', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehicleexplodesonhighexplosiondamage', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_EXPLODES_ON_HIGH_EXPLOSION_DAMAGE', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -164560,7 +164673,7 @@
         "examples": [
           {
             "title": "Set vehicle fixed, from a server script",
-            "lua": "RegisterCommand('setvehiclefixed', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_FIXED', vehicle)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehiclefixed', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_FIXED', vehicle)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -164689,7 +164802,7 @@
         "examples": [
           {
             "title": "Set vehicle handbrake, from a server script",
-            "lua": "RegisterCommand('setvehiclehandbrake', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_HANDBRAKE', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehiclehandbrake', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_HANDBRAKE', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -164718,7 +164831,7 @@
         "examples": [
           {
             "title": "Set vehicle has been owned by player, from a server script",
-            "lua": "RegisterCommand('setvehiclehasbeenownedbyplayer', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_HAS_BEEN_OWNED_BY_PLAYER', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehiclehasbeenownedbyplayer', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_HAS_BEEN_OWNED_BY_PLAYER', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -164771,7 +164884,7 @@
         "examples": [
           {
             "title": "Set vehicle has strong axles, from a server script",
-            "lua": "RegisterCommand('setvehiclehasstrongaxles', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_HAS_STRONG_AXLES', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehiclehasstrongaxles', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_HAS_STRONG_AXLES', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -164800,7 +164913,7 @@
         "examples": [
           {
             "title": "Set vehicle has unbreakable lights, from a server script",
-            "lua": "RegisterCommand('setvehiclehasunbreakablelights', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_HAS_UNBREAKABLE_LIGHTS', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehiclehasunbreakablelights', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_HAS_UNBREAKABLE_LIGHTS', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -164909,7 +165022,7 @@
         "examples": [
           {
             "title": "Set vehicle individual doors locked, from a server script",
-            "lua": "RegisterCommand('setvehicleindividualdoorslocked', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_INDIVIDUAL_DOORS_LOCKED', vehicle, 0, 1)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehicleindividualdoorslocked', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_INDIVIDUAL_DOORS_LOCKED', vehicle, 0, 1)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -164938,7 +165051,7 @@
         "examples": [
           {
             "title": "Set vehicle influences wanted level, from a server script",
-            "lua": "RegisterCommand('setvehicleinfluenceswantedlevel', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_INFLUENCES_WANTED_LEVEL', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehicleinfluenceswantedlevel', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_INFLUENCES_WANTED_LEVEL', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -164991,7 +165104,7 @@
         "examples": [
           {
             "title": "Set vehicle is considered by player, from a server script",
-            "lua": "RegisterCommand('setvehicleisconsideredbyplayer', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_IS_CONSIDERED_BY_PLAYER', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehicleisconsideredbyplayer', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_IS_CONSIDERED_BY_PLAYER', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -165044,7 +165157,7 @@
         "examples": [
           {
             "title": "Set vehicle is stolen, from a server script",
-            "lua": "RegisterCommand('setvehicleisstolen', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_IS_STOLEN', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehicleisstolen', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_IS_STOLEN', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -165097,7 +165210,7 @@
         "examples": [
           {
             "title": "Set vehicle keep engine on when abandoned, from a server script",
-            "lua": "RegisterCommand('setvehiclekeepengineonwhenabandoned', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_KEEP_ENGINE_ON_WHEN_ABANDONED', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehiclekeepengineonwhenabandoned', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_KEEP_ENGINE_ON_WHEN_ABANDONED', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -165126,7 +165239,7 @@
         "examples": [
           {
             "title": "Set vehicle lights, from a server script",
-            "lua": "RegisterCommand('setvehiclelights', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_LIGHTS', vehicle, 1)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehiclelights', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_LIGHTS', vehicle, 1)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -165181,7 +165294,7 @@
         "examples": [
           {
             "title": "Set vehicle limit speed when player inactive, from a server script",
-            "lua": "RegisterCommand('setvehiclelimitspeedwhenplayerinactive', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_LIMIT_SPEED_WHEN_PLAYER_INACTIVE', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehiclelimitspeedwhenplayerinactive', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_LIMIT_SPEED_WHEN_PLAYER_INACTIVE', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -165210,7 +165323,7 @@
         "examples": [
           {
             "title": "Set vehicle lod multiplier, from a server script",
-            "lua": "RegisterCommand('setvehiclelodmultiplier', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_LOD_MULTIPLIER', vehicle, 1.5)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehiclelodmultiplier', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_LOD_MULTIPLIER', vehicle, 1.5)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -165447,7 +165560,7 @@
         "examples": [
           {
             "title": "Set vehicle petrol tank health, from a server script",
-            "lua": "RegisterCommand('setvehiclepetroltankhealth', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_PETROL_TANK_HEALTH', vehicle, 100.0)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehiclepetroltankhealth', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_PETROL_TANK_HEALTH', vehicle, 100.0)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -165640,7 +165753,7 @@
         "examples": [
           {
             "title": "Set vehicle stays frozen when cleaned up, from a server script",
-            "lua": "RegisterCommand('setvehiclestaysfrozenwhencleanedup', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_STAYS_FROZEN_WHEN_CLEANED_UP', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehiclestaysfrozenwhencleanedup', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_STAYS_FROZEN_WHEN_CLEANED_UP', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -165669,7 +165782,7 @@
         "examples": [
           {
             "title": "Set vehicle steer bias, from a server script",
-            "lua": "RegisterCommand('setvehiclesteerbias', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_STEER_BIAS', vehicle, 1.0)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehiclesteerbias', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_STEER_BIAS', vehicle, 1.0)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -165698,7 +165811,7 @@
         "examples": [
           {
             "title": "Set vehicle stop instantly when player inactive, from a server script",
-            "lua": "RegisterCommand('setvehiclestopinstantlywhenplayerinactive', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_STOP_INSTANTLY_WHEN_PLAYER_INACTIVE', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehiclestopinstantlywhenplayerinactive', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_STOP_INSTANTLY_WHEN_PLAYER_INACTIVE', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -165727,7 +165840,7 @@
         "examples": [
           {
             "title": "Set vehicle strong, from a server script",
-            "lua": "RegisterCommand('setvehiclestrong', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_STRONG', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehiclestrong', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_STRONG', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -165832,7 +165945,7 @@
         "examples": [
           {
             "title": "Set vehicle tyres can burst, from a server script",
-            "lua": "RegisterCommand('setvehicletyrescanburst', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_TYRES_CAN_BURST', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehicletyrescanburst', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_TYRES_CAN_BURST', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -165917,7 +166030,7 @@
         "examples": [
           {
             "title": "Set vehicle undriveable, from a server script",
-            "lua": "RegisterCommand('setvehicleundriveable', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_UNDRIVEABLE', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehicleundriveable', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_UNDRIVEABLE', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -165946,7 +166059,7 @@
         "examples": [
           {
             "title": "Set vehicle wheels can break, from a server script",
-            "lua": "RegisterCommand('setvehiclewheelscanbreak', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_WHEELS_CAN_BREAK', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehiclewheelscanbreak', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_WHEELS_CAN_BREAK', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -165975,7 +166088,7 @@
         "examples": [
           {
             "title": "Set vehicle wheels can break off when blow up, from a server script",
-            "lua": "RegisterCommand('setvehiclewheelscanbreakoffwhenblowup', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_WHEELS_CAN_BREAK_OFF_WHEN_BLOW_UP', vehicle, true)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('setvehiclewheelscanbreakoffwhenblowup', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'SET_VEHICLE_WHEELS_CAN_BREAK_OFF_WHEN_BLOW_UP', vehicle, true)\n    end)\nend, false)\n"
           }
         ]
       },
@@ -166144,7 +166257,7 @@
         "examples": [
           {
             "title": "Stop bringing vehicle to halt, from a server script",
-            "lua": "RegisterCommand('stopbringingvehicletohalt', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_IN', ped, false)\n        InvokeNative(player, 'STOP_BRINGING_VEHICLE_TO_HALT', vehicle)\n    end)\nend, false)\n"
+            "lua": "RegisterCommand('stopbringingvehicletohalt', function(player)\n    CreateThread(function()\n        local ped = AwaitNative(player, 'PLAYER_PED_ID')\n        local vehicle = AwaitNative(player, 'GET_VEHICLE_PED_IS_USING', ped, false)\n        InvokeNative(player, 'STOP_BRINGING_VEHICLE_TO_HALT', vehicle)\n    end)\nend, false)\n"
           }
         ]
       },
