@@ -39,7 +39,16 @@ createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
-      <Toaster theme="dark" position="bottom-right" offset={24} gap={8} visibleToasts={4} containerAriaLabel="Notifications" />
+      <Toaster
+        theme="dark"
+        position="bottom-right"
+        offset={24}
+        // Phones: clear of the home indicator and the rounded corners.
+        mobileOffset={{ bottom: 'calc(16px + env(safe-area-inset-bottom))', left: 'max(16px, env(safe-area-inset-left))', right: 'max(16px, env(safe-area-inset-right))' }}
+        gap={8}
+        visibleToasts={4}
+        containerAriaLabel="Notifications"
+      />
       {onVercel && (
         <>
           <Analytics />

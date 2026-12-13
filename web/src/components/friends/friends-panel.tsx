@@ -26,7 +26,7 @@ import { NewGroup, Thread } from './chat';
  */
 
 const iconButton =
-  'pressable grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-fg-3 hover:bg-fill-3 hover:text-fg disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-3.5';
+  'pressable grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-fg-3 hover:bg-fill-3 hover:text-fg disabled:pointer-events-none disabled:opacity-45 pointer-coarse:size-10 [&_svg]:size-3.5';
 
 function Label({ children, count }: { children: ReactNode; count?: number }) {
   return (

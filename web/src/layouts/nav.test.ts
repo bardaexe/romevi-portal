@@ -1,0 +1,23 @@
+import { describe, expect, it } from 'vitest';
+import type { User } from '@/lib/types';
+import { areas, currentArea, matches } from './nav';
+
+const person = (roles: User['roles']) => ({ roles }) as User;
+
+describe('navigation', () => {
+  it('shows staff areas by role', () => {
+    expect(areas(person([])).map((a) => a.label)).toEqual(['Play', 'Manage', 'Account']);
+    expect(areas(person(['support'])).at(-1)?.sections.map((s) => s.label)).toEqual(['Support queue', 'Reports']);
+    expect(areas(person(['admin'])).at(-1)?.sections.map((s) => s.label)).toEqual(['Support queue', 'Reports', 'Users']);
+  });
+  it('matches sections and their pages', () => {
+    const list = areas(person([]));
+    const overview = list[1]!.sections[0]!;
+    expect(matches(overview, '/')).toBe(true);
+    expect(matches(overview, '/servers')).toBe(false);
+    expect(currentArea(list, '/servers/123').label).toBe('Manage');
+    expect(currentArea(list, '/browse/abc').label).toBe('Play');
+    expect(currentArea(list, '/u/someone').label).toBe('Account');
+    expect(currentArea(list, '/nowhere').label).toBe('Play');
+  });
+});

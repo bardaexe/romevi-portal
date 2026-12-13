@@ -33,7 +33,7 @@ function Point({ lead, children }: { lead: string; children: ReactNode }) {
 export function PrivacyPage() {
   useTitle('Privacy');
   return (
-    <div className="min-h-dvh bg-ground px-6 py-12 sm:px-12">
+    <div className="min-h-dvh bg-ground pt-[calc(3rem+env(safe-area-inset-top))] pr-[max(24px,env(safe-area-inset-right))] pb-[calc(3rem+env(safe-area-inset-bottom))] pl-[max(24px,env(safe-area-inset-left))] sm:pr-[max(48px,env(safe-area-inset-right))] sm:pl-[max(48px,env(safe-area-inset-left))]">
       <div className={`mx-auto ${READABLE}`}>
         <Link to="/" aria-label="ROME VI portal" className="inline-block">
           <Wordmark />

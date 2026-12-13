@@ -255,3 +255,16 @@
   border-color: var(--color-line-2);
   color: var(--color-fg-3);
 }
+
+/*
+ * Touch screens: form text is at least 16 px, so iOS Safari does not zoom the page when a field
+ * is focused. Unlayered, so it outranks the text size utilities (which live in a layer). A mouse
+ * keeps the 13-14 px of the launcher.
+ */
+@media (pointer: coarse) {
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}

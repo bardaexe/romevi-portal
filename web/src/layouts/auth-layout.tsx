@@ -16,7 +16,7 @@ export function AuthLayout() {
     return <Navigate to={next?.startsWith('/') && !next.startsWith('//') ? next : '/'} replace />;
   }
   return (
-    <div className="relative flex min-h-dvh flex-col items-center overflow-hidden bg-ground px-4 py-12 sm:justify-center">
+    <div className="relative flex min-h-dvh flex-col items-center overflow-hidden bg-ground pt-[calc(3rem+env(safe-area-inset-top))] pr-[max(16px,env(safe-area-inset-right))] pb-[calc(3rem+env(safe-area-inset-bottom))] pl-[max(16px,env(safe-area-inset-left))] sm:justify-center">
       <div
         aria-hidden
         className="pointer-events-none fixed inset-0 [mask-image:radial-gradient(ellipse_at_center,transparent_28%,black_75%)]"
@@ -30,8 +30,8 @@ export function AuthLayout() {
         <div className="page-enter">
           <Outlet />
         </div>
-        <div className="mt-6 text-center">
-          <Link to="/privacy" className="text-caption text-fg-4 hover:text-fg-3">
+        <div className="mt-6 text-center max-lg:mt-3">
+          <Link to="/privacy" className="inline-flex min-h-11 items-center px-2 text-caption text-fg-4 hover:text-fg-3 lg:min-h-0">
             Privacy
           </Link>
         </div>

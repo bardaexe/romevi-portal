@@ -21,7 +21,9 @@ function Row({ s }: { s: Listing }) {
   const full = s.max_players > 0 ? s.players / s.max_players : 0;
   return (
     // The whole row opens the server's page; the copy button stays its own control above the link.
-    <div className="group relative flex items-center gap-4 border-b border-line px-5 py-3.5 transition-colors duration-150 hover:bg-fill-1">
+    // Phones: the address and its copy button move to a line of their own under the name, and the
+    // player count sits at the end of the row, so the name keeps the width.
+    <div className="group relative flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-3.5 transition-colors duration-150 hover:bg-fill-1 sm:flex-nowrap sm:gap-y-0 sm:px-5">
       <Link to={`/browse/${s.id}`} className="absolute inset-0 focus-visible:-outline-offset-2" aria-label={s.name} />
       <ServerIcon name={s.name} url={s.icon_url} />
       <div className="min-w-0 flex-1">
@@ -30,19 +32,24 @@ function Row({ s }: { s: Listing }) {
           {/* The country by its flag alone; its name is in the tooltip and for screen readers. */}
           {s.region && <Country code={s.region} nameless className="shrink-0" />}
         </div>
-        <div className="mt-0.5 flex min-w-0 items-center gap-2 text-secondary text-fg-3">
-          <span className="relative z-10 truncate">
+        <div className="mt-0.5 flex min-w-0 items-center gap-2 text-secondary whitespace-nowrap text-fg-3">
+          <span className="relative z-10 min-w-0 truncate">
             by <UserName user={s.owner_id}>{s.owner}</UserName>
           </span>
-          {s.game_mode && <span className="hidden sm:inline">· {s.game_mode}</span>}
+          {s.game_mode && <span className="hidden min-w-0 truncate sm:inline">· {s.game_mode}</span>}
           {s.tags.slice(0, 3).map((t) => (
-            <span key={t} className="hidden h-[18px] items-center rounded-[4px] border border-line-2 px-1.5 text-[11px] md:inline-flex">
+            <span key={t} className="hidden h-[18px] shrink-0 items-center rounded-[4px] border border-line-2 px-1.5 text-[11px] lg:inline-flex">
               {t}
             </span>
           ))}
         </div>
       </div>
-      <div className="hidden w-28 sm:block">
+      <span className="tabular-nums flex shrink-0 items-center gap-1 text-secondary text-fg-2 sm:hidden">
+        <Users className="size-3.5 text-fg-3" aria-hidden />
+        {s.players}
+        <span className="text-fg-4">/ {s.max_players}</span>
+      </span>
+      <div className="hidden w-28 shrink-0 sm:block">
         <div className="tabular-nums mb-1 flex items-center justify-end gap-1.5 text-body">
           <Users className="size-3.5 text-fg-3" />
           {s.players}
@@ -52,11 +59,13 @@ function Row({ s }: { s: Listing }) {
           <div className={cn('h-full origin-left rounded-full', full >= 0.9 ? 'bg-warn' : 'bg-ok')} style={{ transform: `scaleX(${full})` }} />
         </div>
       </div>
-      <div className="relative z-10 flex items-center gap-1 rounded-lg border border-line bg-page py-0.5 pr-0.5 pl-2.5">
-        <code className="tabular-nums font-mono text-caption text-fg-3">
-          {s.address}:{s.port}
-        </code>
-        <CopyButton value={`${s.address}:${s.port}`} label="Copy address" className="size-7" />
+      <div className="basis-full pl-14 sm:basis-auto sm:shrink-0 sm:pl-0">
+        <div className="relative z-10 inline-flex max-w-full items-center gap-1 rounded-lg border border-line bg-page py-0.5 pr-0.5 pl-2.5 align-top sm:flex">
+          <code className="tabular-nums min-w-0 truncate font-mono text-caption text-fg-3">
+            {s.address}:{s.port}
+          </code>
+          <CopyButton value={`${s.address}:${s.port}`} label="Copy address" />
+        </div>
       </div>
     </div>
   );
@@ -90,7 +99,7 @@ export function BrowsePage() {
         title="Server list"
         description="Every listed server that is online now, as the launcher shows it."
         action={
-          <div className="flex gap-6 text-right">
+          <div className="flex gap-6 sm:text-right">
             <div>
               <div className="text-caption text-fg-3">Servers</div>
               <NumberFlow className="text-xl font-semibold" value={servers?.length ?? 0} />
@@ -102,8 +111,8 @@ export function BrowsePage() {
           </div>
         }
       />
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="relative max-w-sm flex-1">
+      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
+        <div className="relative max-w-sm flex-1 lg:min-w-56">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-4" />
           <Input className="pl-9" placeholder="Search servers" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search servers" />
         </div>
@@ -113,7 +122,7 @@ export function BrowsePage() {
               <button
                 key={t}
                 onClick={() => setTag(tag === t ? null : t)}
-                className={cn('pressable h-7 cursor-pointer rounded-md border px-2.5 text-caption', tag === t ? 'border-transparent bg-fill-4 text-fg' : 'border-line text-fg-3 hover:bg-fill-2 hover:text-fg')}
+                className={cn('pressable h-7 cursor-pointer rounded-md border px-2.5 text-caption pointer-coarse:h-9 pointer-coarse:px-3', tag === t ? 'border-transparent bg-fill-4 text-fg' : 'border-line text-fg-3 hover:bg-fill-2 hover:text-fg')}
               >
                 {t}
               </button>

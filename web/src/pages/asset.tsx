@@ -68,7 +68,7 @@ function Dropzone({ assetId, maxBytes }: { assetId: string; maxBytes: number | n
     <Card>
       <CardHeader title="Upload a new version" description="Name it and say what changed, then drop the zip. It goes live on your servers at their next start." />
       <CardBody className="flex flex-col gap-4">
-        <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-[12rem_1fr]">
           <Field label="Version" hint="Optional, like 1.2.0." error={labelError}>
             {(p) => <Input {...p} value={label} maxLength={32} placeholder="1.2.0" disabled={busy} onChange={(e) => setLabel(e.target.value)} />}
           </Field>
@@ -104,7 +104,11 @@ function Dropzone({ assetId, maxBytes }: { assetId: string; maxBytes: number | n
         </>
       ) : (
         <>
-          <p className="text-body font-medium">Drop the resource zip here</p>
+          <p className="text-body font-medium">
+            <span className="pointer-coarse:hidden">Drop the resource zip here</span>
+            {/* Nothing to drag on a touch screen. */}
+            <span className="hidden pointer-coarse:inline">Choose the resource zip</span>
+          </p>
           <p className="mt-1 text-secondary text-fg-3">
             With its manifest.lua{maxBytes !== null && <>, up to {bytes(maxBytes)}</>}. Each upload is a new version.
           </p>
@@ -147,12 +151,12 @@ function VersionRow({ assetId, v, live }: { assetId: string; v: AssetVersion; li
   return (
     <li className="border-b border-line last:border-0">
       <div className="flex items-center gap-2 pr-3 transition-colors duration-150 hover:bg-fill-1">
-        <button className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-5 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <button className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5 py-3 pl-5 text-left sm:flex-nowrap" onClick={() => setOpen(!open)} aria-expanded={open}>
           <span className={cn('font-mono text-body font-medium', withdrawn && 'text-fg-4 line-through')}>{name}</span>
           {v.label && <span className="font-mono text-caption text-fg-4">#{v.version}</span>}
           {live && <Badge tone="ok">Live</Badge>}
           {withdrawn && <Badge tone="warn">Withdrawn</Badge>}
-          <span className="tabular-nums flex-1 truncate text-secondary text-fg-3">
+          <span className="tabular-nums min-w-0 basis-full text-secondary text-fg-3 sm:flex-1 sm:basis-auto sm:truncate">
             {v.files.length} files · {scripts} Lua · {bytes(v.size)} · {ago(v.created_at)}
           </span>
         </button>
@@ -206,71 +210,74 @@ function AssetView({ asset }: { asset: AssetDetail }) {
 
   return (
     <>
-      <Link to="/assets" className="mb-6 inline-flex items-center gap-1.5 text-body text-fg-3 hover:text-fg">
+      <Link to="/assets" className="mb-6 inline-flex items-center gap-1.5 pt-6 text-body text-fg-3 hover:text-fg lg:pt-0">
         <ArrowLeft className="size-4" /> Assets
       </Link>
       <div className="mb-8">
-        <h1 className="font-mono text-2xl font-semibold tracking-tight">{asset.name}</h1>
+        <h1 className="font-mono text-2xl font-semibold tracking-tight break-words">{asset.name}</h1>
         {asset.description && <p className="mt-1.5 max-w-[680px] text-body text-fg-3">{asset.description}</p>}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
-        <div className="flex flex-col gap-6">
-          <Dropzone assetId={asset.id} maxBytes={subscription.data?.plan.max_asset_bytes ?? null} />
-          <Card className="overflow-hidden">
-            <CardHeader title="Versions" description="Servers get the newest version that isn't withdrawn. Withdraw a bad one to send them back to the one before. The last 10 are kept." />
-            {asset.versions.length ? (
-              <ul>
-                {asset.versions.map((v) => (
-                  <VersionRow key={v.id} assetId={asset.id} v={v} live={v.version === asset.latest_version} />
-                ))}
-              </ul>
-            ) : (
-              <CardBody>
-                <p className="text-secondary text-fg-3">Nothing uploaded yet.</p>
-              </CardBody>
-            )}
-          </Card>
-        </div>
-
-        <div className="flex flex-col gap-6">
-          <Card>
-            <CardHeader title="Servers" description="Only these can download it." />
-            <CardBody className="flex flex-col gap-1">
-              {servers.data?.length ? (
-                servers.data.map((s) => (
-                  <label key={s.id} className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 hover:bg-fill-1">
-                    <Checkbox
-                      label={s.name}
-                      checked={selected.includes(s.id)}
-                      onCheckedChange={(on) => setSelected((list) => (on ? [...list, s.id] : list.filter((x) => x !== s.id)))}
-                    />
-                    <span className="min-w-0 flex-1 truncate text-body">{s.name}</span>
-                    <LiveDot live={s.online} />
-                  </label>
-                ))
+      {/* Two columns only where the page column has room for both (wide screens without the squeeze of both rails). */}
+      <div className="@container">
+        <div className="grid grid-cols-1 gap-6 @3xl:grid-cols-[minmax(0,1fr)_22rem]">
+          <div className="flex flex-col gap-6">
+            <Dropzone assetId={asset.id} maxBytes={subscription.data?.plan.max_asset_bytes ?? null} />
+            <Card className="overflow-hidden">
+              <CardHeader title="Versions" description="Servers get the newest version that isn't withdrawn. Withdraw a bad one to send them back to the one before. The last 10 are kept." />
+              {asset.versions.length ? (
+                <ul>
+                  {asset.versions.map((v) => (
+                    <VersionRow key={v.id} assetId={asset.id} v={v} live={v.version === asset.latest_version} />
+                  ))}
+                </ul>
               ) : (
-                <p className="text-secondary text-fg-3">
-                  <Link to="/servers" className="text-accent-fg">Create a server</Link> first.
-                </p>
+                <CardBody>
+                  <p className="text-secondary text-fg-3">Nothing uploaded yet.</p>
+                </CardBody>
               )}
-              {!!servers.data?.length && (
-                <Button variant="primary" className="mt-3" disabled={!dirty} loading={assign.isPending} onClick={() => assign.mutate()}>
-                  Save servers
-                </Button>
-              )}
-            </CardBody>
-          </Card>
-          <Card>
-            <CardHeader title="Who gets it" />
-            <CardBody className="flex flex-col gap-2 text-secondary leading-relaxed text-fg-3">
-              <p>Only the servers you pick download this asset, and only while they run with their license. Each checks the package against its fingerprint before loading it.</p>
-              <p className="text-fg-4">The files are kept as you uploaded them. Client scripts run on players' machines, so players can read those.</p>
-            </CardBody>
-          </Card>
-          <Button variant="danger" onClick={() => setDeleting(true)}>
-            <Trash2 className="size-4" /> Delete asset
-          </Button>
+            </Card>
+          </div>
+
+          <div className="flex flex-col gap-6">
+            <Card>
+              <CardHeader title="Servers" description="Only these can download it." />
+              <CardBody className="flex flex-col gap-1">
+                {servers.data?.length ? (
+                  servers.data.map((s) => (
+                    <label key={s.id} className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 hover:bg-fill-1 pointer-coarse:min-h-11">
+                      <Checkbox
+                        label={s.name}
+                        checked={selected.includes(s.id)}
+                        onCheckedChange={(on) => setSelected((list) => (on ? [...list, s.id] : list.filter((x) => x !== s.id)))}
+                      />
+                      <span className="min-w-0 flex-1 truncate text-body">{s.name}</span>
+                      <LiveDot live={s.online} />
+                    </label>
+                  ))
+                ) : (
+                  <p className="text-secondary text-fg-3">
+                    <Link to="/servers" className="text-accent-fg">Create a server</Link> first.
+                  </p>
+                )}
+                {!!servers.data?.length && (
+                  <Button variant="primary" className="mt-3" disabled={!dirty} loading={assign.isPending} onClick={() => assign.mutate()}>
+                    Save servers
+                  </Button>
+                )}
+              </CardBody>
+            </Card>
+            <Card>
+              <CardHeader title="Who gets it" />
+              <CardBody className="flex flex-col gap-2 text-secondary leading-relaxed text-fg-3">
+                <p>Only the servers you pick download this asset, and only while they run with their license. Each checks the package against its fingerprint before loading it.</p>
+                <p className="text-fg-4">The files are kept as you uploaded them. Client scripts run on players' machines, so players can read those.</p>
+              </CardBody>
+            </Card>
+            <Button variant="danger" onClick={() => setDeleting(true)}>
+              <Trash2 className="size-4" /> Delete asset
+            </Button>
+          </div>
         </div>
       </div>
 

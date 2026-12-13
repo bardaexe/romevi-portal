@@ -45,24 +45,24 @@ export function TicketPage() {
 
   return (
     <div>
-      <Link to={staff && !mine ? '/staff/tickets' : '/support'} className="mb-6 inline-flex items-center gap-1.5 text-body text-fg-3 hover:text-fg">
+      <Link to={staff && !mine ? '/staff/tickets' : '/support'} className="mb-6 inline-flex items-center gap-1.5 pt-6 text-body text-fg-3 hover:text-fg lg:pt-0">
         <ArrowLeft className="size-4" /> {staff && !mine ? 'Support queue' : 'Support'}
       </Link>
       <div className="mb-6 flex flex-wrap items-center gap-3">
         <span className="font-mono text-body text-fg-4">#{t.number}</span>
-        <h1 className="text-xl font-semibold tracking-tight">{t.subject}</h1>
+        <h1 className="min-w-0 text-xl font-semibold tracking-tight break-words">{t.subject}</h1>
         <TicketStatus status={t.status} />
       </div>
       <ol className="flex flex-col gap-3">
         {t.messages.map((m) => (
           <li key={m.id}>
             <Card className={cn('p-4', m.staff && 'border-accent/25 bg-accent/[0.04]')}>
-              <div className="mb-2 flex items-center gap-2 text-secondary">
+              <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-secondary">
                 {m.staff ? <Logo className="h-4 w-auto" /> : null}
                 <span className="font-medium">{m.staff ? (m.author ? `${m.author} (staff)` : 'ROME VI Support') : `@${m.author ?? t.username}`}</span>
                 <span className="text-fg-4">{dateTime(m.created_at)}</span>
               </div>
-              <p className="text-body leading-relaxed whitespace-pre-wrap text-fg/90">{m.body}</p>
+              <p className="text-body leading-relaxed whitespace-pre-wrap break-words text-fg/90">{m.body}</p>
             </Card>
           </li>
         ))}

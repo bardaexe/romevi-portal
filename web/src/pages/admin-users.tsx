@@ -41,7 +41,7 @@ function UserRow({ u, self }: { u: AdminUser; self: boolean }) {
       </div>
       <div className="flex flex-wrap items-center gap-4">
         {roles.map((r) => (
-          <label key={r} className="flex items-center gap-2 text-secondary text-fg-3 capitalize">
+          <label key={r} className="flex items-center gap-2 text-secondary text-fg-3 capitalize pointer-coarse:min-h-11">
             <Checkbox
               label={r}
               checked={u.roles.includes(r)}
@@ -54,7 +54,7 @@ function UserRow({ u, self }: { u: AdminUser; self: boolean }) {
           aria-label="Plan"
           value={u.plan_id}
           onChange={(e) => update.mutate({ plan_id: e.target.value })}
-          className="h-8 rounded-lg border border-line-2 bg-fill-1 px-2 text-secondary"
+          className="h-8 rounded-lg border border-line-2 bg-fill-1 px-2 text-secondary pointer-coarse:h-10"
         >
           {!plans.data?.some((p) => p.id === u.plan_id) && <option value={u.plan_id}>{u.plan_id}</option>}
           {plans.data?.map((p) => (
@@ -68,7 +68,7 @@ function UserRow({ u, self }: { u: AdminUser; self: boolean }) {
             Remove picture
           </Button>
         )}
-        <label className="flex items-center gap-2 text-secondary text-fg-3">
+        <label className="flex items-center gap-2 text-secondary text-fg-3 pointer-coarse:min-h-11">
           <Switch checked={!u.disabled} disabled={self} onCheckedChange={(on) => update.mutate({ disabled: !on })} label="Enabled" />
           Enabled
         </label>

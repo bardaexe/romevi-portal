@@ -41,7 +41,7 @@ function Inner() {
           <button
             key={label}
             onClick={() => setClosed(value)}
-            className={cn('pressable h-8 cursor-pointer rounded-md px-3 text-secondary', closed === value ? 'bg-fill-4 font-medium text-fg' : 'text-fg-3 hover:text-fg')}
+            className={cn('pressable h-8 cursor-pointer rounded-md px-3 text-secondary pointer-coarse:h-10', closed === value ? 'bg-fill-4 font-medium text-fg' : 'text-fg-3 hover:text-fg')}
           >
             {label}
           </button>

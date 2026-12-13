@@ -29,8 +29,8 @@ export function TicketList({ tickets, showUser }: { tickets: Ticket[]; showUser?
   return (
     <Card className="divide-y divide-line overflow-hidden">
       {tickets.map((t) => (
-        <Link key={t.id} to={`/support/${t.id}`} className="group flex items-center gap-4 px-5 py-4 transition-colors duration-150 hover:bg-fill-1">
-          <span className="tabular-nums w-12 shrink-0 font-mono text-caption text-fg-4">#{t.number}</span>
+        <Link key={t.id} to={`/support/${t.id}`} className="group flex items-center gap-3 px-4 py-4 transition-colors duration-150 hover:bg-fill-1 sm:gap-4 sm:px-5">
+          <span className="tabular-nums w-9 shrink-0 font-mono text-caption text-fg-4 sm:w-12">#{t.number}</span>
           <div className="min-w-0 flex-1">
             <div className="truncate font-medium">{t.subject}</div>
             <div className="mt-0.5 text-secondary text-fg-3">
@@ -113,7 +113,7 @@ export function SupportPage() {
                 role="radio"
                 aria-checked={category === value}
                 onClick={() => setCategory(value)}
-                className={`pressable h-8 cursor-pointer rounded-md border px-3 text-secondary ${category === value ? 'border-transparent bg-fill-4 font-medium text-fg' : 'border-line text-fg-3 hover:bg-fill-2 hover:text-fg'}`}
+                className={`pressable h-8 cursor-pointer rounded-md border px-3 text-secondary pointer-coarse:h-10 ${category === value ? 'border-transparent bg-fill-4 font-medium text-fg' : 'border-line text-fg-3 hover:bg-fill-2 hover:text-fg'}`}
               >
                 {label}
               </button>
