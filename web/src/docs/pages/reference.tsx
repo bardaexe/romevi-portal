@@ -1,6 +1,6 @@
 import { ArrowRight, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, Navigate, useParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/cn';
@@ -194,6 +194,16 @@ export function ReferenceEntry() {
   const { kind = '', name = '' } = useParams();
   const { data, error, isPending } = useReference();
   const entry = data?.byId.get(`ref:${kind}/${name}`);
+  // A link with the wrong kind (a setting linked as a command, say) goes to the one entry of
+  // that name; a native's name goes to its page.
+  const elsewhere = useMemo(() => {
+    if (!data || entry) return null;
+    const lower = name.toLowerCase();
+    const same = [...data.byId.values()].filter((e) => e.name.toLowerCase() === lower);
+    if (same.length === 1 && same[0]) return refUrl(same[0].id);
+    if (same.length === 0 && (kind === 'native' || /^[A-Z0-9_]+$/.test(name))) return `/docs/natives/${encodeURIComponent(name)}`;
+    return null;
+  }, [data, entry, kind, name]);
   const info = kindInfo(kind);
   useDocMeta(entry?.name ?? name, entry ? entry.summary.replace(/<[^>]+>/g, '') : '', `/docs/reference/${kind}/${name}`);
   // Natives listed under see.
@@ -201,6 +211,7 @@ export function ReferenceEntry() {
 
   if (isPending) return <PageSkeleton />;
   if (error) return <LoadFailed error={error} />;
+  if (elsewhere) return <Navigate to={elsewhere} replace />;
   if (!entry || !info) return <DocsNotFound what="entry" />;
 
   const sides = entry.sides.map((s) => (

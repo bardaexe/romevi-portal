@@ -39,8 +39,11 @@ function HashNote({ kind }: { kind: string }) {
   if (MODEL_KINDS.has(kind)) {
     return (
       <p className="text-secondary text-fg-3">
-        <b className="font-semibold text-fg-2">Model key</b> is the 64-bit key model natives take: pass the name, or <code className="font-mono text-fg-2">GetModelKey(name)</code>.{' '}
-        <b className="font-semibold text-fg-2">JOAAT</b> is the 32-bit name hash (FiveM’s <code className="font-mono text-fg-2">GetHashKey</code>), which model natives do not take.
+        <b className="font-semibold text-fg-2">Model key</b> is the 64-bit key model natives take: pass the name, or{' '}
+        <Link to="/docs/reference/function/GetModelKey" className="font-mono text-fg-2 underline decoration-line underline-offset-2 hover:text-fg">
+          GetModelKey(name)
+        </Link>
+        ; <code className="font-mono text-fg-2">GetHashKey</code> gives the 32-bit name hash (<b className="font-semibold text-fg-2">JOAAT</b>), which model natives don’t take.
       </p>
     );
   }
