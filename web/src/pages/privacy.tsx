@@ -93,16 +93,61 @@ export function PrivacyPage() {
             Telemetry is on unless a server's owner turns it off for their server; nothing is recorded while you play on a server where it is off.
           </Point>
           <Point lead="Where, and for how long.">
-            It is stored with Cloudflare R2, Cloudflare's storage service, kept for 90 days and then deleted automatically. Deleting your account
-            deletes it too.
+            It is stored with Cloudflare R2, Cloudflare's storage service, in the European Union, kept for 90 days and then deleted automatically.
+            Deleting your account deletes it too.
           </Point>
+          <Point lead="Your choice.">
+            You cannot turn telemetry off yourself while playing on a server that has it on, because anti-cheat only works if it covers everyone.
+            You can play on servers that have it off, and you can object to it or ask for it to be deleted (see Your rights below).
+          </Point>
+        </Section>
+
+        <Section id="servers" title="Game servers you join">
+          <Point lead="Run by others.">
+            ROME VI servers are run by their owners, not by the ROME VI team. When you join one, it sees your nickname, your ROME VI account id,
+            your IP address, and what you do in the game, and its scripts may keep data about you (for example your money, items or bans in their
+            own database).
+          </Point>
+          <Point lead="Their responsibility.">
+            What a server records and how long it keeps it is up to its owner, and that owner is responsible for it. ROME VI does not control or
+            receive it. Ask the server's owner about it, or report a server that misuses it to ROME VI support.
+          </Point>
+          <Point lead="Discord.">
+            If Discord is running on your PC, a server may show what you are doing in the game on your Discord profile. That goes from your PC to
+            Discord, and Discord's own privacy policy applies.
+          </Point>
+        </Section>
+
+        <Section id="why" title="Why we may use your data">
+          <Point lead="To run the service you signed up for.">
+            Your account, sign-ins, servers, assets, tickets, friends and messages: without them the portal and the launcher cannot work.
+          </Point>
+          <Point lead="To keep accounts and games safe and fair.">
+            The security log, problem reports and gameplay telemetry. These rest on our legitimate interest in protecting your account and
+            stopping cheating, and you can object to them (see Your rights).
+          </Point>
+          <Point lead="To improve ROME VI.">
+            The community benchmark and the website's visit counts, also a legitimate interest. The benchmark can be turned off in the launcher,
+            and the visit counts use no cookies and no names.
+          </Point>
+          <Point lead="Never sold.">
+            We do not sell your data, show you ads, or share it with anyone except the services named on this page, which handle it for us.
+          </Point>
+        </Section>
+
+        <Section id="cookies" title="Cookies">
+          <p>
+            The portal sets one cookie, <code>__Host-romevi_session</code>, which keeps you signed in. It is needed for the portal to work, so it
+            is not optional, and there are no advertising or tracking cookies.
+          </p>
         </Section>
 
         <Section id="services" title="Where your data is kept">
           <p>
             The portal's database runs on Railway. Files (assets, downloads, pictures) and gameplay telemetry are stored with Cloudflare R2, and
             emails are sent through Cloudflare. The website is served by Vercel, which also measures page visits and loading speed without cookies
-            (Vercel Web Analytics and Speed Insights) and checks the sign-up and sign-in forms for automated requests.
+            (Vercel Web Analytics and Speed Insights) and checks the sign-up and sign-in forms for automated requests. Some of these services
+            may handle data outside your country, including in the United States, under their own data protection terms.
           </p>
         </Section>
 
@@ -111,6 +156,21 @@ export function PrivacyPage() {
             Account › Delete account deletes your account and everything in it, including your benchmark sessions and your gameplay telemetry. The
             security log keeps its entries, no longer linked to your account, until they expire. You can also remove your benchmark sessions on
             their own, or end any sign-in, from the Account page.
+          </p>
+        </Section>
+
+        <Section id="rights" title="Your rights">
+          <p>
+            You can ask for a copy of the data we hold about you, ask us to correct it or delete it, and object to how we use it, including the
+            gameplay telemetry. Ask ROME VI support, below. If you live in the European Union or the United Kingdom, you can also complain to your
+            country's data protection authority.
+          </p>
+        </Section>
+
+        <Section id="changes" title="Changes to this page">
+          <p>
+            When what ROME VI records changes, this page changes with it, along with the date at the top. The launcher tells you about important
+            changes before you play.
           </p>
         </Section>
 
