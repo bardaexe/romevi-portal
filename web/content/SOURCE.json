@@ -1,0 +1,33 @@
+{
+  "repository": "romevi-server",
+  "commit": "51d77d679f47010412f64946e696870c9120ddd9",
+  "commit_date": "2026-12-13T07:02:37+02:00",
+  "branch": "main",
+  "docs_modified": false,
+  "synced_at": "2026-12-13T05:04:59+00:00",
+  "guides": 40,
+  "reference": {
+    "aces": 31,
+    "classes": 6,
+    "commands": 36,
+    "convars": 12,
+    "events": 42,
+    "functions": 198,
+    "manifest": 41,
+    "natives": 6829,
+    "principals": 7,
+    "settings": 35
+  },
+  "catalog": {
+    "source": "catalog.json",
+    "kinds": {
+      "vehicles": 327,
+      "weapons": 112,
+      "weapon_specs": 103,
+      "peds": 2714,
+      "objects": 240802
+    },
+    "images": 97,
+    "image_bytes": 816912
+  }
+}

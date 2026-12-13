@@ -1,0 +1,254 @@
+#!/usr/bin/env python3
+"""Copy ROME VI's documentation from a romevi-server checkout into the portal.
+
+    python scripts/sync-docs.py <romevi-server checkout> [--catalog <catalog.json>]
+
+What it copies, into web/content/ (read by the website's build and embedded in the API):
+
+  site/**             docs/site/: the guides (Markdown with front matter) and _nav.yml
+  nav.json            _nav.yml as JSON, so neither the website nor the API needs a YAML parser
+  romevi-api.json     docs/api/romevi-api.json: the generated reference (natives included)
+  catalog/            the game catalog, when --catalog is given: catalog.json (vehicles,
+                      weapons, weapon specs, peds, and where the data comes from) and
+                      objects.txt (every object's name, one a line: an object's keys are
+                      hashes of its name, which the website and the API compute)
+  SOURCE.json         where it all came from: the server commit, whether its docs had
+                      uncommitted changes, the catalog's counts, and when the copy was made
+
+With --catalog, the images the entries name (the weapons' icons) are copied to
+web/public/catalog/<folder>/, which the website serves as /catalog/<folder>/<name>.webp; an
+image that is not WebP is converted. The catalog's unnamed renders (ui_renders) are not copied.
+Without --catalog, a catalog copied earlier stays as it is.
+
+Line ends become LF, and the reference's \\r\\n inside strings become \\n. Everything else is
+copied as it is. Needs PyYAML, and Pillow for --catalog (pip install pyyaml pillow).
+"""
+
+import json
+import re
+import shutil
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CONTENT = ROOT / "web" / "content"
+IMAGES = ROOT / "web" / "public" / "catalog"
+
+
+def git(repo, *args):
+    result = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def lf(text):
+    return text.replace("\r\n", "\n")
+
+
+def copy_site(server):
+    source = server / "docs" / "site"
+    if not (source / "_nav.yml").is_file():
+        sys.exit(f"{source} has no _nav.yml: is {server} a romevi-server checkout?")
+    target = CONTENT / "site"
+    if target.exists():
+        shutil.rmtree(target)
+    count = 0
+    for path in sorted(source.rglob("*")):
+        if not path.is_file():
+            continue
+        out = target / path.relative_to(source)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        if path.suffix in (".md", ".yml", ".yaml"):
+            out.write_text(lf(path.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
+        else:
+            shutil.copyfile(path, out)
+        count += 1
+    return count
+
+
+def write_nav():
+    import yaml  # PyYAML
+
+    nav = yaml.safe_load((CONTENT / "site" / "_nav.yml").read_text(encoding="utf-8"))
+    pages = {p.relative_to(CONTENT / "site").as_posix() for p in (CONTENT / "site").rglob("*.md")}
+    for entry in nav:
+        listed = [entry["path"]] if "path" in entry else [p for s in entry.get("sections", []) for p in s["pages"]]
+        for page in listed:
+            if page not in pages:
+                sys.exit(f"_nav.yml lists {page}, which docs/site does not have")
+    (CONTENT / "nav.json").write_text(json.dumps(nav, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+
+
+def copy_reference(server):
+    source = server / "docs" / "api" / "romevi-api.json"
+    text = lf(source.read_text(encoding="utf-8"))
+    # A \r\n escape inside a string (not an escaped backslash before r) becomes \n.
+    text = re.sub(r"(?<!\\)\\r\\n", r"\\n", text)
+    data = json.loads(text)
+    if data.get("schema_version") != 1:
+        sys.exit(f"romevi-api.json has schema_version {data.get('schema_version')}; the portal reads version 1")
+    (CONTENT / "romevi-api.json").write_text(text, encoding="utf-8", newline="\n")
+    return data["counts"]
+
+
+M64 = (1 << 64) - 1
+
+
+def _rotl(x, r):
+    return ((x << r) | (x >> (64 - r))) & M64
+
+
+def _fmix(k):
+    k ^= k >> 33
+    k = (k * 0xFF51AFD7ED558CCD) & M64
+    k ^= k >> 33
+    k = (k * 0xC4CEB9FE1A85EC53) & M64
+    return k ^ (k >> 33)
+
+
+def model_key(name):
+    """The 64-bit model key model natives take: MurmurHash3_x64_128 of the lowercase name, seed 0, h1."""
+    data = name.lower().encode("ascii")
+    c1, c2 = 0x87C37B91114253D5, 0x4CF5AD432745937F
+    h1 = h2 = 0
+    blocks = len(data) // 16
+    for i in range(blocks):
+        k1 = int.from_bytes(data[i * 16 : i * 16 + 8], "little")
+        k2 = int.from_bytes(data[i * 16 + 8 : i * 16 + 16], "little")
+        h1 ^= (_rotl((k1 * c1) & M64, 31) * c2) & M64
+        h1 = ((_rotl(h1, 27) + h2) * 5 + 0x52DCE729) & M64
+        h2 ^= (_rotl((k2 * c2) & M64, 33) * c1) & M64
+        h2 = ((_rotl(h2, 31) + h1) * 5 + 0x38495AB5) & M64
+    tail = data[blocks * 16 :]
+    if len(tail) > 8:
+        h2 ^= (_rotl((int.from_bytes(tail[8:], "little") * c2) & M64, 33) * c1) & M64
+    if tail:
+        h1 ^= (_rotl((int.from_bytes(tail[:8], "little") * c1) & M64, 31) * c2) & M64
+    h1 ^= len(data)
+    h2 ^= len(data)
+    h1 = (h1 + h2) & M64
+    h2 = (h2 + h1) & M64
+    h1, h2 = _fmix(h1), _fmix(h2)
+    return (h1 + h2) & M64
+
+
+def joaat(name):
+    """The 32-bit name hash (FiveM's GetHashKey) of the lowercase name."""
+    h = 0
+    for b in name.lower().encode("ascii"):
+        h = (h + b) & 0xFFFFFFFF
+        h = (h + (h << 10)) & 0xFFFFFFFF
+        h ^= h >> 6
+    h = (h + (h << 3)) & 0xFFFFFFFF
+    h ^= h >> 11
+    return (h + (h << 15)) & 0xFFFFFFFF
+
+
+# The kinds the website shows. Objects are names only (their keys follow from the names);
+# ui_renders are not published.
+CATALOG_LISTS = ("vehicles", "weapons", "weapon_specs", "peds")
+CATALOG_META = ("game_build", "generated", "sources", "hash_fields", "counts")
+
+
+def copy_catalog(path):
+    from PIL import Image  # Pillow, for an image that is not WebP yet
+
+    catalog = json.loads(path.read_text(encoding="utf-8"))
+    target = CONTENT / "catalog"
+    if target.exists():
+        shutil.rmtree(target)
+    target.mkdir(parents=True)
+    if IMAGES.exists():
+        shutil.rmtree(IMAGES)
+    out = {key: catalog[key] for key in CATALOG_META if key in catalog}
+    images = {}
+    for kind in CATALOG_LISTS:
+        entries = catalog.get(kind, [])
+        for entry in entries:
+            entry.pop("image_source", None)
+            image = entry.get("image")
+            if not image:
+                entry.pop("image", None)
+                continue
+            source = Path(image) if Path(image).is_absolute() else path.parent / image
+            if not source.is_file():
+                print(f"note: {kind}/{entry['name']}: no image at {source}")
+                entry.pop("image")
+                continue
+            name = source.stem + ".webp"
+            folder = source.parent.name
+            published = IMAGES / folder / name
+            if published not in images:
+                published.parent.mkdir(parents=True, exist_ok=True)
+                if source.suffix.lower() == ".webp":
+                    shutil.copyfile(source, published)
+                else:
+                    with Image.open(source) as picture:
+                        picture.save(published, "WEBP", quality=80, method=6)
+                images[published] = published.stat().st_size
+            entry["image"] = f"/catalog/{folder}/{name}"
+        out[kind] = entries
+    (target / "catalog.json").write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+
+    # Objects: their names only. Each key is checked against model_key and joaat of the name;
+    # the few that differ (none so far) are kept with their keys.
+    names = []
+    odd = {}
+    for entry in catalog.get("objects", []):
+        name = entry["name"]
+        names.append(name)
+        key, name_hash = int(entry["hash"], 16), int(entry["joaat"], 16) if entry.get("joaat") else None
+        if key != model_key(name) or (name_hash is not None and name_hash != joaat(name)):
+            odd[name] = [entry["hash"], entry.get("joaat")]
+    names.sort()
+    (target / "objects.txt").write_text("\n".join(names) + "\n", encoding="utf-8", newline="\n")
+    if odd:
+        (target / "objects-keys.json").write_text(json.dumps(odd, indent=1) + "\n", encoding="utf-8", newline="\n")
+        print(f"note: {len(odd)} objects whose keys are not their names' hashes; kept in objects-keys.json")
+    kinds = {kind: len(out[kind]) for kind in CATALOG_LISTS} | {"objects": len(names)}
+    return kinds, len(images), sum(images.values())
+
+
+def main(argv):
+    catalog = None
+    if "--catalog" in argv:
+        at = argv.index("--catalog")
+        catalog = Path(argv[at + 1]).resolve()
+        del argv[at : at + 2]
+    if len(argv) != 1:
+        sys.exit(__doc__)
+    server = Path(argv[0]).resolve()
+    CONTENT.mkdir(parents=True, exist_ok=True)
+
+    pages = copy_site(server)
+    write_nav()
+    counts = copy_reference(server)
+
+    previous = CONTENT / "SOURCE.json"
+    record = {
+        "repository": "romevi-server",
+        "commit": git(server, "rev-parse", "HEAD"),
+        "commit_date": git(server, "log", "-1", "--format=%cI"),
+        "branch": git(server, "rev-parse", "--abbrev-ref", "HEAD"),
+        # Uncommitted changes under docs/ at the time of the copy: the commit alone does not say
+        # what was copied.
+        "docs_modified": bool(git(server, "status", "--porcelain", "--", "docs")),
+        "synced_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+        "guides": pages,
+        "reference": counts,
+        "catalog": None,
+    }
+    if catalog:
+        kinds, images, size = copy_catalog(catalog)
+        record["catalog"] = {"source": catalog.name, "kinds": kinds, "images": images, "image_bytes": size}
+        print(f"catalog: {kinds}, {images} images, {size / 1e6:.1f} MB of WebP")
+    elif previous.is_file():
+        record["catalog"] = json.loads(previous.read_text(encoding="utf-8")).get("catalog")
+    previous.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8", newline="\n")
+    print(f"synced {pages} guide files and the reference from romevi-server {record['commit']}"
+          + (" (with uncommitted changes in docs/)" if record["docs_modified"] else ""))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
