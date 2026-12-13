@@ -97,7 +97,7 @@ function View({ server }: { server: Page }) {
         </div>
       </div>
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-6">
           <Card className="px-5 py-4">
             <h2 className="text-lead font-semibold text-fg">About</h2>
@@ -125,7 +125,8 @@ function View({ server }: { server: Page }) {
           )}
         </div>
 
-        <div className="flex flex-col gap-6">
+        {/* Phones and tablets: the actions and numbers come first, before the owner's text. */}
+        <div className="order-first flex flex-col gap-6 lg:order-none">
           <Card className="flex flex-col gap-2 p-4">
             <ConnectButton server={server} />
             <div className="grid grid-cols-2 gap-2">

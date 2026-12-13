@@ -451,6 +451,12 @@
 .doc-copy[data-copied] {
   color: var(--color-ok);
 }
+@media (pointer: coarse) {
+  .doc-copy {
+    width: 40px;
+    height: 40px;
+  }
+}
 .doc-code pre {
   margin: 0;
   overflow-x: auto;
@@ -501,4 +507,17 @@
 }
 .hljs-meta {
   color: rgb(244 243 246 / 0.5);
+}
+
+/*
+ * Touch screens: form text is at least 16 px, so iOS Safari does not zoom the page when a field
+ * is focused. Unlayered, so it outranks the text size utilities (which live in a layer). A mouse
+ * keeps the 13-14 px of the launcher.
+ */
+@media (pointer: coarse) {
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
 }

@@ -39,7 +39,7 @@ export function LoginPage() {
           label="Password"
           error={error}
           aside={
-            <Link to="/forgot-password" className="text-caption text-fg-3 hover:text-fg">
+            <Link to="/forgot-password" className="text-caption text-fg-3 hover:text-fg pointer-coarse:-my-3.5 pointer-coarse:py-3.5 pointer-coarse:inline-block">
               Forgot it?
             </Link>
           }

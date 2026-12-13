@@ -10,10 +10,13 @@ import { useAssets, useMe, usePublicStats, useServers, useSubscription } from '@
 import { useTitle } from '@/lib/use-title';
 import { ServerRow } from './servers';
 
-/** One figure of the stats row, as the launcher's hero stats: a number over a small label. */
+/**
+ * One figure of the stats row, as the launcher's hero stats: a number over a small label. Phones
+ * set the four in a two-by-two grid without the dividers, which would land mid-row once wrapped.
+ */
 function Stat({ value, label, of }: { value: number | undefined; label: string; of?: ReactNode }) {
   return (
-    <div className="min-w-0 px-[22px] first:pl-0 last:pr-0">
+    <div className="min-w-0 pr-4 sm:px-[22px] sm:first:pl-0 sm:last:pr-0">
       <div className="text-[20px] leading-[24px] font-semibold text-fg tabular-nums">
         {value === undefined ? <Skeleton className="h-6 w-10" /> : <NumberFlow value={value} />}
         {of !== undefined && value !== undefined && <span className="text-[14px] font-medium text-fg-4">{of}</span>}
@@ -50,13 +53,13 @@ export function OverviewPage() {
   return (
     <>
       <PageHeader title={`Hey, ${me?.nickname ?? ''}`} description="Your servers, assets and plan at a glance." />
-      <div className="mb-10 flex flex-wrap gap-y-4 divide-x divide-white/20">
+      <div className="mb-10 grid grid-cols-2 gap-y-4 sm:flex sm:flex-wrap sm:divide-x sm:divide-white/20">
         <Stat value={servers.data ? online.length : undefined} of={maxServers != null ? `/${maxServers}` : undefined} label="Servers online" />
         <Stat value={servers.data ? players : undefined} label="Players on your servers" />
         <Stat value={assets.data?.length} of={maxAssets != null ? `/${maxAssets}` : undefined} label="Protected assets" />
         <Stat value={network.data?.players} label={`On ROME VI · ${network.data?.servers ?? 0} servers`} />
       </div>
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
         <Group
           title="Your servers"
           action={

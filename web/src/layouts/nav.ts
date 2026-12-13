@@ -1,0 +1,67 @@
+import { hasRole } from '@/lib/queries';
+import type { User } from '@/lib/types';
+
+/*
+ * The portal's navigation, in one place. Every way of moving around is drawn from this list:
+ * the areas across the top bar (wide screens), the current area's sidebar, and the phone and
+ * tablet menu, which lists every area with its sections. To add an area (Docs, say), add an
+ * entry to `areas` with its sections; nothing else needs to change.
+ */
+
+export interface Section {
+  to: string;
+  label: string;
+  /** Only an exact match marks it current (the overview at `/`). */
+  end?: boolean;
+  /** Other paths that count as this section (everyone's profiles sit with your own). */
+  also?: string[];
+}
+
+export interface Area {
+  label: string;
+  sections: Section[];
+}
+
+export function areas(user: User): Area[] {
+  const list: Area[] = [
+    {
+      label: 'Play',
+      sections: [
+        { to: '/browse', label: 'Server list' },
+        { to: '/downloads', label: 'Downloads' },
+      ],
+    },
+    {
+      label: 'Manage',
+      sections: [
+        { to: '/', label: 'Overview', end: true },
+        { to: '/servers', label: 'Servers' },
+        { to: '/assets', label: 'Assets' },
+      ],
+    },
+    {
+      label: 'Account',
+      sections: [
+        { to: '/account', label: 'Account' },
+        { to: '/profile', label: 'Profile', also: ['/u/'] },
+        { to: '/subscription', label: 'Subscription' },
+        { to: '/support', label: 'Support' },
+      ],
+    },
+  ];
+  const staff: Section[] = [];
+  if (hasRole(user, 'support')) staff.push({ to: '/staff/tickets', label: 'Support queue' }, { to: '/staff/reports', label: 'Reports' });
+  if (hasRole(user, 'admin')) staff.push({ to: '/admin/users', label: 'Users' });
+  if (staff.length) list.push({ label: 'Staff', sections: staff });
+  return list;
+}
+
+export function matches(section: Section, pathname: string) {
+  if (section.end) return pathname === section.to;
+  if (section.also?.some((p) => pathname.startsWith(p))) return true;
+  return pathname === section.to || pathname.startsWith(`${section.to}/`);
+}
+
+export function currentArea(list: Area[], pathname: string): Area {
+  return list.find((a) => a.sections.some((s) => matches(s, pathname))) ?? list[0]!;
+}

@@ -96,19 +96,19 @@ function ServerView({ server }: { server: Server }) {
 
   return (
     <>
-      <Link to="/servers" className="mb-6 inline-flex items-center gap-1.5 text-body text-fg-3 hover:text-fg">
+      <Link to="/servers" className="mb-6 inline-flex items-center gap-1.5 pt-6 text-body text-fg-3 hover:text-fg lg:pt-0">
         <ArrowLeft className="size-4" /> Servers
       </Link>
       <div className="mb-8 flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{server.name}</h1>
+        <h1 className="min-w-0 text-2xl font-semibold tracking-tight break-words">{server.name}</h1>
         <Badge tone={server.online ? 'ok' : 'neutral'}>
           <LiveDot live={server.online} /> {server.online ? 'Online' : 'Offline'}
         </Badge>
         {!server.listed && <Badge>Unlisted</Badge>}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
-        <div className="flex flex-col gap-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="flex min-w-0 flex-col gap-6">
           <Card>
             <CardHeader title="Status" description={server.online ? `Last heartbeat ${ago(server.heartbeat_at)}` : 'Start your server with its license key to bring it online.'} />
             <CardBody>
@@ -151,7 +151,7 @@ function ServerView({ server }: { server: Server }) {
               title="Pictures"
               action={
                 server.listed ? (
-                  <Link to={`/browse/${server.id}`} className="inline-flex items-center gap-1 text-secondary text-fg-3 hover:text-fg">
+                  <Link to={`/browse/${server.id}`} className="inline-flex items-center gap-1 text-secondary text-fg-3 hover:text-fg pointer-coarse:-my-3.5 pointer-coarse:py-3.5">
                     View <ArrowUpRight className="size-3.5" />
                   </Link>
                 ) : undefined
@@ -179,15 +179,15 @@ function ServerView({ server }: { server: Server }) {
           </Card>
 
           <Card>
-            <CardHeader title="Assets on this server" action={<Link to="/assets" className="text-secondary text-fg-3 hover:text-fg">Manage</Link>} />
+            <CardHeader title="Assets on this server" action={<Link to="/assets" className="text-secondary text-fg-3 hover:text-fg pointer-coarse:-my-3.5 pointer-coarse:py-3.5 pointer-coarse:inline-block">Manage</Link>} />
             <CardBody>
               {assigned.length ? (
                 <ul className="flex flex-col gap-2">
                   {assigned.map((a) => (
                     <li key={a.id}>
-                      <Link to={`/assets/${a.id}`} className="flex items-center gap-2 text-body hover:text-accent-fg">
-                        <Package className="size-4 text-fg-3" /> {a.name}
-                        {a.latest_version && <span className="text-caption text-fg-4">v{a.latest_version}</span>}
+                      <Link to={`/assets/${a.id}`} className="flex min-w-0 items-center gap-2 text-body hover:text-accent-fg">
+                        <Package className="size-4 shrink-0 text-fg-3" /> <span className="truncate">{a.name}</span>
+                        {a.latest_version && <span className="shrink-0 text-caption text-fg-4">v{a.latest_version}</span>}
                       </Link>
                     </li>
                   ))}

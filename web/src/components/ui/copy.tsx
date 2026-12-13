@@ -14,7 +14,7 @@ export function CopyButton({ value, label = 'Copy', className }: { value: string
     <button
       type="button"
       aria-label={label}
-      className={cn('pressable grid size-8 shrink-0 place-items-center rounded-md text-fg-3 hover:bg-fill-2 hover:text-fg', className)}
+      className={cn('pressable grid size-8 shrink-0 place-items-center rounded-md text-fg-3 hover:bg-fill-2 hover:text-fg pointer-coarse:size-10', className)}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(value);

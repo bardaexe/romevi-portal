@@ -190,7 +190,7 @@ function PrivacySettings({ user }: { user: User }) {
       value={value}
       disabled={save.isPending}
       onChange={(e) => onChange(e.target.value)}
-      className="h-9 w-44 cursor-pointer rounded-md border border-line bg-fill-1 px-3 text-body text-fg hover:bg-fill-2 focus-visible:border-accent/60 focus-visible:ring-2 focus-visible:ring-accent/25 focus-visible:outline-none disabled:opacity-60"
+      className="h-9 w-44 cursor-pointer rounded-md pointer-coarse:h-11 border border-line bg-fill-1 px-3 text-body text-fg hover:bg-fill-2 focus-visible:border-accent/60 focus-visible:ring-2 focus-visible:ring-accent/25 focus-visible:outline-none disabled:opacity-60"
     >
       {options.map(([v, l]) => (
         <option key={v} value={v}>
@@ -507,7 +507,7 @@ export function ProfileSettingsPage() {
         title="Profile"
         description="What other players see of you, and who sees what."
         action={
-          <Link to={`/u/${user.username}`} className="pressable inline-flex h-9 items-center rounded-md px-4 text-body font-medium text-fg-2 glass-thin hover:text-fg">
+          <Link to={`/u/${user.username}`} className="pressable inline-flex h-9 pointer-coarse:h-11 items-center rounded-md px-4 text-body font-medium text-fg-2 glass-thin hover:text-fg">
             View your profile
           </Link>
         }

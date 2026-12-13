@@ -6,7 +6,7 @@ const control =
   'w-full rounded-md border border-line bg-fill-1 px-3 text-body text-fg placeholder:text-fg-4 transition-colors duration-150 hover:border-line-2 focus-visible:border-accent/60 focus-visible:bg-fill-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/25 aria-invalid:border-bad/60 disabled:opacity-45';
 
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={cn(control, 'h-9', className)} {...props} />;
+  return <input className={cn(control, 'h-9 pointer-coarse:h-11', className)} {...props} />;
 }
 
 export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {

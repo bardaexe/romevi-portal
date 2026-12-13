@@ -31,16 +31,19 @@ export function Group({ title, description, children, className, action }: { tit
   );
 }
 
-/** One row: what it is on the left, its control on the right (or under it when stacked). */
+/**
+ * One row: what it is on the left, its control on the right (or under it when stacked). When the
+ * row is too narrow for both (a phone), the control wraps under the label instead of squeezing it.
+ */
 export function Row({ label, hint, children, className, stacked }: { label: ReactNode; hint?: ReactNode; children?: ReactNode; className?: string; stacked?: boolean }) {
   const flat = useContext(Flat);
   return (
-    <div className={cn('flex gap-6', flat ? 'min-h-16 py-[18px]' : 'min-h-13 px-4 py-3', stacked ? 'flex-col gap-3' : 'items-center', className)}>
-      <div className="min-w-0 flex-1">
+    <div className={cn('flex', flat ? 'min-h-16 py-[18px]' : 'min-h-13 px-4 py-3', stacked ? 'flex-col gap-6' : 'flex-wrap items-center gap-x-6 gap-y-3', className)}>
+      <div className={cn('min-w-0 flex-1', !stacked && 'basis-[13rem]')}>
         <div className={cn('text-fg', flat ? 'text-lead' : 'text-body')}>{label}</div>
         {hint && <div className={cn('max-w-[680px] text-secondary text-fg-3', flat ? 'mt-1' : 'mt-0.5')}>{hint}</div>}
       </div>
-      {children && <div className={cn('flex shrink-0 items-center gap-2', stacked && 'w-full flex-col items-stretch')}>{children}</div>}
+      {children && <div className={cn('flex max-w-full shrink-0 items-center gap-2', stacked && 'w-full flex-col items-stretch')}>{children}</div>}
     </div>
   );
 }

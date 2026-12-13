@@ -26,16 +26,16 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
         <BaseDialog.Backdrop className={backdrop} />
         <BaseDialog.Popup className={cn(popup, className)}>
           <div className="flex items-start justify-between gap-4 px-6 pt-6">
-            <div>
+            <div className="min-w-0">
               <BaseDialog.Title className="font-display text-section font-semibold tracking-[-0.01em] text-fg">{title}</BaseDialog.Title>
               {description && <BaseDialog.Description className="mt-1.5 text-body text-fg-2">{description}</BaseDialog.Description>}
             </div>
-            <BaseDialog.Close className="pressable -mr-2 grid size-8 place-items-center rounded-md text-fg-3 hover:bg-fill-2 hover:text-fg" aria-label="Close">
+            <BaseDialog.Close className="pressable -mr-2 grid size-8 shrink-0 place-items-center rounded-md text-fg-3 hover:bg-fill-2 hover:text-fg pointer-coarse:size-10" aria-label="Close">
               <X className="size-4" />
             </BaseDialog.Close>
           </div>
           {children && <div className="px-6 pt-5 pb-1">{children}</div>}
-          {footer && <div className="flex items-center justify-end gap-2 px-6 pt-5 pb-6">{footer}</div>}
+          {footer && <div className="flex flex-wrap items-center justify-end gap-2 px-6 pt-5 pb-6">{footer}</div>}
         </BaseDialog.Popup>
       </BaseDialog.Portal>
     </BaseDialog.Root>

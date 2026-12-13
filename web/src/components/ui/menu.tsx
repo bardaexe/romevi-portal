@@ -22,7 +22,7 @@ export function MenuItem({ children, onClick, danger }: { children: ReactNode; o
     <BaseMenu.Item
       onClick={onClick}
       className={cn(
-        'flex h-8 cursor-default items-center gap-2 rounded-md px-2.5 text-body outline-none select-none data-highlighted:bg-fill-2',
+        'flex h-8 cursor-default items-center gap-2 rounded-md px-2.5 text-body outline-none select-none data-highlighted:bg-fill-2 pointer-coarse:h-11',
         danger ? 'text-bad' : 'text-fg',
       )}
     >

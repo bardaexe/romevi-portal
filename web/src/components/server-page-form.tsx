@@ -75,7 +75,7 @@ export function PageForm({ value, onChange }: { value: PageFields; onChange: (v:
               {...p}
               value={value.region}
               onChange={(e) => onChange({ ...value, region: e.target.value })}
-              className={`h-9 w-full appearance-none rounded-md border border-line bg-fill-1 pr-3 text-body text-fg transition-colors duration-150 hover:border-line-2 focus-visible:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/25 ${flag ? 'pl-9' : 'pl-3'}`}
+              className={`h-9 w-full appearance-none rounded-md pointer-coarse:h-11 border border-line bg-fill-1 pr-3 text-body text-fg transition-colors duration-150 hover:border-line-2 focus-visible:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/25 ${flag ? 'pl-9' : 'pl-3'}`}
             >
               <option value="">Not shown</option>
               {countries.map((c) => (
@@ -96,7 +96,7 @@ export function PageForm({ value, onChange }: { value: PageFields; onChange: (v:
         </div>
         <p className="text-caption text-fg-3">Shown on the page as label and value, such as Discord and its invite. A web address shows as a link.</p>
         {value.details.map((d, i) => (
-          <div key={i} className="grid grid-cols-[9rem_minmax(0,1fr)_auto] items-center gap-2">
+          <div key={i} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] items-center gap-2 sm:grid-cols-[9rem_minmax(0,1fr)_auto]">
             <Input aria-label={`Detail ${i + 1} label`} placeholder="Discord" value={d.label} maxLength={32} onChange={(e) => setDetail(i, { label: e.target.value })} />
             <Input aria-label={`Detail ${i + 1} value`} placeholder="https://discord.gg/…" value={d.value} maxLength={200} onChange={(e) => setDetail(i, { value: e.target.value })} />
             <Button variant="ghost" size="icon" aria-label={`Remove detail ${i + 1}`} onClick={() => onChange({ ...value, details: value.details.filter((_, j) => j !== i) })}>

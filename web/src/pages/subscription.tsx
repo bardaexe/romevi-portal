@@ -33,7 +33,7 @@ export function SubscriptionPage() {
       <PageHeader title="Subscription" description="Your plan sets how many servers, slots and assets you can run." />
       <Card className="mb-10">
         <CardHeader title={<span className="flex items-center gap-2">{plan.name} <Badge tone="accent">Current plan</Badge></span>} description={plan.price_cents ? `${price(plan.price_cents)} a month` : 'Free forever'} />
-        <CardBody className="grid gap-6 sm:grid-cols-3">
+        <CardBody className="grid grid-cols-1 gap-6 sm:grid-cols-3">
           <Meter label="Servers" used={usage.servers} max={plan.max_servers} />
           <Meter label="Assets" used={usage.assets} max={plan.max_assets} />
           <div>
@@ -47,7 +47,7 @@ export function SubscriptionPage() {
       </Card>
 
       <h2 className="mb-4 text-lead font-semibold">Plans</h2>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {(plans.data ?? []).map((p) => {
           const current = p.id === plan.id;
           return (

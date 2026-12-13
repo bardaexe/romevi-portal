@@ -118,13 +118,13 @@ function View({ profile }: { profile: Profile }) {
           </div>
         )}
         {r?.me && (
-          <Link to="/account" className="pressable inline-flex h-9 items-center rounded-md px-4 text-body font-medium text-fg-2 glass-thin hover:text-fg">
+          <Link to="/account" className="pressable inline-flex h-9 pointer-coarse:h-11 items-center rounded-md px-4 text-body font-medium text-fg-2 glass-thin hover:text-fg">
             Edit profile and privacy
           </Link>
         )}
       </div>
 
-      <div className="mt-10 grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="mt-10 grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <Section title="About" className="xl:col-span-2">
           {profile.about === null ? (
             <Hidden profile={profile} what="what they wrote about themselves" />
