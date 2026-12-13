@@ -180,6 +180,9 @@ ped bone tag (`31086` is the head), `0` if none. `side` and `fatal` are `0` or `
 | 12 | take cover | | |
 | 13 | leave cover | | |
 | 14 | ragdoll (fell, knocked down) | | |
+| 15 | projectile launched | | speed (m/s) |
+| 16 | explosion claimed | the shared vehicle, if one exploded | explosion type |
+| 17 | fire claimed | the shared vehicle, if one burns | `0` ground, `1` player, `2` shared vehicle, `3` other |
 
 **Decision codes** (`u16`, the same rule):
 
@@ -195,6 +198,16 @@ ped bone tag (`31086` is the head), `0` if none. `side` and `fatal` are `0` or `
 | 8 | health set | whom | health | |
 | 9 | weapon given | whom | ammunition | |
 | 10 | weapon removed | whom | | |
+| 11 | explosion shown (ordered) | | scale | explosion type |
+| 12 | projectile copy shown | | speed | |
+| 13 | fire ordered | | | `0` ground, `1` player, `2` vehicle |
+| 14 | explosion refused | | | the server's reason |
+| 15 | launch refused | | | the server's reason |
+| 16 | fire refused | | | the server's reason |
+| 17 | vehicle brought in: accepted | the vehicle | | |
+| 18 | vehicle brought in: refused | the vehicle | | the server's reason |
+| 19 | seat ordered | the vehicle | seat (`-2` out) | |
+| 20 | simulation of a vehicle | the vehicle | `1` taken, `0` given up | |
 
 ### Checks
 
