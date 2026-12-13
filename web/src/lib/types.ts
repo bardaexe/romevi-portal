@@ -119,6 +119,12 @@ export interface Server {
   version: string | null;
   started_at: string | null;
   heartbeat_at: string | null;
+  /** Online, and the portal reached it from the internet in the last three minutes: in the public list (if listed). */
+  reachable: boolean;
+  /** The portal's last successful check of the running server. */
+  reachable_at: string | null;
+  /** Why the portal's last check failed, such as `timed out`, `refused` or `private address`. */
+  probe_error: string | null;
 }
 
 export interface WithLicense {

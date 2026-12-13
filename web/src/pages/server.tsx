@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, ArrowUpRight, KeyRound, Package, RotateCw, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, KeyRound, Package, RotateCw, Trash2, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
@@ -16,8 +16,36 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { api } from '@/lib/api';
 import { ago, dateTime } from '@/lib/format';
 import { keys, useAssets, useServer } from '@/lib/queries';
+import { reach } from '@/lib/reachable';
 import type { Server, WithLicense } from '@/lib/types';
 import { useTitle } from '@/lib/use-title';
+
+/** Why an online server is not in the list, and how to fix it. Nothing while it is offline or reachable. */
+function Reachability({ server }: { server: Server }) {
+  const state = reach(server);
+  if (state === 'checking') {
+    return <p className="mt-5 text-secondary text-fg-3">Checking that players can reach it from the internet…</p>;
+  }
+  if (state !== 'unreachable') return null;
+  const port = server.port ?? 46060;
+  return (
+    <div role="status" className="mt-5 flex gap-2.5 rounded-lg border border-warn/20 bg-warn/8 px-3 py-2.5 text-secondary leading-relaxed text-warn">
+      <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+      <div className="flex min-w-0 flex-col gap-2">
+        <p className="font-medium">
+          Not reachable from the internet, so {server.listed ? 'it is not in the server list' : 'players cannot join it'}: {server.probe_error}.
+        </p>
+        <p>
+          Open TCP and UDP port {port} in the server's firewall and in your router (port forwarding, if you host at home), and listen on{' '}
+          <code className="font-mono">0.0.0.0</code>: put <code className="font-mono break-all">endpoint_add_tcp "0.0.0.0:{port}"</code> in{' '}
+          <code className="font-mono">server.cfg</code>.
+        </p>
+        <p>A VPN on the server's PC usually blocks incoming players: turn it off, or forward the port through the VPN.</p>
+        <p className="text-fg-3">The portal checks again about once a minute.</p>
+      </div>
+    </div>
+  );
+}
 
 function Stat({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -104,6 +132,7 @@ function ServerView({ server }: { server: Server }) {
         <Badge tone={server.online ? 'ok' : 'neutral'}>
           <LiveDot live={server.online} /> {server.online ? 'Online' : 'Offline'}
         </Badge>
+        {reach(server) === 'unreachable' && <Badge tone="warn">Not reachable</Badge>}
         {!server.listed && <Badge>Unlisted</Badge>}
       </div>
 
@@ -118,6 +147,7 @@ function ServerView({ server }: { server: Server }) {
                 <Stat label="Mode">{server.game_mode || '—'}</Stat>
                 <Stat label="Version">{server.version || '—'}</Stat>
               </dl>
+              <Reachability server={server} />
             </CardBody>
           </Card>
 

@@ -14,6 +14,7 @@ import { PageHeader } from '@/layouts/app-shell';
 import { api } from '@/lib/api';
 import { ago } from '@/lib/format';
 import { keys, useMe, useServers } from '@/lib/queries';
+import { reach } from '@/lib/reachable';
 import type { Server, WithLicense } from '@/lib/types';
 import { useTitle } from '@/lib/use-title';
 
@@ -24,6 +25,7 @@ export function ServerRow({ server }: { server: Server }) {
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <span className="truncate font-medium">{server.name}</span>
+          {reach(server) === 'unreachable' && <Badge tone="warn">Not reachable</Badge>}
           {!server.listed && <Badge>Unlisted</Badge>}
         </div>
         <div className="mt-0.5 truncate text-secondary text-fg-3">

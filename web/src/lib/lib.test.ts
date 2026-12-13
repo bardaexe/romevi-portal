@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ago, bytes, device, limit, price } from './format';
+import { reach } from './reachable';
 import { emailError, passwordError, usernameError } from './validate';
 
 describe('format', () => {
@@ -62,5 +63,16 @@ describe('server pages', () => {
     for (const none of ['', 'eu-west', 'D', '<b>']) expect(countryName(none), none).toBeNull();
     expect(flagUrl('de')).toMatch(/DE\.svg/);
     expect(flagUrl('ZZ')).toBeNull();
+  });
+});
+
+describe('reachability', () => {
+  it('online servers the portal could not reach say so', () => {
+    expect(reach({ online: false, reachable: false, probe_error: null })).toBe('offline');
+    expect(reach({ online: false, reachable: false, probe_error: 'refused' })).toBe('offline');
+    expect(reach({ online: true, reachable: false, probe_error: null })).toBe('checking');
+    expect(reach({ online: true, reachable: false, probe_error: 'timed out' })).toBe('unreachable');
+    expect(reach({ online: true, reachable: true, probe_error: null })).toBe('reachable');
+    expect(reach({ online: true, reachable: true, probe_error: 'timed out' })).toBe('reachable');
   });
 });
