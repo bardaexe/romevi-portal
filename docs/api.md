@@ -16,7 +16,7 @@ for it ([telemetry](#telemetry--telemetry)).
 
 | Method | Path | |
 | --- | --- | --- |
-| POST | `/auth/register` | `{username, email, nickname, password}` → `201 {user}`, signed in, confirmation email sent |
+| POST | `/auth/register` | `{username, email, nickname, password, adult: true}` → `201 {user}`, signed in, confirmation email sent; without `adult: true` → `400 age_not_confirmed` |
 | POST | `/auth/login` | `{login, password}`, login is the username or email → `{user}` |
 | POST | `/auth/logout` | |
 | GET | `/auth/me` | `{user}` or `{user: null}` |
@@ -28,6 +28,10 @@ for it ([telemetry](#telemetry--telemetry)).
 
 Usernames: 3–20 of `a-z 0-9 _`, case-insensitive. Usernames and emails are each unique on their
 own. Passwords: 10–128 characters, not containing the username.
+
+ROME VI is for people 18 and older. Sign-up needs `adult: true`, the person's "I am 18 or
+older"; no birth date is asked. The account keeps when it was given (`adult_confirmed_at`, not
+sent to clients); accounts made before the question have none and work as before.
 
 ## Your account — `/account`
 

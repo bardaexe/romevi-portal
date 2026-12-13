@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Link } from 'react-router';
+import { useEffect } from 'react';
+import { Link, useLocation } from 'react-router';
 import { Wordmark } from '@/components/brand';
 import { READABLE } from '@/lib/layout';
 import { useTitle } from '@/lib/use-title';
@@ -32,6 +33,11 @@ function Point({ lead, children }: { lead: string; children: ReactNode }) {
 
 export function PrivacyPage() {
   useTitle('Privacy');
+  // A link to one section (the sign-up form links to #age) opens at it.
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash) document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView({ block: 'start' });
+  }, [hash]);
   return (
     <div className="min-h-dvh bg-ground pt-[calc(3rem+env(safe-area-inset-top))] pr-[max(24px,env(safe-area-inset-right))] pb-[calc(3rem+env(safe-area-inset-bottom))] pl-[max(24px,env(safe-area-inset-left))] sm:pr-[max(48px,env(safe-area-inset-right))] sm:pl-[max(48px,env(safe-area-inset-left))]">
       <div className={`mx-auto ${READABLE}`}>
@@ -48,7 +54,7 @@ export function PrivacyPage() {
         <Section id="account" title="Your account">
           <Point lead="What you give us.">
             Your username, nickname, email address and password when you sign up, and a profile picture and an about text if you add them. The
-            password is stored only as a one-way hash.
+            password is stored only as a one-way hash. We also keep when you confirmed that you are 18 or older; we do not ask for your birth date.
           </Point>
           <Point lead="Signing in.">
             Each browser and launcher signed in to your account is kept with the address it signed in from and its browser name, so you can see and
@@ -61,6 +67,13 @@ export function PrivacyPage() {
             Your servers, assets, support tickets, reports, friends and messages are kept until you delete them or your account. Messages are
             carried by Stream (getstream.io).
           </Point>
+        </Section>
+
+        <Section id="age" title="Age">
+          <p>
+            ROME VI is for people 18 and older, because GTA VI is rated for adults. We do not knowingly keep data about anyone younger. If we
+            learn that an account belongs to someone under 18, we delete it. If you know of one, tell ROME VI support.
+          </p>
         </Section>
 
         <Section id="launcher" title="The launcher">

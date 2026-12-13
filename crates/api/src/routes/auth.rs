@@ -63,6 +63,10 @@ struct Register {
     email: String,
     nickname: String,
     password: Zeroizing<String>,
+    /// "I am 18 or older": ROME VI is for adults only. Required; when it was given is stored, no
+    /// birth date is asked.
+    #[serde(default)]
+    adult: bool,
 }
 
 async fn register(
@@ -72,13 +76,19 @@ async fn register(
     Json(body): Json<Register>,
 ) -> ApiResult<Response> {
     check(&state.limits.auth, &ip.0)?;
+    if !body.adult {
+        return Err(ApiError::bad(
+            "age_not_confirmed",
+            "ROME VI is for people 18 and older: confirm that you are 18 or older to sign up",
+        ));
+    }
     let username = validate::username(&body.username)?;
     let email = validate::email(&body.email)?;
     let nickname = validate::nickname(&body.nickname)?;
     validate::password(&body.password, &username)?;
     let hash = crypto::hash_password(body.password).await?;
     let id = Uuid::now_v7();
-    sqlx::query("INSERT INTO users (id, username, email, nickname, password_hash) VALUES ($1, $2, $3, $4, $5)")
+    sqlx::query("INSERT INTO users (id, username, email, nickname, password_hash, adult_confirmed_at) VALUES ($1, $2, $3, $4, $5, now())")
         .bind(id)
         .bind(&username)
         .bind(&email)
