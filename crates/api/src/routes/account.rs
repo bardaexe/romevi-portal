@@ -37,6 +37,7 @@ pub fn routes() -> Router<AppState> {
         .route("/sessions/{id}", delete(end_session))
         .route("/sessions/others", delete(end_other_sessions))
         .route("/", delete(delete_account))
+        .merge(crate::routes::profiles::account_routes())
 }
 
 /// What changes; a field left out stays.

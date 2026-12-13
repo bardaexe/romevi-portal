@@ -39,6 +39,10 @@ sent to clients); accounts made before the question have none and work as before
 `GET /sessions` · `DELETE /sessions/{id}` ·
 `DELETE /sessions/others` · `DELETE / {confirm: username, password?}` (deletes the account and everything in it).
 
+The servers a player shares profile fields with: `GET /profile-shares` · `PUT
+/profile-shares/{server}` · `POST /profile-shares/{server}/ask-again` (see
+[Profile sharing](#profile-sharing)).
+
 Profile picture: `POST /avatar` (multipart `file`: PNG, JPEG, WebP or GIF, at most 4 MB; needs a
 confirmed email) → the account · `DELETE /avatar` → the account. The picture is cropped to the
 centre square, turned upright and drawn again as a 256×256 PNG (no metadata survives). The
@@ -160,6 +164,8 @@ All with `Authorization: License <key>`.
 | POST | `/game/release` | `{instance_id}` on shutdown |
 | GET | `/game/assets` | header `X-ROMEVI-Instance`; the newest version of each assigned asset |
 | GET | `/game/assets/{version_id}/package` | header `X-ROMEVI-Instance`; the package zip (or a redirect to a five-minute storage link) |
+| POST | `/game/profiles` | a player's profile fields, as they decided ([Profile sharing](#profile-sharing)) |
+| POST | `/game/profiles/poll` | the answers to profile prompts ([Profile sharing](#profile-sharing)) |
 
 A `page` that older servers send with their session is ignored: the owner sets the page in the
 portal (see Servers).
@@ -252,7 +258,10 @@ limits as `POST /support/tickets` apply.
 ### Joining a game server
 
 `POST /launcher/join {audience}` (launcher) → `{ticket, expires_in: 60}`. `audience` is the game
-server's sign-in key (64 hex), which the server publishes in its `PUBLIC 1` answer. The launcher
+server's sign-in key (64 hex), which the server publishes in its `PUBLIC 1` answer. `server`
+(optional) is the server's portal id when the player chose a listed server: the player's play
+session there starts, so that server may ask for their profile ([Profile sharing](#profile-sharing)).
+An id no server has is ignored; older launchers leave it out. The launcher
 sends the ticket to that server, encrypted to the same key (the server's `AUTH` request); the
 server checks it and signs the player in. Game servers never receive an access token.
 
@@ -263,6 +272,147 @@ metadata), `aud`, `sub` (account id), `name` (username), `nickname`, `roles`, `t
 `GET /oauth/jwks` (RFC 7517, `OKP`/`Ed25519` keys, also the metadata's `jwks_uri`), `iss` and
 `aud` are its own, it has not run out, and its `jti` is new. The signing key is made on the
 first start and kept in the database (`signing_keys`); nothing needs configuring.
+
+## Profile sharing
+
+A game server's script asks for some of a player's profile fields (`GetPlayerProfile(src,
+fields, cb)`); the player decides what each server gets. The values always come from the portal,
+never from the player's PC, and they are never logged.
+
+**Fields**, always in this order: `avatar` (the picture's full address on the portal, `""` when
+the player has none), `username`, `nickname`, `email` (only while it is confirmed), `about` (`""`
+when empty).
+
+**Decisions**, per player, server and field: `shared` (the server gets it), `refused` (it does
+not; the server may ask again, once per play session), `never` ("Don't ask again for this
+server": it does not, and the player is not asked again until they allow it on the portal). A
+field with no decision is undecided. Only `shared` fields are ever sent.
+
+**On the server.** A server may ask only about a player on it now: the player's newest play
+session (started by `POST /launcher/join` with `server`) is on this server, and either it
+started under three minutes ago or one of this server's heartbeats listed the player (`accounts`)
+in the last two minutes. Otherwise `403 not_on_server`. Joining another server ends being on
+this one.
+
+**Prompts.** When a server asks for a field that is undecided, or `refused` and not yet asked in
+this play session, the portal opens a prompt (a *request*) for those fields: each field is put to
+the player at most once per play session, whatever the outcome, never when it is `never`, and
+`email` only while confirmed. The server hands the request's `id` to the player's game and
+launcher (over its own connection to them); both show the prompt, with one checkbox per field, a
+warning on email and "Don't ask again for this server", and the first answer settles it. A
+request not answered within two minutes (`expires_in: 120`) expires: its undecided fields count
+as refused for that request and stay undecided, so another play session may ask again. A
+launcher that closes the prompt without an answer *dismisses* it: the request ends at once,
+nothing is stored.
+
+### Game server — `/game/profiles`
+
+With `Authorization: License <key>` and the live lease's `instance_id` (`409 lease_lost`
+otherwise). These two have their own rate limit per license (bursts of 120, then 20 a second;
+`429 rate_limited`), not the rest of `/game`'s.
+
+`POST /game/profiles`
+
+```json
+{ "instance_id": "uuid", "account": "the player's portal account id (the ticket's sub)",
+  "fields": ["nickname", "email"], "prompt": true }
+```
+
+`fields`: 1 to 16 entries from the five above; repeats are ignored (`400 invalid_field`
+otherwise). `account` must be a UUID (`400 invalid_account`). `prompt` (default `true`): `false`
+when the player's launcher cannot show a prompt; then only the stored decisions answer and
+nothing is put to the player (nor counted as asked). Answer:
+
+```json
+{ "profile": { "nickname": "Ron" },
+  "refused": ["email"],
+  "request": { "id": "uuid", "fields": ["email"], "expires_in": 120 } }
+```
+
+`profile`: the fields shared now, with their values. `refused`: the other fields asked for (not
+shared, undecided, or an unconfirmed email). `request`: null, or the prompt now open for
+`request.fields` (a subset of `refused`); read its answer with the poll. A field is in exactly one
+of `profile` and `refused`; both follow the order above.
+
+`POST /game/profiles/poll`
+
+```json
+{ "instance_id": "uuid", "ids": ["request id", "..."] }
+```
+
+At most 64 ids (`400 too_many`). Answer: `{"requests": [...]}`, one entry for each id that is
+one of this server's requests (others are left out, in no set order):
+
+```json
+{ "id": "uuid", "status": "pending" }
+{ "id": "uuid", "status": "done", "profile": { "nickname": "Ron" }, "refused": ["avatar", "email"] }
+```
+
+`done` once the player answered or dismissed it, or it expired: `profile` and `refused` are the
+player's decisions now for **all** the fields of the original `POST /game/profiles`, as there.
+Poll every second or two while any is pending; a request is kept a day after it expires.
+
+### Launcher — `/launcher/profile-requests/{id}`
+
+With the launcher's token (`401` otherwise). Each player has a rate limit for these two together
+(bursts of 20, then two a second).
+
+`GET /launcher/profile-requests/{id}` → the prompt to show:
+
+```json
+{ "id": "uuid",
+  "server": { "id": "uuid", "name": "the server's name as the portal lists it" },
+  "fields": ["avatar", "nickname", "email"],
+  "email_verified": true,
+  "expires_in": 97 }
+```
+
+`fields`: the fields to ask about, in display order. `email_verified`: whether the player's
+email is confirmed (an unconfirmed one is never shared). `expires_in`: seconds left. Show the
+portal's `server.name`, never a name the game server sent. `404 not_found` when the request is
+not this player's or does not exist; `409 settled` when it was answered, dismissed or expired.
+
+`POST /launcher/profile-requests/{id}` → `204`:
+
+```json
+{ "share": ["nickname"], "never_ask": false, "dismiss": false }
+```
+
+All optional. `share`: the fields the player ticked; every other field of the prompt is
+`refused` (an email that is not confirmed counts as not ticked). `never_ask` ("Don't ask
+again for this server"): the prompt's fields not ticked become `never`, and so does every field
+the server was not asking about this time, except those already `shared`. `dismiss`: the prompt
+was closed without an answer; nothing is stored and the request ends now (`share` and
+`never_ask` are ignored). Errors: `400 invalid_field` (a name not among the five), `404
+not_found`, `409 settled` (the first answer counts; later ones, and answers after expiry, are
+refused).
+
+### Account — `/account/profile-shares`
+
+With the browser session (the Profile page's "Servers you share with").
+
+`GET /account/profile-shares` → every server the player has a decision for, by name:
+
+```json
+[ { "server_id": "uuid", "name": "the server's listed name",
+    "fields": { "nickname": "shared", "email": "never", "avatar": "refused" },
+    "updated_at": "2026-12-13T20:00:00Z" } ]
+```
+
+A field left out of `fields` is undecided. `updated_at`: the latest decision's time.
+
+`PUT /account/profile-shares/{server}` `{"field": "nickname", "decision": "shared" | "refused"}`
+→ that server's entry, as above. Switching a field off stops future answers; what the server
+already received cannot be taken back. Any field may be set, `never` ones included (that ends
+their "Don't ask again"). `404 not_found` for a server with no decisions; `400 invalid_field`,
+`400 invalid_decision` (`never` is set only from a prompt).
+
+`POST /account/profile-shares/{server}/ask-again` → `204`: undoes "Don't ask again": its `never`
+fields become undecided, so the server may ask about them again. A server left with no decisions
+drops out of the list.
+
+Deleting the account or the server deletes its decisions, play sessions and requests. Old play
+sessions are deleted after two days (a player's newest stays); requests a day after they expire.
 
 ## Telemetry — `/telemetry`
 

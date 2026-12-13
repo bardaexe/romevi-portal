@@ -10,6 +10,7 @@ import type {
   StaffReport,
   Plan,
   Profile,
+  ProfileShares,
   Release,
   Server,
   SessionInfo,
@@ -36,6 +37,7 @@ export const keys = {
   sessions: ['sessions'] as const,
   launchers: ['launchers'] as const,
   bench: ['bench-mine'] as const,
+  profileShares: ['profile-shares'] as const,
   adminUsers: (q: string) => ['admin-users', q] as const,
   publicServers: ['public-servers'] as const,
   publicStats: ['public-stats'] as const,
@@ -131,6 +133,11 @@ export function useLaunchers() {
 
 export function useBenchSessions() {
   return useQuery({ queryKey: keys.bench, queryFn: ({ signal }) => api.get<BenchSession[]>('/bench/mine', signal) });
+}
+
+/** The servers you share profile fields with, or decided something for. */
+export function useProfileShares() {
+  return useQuery({ queryKey: keys.profileShares, queryFn: ({ signal }) => api.get<ProfileShares[]>('/account/profile-shares', signal) });
 }
 
 export function useAdminUsers(q: string) {

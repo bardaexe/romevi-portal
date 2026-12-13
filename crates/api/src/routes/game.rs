@@ -21,6 +21,9 @@
 //! **Presence.** Each heartbeat names the portal accounts playing, so their friends see which
 //! server they are on, and records the hour's most players for the 24-hour peak.
 //!
+//! **Profiles.** A server asks for some of a player's profile fields; the player decides
+//! (`routes::profiles`).
+//!
 //! **Assets.** A server with a live lease downloads the newest version of each asset assigned to
 //! it, a zip it checks against the SHA-256 listed here.
 
@@ -52,6 +55,7 @@ pub fn routes() -> Router<AppState> {
         .route("/release", post(release))
         .route("/assets", get(assets))
         .route("/assets/{version}/package", get(asset_package))
+        .merge(crate::routes::profiles::game_routes())
 }
 
 /// The server a license key belongs to.
@@ -69,6 +73,17 @@ impl FromRequestParts<AppState> for License {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
+        Self::checked(parts, state, &state.limits.game).await
+    }
+}
+
+impl License {
+    /// The license the request carries, counted against `limiter` (by the key's hash).
+    pub(crate) async fn checked(
+        parts: &Parts,
+        state: &AppState,
+        limiter: &governor::DefaultKeyedRateLimiter<Vec<u8>>,
+    ) -> Result<Self, ApiError> {
         let value = parts
             .headers
             .get(header::AUTHORIZATION)
@@ -88,7 +103,7 @@ impl FromRequestParts<AppState> for License {
                 ApiError::denied("license_invalid", "that is not a ROME VI license key")
             })?;
         let hash = crypto::sha256(key.as_bytes());
-        check(&state.limits.game, &hash.to_vec())?;
+        check(limiter, &hash.to_vec())?;
         let row: Option<(Uuid, Uuid, Option<i32>, bool)> = sqlx::query_as(
             "SELECT s.id, s.owner_id, p.max_slots, u.disabled_at IS NOT NULL FROM servers s JOIN users u ON u.id = s.owner_id \
              JOIN plans p ON p.id = u.plan_id WHERE s.license_hash = $1",
@@ -340,7 +355,11 @@ async fn release(
 }
 
 /// The instance must hold the live lease: `X-ROMEVI-Instance` on GETs, `instance_id` in bodies.
-async fn require_lease(state: &AppState, server_id: Uuid, instance: Uuid) -> ApiResult<()> {
+pub(crate) async fn require_lease(
+    state: &AppState,
+    server_id: Uuid,
+    instance: Uuid,
+) -> ApiResult<()> {
     let live: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM server_leases WHERE server_id = $1 AND instance_id = $2 AND expires_at > now())",
     )

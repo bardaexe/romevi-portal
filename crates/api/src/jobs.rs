@@ -40,6 +40,16 @@ const STEPS: &[(&str, &str)] = &[
         "DELETE FROM server_presence WHERE seen_at < now() - interval '10 minutes'",
     ),
     (
+        "profile requests",
+        "DELETE FROM profile_requests WHERE expires_at < now() - interval '1 day'",
+    ),
+    // A player's newest play session stays: it is where they are.
+    (
+        "play sessions",
+        "DELETE FROM play_sessions p WHERE started_at < now() - interval '2 days' \
+         AND EXISTS (SELECT 1 FROM play_sessions n WHERE n.user_id = p.user_id AND n.started_at > p.started_at)",
+    ),
+    (
         "closed reports",
         "DELETE FROM reports WHERE closed_at < now() - interval '400 days'",
     ),

@@ -348,3 +348,18 @@ export interface AdminUser {
   created_at: string;
 }
 
+
+/** A profile field a game server may ask for. */
+export type ProfileField = 'avatar' | 'username' | 'nickname' | 'email' | 'about';
+
+/** Your decision for one field on one server: `never` is "Don't ask again". */
+export type ShareDecision = 'shared' | 'refused' | 'never';
+
+/** A server you decided something for, and each field's decision (a field left out is undecided). */
+export interface ProfileShares {
+  server_id: string;
+  /** The server's name as the portal lists it. */
+  name: string;
+  fields: Partial<Record<ProfileField, ShareDecision>>;
+  updated_at: string;
+}

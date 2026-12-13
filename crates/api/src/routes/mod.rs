@@ -10,6 +10,7 @@ pub mod launcher;
 pub mod messages;
 pub mod oauth;
 pub mod plans;
+pub mod profiles;
 pub mod public;
 pub mod reports;
 pub mod servers;

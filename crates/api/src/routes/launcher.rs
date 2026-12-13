@@ -9,6 +9,12 @@
 //! server checks the portal's signature and signs the player in, and never sees a token that
 //! works on the portal.
 //!
+//! With the server's portal id (`server`), it also starts the player's play session there: a
+//! server may ask for the profile of a player whose session is on it (`routes::profiles`).
+//!
+//! `GET` and `POST /profile-requests/{id}`: a server asks for the player's profile fields; the
+//! launcher shows the prompt and sends the answer (`routes::profiles`).
+//!
 //! `POST /telemetry` gives the launcher a telemetry token for the game it starts
 //! (`crate::routes::telemetry`).
 //!
@@ -43,6 +49,7 @@ pub fn routes() -> Router<AppState> {
         .route("/reports", post(report))
         .nest("/friends", crate::routes::friends::routes())
         .merge(crate::routes::telemetry::launcher_routes())
+        .merge(crate::routes::profiles::launcher_routes())
 }
 
 /// A launcher signed in for this user (an access token with the `launcher` scope); 401 otherwise.
@@ -105,6 +112,11 @@ async fn me(LauncherAuth(user): LauncherAuth) -> Json<LauncherUser> {
 struct JoinRequest {
     /// The game server's sign-in key (64 hex), as the server publishes it.
     audience: String,
+    /// The server's portal id, when the player chose a listed server: their play session there
+    /// starts, so the server may ask for their profile (`routes::profiles`). Older launchers
+    /// leave it out.
+    #[serde(default)]
+    server: Option<Uuid>,
 }
 
 #[derive(Serialize)]
@@ -127,6 +139,9 @@ async fn join(
             "audience",
             "audience must be the server's 64-character sign-in key",
         ));
+    }
+    if let Some(server) = body.server {
+        crate::routes::profiles::joined(&state, user.id, server).await?;
     }
     let now = OffsetDateTime::now_utc().unix_timestamp();
     let ticket = state.signer.sign(&json!({

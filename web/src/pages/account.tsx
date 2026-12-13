@@ -9,11 +9,13 @@ import { Button } from '@/components/ui/button';
 import { FlatGroups, Group, Row } from '@/components/ui/group';
 import { Confirm } from '@/components/ui/dialog';
 import { Field, Input, Textarea } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 import { PageHeader } from '@/layouts/app-shell';
 import { api, ApiError, upload } from '@/lib/api';
 import { ago, date, device } from '@/lib/format';
-import { keys, useBenchSessions, useLaunchers, useMe, useSessions } from '@/lib/queries';
-import type { Audience, Privacy, User } from '@/lib/types';
+import { keys, useBenchSessions, useLaunchers, useMe, useProfileShares, useSessions } from '@/lib/queries';
+import { PROFILE_FIELDS, shareSummary } from '@/lib/sharing';
+import type { Audience, Privacy, ProfileField, ProfileShares, User } from '@/lib/types';
 import { useTitle } from '@/lib/use-title';
 import { emailError, passwordError } from '@/lib/validate';
 
@@ -232,6 +234,110 @@ function PrivacySettings({ user }: { user: User }) {
           'Who can message you',
         )}
       </Row>
+    </Group>
+  );
+}
+
+/** One field switched on or off for one server. */
+interface ShareChange {
+  server: ProfileShares;
+  field: ProfileField;
+  on: boolean;
+}
+
+/**
+ * Game servers that asked for your profile in the game: a switch per field, and an undo for
+ * "Don't ask again". Each switch is saved as it is flipped; sharing your email asks first.
+ */
+function ServerShares({ user }: { user: User }) {
+  const queryClient = useQueryClient();
+  const shares = useProfileShares();
+  const [email, setEmail] = useState<ShareChange | null>(null);
+  const set = useMutation({
+    mutationFn: ({ server, field, on }: ShareChange) =>
+      api.put<ProfileShares>(`/account/profile-shares/${server.server_id}`, { field, decision: on ? 'shared' : 'refused' }),
+    onSuccess: (saved) => {
+      queryClient.setQueryData<ProfileShares[]>(keys.profileShares, (list) => list?.map((s) => (s.server_id === saved.server_id ? saved : s)));
+      setEmail(null);
+    },
+    onError: (e) => toast.error(e instanceof ApiError ? e.message : 'That did not work. Try again.'),
+  });
+  const askAgain = useMutation({
+    mutationFn: (server: ProfileShares) => api.post(`/account/profile-shares/${server.server_id}/ask-again`),
+    onSuccess: (_, server) => {
+      void queryClient.invalidateQueries({ queryKey: keys.profileShares });
+      toast.success(`${server.name} may ask again the next time you play there.`);
+    },
+    onError: (e) => toast.error(e instanceof ApiError ? e.message : 'That did not work. Try again.'),
+  });
+  const flip = (change: ShareChange) => (change.field === 'email' && change.on ? setEmail(change) : set.mutate(change));
+  const confirmed = !!user.email_verified_at;
+  const list = shares.data;
+  return (
+    <Group
+      title="Servers you share with"
+      description="Game servers that asked for your profile while you played. A field switched on is sent to that server whenever its scripts ask; switching it off stops that. Data a server already received can't be taken back: ask its owner to delete it."
+    >
+      {list?.length === 0 && <Row label="None yet" hint="When a server asks for your profile in the game, your answer shows here." />}
+      {list?.map((server) => {
+        const never = PROFILE_FIELDS.some(([f]) => server.fields[f] === 'never');
+        return (
+          <Row
+            key={server.server_id}
+            stacked
+            label={server.name}
+            hint={
+              <>
+                {shareSummary(server.fields)} <span className="tabular-nums">Changed {ago(server.updated_at)}.</span>
+              </>
+            }
+          >
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+              {PROFILE_FIELDS.map(([field, label]) => {
+                const pending = set.isPending && set.variables.server.server_id === server.server_id && set.variables.field === field;
+                const on = pending ? set.variables.on : server.fields[field] === 'shared';
+                // An unconfirmed email is never sent, so it can't be switched on; it can be switched off.
+                const locked = field === 'email' && !confirmed && !on;
+                return (
+                  <span key={field} className="flex items-center gap-2 text-body text-fg-2">
+                    <Switch
+                      checked={on}
+                      disabled={pending || locked}
+                      label={`Share your ${label.toLowerCase()} with ${server.name}`}
+                      onCheckedChange={(v) => flip({ server, field, on: v })}
+                    />
+                    {label}
+                    {server.fields[field] === 'never' && <Badge>Won't ask</Badge>}
+                  </span>
+                );
+              })}
+            </div>
+            {(never || !confirmed) && (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="text-secondary text-fg-3">
+                  {!confirmed && 'Your email is shared only once it is confirmed. '}
+                  {never && 'You chose "Don\'t ask again" for some fields.'}
+                </span>
+                {never && (
+                  <Button size="sm" variant="ghost" loading={askAgain.isPending && askAgain.variables.server_id === server.server_id} onClick={() => askAgain.mutate(server)}>
+                    Let it ask again
+                  </Button>
+                )}
+              </div>
+            )}
+          </Row>
+        );
+      })}
+      <Confirm
+        open={!!email}
+        onOpenChange={(open) => !open && setEmail(null)}
+        title={`Share your email with ${email?.server.name ?? 'this server'}?`}
+        description={`Its owner gets ${user.email ?? 'your email address'} and may contact you or keep it. Switching it off later stops new answers, but can't take back what the server already received.`}
+        confirmLabel="Share email"
+        destructive={false}
+        loading={set.isPending}
+        onConfirm={() => email && set.mutate(email)}
+      />
     </Group>
   );
 }
@@ -515,6 +621,7 @@ export function ProfileSettingsPage() {
       <FlatGroups>
         <Profile user={user} />
         <PrivacySettings user={user} />
+        <ServerShares user={user} />
       </FlatGroups>
     </>
   );
