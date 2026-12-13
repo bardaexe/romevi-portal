@@ -185,6 +185,7 @@ ped bone tag (`31086` is the head), `0` if none. `side` and `fatal` are `0` or `
 | 17 | fire claimed | the shared vehicle, if one burns | `0` ground, `1` player, `2` shared vehicle, `3` other |
 | 18 | pickup claimed | the pickup | |
 | 19 | shared door opened nearby | the door | `1` if it was locked |
+| 20 | dealt with a street entity | the entity | `1` got into a street car, `2` hurt a street pedestrian |
 
 **Decision codes** (`u16`, the same rule):
 
@@ -216,6 +217,9 @@ ped bone tag (`31086` is the head), `0` if none. `side` and `fatal` are `0` or `
 | 24 | simulation of a ped | the ped | `1` taken, `0` given up | |
 | 25 | ped task started | the ped | task number | task kind `0`-`7` |
 | 26 | simulation of an object | the object | `1` taken, `0` given up | |
+| 27 | street squares given to this game | | how many | `1` streets shared, `0` not |
+| 28 | street entities accepted | | how many in one answer | |
+| 29 | street entity refused | the entity | | `5` limits, `11` another game's square, `12` double |
 
 ### Checks
 
