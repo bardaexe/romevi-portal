@@ -43,7 +43,7 @@ function NavRow({ to, children, end, onNavigate, icon: Icon }: { to: string; chi
       end={end}
       onClick={onNavigate}
       className={({ isActive }) =>
-        cn('group relative flex min-h-[34px] items-center py-1.5 pr-3 pl-4 text-[14px] leading-[20px] transition-colors duration-150', isActive ? 'font-semibold text-fg' : 'text-fg/70 hover:text-fg')
+        cn('group relative flex min-h-[34px] items-center pointer-coarse:min-h-11 py-1.5 pr-3 pl-4 text-[14px] leading-[20px] transition-colors duration-150', isActive ? 'font-semibold text-fg' : 'text-fg/70 hover:text-fg')
       }
     >
       {({ isActive }) => (
@@ -75,7 +75,7 @@ function AudienceTabs({ value, onChange }: { value: AudienceId; onChange: (a: Au
           title={a.title}
           onClick={() => onChange(a.id)}
           className={cn(
-            'pressable h-7 cursor-pointer rounded-md text-[12px] font-semibold transition-colors',
+            'pressable h-7 cursor-pointer rounded-md pointer-coarse:h-10 text-[12px] font-semibold transition-colors',
             a.id === value ? 'bg-fill-3 text-fg' : 'text-fg-3 hover:text-fg-2',
           )}
         >
@@ -168,6 +168,14 @@ export function DocsLayout() {
 
   useEffect(() => clearDocMeta, []);
 
+  // The menu closes when the window grows wide enough for the sidebar (as the portal's does).
+  useEffect(() => {
+    const wide = window.matchMedia('(min-width: 1024px)');
+    const close = () => wide.matches && setMenu(false);
+    wide.addEventListener('change', close);
+    return () => wide.removeEventListener('change', close);
+  }, []);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -208,25 +216,25 @@ export function DocsLayout() {
       </aside>
 
       {/* Phones and tablets: a bar with the mark, the search and the menu. */}
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-line bg-page/85 px-4 backdrop-blur-md lg:hidden">
+      <header className="sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] items-center justify-between gap-2 border-b border-line bg-page/85 pt-[env(safe-area-inset-top)] pr-[max(8px,env(safe-area-inset-right))] pl-[max(16px,env(safe-area-inset-left))] backdrop-blur-md lg:hidden">
         <Link to="/docs" aria-label="ROME VI Docs" className="rounded-md">
           <DocsMark />
         </Link>
         <div className="flex items-center gap-1">
-          <button type="button" onClick={() => setSearching(true)} aria-label="Search" className="pressable grid size-9 cursor-pointer place-items-center rounded-md text-fg-2 hover:bg-fill-2 hover:text-fg">
+          <button type="button" onClick={() => setSearching(true)} aria-label="Search" className="pressable grid size-9 pointer-coarse:size-11 cursor-pointer place-items-center rounded-md text-fg-2 hover:bg-fill-2 hover:text-fg">
             <Search className="size-5" strokeWidth={1.75} />
           </button>
           <Dialog.Root open={menu} onOpenChange={setMenu}>
-            <Dialog.Trigger className="pressable grid size-9 cursor-pointer place-items-center rounded-md text-fg-2 hover:bg-fill-2 hover:text-fg" aria-label="Open menu">
+            <Dialog.Trigger className="pressable grid size-9 pointer-coarse:size-11 cursor-pointer place-items-center rounded-md text-fg-2 hover:bg-fill-2 hover:text-fg" aria-label="Open menu">
               <MenuIcon className="size-5" strokeWidth={1.75} />
             </Dialog.Trigger>
             <Dialog.Portal>
               <Dialog.Backdrop className="backdrop-motion fixed inset-0 z-40 bg-black/45" />
-              <Dialog.Popup className="sheet-motion fixed inset-y-0 left-0 z-50 flex w-[min(300px,88vw)] flex-col border-r border-line bg-ground focus:outline-none">
+              <Dialog.Popup className="sheet-motion fixed inset-y-0 left-0 z-50 flex w-[min(300px,88vw)] flex-col border-r border-line bg-ground pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] focus:outline-none">
                 <Dialog.Title className="sr-only">Documentation menu</Dialog.Title>
                 <div className="flex h-14 shrink-0 items-center justify-between pr-2 pl-4">
                   <DocsMark />
-                  <Dialog.Close className="grid size-9 cursor-pointer place-items-center rounded-md text-fg-3 hover:bg-fill-2 hover:text-fg" aria-label="Close menu">
+                  <Dialog.Close className="grid size-9 pointer-coarse:size-11 cursor-pointer place-items-center rounded-md text-fg-3 hover:bg-fill-2 hover:text-fg" aria-label="Close menu">
                     <X className="size-4" />
                   </Dialog.Close>
                 </div>
@@ -234,7 +242,7 @@ export function DocsLayout() {
                   <DocsNav audience={audience} setAudience={setAudience} onNavigate={() => setMenu(false)} />
                 </div>
                 <div className="border-t border-line px-[22px] py-3">
-                  <Link to="/browse" className="flex items-center gap-1 text-secondary text-fg-3 hover:text-fg">
+                  <Link to="/browse" className="flex min-h-9 items-center gap-1 text-secondary text-fg-3 hover:text-fg pointer-coarse:min-h-11">
                     The portal <ChevronRight className="size-3.5" />
                   </Link>
                 </div>

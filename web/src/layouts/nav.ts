@@ -48,6 +48,16 @@ export function areas(user: User): Area[] {
         { to: '/support', label: 'Support' },
       ],
     },
+    {
+      // The docs have their own frame (web/src/docs/layout.tsx); these lead into it.
+      label: 'Docs',
+      sections: [
+        { to: '/docs', label: 'Guides', end: true },
+        { to: '/docs/reference', label: 'Reference' },
+        { to: '/docs/natives', label: 'Natives' },
+        { to: '/docs/catalog', label: 'Game catalog' },
+      ],
+    },
   ];
   const staff: Section[] = [];
   if (hasRole(user, 'support')) staff.push({ to: '/staff/tickets', label: 'Support queue' }, { to: '/staff/reports', label: 'Reports' });

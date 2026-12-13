@@ -133,7 +133,7 @@ export function CopyValue({ value, label, className }: { value: string; label?: 
     <span className={cn('inline-flex max-w-full items-center gap-1 rounded-md border border-line bg-fill-1 py-0.5 pr-0.5 pl-2.5', className)}>
       {label && <span className="text-caption text-fg-4">{label}</span>}
       <code className="min-w-0 truncate font-mono text-[13px] text-fg">{value}</code>
-      <CopyButton value={value} label={`Copy ${label ?? value}`} className="size-7" />
+      <CopyButton value={value} label={`Copy ${label ?? value}`} className="size-7 pointer-coarse:size-10" />
     </span>
   );
 }
@@ -153,7 +153,7 @@ export function CodeBox({ code, label, children }: { code: string; label?: strin
     <div className="doc-code">
       <div className="doc-code-bar">
         <span>{label}</span>
-        <CopyButton value={code} label="Copy code" className="size-7" />
+        <CopyButton value={code} label="Copy code" className="size-7 pointer-coarse:size-10" />
       </div>
       <pre>
         <code>{children ?? code}</code>
