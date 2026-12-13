@@ -3,11 +3,12 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { fileURLToPath } from 'node:url';
+import { docsData } from './docs-build/plugin.ts';
 
 // In development the API runs on :8080 and is reached through this proxy, so the browser sees
 // one origin, exactly as behind Caddy in production.
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), docsData()],
   // Vercel sets VERCEL=1 while building: the page then loads Vercel's analytics and BotID.
   define: { 'import.meta.env.VITE_ON_VERCEL': JSON.stringify(process.env.VERCEL === '1' ? '1' : '') },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },

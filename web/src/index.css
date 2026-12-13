@@ -255,3 +255,250 @@
   border-color: var(--color-line-2);
   color: var(--color-fg-3);
 }
+
+/*
+ * The docs (/docs): Markdown rendered at build time (web/docs-build/markdown.ts). Body text 15/26
+ * in a readable column, headings in Schibsted Grotesk with a # to link to them, code in the
+ * launcher's mono on a raised panel with its language and a copy button, tables that scroll
+ * sideways on phones rather than squeeze.
+ */
+.doc-prose {
+  color: var(--color-fg-2);
+  font-size: 15px;
+  line-height: 26px;
+  overflow-wrap: break-word;
+}
+.doc-prose > * + * {
+  margin-top: 16px;
+}
+.doc-prose h2,
+.doc-prose h3,
+.doc-prose h4 {
+  position: relative;
+  scroll-margin-top: 88px;
+  color: var(--color-fg);
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.doc-prose h2 {
+  margin-top: 44px;
+  padding-top: 20px;
+  border-top: 1px solid var(--color-line);
+  font-size: 22px;
+  line-height: 30px;
+}
+.doc-prose h3 {
+  margin-top: 32px;
+  font-size: 17px;
+  line-height: 26px;
+}
+.doc-prose h4 {
+  margin-top: 24px;
+  font-size: 15px;
+}
+.doc-prose h2 + *,
+.doc-prose h3 + *,
+.doc-prose h4 + * {
+  margin-top: 10px;
+}
+/* The heading's # sits right after it and shows on hover (always on touch screens). */
+.doc-anchor {
+  margin-left: 8px;
+  color: var(--color-fg-4);
+  font-family: var(--font-sans);
+  font-weight: 500;
+  text-decoration: none;
+  opacity: 0;
+  transition: opacity 150ms var(--ease-out);
+}
+.doc-prose h2:hover .doc-anchor,
+.doc-prose h3:hover .doc-anchor,
+.doc-anchor:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .doc-anchor {
+    opacity: 0.6;
+  }
+}
+.doc-prose a:not(.doc-anchor) {
+  color: var(--color-accent-fg);
+  text-decoration: underline;
+  text-decoration-color: rgb(255 140 196 / 0.35);
+  text-underline-offset: 3px;
+}
+.doc-prose a:not(.doc-anchor):hover {
+  text-decoration-color: currentColor;
+}
+.doc-prose strong {
+  color: var(--color-fg);
+  font-weight: 600;
+}
+.doc-prose ul,
+.doc-prose ol {
+  padding-left: 22px;
+}
+.doc-prose ul {
+  list-style: disc;
+}
+.doc-prose ol {
+  list-style: decimal;
+}
+.doc-prose li + li {
+  margin-top: 6px;
+}
+.doc-prose li::marker {
+  color: var(--color-fg-4);
+}
+.doc-prose blockquote {
+  border-left: 3px solid var(--color-accent);
+  background: var(--color-fill-1);
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  padding: 10px 16px;
+  color: var(--color-fg-2);
+}
+.doc-prose hr {
+  border: 0;
+  border-top: 1px solid var(--color-line);
+}
+.doc-prose :not(pre) > code,
+.doc-inline code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+  background: var(--color-fill-2);
+  color: var(--color-fg);
+  overflow-wrap: anywhere;
+}
+.doc-prose a code,
+.doc-inline a code {
+  color: inherit;
+}
+.doc-inline a {
+  color: var(--color-accent-fg);
+}
+.doc-inline a:hover {
+  text-decoration: underline;
+}
+.doc-dead-link {
+  border-bottom: 1px dashed var(--color-fg-4);
+}
+.doc-table {
+  overflow-x: auto;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+}
+.doc-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 21px;
+}
+.doc-table th {
+  background: var(--color-fill-1);
+  color: var(--color-fg);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+.doc-table th,
+.doc-table td {
+  padding: 9px 14px;
+  vertical-align: top;
+}
+.doc-table tr + tr td,
+.doc-table thead + tbody tr:first-child td {
+  border-top: 1px solid var(--color-line);
+}
+.doc-table td:first-child {
+  min-width: 140px;
+}
+.doc-code {
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
+  background: #121017;
+}
+.doc-code-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 34px;
+  padding: 0 4px 0 14px;
+  border-bottom: 1px solid var(--color-line);
+  color: var(--color-fg-4);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.doc-copy {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  color: var(--color-fg-3);
+  cursor: pointer;
+  transition: background-color 150ms, color 150ms;
+}
+.doc-copy:hover {
+  background: var(--color-fill-2);
+  color: var(--color-fg);
+}
+.doc-copy[data-copied] {
+  color: var(--color-ok);
+}
+.doc-code pre {
+  margin: 0;
+  overflow-x: auto;
+  padding: 14px 16px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 21px;
+  color: #e6e3ec;
+  tab-size: 4;
+}
+/* Highlighting: few colours, the accent for strings, as calm as the rest of the page. */
+.hljs-comment,
+.hljs-quote {
+  color: rgb(244 243 246 / 0.42);
+  font-style: italic;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-built_in,
+.hljs-section {
+  color: #c4a7ff;
+}
+.hljs-string,
+.hljs-attr .hljs-string,
+.hljs-regexp {
+  color: #ff9fcf;
+}
+.hljs-number,
+.hljs-literal,
+.hljs-symbol {
+  color: #f4c27a;
+}
+.hljs-title,
+.hljs-title.function_,
+.hljs-function .hljs-title {
+  color: #8fd3ff;
+}
+.hljs-attr,
+.hljs-attribute,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-name,
+.hljs-tag {
+  color: #7ee0b5;
+}
+.hljs-params {
+  color: #e6e3ec;
+}
+.hljs-meta {
+  color: rgb(244 243 246 / 0.5);
+}
