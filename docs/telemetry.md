@@ -156,8 +156,8 @@ Each record is a kind byte, then `t` (`u32`), then the kind's fields:
   `entity` whom it concerns; `value` and `code` per decision.
 
 `entity_kind`: `0` none (then `entity` is ignored), `1` player (`entity` is the server's player
-id), `2` ped, `3` vehicle, `4` object (`entity` is the server's id for it, or `0` while
-entities have none). `weapon`: the weapon's hash as `u32` (`0` none or unarmed). `bone`: the
+id), `2` ped, `3` vehicle, `4` object (`entity` is the server's id for a shared one, from
+`1 << 20`; `0` for one only the player's game has). `weapon`: the weapon's hash as `u32` (`0` none or unarmed). `bone`: the
 ped bone tag (`31086` is the head), `0` if none. `side` and `fatal` are `0` or `1`. Every
 `f32` must be finite; coordinates are within 100 000 of 0.
 
@@ -183,6 +183,8 @@ ped bone tag (`31086` is the head), `0` if none. `side` and `fatal` are `0` or `
 | 15 | projectile launched | | speed (m/s) |
 | 16 | explosion claimed | the shared vehicle, if one exploded | explosion type |
 | 17 | fire claimed | the shared vehicle, if one burns | `0` ground, `1` player, `2` shared vehicle, `3` other |
+| 18 | pickup claimed | the pickup | |
+| 19 | shared door opened nearby | the door | `1` if it was locked |
 
 **Decision codes** (`u16`, the same rule):
 
@@ -208,6 +210,12 @@ ped bone tag (`31086` is the head), `0` if none. `side` and `fatal` are `0` or `
 | 18 | vehicle brought in: refused | the vehicle | | the server's reason |
 | 19 | seat ordered | the vehicle | seat (`-2` out) | |
 | 20 | simulation of a vehicle | the vehicle | `1` taken, `0` given up | |
+| 21 | pickup granted | the pickup | | |
+| 22 | pickup refused | the pickup | | the server's reason |
+| 23 | door lock applied | the door | `1` locked, `0` unlocked | |
+| 24 | simulation of a ped | the ped | `1` taken, `0` given up | |
+| 25 | ped task started | the ped | task number | task kind `0`-`7` |
+| 26 | simulation of an object | the object | `1` taken, `0` given up | |
 
 ### Checks
 
