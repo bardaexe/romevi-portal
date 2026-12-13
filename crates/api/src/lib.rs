@@ -13,6 +13,7 @@ pub mod http;
 pub mod jobs;
 pub mod limits;
 pub mod mail;
+pub mod mcp;
 pub mod names;
 pub mod package;
 pub mod picture;
@@ -69,9 +70,19 @@ pub fn router(state: AppState) -> Router {
         .merge(downloads::routes())
         .fallback(|| async { ApiError::NotFound });
 
+    // The docs' MCP server: public, read-only, rate-limited on its own too.
+    let mcp =
+        Router::new()
+            .route_service("/mcp", mcp::service())
+            .layer(middleware::from_fn_with_state(
+                state.clone(),
+                http::mcp_limit,
+            ));
+
     let request_id = header::HeaderName::from_static("x-request-id");
     Router::new()
         .nest("/api/v1", api)
+        .merge(mcp)
         .route("/api/health", get(health))
         .route(
             "/.well-known/oauth-authorization-server",
@@ -105,6 +116,7 @@ pub fn router(state: AppState) -> Router {
 pub async fn serve(config: config::Config) -> anyhow::Result<()> {
     let bind = config.bind;
     let state = AppState::start(config).await?;
+    mcp::warm();
     let app = router(state.clone());
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!(%bind, "portal API listening");

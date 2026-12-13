@@ -1,0 +1,176 @@
+//! The docs' MCP server over real HTTP, as a client sees it: initialize, list the tools, call
+//! some, list and read a resource, get a prompt. (Through the whole router, with its CSRF
+//! exemption and rate limit, in `api.rs`.)
+
+#![allow(clippy::unwrap_used)]
+
+use axum::Router;
+use serde_json::{Value, json};
+
+async fn serve() -> String {
+    let app = Router::new().route_service("/mcp", romevi_portal_api::mcp::service());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    format!("http://{address}/mcp")
+}
+
+struct Client {
+    url: String,
+    http: reqwest::Client,
+    version: Option<String>,
+    next: u64,
+}
+
+impl Client {
+    async fn rpc(&mut self, method: &str, params: Value) -> Value {
+        self.next += 1;
+        let mut request = self
+            .http
+            .post(&self.url)
+            .header("accept", "application/json, text/event-stream")
+            .json(
+                &json!({ "jsonrpc": "2.0", "id": self.next, "method": method, "params": params }),
+            );
+        if let Some(v) = &self.version {
+            request = request.header("mcp-protocol-version", v);
+        }
+        let response = request.send().await.unwrap();
+        let status = response.status();
+        let text = response.text().await.unwrap();
+        assert!(status.is_success(), "{method}: {status} {text}");
+        let body: Value =
+            serde_json::from_str(&text).unwrap_or_else(|_| panic!("{method}: not JSON: {text}"));
+        assert!(body.get("error").is_none(), "{method}: {body}");
+        assert_eq!(body["id"], self.next);
+        body["result"].clone()
+    }
+
+    async fn tool(&mut self, name: &str, arguments: Value) -> (String, bool) {
+        let result = self
+            .rpc(
+                "tools/call",
+                json!({ "name": name, "arguments": arguments }),
+            )
+            .await;
+        let text = result["content"][0]["text"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        (text, result["isError"] == true)
+    }
+}
+
+#[tokio::test]
+async fn mcp_over_http() {
+    let url = serve().await;
+    let mut c = Client {
+        url,
+        http: reqwest::Client::new(),
+        version: None,
+        next: 0,
+    };
+
+    let init = c
+        .rpc(
+            "initialize",
+            json!({
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": { "name": "test", "version": "1" }
+            }),
+        )
+        .await;
+    assert_eq!(init["serverInfo"]["name"], "romevi-docs");
+    assert!(init["capabilities"]["tools"].is_object());
+    assert!(init["capabilities"]["resources"].is_object());
+    assert!(init["capabilities"]["prompts"].is_object());
+    assert!(init["instructions"].as_str().unwrap().contains("ROME VI"));
+    c.version = init["protocolVersion"].as_str().map(str::to_owned);
+
+    let tools = c.rpc("tools/list", json!({})).await;
+    let mut names: Vec<&str> = tools["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(
+        names,
+        [
+            "get_catalog",
+            "get_native",
+            "get_page",
+            "get_reference",
+            "list_namespaces",
+            "list_reference",
+            "search_docs",
+            "search_natives"
+        ]
+    );
+    let search = tools["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["name"] == "search_docs")
+        .unwrap();
+    assert_eq!(search["inputSchema"]["required"], json!(["query"]));
+    assert_eq!(search["annotations"]["readOnlyHint"], true);
+
+    let (text, error) = c
+        .tool("search_docs", json!({ "query": "SpawnPlayer" }))
+        .await;
+    assert!(!error, "{text}");
+    let hits: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(hits["results"][0]["id"], "ref:function/SpawnPlayer");
+
+    let (text, error) = c
+        .tool("get_native", json!({ "name_or_hash": "SET_ENTITY_HEALTH" }))
+        .await;
+    assert!(!error, "{text}");
+    assert!(text.starts_with("# SET_ENTITY_HEALTH"), "{text}");
+
+    let (text, error) = c
+        .tool("get_reference", json!({ "id": "ref:function/NotAThing" }))
+        .await;
+    assert!(error, "a missing entry is a tool error: {text}");
+
+    let resources = c.rpc("resources/list", json!({})).await;
+    let uri = resources["resources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["uri"].as_str().unwrap())
+        .find(|u| *u == "romevi://docs/owners/install")
+        .expect("the install guide as a resource")
+        .to_owned();
+    let read = c.rpc("resources/read", json!({ "uri": uri })).await;
+    assert_eq!(read["contents"][0]["mimeType"], "text/markdown");
+    assert!(read["contents"][0]["text"].as_str().unwrap().len() > 200);
+
+    let prompts = c.rpc("prompts/list", json!({})).await;
+    assert_eq!(prompts["prompts"].as_array().unwrap().len(), 2);
+    let prompt = c
+        .rpc(
+            "prompts/get",
+            json!({ "name": "port_fivem_resource", "arguments": { "resource": "fx_version 'cerulean'" } }),
+        )
+        .await;
+    assert!(
+        prompt["messages"][0]["content"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("fx_version 'cerulean'")
+    );
+
+    // Stateless: a call needs no initialize first (what `curl` in docs/api.md does).
+    let mut bare = Client {
+        url: c.url.clone(),
+        http: reqwest::Client::new(),
+        version: None,
+        next: 0,
+    };
+    let (text, error) = bare.tool("list_namespaces", json!({})).await;
+    assert!(!error && text.contains("ENTITY"), "{text}");
+}

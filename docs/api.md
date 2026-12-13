@@ -287,3 +287,40 @@ are made.
 - `GET /admin/users?q=` · `PATCH /admin/users/{id} {roles?, plan_id?, disabled?, remove_avatar?}` · `PUT /admin/plans/{id}` (admin role)
 
 `GET /api/health` answers 204 while the database does.
+
+## Docs MCP server — `/mcp` (no sign-in)
+
+`https://api.romevi.net/mcp` is a [Model Context Protocol](https://modelcontextprotocol.io)
+server over the documentation, so an AI assistant can look things up instead of guessing.
+It is outside `/api/v1`, read-only, needs no sign-in and no CSRF header, and is
+rate-limited by address (`limits.mcp`, on top of the general limit). It speaks Streamable HTTP
+without sessions (`rmcp`, the official Rust SDK): every request is a `POST /mcp` of one JSON-RPC
+message, answered with JSON, so any instance answers any request. The data is embedded in the
+binary at build time from `web/content` (`crates/api/build.rs`, see [deploy.md](deploy.md)).
+
+| Tool | Arguments | Returns |
+| --- | --- | --- |
+| `search_docs` | `query`, `audience?` (owners, developers, players), `kind?` (guide, function, event, command, setting, manifest, class, native…), `limit?` | Ranked results: id (`page:<path>` or `ref:<kind>/<name>`), title, page address, snippet |
+| `get_page` | `path` (`owners/install`; `index`) | The guide's Markdown with its front matter |
+| `get_reference` | `id` (`ref:function/SpawnPlayer`, or a bare name) | A readable summary, then the entry as JSON |
+| `list_reference` | `kind` | Every entry of the kind: id, summary, status |
+| `search_natives` | `query`, `namespace?`, `documented_only?`, `limit?` | Name, hash, namespace, confidence, signature |
+| `get_native` | `name_or_hash` | Signature, how a script calls it, examples, then JSON |
+| `list_namespaces` | | Each namespace with its counts |
+| `get_catalog` | `kind` (vehicles, weapons, weapon_specs, peds, objects), `query?`, `limit?` | Matching entries with both hashes and a page address |
+
+Resources: every guide, as `romevi://docs/<path>` (Markdown). Prompts: `port_fivem_resource`
+(`resource`) and `write_resource` (`idea`).
+
+```sh
+claude mcp add --transport http romevi https://api.romevi.net/mcp
+```
+
+Other clients (Claude Desktop, Cursor, VS Code) are covered on the docs site's
+[Use with AI](https://portal.romevi.net/docs/ai) page. A raw call:
+
+```sh
+curl -s https://api.romevi.net/mcp -H 'content-type: application/json' \
+  -H 'accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_native","arguments":{"name_or_hash":"SET_ENTITY_HEALTH"}}}'
+```

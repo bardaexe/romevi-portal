@@ -84,6 +84,15 @@ pub async fn client_ip(
     next.run(request).await
 }
 
+/// The docs' MCP server's own limit, by address, on top of the general one.
+pub async fn mcp_limit(State(state): State<AppState>, request: Request, next: Next) -> Response {
+    let ip = resolve_ip(&state, &request);
+    if let Err(e) = limits::check(&state.limits.mcp, &ip) {
+        return e.into_response();
+    }
+    next.run(request).await
+}
+
 /// Cross-site request forgery protection for the browser API.
 ///
 /// A state-changing request must carry `X-ROMEVI-CSRF: 1`. A page on another site cannot add a
@@ -94,7 +103,8 @@ pub async fn client_ip(
 /// Game servers, release tooling, the launcher and the game's telemetry authenticate with a
 /// header credential, not a cookie, so they cannot be forged this way and are exempt. The OAuth token and revocation
 /// endpoints use no cookie either: a code is useless without the verifier only its client holds,
-/// and a token is its own credential.
+/// and a token is its own credential. The docs' MCP server (`/mcp`) reads no cookie and changes
+/// nothing: its POSTs are read-only questions.
 pub async fn csrf(State(state): State<AppState>, request: Request, next: Next) -> Response {
     let safe = matches!(
         *request.method(),
@@ -108,6 +118,7 @@ pub async fn csrf(State(state): State<AppState>, request: Request, next: Next) -
         || path == "/api/v1/oauth/token"
         || path == "/api/v1/oauth/revoke"
         || path == "/api/v1/telemetry/batches"
+        || path == "/mcp"
         || launcher;
     if !safe
         && !exempt

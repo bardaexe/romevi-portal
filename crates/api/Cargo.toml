@@ -35,6 +35,8 @@ object_store = { version = "0.12", features = ["aws"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "json"] }
 rand = "0.8"
 regex = "1"
+# The docs' MCP server (/mcp): the official Rust SDK, Streamable HTTP, stateless.
+rmcp = { version = "3.13", default-features = false, features = ["server", "macros", "transport-streamable-http-server"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

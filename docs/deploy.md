@@ -39,6 +39,34 @@ The website (`web/`) can run on Vercel while the API runs on the server above or
   API. After such a change, once Railway is live, purge the cache from the repository root:
   `vercel cache purge --type cdn --yes`.
 
+## Documentation (`/docs`) and its data
+
+The docs site (`https://portal.romevi.net/docs`) and the MCP server (`https://api.romevi.net/mcp`)
+are built from content copied into this repository, so neither build needs romevi-server:
+
+| Path | What it is |
+| --- | --- |
+| `web/content/site/**`, `web/content/nav.json` | romevi-server's `docs/site/` (the guides, `_nav.yml`) and the sidebar as JSON |
+| `web/content/romevi-api.json` | romevi-server's `docs/api/romevi-api.json`: the reference, natives included |
+| `web/content/catalog/` | The game catalog: `catalog.json` (vehicles, weapons, weapon specs, peds) and `objects.txt` (every object's name; keys are hashes of names) |
+| `web/public/catalog/` | The catalog's pictures (WebP), served as `/catalog/...` |
+| `web/content/SOURCE.json` | The romevi-server commit it came from, the catalog's counts, when it was copied |
+| `web/docs-pages/` | The portal's own docs pages (Use with AI); not touched by the sync |
+
+Copy a new version in with the sync script (needs Python with PyYAML and Pillow), then commit
+`web/content` and `web/public/catalog`:
+
+```sh
+python scripts/sync-docs.py ../romevi-server                                   # guides and reference
+python scripts/sync-docs.py ../romevi-server --catalog ../romevi-catalog/catalog.json   # and the catalog
+```
+
+The website's build (`web/docs-build/`, a Vite plugin) turns that into hashed JSON under
+`/docs-data/` (one file per guide and per natives namespace, a compact natives index, the search
+index, the catalog in chunks), `/sitemap.xml` and `/robots.txt`. The API embeds `web/content` at
+compile time (`crates/api/build.rs`), so Railway's build needs `web/content` too:
+`.railwayignore` and `deploy/api.Dockerfile` include it. A push with new content redeploys both.
+
 ## API on Railway
 
 Instead of the server above, the API can run on [Railway](https://railway.com) with a managed
