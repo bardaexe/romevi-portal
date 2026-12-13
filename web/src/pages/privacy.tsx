@@ -102,16 +102,17 @@ export function PrivacyPage() {
             ROME VI's own code in the game sends it directly to ROME VI, about once a minute, signed in as you. It does not pass through the server
             you play on, and that server's owner cannot read it, change it or add to it.
           </Point>
-          <Point lead="On by default.">
-            Telemetry is on unless a server's owner turns it off for their server; nothing is recorded while you play on a server where it is off.
+          <Point lead="On by default, and your choice.">
+            Telemetry is on unless you turn it off in the launcher (Settings › Privacy) or a server's owner turns it off for their server. When
+            either is off, nothing is recorded or sent, and you can still join every server. A change in the launcher applies at once, even while
+            you play.
           </Point>
           <Point lead="Where, and for how long.">
             It is stored with Cloudflare R2, Cloudflare's storage service, in the European Union, kept for 90 days and then deleted automatically.
             Deleting your account deletes it too.
           </Point>
-          <Point lead="Your choice.">
-            You cannot turn telemetry off yourself while playing on a server that has it on, because anti-cheat only works if it covers everyone.
-            You can play on servers that have it off, and you can object to it or ask for it to be deleted (see Your rights below).
+          <Point lead="Deleting it.">
+            You can also ask for what was already recorded to be deleted (see Your rights below).
           </Point>
         </Section>
 

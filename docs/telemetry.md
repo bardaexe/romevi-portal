@@ -2,8 +2,10 @@
 
 Everything a player does in a ROME VI game is recorded and kept for 90 days, for future
 anti-cheat work: knowing what real play looks like before writing rules about it (the design is
-`romevi-server` `docs/design/SERVER-AUTHORITY.md`, section 8). It is on by default; a server's
-owner can only turn it off for their server.
+`romevi-server` `docs/design/SERVER-AUTHORITY.md`, section 8). It is on by default and needs
+both sides: a server's owner can turn it off for their server, and a player can turn it off for
+themselves in the launcher (Settings › Privacy). Either off: nothing is recorded or sent. A
+player who turned it off joins every server as usual; there is no way to require telemetry.
 
 - **ROME VI's own code in the game** (`romevi-client.dll`, built from `romevi-server`
   `crates/romevi-client`) records it and **sends it straight to the portal**, as the
@@ -22,11 +24,11 @@ This page is the contract between the portal, the launcher and the game.
 ```text
 launcher ──POST /api/v1/launcher/telemetry {server}──▶ portal     (launcher's access token)
    ▲  ◀──────────── {token, expires_in, url} ─────────────┘
-   │ pipe: {"op":"telemetry"}
+   │ pipe: {"op":"telemetry"}, {"op":"telemetry-consent"}
  game ──POST <url>  Authorization: Bearer <token>  (zstd batch)──▶ portal (202)
 ```
 
-### The launcher (romevi-client repository; not built yet)
+### The launcher (romevi-client repository)
 
 The game has no portal credential of its own; the launcher holds the player's OAuth access
 token. The launcher gets the game a **telemetry token**: signed by the portal, an hour long,
@@ -49,18 +51,29 @@ naming one account and one server, and good for nothing but sending that player'
    and replies to the game `{"ok": true, "value": {"token", "expires_in", "url"}}`, unchanged.
    On `503 telemetry_disabled` it replies `{"ok": false, "error": "…", "code":
    "telemetry_disabled"}`; when signed out or on any other failure, `{"ok": false, "error":
-   "…"}`. A `401` means the sign-in ended, as for `join`.
-3. Nothing else: the launcher never sees, stores or forwards the batches.
+   "…"}`. A `401` means the sign-in ended, as for `join`. While the player has turned gameplay
+   telemetry off in Settings › Privacy, the launcher answers `{"ok": false, "error": "…",
+   "code": "telemetry_disabled"}` at once, without asking the portal.
+3. **The player's choice.** The launcher starts the game with `ROMEVI_TELEMETRY=1` or `0` (the
+   player's switch at that moment) and answers a pipe request `{"op":"telemetry-consent"}` with
+   `{"ok": true, "value": {"telemetry": bool}}`, read from the current setting, so a change
+   applies while the game plays.
+4. Nothing else: the launcher never sees, stores or forwards the batches.
 
 ### The game (romevi-server repository, `crates/romevi-client`)
 
-1. **Only when the server allows it.** The server's owner turns telemetry off with a convar
-   (proposed `telemetry`, on by default), which the server tells the game when it joins. Off:
-   the game records nothing and sends nothing for that session. The portal does not know
-   about the convar; an owner cannot read telemetry, redirect it or add to it.
+1. **Only when the server and the player allow it.** The server's owner turns telemetry off
+   with the server.cfg setting `telemetry` (on by default), which the server tells the game
+   when it joins. The player's choice comes from the launcher: `ROMEVI_TELEMETRY` at start
+   (`0` declines; missing, from an older launcher, allows), then `{"op":"telemetry-consent"}`
+   asked every 5 seconds and again before each batch is sent (a launcher that does not know it
+   leaves the last answer). Either off: record nothing, drop the records and queued batches,
+   ask for no token and forget a held one, send nothing. Turned back on, recording resumes in
+   the same session. The portal does not know about either choice; an owner cannot read
+   telemetry, redirect it or add to it.
 2. **A token.** After joining, ask the launcher (`{"op":"telemetry"}`). Ask again when less
    than five minutes of `expires_in` remain, and once after a `401`. On `telemetry_disabled`
-   stop for the session. If the launcher cannot give one, keep recording into the bounded
+   (from the portal, or from a launcher whose player declined) stop for the session. If the launcher cannot give one, keep recording into the bounded
    queue (step 5) and ask again in a minute.
 3. **A session.** On each join make a random UUID (v4) for the session and keep a clock that
    starts at 0 at the join (session time). Batches of the session are numbered from 0.
