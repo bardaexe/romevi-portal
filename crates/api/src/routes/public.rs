@@ -1,6 +1,10 @@
 //! The public server list: what the launcher and the portal show players. No sign-in.
 //! Also profile pictures, which anyone may see.
 //!
+//! A server is online for players only while its lease is live and the portal reached it from
+//! the internet in the last three minutes (`crate::probe::LISTED`); one nobody can join is left
+//! out of the list, and its page shows it offline.
+//!
 //! Every instance rebuilds the list from the database at most every few seconds and answers
 //! everyone from that copy, so a crowd of launchers costs one query per instance per interval.
 
@@ -18,6 +22,7 @@ use tokio::sync::Mutex;
 use uuid::Uuid;
 
 use crate::error::{ApiError, ApiResult};
+use crate::probe::LISTED;
 use crate::server_page::Kind;
 use crate::state::AppState;
 
@@ -76,13 +81,13 @@ impl ListCache {
             return Ok(list.clone());
         }
         let list: Arc<Vec<Listing>> = Arc::new(
-            sqlx::query_as::<_, Listing>(
+            sqlx::query_as::<_, Listing>(&format!(
                 "SELECT s.id, s.name AS name, s.description, s.tags, u.nickname AS owner, s.owner_id, s.region, host(l.address) AS address, \
                  l.port, l.players, l.max_players, l.game_mode, l.version, s.upvotes, l.started_at AS online_since, s.pictures -> 'icon' ->> 'tag' AS icon \
                  FROM server_leases l JOIN servers s ON s.id = l.server_id JOIN users u ON u.id = s.owner_id \
-                 WHERE l.expires_at > now() AND s.listed AND u.disabled_at IS NULL \
+                 WHERE {LISTED} AND s.listed AND u.disabled_at IS NULL \
                  ORDER BY l.players DESC, s.upvotes DESC, l.started_at LIMIT 5000",
-            )
+            ))
             .fetch_all(&state.db)
             .await?
             .into_iter()
@@ -161,7 +166,7 @@ async fn one(State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<R
 }
 
 /// A server's page: what its owner set in the portal, and how it is doing. Listed servers only,
-/// online or not.
+/// online or not; online means players can reach it (as in the list).
 #[derive(Serialize, sqlx::FromRow)]
 struct ServerPage {
     id: Uuid,
@@ -192,20 +197,20 @@ struct ServerPage {
 }
 
 async fn page(State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<Response> {
-    let mut page = sqlx::query_as::<_, ServerPage>(
+    let mut page = sqlx::query_as::<_, ServerPage>(&format!(
         "SELECT s.id, s.name AS name, u.nickname AS owner, s.owner_id, s.description, s.tags, s.region, \
-         s.details, s.upvotes, s.pictures, coalesce(l.expires_at > now(), false) AS online, \
-         CASE WHEN l.expires_at > now() THEN host(l.address) END AS address, \
-         CASE WHEN l.expires_at > now() THEN l.port END AS port, \
-         CASE WHEN l.expires_at > now() THEN l.players END AS players, \
-         CASE WHEN l.expires_at > now() THEN l.max_players END AS max_players, \
-         CASE WHEN l.expires_at > now() THEN l.version END AS version, \
-         CASE WHEN l.expires_at > now() THEN l.started_at END AS online_since, \
+         s.details, s.upvotes, s.pictures, coalesce({LISTED}, false) AS online, \
+         CASE WHEN {LISTED} THEN host(l.address) END AS address, \
+         CASE WHEN {LISTED} THEN l.port END AS port, \
+         CASE WHEN {LISTED} THEN l.players END AS players, \
+         CASE WHEN {LISTED} THEN l.max_players END AS max_players, \
+         CASE WHEN {LISTED} THEN l.version END AS version, \
+         CASE WHEN {LISTED} THEN l.started_at END AS online_since, \
          coalesce((SELECT max(peak) FROM server_player_hours h WHERE h.server_id = s.id \
              AND h.hour > now() - interval '24 hours'), 0) AS peak_24h \
          FROM servers s JOIN users u ON u.id = s.owner_id LEFT JOIN server_leases l ON l.server_id = s.id \
          WHERE s.id = $1 AND s.listed AND u.disabled_at IS NULL",
-    )
+    ))
     .bind(id)
     .fetch_optional(&state.db)
     .await?

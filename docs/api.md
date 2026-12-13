@@ -66,16 +66,24 @@ Text is checked as anywhere else shown to players: no control or direction-chang
 A server answers with `region`, `details`, `icon_url` and `banner_url`, and `hostname`, the name
 in the running server's server.cfg, which is shown to the owner only.
 
+It also says whether players can reach it: `reachable` (online, and the portal got through to it
+from the internet in the last three minutes; only then is it in the public list), `reachable_at`
+(the last successful check, or null) and `probe_error` (why the last check failed: `timed out`,
+`refused`, `unreachable`, `connection reset`, `closed without answering`, `not a ROME VI server`
+or `private address`; null when it succeeded). Both are null while the server is offline. See
+[Reachability](#reachability).
+
 ## Public — `/public` (no sign-in)
 
-`GET /public/servers?q=&tag=&offset=&limit=` → `{total, servers: [...]}` (online and listed,
-busiest first; cached 5 s) · `GET /public/servers/{id}` · `GET /public/stats` → `{servers, players}` ·
+`GET /public/servers?q=&tag=&offset=&limit=` → `{total, servers: [...]}` (online, reachable
+and listed, busiest first; cached 5 s) · `GET /public/servers/{id}` · `GET /public/stats` → `{servers, players}` ·
 `GET /public/avatars/{user id}/{tag}` → the profile picture (PNG; 404 once replaced or removed).
 
 Each listing has `icon_url` (or null), the only picture the list carries, and `region`: the
 server's country as its ISO 3166-1 two-letter code (upper-case, `XK` for Kosovo), or empty.
 
-`GET /public/servers/{id}/page` → a listed server's page, online or not: `{id, name, owner,
+`GET /public/servers/{id}/page` → a listed server's page, online or not (online here, as in the
+list and on profiles, means players can reach it): `{id, name, owner,
 description, tags, region, details: [{label, value}], upvotes, online, address, port, players,
 max_players, version, online_since, peak_24h, icon_url, banner_url}` (cached 5 s). `GET
 /public/servers/{id}/pictures/{icon|banner}/{tag}` → the picture (icon, the server's logo: PNG
@@ -159,6 +167,21 @@ portal (see Servers).
 `instance_id` is a random UUID the server process makes once at startup. The listed address is
 the address the request came from; `port` is the game port players connect to. `max_players` is
 capped by the owner's plan.
+
+### Reachability
+
+A live lease is listed only once the portal has reached the server there. It connects over TCP
+to the lease's address and `port`, sends `PUBLIC 1\n`, and counts the server reachable when the
+first line back starts with `SERVER 1 ` (the answer the launcher reads before joining). Connect
+and answer each have 5 seconds; at most 4 KB are read. The check runs right after
+`/game/session` (a new server is listed within seconds) and then about once a minute while the
+lease lives; the list keeps a server for three minutes after its last success. Every API
+instance runs the checks: each claims the leases due with one atomic update (`probed_at`), so a
+lease is checked by one instance at a time, with at most 32 checks in flight per instance.
+
+Private, loopback, link-local, shared (CGNAT, `100.64.0.0/10`), multicast, unspecified,
+documentation and other special-purpose addresses, IPv4 and IPv6, are never contacted: such a
+server is never listed, and its owner sees `private address`.
 
 The package is a zip of the resource as uploaded (only its own files, a `manifest.lua` at the
 top); check it against the `sha256` from `/game/assets` before loading it.

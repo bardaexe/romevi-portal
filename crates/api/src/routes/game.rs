@@ -8,8 +8,11 @@
 //! `lease_seconds`, so a crashed server frees its key within a minute and a half. The check is one
 //! conditional upsert on the lease row, so it holds with any number of API instances.
 //!
-//! **Listing.** A live lease is what the server list shows. The address is where the request came
-//! from, never one the server names, so the list cannot be pointed at someone else's machine.
+//! **Listing.** The server list shows a live lease that players can reach. The address is where
+//! the request came from, never one the server names, so the list cannot be pointed at someone
+//! else's machine. The portal probes that address and port right after a session starts and
+//! about once a minute after (`crate::probe`); a server it cannot reach is not listed, and its
+//! owner sees why.
 //!
 //! **Page.** What players see of the server (name, description, tags, country, details, logo
 //! and banner) is set by its owner in the portal (`routes::servers`). A page an older server
@@ -161,11 +164,16 @@ async fn start_session(
     let (players, max_players) = clamp_players(body.players, body.max_players, license.max_slots);
     let taken = sqlx::query_scalar::<_, Uuid>(
         "INSERT INTO server_leases (server_id, instance_id, address, port, hostname, game_mode, version, players, \
-             max_players, started_at, heartbeat_at, expires_at) \
-         VALUES ($1, $2, $3::inet, $4, $5, $6, $7, $8, $9, now(), now(), now() + make_interval(secs => $10)) \
+             max_players, started_at, heartbeat_at, expires_at, probed_at) \
+         VALUES ($1, $2, $3::inet, $4, $5, $6, $7, $8, $9, now(), now(), now() + make_interval(secs => $10), now()) \
          ON CONFLICT (server_id) DO UPDATE SET \
              started_at = CASE WHEN server_leases.instance_id = EXCLUDED.instance_id \
                  THEN server_leases.started_at ELSE now() END, \
+             reachable_at = CASE WHEN server_leases.address = EXCLUDED.address AND server_leases.port = EXCLUDED.port \
+                 THEN server_leases.reachable_at END, \
+             probe_error = CASE WHEN server_leases.address = EXCLUDED.address AND server_leases.port = EXCLUDED.port \
+                 THEN server_leases.probe_error END, \
+             probed_at = now(), \
              instance_id = EXCLUDED.instance_id, address = EXCLUDED.address, port = EXCLUDED.port, \
              hostname = EXCLUDED.hostname, game_mode = EXCLUDED.game_mode, version = EXCLUDED.version, \
              players = EXCLUDED.players, max_players = EXCLUDED.max_players, heartbeat_at = now(), \
@@ -202,6 +210,13 @@ async fn start_session(
     }
     record_peak(&state, license.server_id, players).await?;
     state.server_list.invalidate().await;
+    // Claimed for a probe above (`probed_at`): check now, so a new server is listed in seconds.
+    tokio::spawn(crate::probe::check(
+        state.clone(),
+        license.server_id,
+        ip.0.to_string(),
+        i32::from(body.port),
+    ));
     Ok(Json(Lease {
         server_id: license.server_id,
         lease_seconds: LEASE_SECONDS,

@@ -64,6 +64,15 @@ expire 90 seconds after the last heartbeat. Rotating a key ends the lease. The l
 the request's source address, never one the server names, so the list cannot be aimed at a
 third party.
 
+The portal lists a lease only after it reached the server there from the internet (`probe.rs`:
+TCP to the lease's address and port, `PUBLIC 1`, an answer starting `SERVER 1 `). That
+connection goes only to the address the game server's own request came from, and never to a
+private, loopback, link-local, CGNAT, multicast, unspecified, documentation or other
+special-purpose address (IPv4 or IPv6, including IPv4 inside mapped, NAT64 and 6to4 IPv6
+addresses), so a game server cannot use it to reach the portal's own network. It is bounded: 5
+seconds to connect and 5 to answer, 4 KB read, 32 in flight per instance, each lease about once a
+minute plus once per new session (sessions are rate-limited per license).
+
 ## Assets
 
 Uploads are untrusted: entry count, per-file and total sizes are capped while unpacking (declared

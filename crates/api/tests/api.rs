@@ -266,6 +266,7 @@ async fn api() {
     cross_site_requests_are_refused(&env(&pg, "csrf").await).await;
     docs_mcp_is_public(&env(&pg, "mcp").await).await;
     servers_and_licenses(&env(&pg, "servers").await).await;
+    probe_claims(&pg).await;
     assets_reach_only_their_servers(&env(&pg, "assets").await).await;
     support_and_admin(&env(&pg, "support").await).await;
     downloads(&env(&pg, "downloads").await).await;
@@ -626,8 +627,56 @@ async fn servers_and_licenses(env: &Env) {
         .await;
     assert_eq!(r.code(), "lease_lost");
 
-    // Listed publicly, at the address the request came from.
+    // Online, but the portal could not reach it: not listed, and its owner sees why. (The tests'
+    // game servers are at documentation addresses, which the portal never connects to.)
     let mut anyone = Client::new(env, "10.0.3.9");
+    let mine = probed(&mut owner, &server_id).await;
+    assert_eq!(
+        (
+            mine["online"].as_bool(),
+            mine["reachable"].as_bool(),
+            mine["probe_error"].as_str(),
+            mine["reachable_at"].as_str()
+        ),
+        (Some(true), Some(false), Some("private address"), None)
+    );
+    assert_eq!(anyone.get("/api/v1/public/servers").await.body["total"], 0);
+    assert_eq!(anyone.get("/api/v1/public/stats").await.body["servers"], 0);
+    assert_eq!(
+        anyone
+            .get(&format!("/api/v1/public/servers/{server_id}"))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    let page = anyone
+        .get(&format!("/api/v1/public/servers/{server_id}/page"))
+        .await;
+    assert_eq!(
+        (page.body["online"].as_bool(), page.body["address"].as_str()),
+        (Some(false), None),
+        "its page shows it offline"
+    );
+    // Reached more than three minutes ago: still not listed.
+    reached(env, &server_id, 200).await;
+    assert_eq!(anyone.get("/api/v1/public/servers").await.body["total"], 0);
+    assert_eq!(
+        owner
+            .get(&format!("/api/v1/servers/{server_id}"))
+            .await
+            .body["reachable"],
+        false
+    );
+    reached(env, &server_id, 0).await;
+    let mine = owner.get(&format!("/api/v1/servers/{server_id}")).await;
+    assert_eq!(mine.body["reachable"], true);
+    assert!(mine.body["reachable_at"].is_string());
+    let page = anyone
+        .get(&format!("/api/v1/public/servers/{server_id}/page"))
+        .await;
+    assert_eq!(page.body["online"], true);
+
+    // Listed publicly, at the address the request came from.
     let list = anyone.get("/api/v1/public/servers").await;
     assert_eq!(list.body["total"], 1);
     let entry = &list.body["servers"][0];
@@ -723,6 +772,136 @@ async fn servers_and_licenses(env: &Env) {
         )
         .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+/// The probe's claims and results, on a database no API instance runs against (so no probe loop
+/// claims anything meanwhile).
+async fn probe_claims(pg: &PostgreSQL) {
+    use romevi_portal_api::probe::{claim, record};
+    use uuid::Uuid;
+    pg.create_database("claims").await.unwrap();
+    let db = sqlx::PgPool::connect(&pg.settings().url("claims"))
+        .await
+        .unwrap();
+    romevi_portal_api::MIGRATOR.run(&db).await.unwrap();
+    let owner = Uuid::new_v4();
+    sqlx::query("INSERT INTO users (id, username, nickname) VALUES ($1, 'claimer', 'Claimer')")
+        .bind(owner)
+        .execute(&db)
+        .await
+        .unwrap();
+    // (probed so many seconds ago, or never; expires in so many seconds)
+    let leases: [(Option<f64>, f64); 5] = [
+        (None, 60.0),
+        (None, 60.0),
+        (Some(120.0), 60.0),
+        (Some(10.0), 60.0),
+        (None, -1.0),
+    ];
+    let mut ids = Vec::new();
+    for (i, (probed, expires)) in leases.iter().enumerate() {
+        let id = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO servers (id, owner_id, name, license_hash, license_prefix) \
+             VALUES ($1, $2, $3, sha256(convert_to($3, 'UTF8')), 'romevi_sk_x')",
+        )
+        .bind(id)
+        .bind(owner)
+        .bind(format!("Server {i}"))
+        .execute(&db)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO server_leases (server_id, instance_id, address, port, hostname, game_mode, version, \
+                 expires_at, probed_at) \
+             VALUES ($1, $1, $2::inet, 46060, '', '', '', now() + make_interval(secs => $3), \
+                 now() - make_interval(secs => $4))",
+        )
+        .bind(id)
+        .bind(format!("198.51.100.{i}"))
+        .bind(expires)
+        .bind(probed)
+        .execute(&db)
+        .await
+        .unwrap();
+        ids.push(id);
+    }
+
+    // Two instances claiming at once share the leases due (never probed, or not for 50 seconds,
+    // and live); none is claimed twice.
+    let (a, b) = tokio::join!(claim(&db, 2), claim(&db, 2));
+    let mut claimed: Vec<Uuid> = a
+        .unwrap()
+        .into_iter()
+        .chain(b.unwrap())
+        .map(|d| d.0)
+        .collect();
+    claimed.sort();
+    let mut due = vec![ids[0], ids[1], ids[2]];
+    due.sort();
+    assert_eq!(claimed, due);
+    assert!(
+        claim(&db, 32).await.unwrap().is_empty(),
+        "claimed for 50 seconds"
+    );
+    sqlx::query(
+        "UPDATE server_leases SET probed_at = now() - interval '51 seconds' WHERE server_id = $1",
+    )
+    .bind(ids[3])
+    .execute(&db)
+    .await
+    .unwrap();
+    let again = claim(&db, 32).await.unwrap();
+    assert_eq!(again, vec![(ids[3], "198.51.100.3".to_owned(), 46060)]);
+
+    // A result is stored only on the lease probed (same address and port); success sets
+    // reachable_at, failure keeps it and says why.
+    let reachable_at = |id: Uuid| {
+        let db = db.clone();
+        async move {
+            sqlx::query_as::<_, (Option<time::OffsetDateTime>, Option<String>)>(
+                "SELECT reachable_at, probe_error FROM server_leases WHERE server_id = $1",
+            )
+            .bind(id)
+            .fetch_one(&db)
+            .await
+            .unwrap()
+        }
+    };
+    assert!(
+        !record(&db, ids[0], "198.51.100.0", 46061, Ok(()))
+            .await
+            .unwrap()
+    );
+    assert!(
+        !record(&db, ids[0], "198.51.100.9", 46060, Ok(()))
+            .await
+            .unwrap()
+    );
+    assert_eq!(reachable_at(ids[0]).await, (None, None));
+    assert!(
+        record(&db, ids[0], "198.51.100.0", 46060, Ok(()))
+            .await
+            .unwrap(),
+        "listed now"
+    );
+    let (first, error) = reachable_at(ids[0]).await;
+    assert!(first.is_some() && error.is_none());
+    assert!(
+        !record(&db, ids[0], "198.51.100.0", 46060, Ok(()))
+            .await
+            .unwrap(),
+        "already listed"
+    );
+    assert!(
+        !record(&db, ids[0], "198.51.100.0", 46060, Err("timed out"))
+            .await
+            .unwrap()
+    );
+    let (after, error) = reachable_at(ids[0]).await;
+    assert!(after.is_some() && after >= first);
+    assert_eq!(error.as_deref(), Some("timed out"));
+    db.close().await;
 }
 
 fn zip_of(files: &[(&str, &str)]) -> Vec<u8> {
@@ -2088,6 +2267,36 @@ async fn put_picture(owner: &mut Client<'_>, server_id: &str, kind: &str, file: 
     owner.send(request).await
 }
 
+/// Waits for the probe a new session starts, and answers the owner's view of the server.
+async fn probed(owner: &mut Client<'_>, server_id: &str) -> Value {
+    for _ in 0..100 {
+        let mine = owner
+            .get(&format!("/api/v1/servers/{server_id}"))
+            .await
+            .body;
+        if !mine["probe_error"].is_null() || mine["reachable"] == true {
+            return mine;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("the server was never probed");
+}
+
+/// What a successful probe `seconds` ago stores. The portal never connects to the tests' game
+/// servers (documentation addresses), so the tests stand in for the probe.
+async fn reached(env: &Env, server_id: &str, seconds: i64) {
+    sqlx::query(
+        "UPDATE server_leases SET reachable_at = now() - make_interval(secs => $2), probe_error = NULL \
+         WHERE server_id = $1::uuid",
+    )
+    .bind(server_id)
+    .bind(seconds as f64)
+    .execute(&env.state.db)
+    .await
+    .unwrap();
+    env.state.server_list.invalidate().await;
+}
+
 /// A server with a license, started by its game server; answers (game client, instance, server id).
 async fn running_server<'a>(
     env: &'a Env,
@@ -2107,11 +2316,13 @@ async fn running_server<'a>(
         .post("/api/v1/game/session", json!({ "instance_id": instance, "port": 46060, "hostname": "Leonida Free Roam", "max_players": 8 }))
         .await;
     assert_eq!(s.status, StatusCode::OK, "{}", s.body);
-    (
-        game,
-        instance,
-        r.body["server"]["id"].as_str().unwrap().to_owned(),
-    )
+    let server_id = r.body["server"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        probed(owner, &server_id).await["probe_error"],
+        "private address"
+    );
+    reached(env, &server_id, 0).await;
+    (game, instance, server_id)
 }
 
 async fn server_pages(env: &Env) {

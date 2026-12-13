@@ -166,15 +166,17 @@ async fn profile(
 
     let about = show(&row.show_about).then(|| row.about.clone());
     let servers = if show(&row.show_servers) {
-        let mut list = sqlx::query_as::<_, ServerCard>(
-            "SELECT s.id, s.name, s.description, s.region, coalesce(l.expires_at > now(), false) AS online, \
-             CASE WHEN l.expires_at > now() THEN l.players END AS players, \
-             CASE WHEN l.expires_at > now() THEN l.max_players END AS max_players, \
+        // Online as in the public list: reachable by players.
+        let mut list = sqlx::query_as::<_, ServerCard>(&format!(
+            "SELECT s.id, s.name, s.description, s.region, coalesce({LISTED}, false) AS online, \
+             CASE WHEN {LISTED} THEN l.players END AS players, \
+             CASE WHEN {LISTED} THEN l.max_players END AS max_players, \
              s.pictures -> 'icon' ->> 'tag' AS icon \
              FROM servers s LEFT JOIN server_leases l ON l.server_id = s.id \
              WHERE s.owner_id = $1 AND s.listed \
-             ORDER BY coalesce(l.expires_at > now(), false) DESC, s.upvotes DESC, s.created_at LIMIT 50",
-        )
+             ORDER BY coalesce({LISTED}, false) DESC, s.upvotes DESC, s.created_at LIMIT 50",
+            LISTED = crate::probe::LISTED
+        ))
         .bind(row.id)
         .fetch_all(&state.db)
         .await?;

@@ -24,6 +24,8 @@ pub struct Inner {
     pub storage: Storage,
     pub mailer: Mailer,
     pub server_list: ListCache,
+    /// Slots for reachability probes (`crate::probe`), shared by the loop and new sessions.
+    pub probes: tokio::sync::Semaphore,
     /// The benchmark aggregate as served.
     pub bench: crate::routes::bench::Cache,
     /// Signs server join tickets.
@@ -99,12 +101,14 @@ impl AppState {
             limits: Limits::new(),
             mailer,
             server_list: ListCache::default(),
+            probes: tokio::sync::Semaphore::new(crate::probe::IN_FLIGHT),
             bench: Default::default(),
             config,
             db: db.clone(),
         });
         tokio::spawn(crate::names::follow(names, db));
         tokio::spawn(crate::jobs::run(state.clone()));
+        tokio::spawn(crate::probe::run(state.clone()));
         Ok(state)
     }
 }

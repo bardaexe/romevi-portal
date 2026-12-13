@@ -17,6 +17,7 @@ pub mod mcp;
 pub mod names;
 pub mod package;
 pub mod picture;
+pub mod probe;
 pub mod routes;
 pub mod server_page;
 pub mod session;

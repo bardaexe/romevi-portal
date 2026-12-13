@@ -66,5 +66,6 @@ set portal_url "https://portal.romevi.net"
 ```
 
 The server starts a lease, renews it every 30 seconds and releases it on shutdown. A key runs one
-server at a time. While the lease lives, the server is in the public list (if listed) and can
-fetch the assets assigned to it. See [docs/api.md](docs/api.md#game-servers).
+server at a time. While the lease lives, the server can fetch the assets assigned to it, and it
+is in the public list if it is listed and the portal can reach it from the internet (it checks
+the server's TCP port about once a minute; the owner's page says why when it cannot). See [docs/api.md](docs/api.md#game-servers).

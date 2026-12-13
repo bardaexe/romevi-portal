@@ -79,12 +79,24 @@ pub struct Server {
     pub started_at: Option<OffsetDateTime>,
     #[serde(with = "time::serde::rfc3339::option")]
     pub heartbeat_at: Option<OffsetDateTime>,
+    /// Online and reached by the portal from the internet in the last three minutes: in the
+    /// public list (if listed). False while offline.
+    pub reachable: bool,
+    /// The portal's last successful probe of the running server (null while offline).
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub reachable_at: Option<OffsetDateTime>,
+    /// Why the last probe failed (`timed out`, `refused`, `not a ROME VI server`, `private
+    /// address`, ...), or null.
+    pub probe_error: Option<String>,
 }
 
 const SELECT: &str = "SELECT s.id, s.name, s.description, s.tags, s.region, s.details, \
     s.pictures -> 'icon' ->> 'tag' AS icon, s.pictures -> 'banner' ->> 'tag' AS banner, s.listed, s.license_prefix, s.license_rotated_at, \
     s.upvotes, s.created_at, coalesce(l.expires_at > now(), false) AS online, host(l.address) AS address, l.port, \
-    l.players, l.max_players, l.hostname, l.game_mode, l.version, l.started_at, l.heartbeat_at \
+    l.players, l.max_players, l.hostname, l.game_mode, l.version, l.started_at, l.heartbeat_at, \
+    coalesce(l.expires_at > now() AND l.reachable_at > now() - interval '3 minutes', false) AS reachable, \
+    CASE WHEN l.expires_at > now() THEN l.reachable_at END AS reachable_at, \
+    CASE WHEN l.expires_at > now() THEN l.probe_error END AS probe_error \
     FROM servers s LEFT JOIN server_leases l ON l.server_id = s.id";
 
 impl Server {
