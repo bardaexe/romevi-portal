@@ -32,6 +32,8 @@ section: Help
 - **Out of memory, on a 16 GB PC.** **Memory saver**, in the same place, gives idle memory back to
   the system sooner. "Very light" also caps textures, for 8 GB graphics cards. **Lower stream
   budget** helps a graphics card whose memory fills up.
+- **The game closes with exit code 69.** It was not on the server: it could not join, or it lost
+  the server or the launcher. The launcher says why; see [Joining fails](#joining-fails).
 - **The game closes at once with exit code 70.** ROME VI's own memory for game calls ran out.
   That is a bug in ROME VI: send a problem report.
 - **Only on one server.** A server can run anything its resources ask of your game. Try another
@@ -67,7 +69,8 @@ Things that differ under Proton or Wine:
 - **The game's ROME VI log**: `framework.log`, in the build's folder under
   `framework\home\`. Open the build's folder with ⋮ › **Show in folder**.
 
-Server staff may ask for `framework.log` when a server's page or script misbehaves in your game.
+Server staff may ask for `framework.log` when a server's page or in-game function misbehaves in
+your game.
 
 ## Send a problem report
 

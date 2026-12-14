@@ -26,11 +26,12 @@ The folder then holds:
 | --- | --- |
 | `romevi-server.exe` (Windows) or `romevi-server` (Linux) | The server program |
 | `server.cfg.example`, `permissions.cfg.example` | Starter configuration |
-| `README.md` | The full hosting reference |
-| `docs/PORTING.md` | How to port a FiveM resource |
 | `natives/` | The list of the game's natives |
-| `tools/convert-fivem.py` | Writes a `manifest.lua` from a FiveM `fxmanifest.lua` |
 | `resources/[examples]/` | Example resources, not started unless you ask for them |
+
+The package also holds a few notes for offline reading. These pages say everything you need:
+[server.cfg](server-cfg.md), [Resources](resources.md), [Permissions](permissions.md) and
+[The console](console.md).
 
 On Linux, make the program executable:
 
@@ -53,19 +54,21 @@ the examples. It never overwrites files that are already there.
 ./romevi-server init --directory .
 ```
 
-You now have this `server.cfg`:
+You now have a `server.cfg` with every setting in it, at its default, grouped by topic and
+explained in a comment above each line. The lines that matter first:
 
 ```cfg
 sv_hostname "My ROME VI server"
+set license_key ""
 
 endpoint_add_tcp "127.0.0.1:46060"
 endpoint_add_udp "127.0.0.1:46060"
 
 sv_maxclients 8
-exec permissions.cfg
-set voice_radius 30
-set license_key ""
 ```
+
+The rest (voice, population, shared streets, resource limits, telemetry, logging) works as it
+is. [server.cfg explained](server-cfg.md) goes through every line.
 
 ## 3. Get a license key
 
@@ -145,6 +148,20 @@ it every 30 seconds with its player count. While it holds the lease, the server 
 The list shows your server at the public address it connects to the portal from, on its
 TCP port. If you host at home behind a router, that is your router's public address, so the
 port forwarding from step 4 must be in place.
+
+The portal also checks that players can reach it: right after the server starts, and about
+once a minute after, it connects to your server's public address on its TCP port and asks for
+its public facts. Only a server that answers is in the launcher's **Server list** and on the
+portal's public list; it leaves the list about three minutes after the portal last reached it.
+If it cannot reach your server, your server's page under **Servers** says **Not reachable** and
+why (`timed out`, `refused`, `private address`, ...). Fix the ports (step 4), and the server is
+listed within a minute.
+
+To play on a server on your own PC without opening ports, the launcher's **Server list** shows
+it under **On this PC** (port 46060) while it runs; Join connects to `127.0.0.1`. Once the
+server holds its lease it tells the launcher its portal id, so if it is listed on the portal,
+**On this PC** shows its logo, name, description and tags from the portal and opens its page,
+and your online saves are the same as when you join it from the list.
 
 **What players see is set on the portal, not in server.cfg.** Open your server on the portal
 to set its name in the list, description, tags, country, extra details (such as a Discord

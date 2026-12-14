@@ -8,9 +8,9 @@ section: Configuration
 
 # server.cfg, command by command
 
-`server.cfg` is the only place a ROME VI server is configured. One command per line, as on
-FiveM. There are no environment variables, no other settings files and no command-line
-options: if a server does something, a line in `server.cfg` (or a file it `exec`s) says so.
+`server.cfg` is the only place a ROME VI server is configured, one command per line. There
+are no environment variables, no other settings files and no command-line options: if a
+server does something, a line in `server.cfg` (or a file it `exec`s) says so.
 
 The console takes the same commands while the server runs. Some take effect at once; a few
 are read only at start, and the table for each topic says which.
@@ -66,7 +66,7 @@ The license key is never printed in the log. Any variable whose name contains `k
 | --- | --- | --- |
 | [`endpoint_add_tcp "ip:port"`](ref:command/endpoint_add_tcp) | Where the server listens for TCP. One only | restart |
 | [`endpoint_add_udp "ip:port"`](ref:command/endpoint_add_udp) | Where it listens for UDP (movement and the shared world). One only; optional | restart |
-| [`set directory_endpoint "ip:port"`](ref:setting/directory_endpoint) | A separate server directory to advertise to, besides the portal | restart |
+| [`set directory_endpoint "ip:port"`](ref:setting/directory_endpoint) | A server list to advertise to, besides the portal's | restart |
 
 ```cfg
 endpoint_add_tcp "0.0.0.0:46060"
@@ -174,6 +174,7 @@ set hit_rewind_ms 250
 | --- | --- | --- | --- |
 | [`set vehicle_abandon_seconds n`](ref:setting/vehicle_abandon_seconds) | How long a vehicle nobody is near stays, 0 (for ever) to 604800 s | 600 | live |
 | [`set ped_dead_remove_seconds n`](ref:setting/ped_dead_remove_seconds) | How long a dead ped or a street wreck stays, 0 (for ever) to 604800 s | 60 | live |
+| [`set routing_bucket_idle_seconds n`](ref:setting/routing_bucket_idle_seconds) | How long a routing bucket nobody is in stays open, 0 (until a resource closes it) to 604800 s | 300 | live |
 | [`set resource_entity_limit n`](ref:setting/resource_entity_limit) | Vehicles, peds and objects one resource may have at once, 0 to 4096 | 1024 | live |
 | [`set resource_ped_limit n`](ref:setting/resource_ped_limit) | Peds one resource may have at once, 0 to 4096 | 128 | live |
 
@@ -185,6 +186,13 @@ set resource_entity_limit 512
 A vehicle is abandoned when nobody sits in it and no player is within 300 m. The server holds
 at most 4096 entities in all, and keeps no vehicle across a restart: saving cars is a
 resource's job.
+
+Resources can put players and entities in **routing buckets**: worlds side by side, each with
+its own players, vehicles, streets, time and weather (see the developer guide's
+[Routing buckets](../developers/routing-buckets.md)). Bucket 0, where everyone starts, never
+closes. Another bucket that no player has been in for `routing_bucket_idle_seconds` closes, and
+its vehicles, peds and objects leave the world; with `0`, a bucket stays until a resource
+deletes it.
 
 ## Telemetry
 
@@ -224,7 +232,7 @@ resource` puts it back. The topics are `server`, `portal`, `player`, `admin`, `r
 
 | Command | What it does | Console |
 | --- | --- | --- |
-| [`ensure name`](ref:command/ensure) | Start a resource, or a whole `[category]` | live |
+| [`ensure name`](ref:command/ensure) | Start a resource, or a whole `[category]`; one that runs restarts | live |
 | [`start name`](ref:command/start) | The same at start; on the console it refuses a resource that already runs | live |
 | [`exec file.cfg`](ref:command/exec) | Run another file in server.cfg's folder, line by line | live |
 | [`add_ace`](ref:command/add_ace), [`remove_ace`](ref:command/remove_ace), [`add_principal`](ref:command/add_principal), [`remove_principal`](ref:command/remove_principal) | Permissions | live, until the server stops |
@@ -235,7 +243,7 @@ resources. See [Resources](resources.md) and [Permissions](permissions.md).
 ## Variables for your resources
 
 Any other `set` line is a **variable** your resources read with
-[`GetConvar`](ref:function/GetConvar) and [`GetConvarInt`](ref:function/GetConvarInt):
+[`Server.GetSetting`](ref:function/Server.GetSetting):
 
 ```cfg
 set chat_max_length 200
@@ -243,8 +251,9 @@ set shop_currency "dollars"
 ```
 
 A name is up to 64 letters, digits, `_`, `-`, `.` or `:`; a value up to 1024 characters on
-one line; at most 256 variables. Values are never written to the log. The settings above
-(such as `population_crowd`) can be read the same way.
+one line; at most 256 variables. Values are never written to the log. The shared world's
+settings above (such as `population_crowd`) can be read the same way. Which variables a
+resource reads is up to its author.
 
 ## Lines that are gone
 

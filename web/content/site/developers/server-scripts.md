@@ -1,223 +1,217 @@
 ---
 title: Server scripts
-description: The Lua environment a server script runs in: threads, timers, players, storage, exports, variables and limits.
+description: How a resource's scripts run on the server: load order, require, the sandbox and its limits, print and settings.
 audience: developers
-order: 4
+order: 5
 section: Scripting
 ---
 
 # Server scripts
 
-A server script is a Lua 5.4 file named in the manifest's `server_scripts`. Each resource
-gets its own Lua state: two resources never see each other's variables. This page covers
-what a script has to work with.
+A server script is a Lua 5.4 file that the manifest's [`scripts`](ref:manifest/scripts) lists.
+Every resource has its own Lua state: two resources never see each other's variables. This page
+says how the scripts run and what they have to work with.
 
-## Shape of a script
+## How a resource starts
 
-The top of a script runs once, when the resource starts. That is where you register event
-handlers, commands, page callbacks and in-game functions, and start threads:
+When a resource starts, its scripts run one after the other, in the order `scripts` lists them.
+The top of each script runs once. That is where a script registers its hooks, commands, page
+callbacks and in-game functions, and starts timers and threads:
 
 ```lua
-local Config = { greeting = 'Welcome' }
+local greeting = 'Welcome'
 
 local function greet(player)
-    print(('%s, %s'):format(Config.greeting, GetPlayerName(player)))
+    print(greeting, player.Name)
 end
 
-AddEventHandler('romevi:playerSpawned', function()
-    greet(source)
+Player.OnSpawned(greet)
+```
+
+Keep variables and helpers `local`. A global is seen by every script of the same resource, and
+by nothing else.
+
+A script's top level may wait ([`Thread.Wait`](ref:function/Thread.Wait),
+[`promise:Await()`](ref:method/Promise:Await)). It goes on from the next server tick, and the
+resource's next script starts at once, without waiting for it.
+
+A resource that starts while players are on the server sees them from its first line.
+[`Player.OnJoining`](ref:hook/Player.OnJoining) is for players who arrive later, so a script that
+wants those already here loops over [`Player.All()`](ref:function/Player.All):
+
+```lua
+for _, player in ipairs(Player.All()) do
+    print('Already here:', player.Name)
+end
+```
+
+If a script fails while the resource starts, the resource does not start, and the console names
+the file and the line:
+
+```text
+server.lua line 3: attempt to index a nil value (local 'player')
+```
+
+## Several files and require
+
+[`require`](ref:global/require) runs another of the resource's scripts and gives what it returns.
+`require('lib.util')` runs `lib/util.lua`; `require('lib/util.lua')` names the same file. Only
+the scripts `scripts` lists can be required. Each runs once: the first time it is required, or
+in its turn in `scripts` if nothing required it before. Later calls give what it returned without
+running it again. A script that returns nothing gives `true`.
+
+A resource of three files:
+
+```lua
+scripts { 'config.lua', 'server.lua' }
+```
+
+`config.lua`:
+
+```lua
+return {
+    greeting = 'Welcome',
+    spawn = Vector3(-990.0, -2700.0, 20.0),
+}
+```
+
+`server.lua`:
+
+```lua
+local config = require('config')
+
+Player.OnJoining(function(player)
+    print(config.greeting, player.Name)
+    player:Spawn(config.spawn)
 end)
 ```
 
-Keep helpers `local`. A global is visible to every script of the same resource, and to
-nothing else.
+Here `server.lua` requires `config.lua`, which already ran in its turn, so `require` gives what
+it returned and does not run it again. Had `server.lua` come first, its `require` would have run
+`config.lua` then, and `config.lua` would not run again in its turn. Either way, every listed
+script runs once, so its hooks and commands are registered once.
 
-## Threads and timers
+## The sandbox
 
-| Function | What it does |
-| --- | --- |
-| [`CreateThread(fn)`](ref:function/CreateThread) | Runs `fn` as a thread, from the next tick. Also `Citizen.CreateThread` |
-| [`Wait(ms)`](ref:function/Wait) | Inside a thread: pauses it. `Wait(0)` is the next tick |
-| [`SetTimeout(ms, fn)`](ref:function/SetTimeout) | Runs `fn` once, `ms` milliseconds from now |
-| [`GetGameTimer()`](ref:function/GetGameTimer) | Milliseconds since the server started |
+Every resource runs in a sandbox.
+
+**Lua's library.** A script has Lua's base functions (`print`, `pairs`, `ipairs`, `tostring`,
+`tonumber`, `type`, `pcall`, `error`, `select`, `setmetatable` and the others), and `table`,
+`string`, `math`, `utf8` and `coroutine`. From `os` it has only `time`, `clock`, `date` and
+`difftime`. There is no `io`, `debug`, `package`, `load`, `loadfile`, `dofile`,
+`collectgarbage` or `string.dump`. A bare `coroutine.yield` at a script's top level is an error:
+wait with `Thread.Wait`.
+
+**Files.** A script reads only its own resource's files, and only those the manifest lists in
+`files`, with [`Resource.LoadFile`](ref:function/Resource.LoadFile). It gives the text, or nil
+for any other path. There is no way to write a file: keep what must last in
+[Storage](storage.md).
 
 ```lua
--- Every 30 seconds, tell the console how many are on.
-CreateThread(function()
-    while true do
-        Wait(30000)
-        print(('%d players online'):format(#GetPlayers()))
-    end
-end)
+local text = Resource.LoadFile('data/items.json')
+local items = text and Json.Decode(text) or {}
+print('Items:', #items)
 ```
 
-Only a thread can wait. `Wait` at a script's top level fails with
-`a script called Wait outside CreateThread; only threads can wait`; in an event handler with
-`event handlers must schedule Wait in CreateThread`; in a page callback with
-`NUI callbacks must schedule Wait in CreateThread (and may answer from there)`. Start a
-thread inside the handler and wait there.
+**Network.** The only way out is [`Http`](ref:class/Http): requests from the server to the web.
+See [HTTP](http.md).
 
-`Wait` takes whole milliseconds. `Wait(1.5 * 1000)` is a float in Lua 5.4 and is refused with
-`Wait requires nonnegative integer milliseconds`; write `Wait(1500)`, or
-`Wait(math.floor(x))` for a computed delay.
+**Memory.** A resource has 16 MiB. Past it, the code that asked for more fails with:
 
-## Limits
+```text
+it used more than 16 MiB of memory; keep less in Lua tables
+```
 
-The server runs every resource in a sandbox. These hold for each resource:
+**Instructions.** A thread may run 100,000 Lua instructions between two waits: the top level, a
+handler, a command, a timer's call or a thread. A loop that never waits is stopped with:
 
-- **16 MiB of memory.** Past it: `it used more than 16 MiB of memory; keep less in Lua tables`.
-- **100,000 Lua instructions per run** of the top level, a handler or a thread between two
-  `Wait`s. Past it the run is stopped with
-  `a script ran too long without returning (100,000 Lua instructions); move long work into CreateThread and Wait between steps`.
-  Split long work into a thread that waits between steps.
-- **The standard library** has `table`, `string`, `math`, `utf8` and `coroutine`, and from
-  `os` only `time`, `clock`, `date` and `difftime`. There is no `io`, `debug`, `package`,
-  `require`, `load`, `loadfile`, `dofile`, `collectgarbage` or `string.dump`. A script reads
-  files only through `LoadResourceFile` and has no network access.
-- **`print`** writes one line to the console, at most 2048 characters.
+```text
+a script ran too long without returning (100,000 Lua instructions); move long work into Thread.Create and Thread.Wait between steps
+```
 
-## Players
-
-A player is a number: their server id, the same `source` events give you.
-
-| Function | What it gives |
-| --- | --- |
-| [`GetPlayers()`](ref:function/GetPlayers) | Every player's id |
-| [`GetPlayerName(player)`](ref:function/GetPlayerName) | Their name |
-| [`GetPlayerIdentifiers(player)`](ref:function/GetPlayerIdentifiers) | `romevi:<profile>` and `account:<portal account id>` |
-| [`GetEntityCoords(player)`](ref:function/GetEntityCoords) | Where they are, as a `vector3`; the server tracks it, no native needed |
-| [`IsPlayerDead(player)`](ref:function/IsPlayerDead) | Whether they are dead |
-| [`GetPlayerHealth(player)`](ref:function/GetPlayerHealth) | The health the server keeps for them |
-| [`IsPlayerAdmin(player)`](ref:function/IsPlayerAdmin) | Whether they are in `group.admin` |
-| [`GetPlayerPed(player)`](ref:function/GetPlayerPed) | The player's id again: on the server a player's ped is the player |
-| [`DropPlayer(player, reason)`](ref:function/DropPlayer) | Removes them from the server |
-
-The account id is the stable way to recognise a player across visits: use it as the key in
-your saved data.
+Split long work into steps and wait between them:
 
 ```lua
-local function accountOf(player)
-    for _, id in ipairs(GetPlayerIdentifiers(player)) do
-        if id:sub(1, 8) == 'account:' then
-            return id:sub(9)
+Command.Register('count', function()
+    local total = 0
+    for i = 1, 1000000 do
+        total = total + i
+        if i % 5000 == 0 then
+            Thread.Wait(0)
         end
     end
-end
-```
-
-## Saving data
-
-Resources save into `db/framework.sqlite`, an SQLite database. There are two ways.
-
-**Key-value pairs**, one table per resource:
-
-```lua
-SetResourceKvp('motd', 'Double money this weekend')
-local motd = GetResourceKvp('motd')   -- nil if never set
-```
-
-[`SetResourceKvp`](ref:function/SetResourceKvp) and [`GetResourceKvp`](ref:function/GetResourceKvp)
-take and give strings. Store tables with `json.encode` and `json.decode`. The int, float and
-delete variants of FiveM's KVP family are not there.
-
-**SQL**, with oxmysql's names built in:
-
-```lua
-MySQL.query.await([[
-    CREATE TABLE IF NOT EXISTS shop_balances (
-        account TEXT PRIMARY KEY,
-        balance INTEGER NOT NULL DEFAULT 0
-    )
-]])
-
-local function balanceOf(account)
-    return MySQL.scalar.await('SELECT balance FROM shop_balances WHERE account = ?', { account }) or 0
-end
-
-local function addMoney(account, amount)
-    MySQL.update.await([[
-        INSERT INTO shop_balances (account, balance) VALUES (?, ?)
-        ON CONFLICT(account) DO UPDATE SET balance = balance + excluded.balance
-    ]], { account, amount })
-end
-```
-
-| Function | Gives |
-| --- | --- |
-| [`MySQL.query`](ref:function/MySQL.query) | The rows, as a list of tables |
-| [`MySQL.scalar`](ref:function/MySQL.scalar) | The first column of the first row |
-| [`MySQL.insert`](ref:function/MySQL.insert) | The new row's id |
-| [`MySQL.update`](ref:function/MySQL.update) | How many rows changed |
-| [`MySQL.transaction`](ref:function/MySQL.transaction) | `true` once every statement ran: `{ { query = '...', values = { ... } }, ... }` |
-
-Each also has `.await`, and takes an optional callback after the parameters, as oxmysql
-does. Either way the call finishes before it returns. Things to know:
-
-- It is **SQLite**, not MySQL. `AUTO_INCREMENT`, `ON DUPLICATE KEY UPDATE`, `NOW()` and
-  MySQL-only types need rewriting (`INTEGER PRIMARY KEY`, `ON CONFLICT ... DO UPDATE`,
-  `CURRENT_TIMESTAMP`).
-- Parameters are positional `?` with a list of values.
-- Limits: a statement up to 64 KiB, 100 ms per query, 4096 rows per result, 64 statements per
-  transaction. Blobs are not supported. `ATTACH`, `PRAGMA` and extensions are refused.
-- Every resource shares the one database file, so prefix your table names with your
-  resource's name.
-
-## Reading the resource's own files
-
-```lua
-local items = json.decode(LoadResourceFile(GetCurrentResourceName(), 'data/items.json'))
-```
-
-[`LoadResourceFile`](ref:function/LoadResourceFile) reads a file listed in the manifest's
-`files`, from this resource only. It gives `nil` for anything else. There is no way to write
-files.
-
-## Exports
-
-A resource offers functions to other resources with `exports`:
-
-```lua
--- In the resource `money`:
-exports('getBalance', function(player)
-    return balanceOf(accountOf(player))
+    print('Total:', total)
 end)
 ```
 
+**Threads and handlers.** A resource has at most 128 threads (threads it created, timers, and
+handlers that are waiting) and 256 handlers of hooks, events and page callbacks.
+[Threads and timers](threads-and-timers.md) has the rest.
+
+## print
+
+[`print`](ref:global/print) writes one line to the server's console, after the resource's name.
+The values are joined with spaces, each written as `tostring` writes it: API objects and vectors
+as they read (`Player 3 (Ana)`, `Vector3(1.0, 2.0, 3.0)`), and text, numbers, booleans and `nil`
+as they are. A table of your own is `<table>` (unless it has `__tostring`), a function
+`<function>`: use [`Json.Encode`](ref:function/Json.Encode) to see what a table holds. A line is
+cut at 2048 bytes.
+
 ```lua
--- In another resource, which lists `dependency 'money'`:
-local balance = exports.money:getBalance(player)
+Player.OnSpawned(function(player)
+    print(player, 'spawned at', player:GetPosition())
+end)
 ```
 
-`exports['money']:getBalance(player)` works too. The manifest's `exports { }` lists of FiveM
-are not read: register each export from the script.
+On the console:
 
-## Server variables
+```text
+12:01:15  script    welcome · Player 3 (Kai) spawned at Vector3(-990.0, -2700.0, 20.0)
+```
 
-[`GetConvar(name, default)`](ref:function/GetConvar) and
-[`GetConvarInt(name, default)`](ref:function/GetConvarInt) read the `set name "value"` lines of
-`server.cfg` and the console:
+In an [in-game function](in-game-functions.md), `print` goes to the log of the player's game,
+not to the server.
+
+## Settings
+
+[`Server.GetSetting(name, default)`](ref:function/Server.GetSetting) reads a variable that
+`server.cfg` or the console sets with [`set`](ref:command/set):
 
 ```cfg
-set shops_tax 0.08
+set welcome_greeting "Hello"
+set welcome_bonus 50
 ```
 
 ```lua
-local TAX = tonumber(GetConvar('shops_tax', '0.05'))
+local greeting = Server.GetSetting('welcome_greeting', 'Welcome')
+local bonus = Server.GetSetting('welcome_bonus', 0)
+
+Player.OnSpawned(function(player)
+    print(greeting, player.Name, 'bonus:', bonus)
+end)
 ```
 
-Prefix your variables with the resource's name to keep clear of the server's own settings.
+The result has the default's type: a number default gives a number, a boolean default a boolean
+(`true`, `1`, `yes`, `on` and their opposites), a string or no default a string. When the
+variable is not set, or does not read as that type, the result is the default.
 
-## Other helpers
+It also reads the shared world's settings, as the server uses them: what `server.cfg` set, or
+the server's own default. [`sv_maxclients`](ref:command/sv_maxclients) gives the player slots
+now:
 
-| Name | What it does |
-| --- | --- |
-| `vector2`, `vector3`, `vector4` (and `vec2`, `vec3`, `vec4`, `vec`, `quat`, `norm`) | Vectors with `+ - * /`, `==`, `.x .y .z .w`, `.xy`, `.xyz`, and `#v` for the length: `#(a - b)` is a distance |
-| `json.encode`, `json.decode` | JSON |
-| [`GetHashKey(name)`](ref:function/GetHashKey) | The game's 32-bit hash of a name: weapons, relationship groups, controls |
-| [`GetModelKey(name)`](ref:function/GetModelKey) | The game's 64-bit key of a vehicle, ped or object model: what model natives and `GetEntityModel` use |
-| [`GetCurrentResourceName()`](ref:function/GetCurrentResourceName) | This resource's name |
+```lua
+Command.Register('slots', function()
+    print(Player.Count(), 'of', Server.GetSetting('sv_maxclients', 32), 'slots are taken')
+end)
+```
+
+Name your variables after the resource (`welcome_greeting`) to keep clear of the server's own
+settings and of other resources. A variable's name is up to 64 letters, digits, `_`, `-`, `.`
+and `:`, and its value one line of up to 1024 characters. A variable whose name contains `key`,
+`secret`, `token`, `password` or `connection_string` is never shown on the console.
 
 ## Next
 
-- [Events](events.md): what the server tells your script, and how resources talk.
-- [Commands](commands.md).
+- [Threads and timers](threads-and-timers.md): waiting, repeating and promises.
+- [Events](events.md) and [Commands](commands.md): what reaches your script.
+- [Storage](storage.md), [HTTP](http.md) and [Resources together](resources-together.md).

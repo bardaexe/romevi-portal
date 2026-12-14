@@ -41,7 +41,8 @@
         "title": "Getting started",
         "pages": [
           "developers/index.md",
-          "developers/first-resource.md"
+          "developers/first-resource.md",
+          "developers/api-overview.md"
         ]
       },
       {
@@ -49,27 +50,34 @@
         "pages": [
           "developers/manifest.md",
           "developers/server-scripts.md",
+          "developers/threads-and-timers.md",
           "developers/events.md",
-          "developers/commands.md"
+          "developers/commands.md",
+          "developers/permissions.md",
+          "developers/storage.md",
+          "developers/http.md",
+          "developers/resources-together.md"
         ]
       },
       {
         "title": "In players' games",
         "pages": [
           "developers/in-game-functions.md",
-          "developers/pages.md",
-          "developers/natives.md"
+          "developers/natives.md",
+          "developers/pages.md"
         ]
       },
       {
         "title": "The shared world",
         "pages": [
           "developers/players.md",
+          "developers/player-profiles.md",
           "developers/fights.md",
           "developers/vehicles.md",
           "developers/peds-and-objects.md",
           "developers/explosions-and-fire.md",
-          "developers/streets.md"
+          "developers/streets.md",
+          "developers/routing-buckets.md"
         ]
       },
       {
@@ -81,11 +89,11 @@
       {
         "title": "Going further",
         "pages": [
-          "developers/security.md",
-          "developers/telemetry.md",
+          "developers/example-game-mode.md",
           "developers/debugging.md",
+          "developers/security.md",
           "developers/discord-presence.md",
-          "developers/example-game-mode.md"
+          "developers/telemetry.md"
         ]
       }
     ]

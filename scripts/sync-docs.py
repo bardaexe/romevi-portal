@@ -86,8 +86,8 @@ def copy_reference(server):
     # A \r\n escape inside a string (not an escaped backslash before r) becomes \n.
     text = re.sub(r"(?<!\\)\\r\\n", r"\\n", text)
     data = json.loads(text)
-    if data.get("schema_version") != 1:
-        sys.exit(f"romevi-api.json has schema_version {data.get('schema_version')}; the portal reads version 1")
+    if data.get("schema_version") != 2:
+        sys.exit(f"romevi-api.json has schema_version {data.get('schema_version')}; the portal reads version 2")
     (CONTENT / "romevi-api.json").write_text(text, encoding="utf-8", newline="\n")
     return data["counts"]
 
