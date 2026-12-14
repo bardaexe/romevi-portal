@@ -31,6 +31,10 @@ hmac = "0.12"
 parquet = { version = "60", default-features = false, features = ["zstd"] }
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls", "hostname"] }
 object_store = { version = "0.12", features = ["aws"] }
+# The reachability probe of protocol 17 servers: QUIC, the server's key pinned (`probe::quic`).
+quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "ring"] }
+webpki = { package = "rustls-webpki", version = "0.103", default-features = false, features = ["std"] }
 # Email through an HTTPS API (Cloudflare Email Sending), where outgoing SMTP is blocked.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "json"] }
 rand = "0.8"
@@ -59,3 +63,5 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 [dev-dependencies]
 postgresql_embedded = { version = "0.18", features = ["tokio"] }
 http-body-util = "0.1"
+# The probe's tests: a QUIC server with an Ed25519 certificate.
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }

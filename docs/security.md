@@ -64,14 +64,35 @@ expire 90 seconds after the last heartbeat. Rotating a key ends the lease. The l
 the request's source address, never one the server names, so the list cannot be aimed at a
 third party.
 
-The portal lists a lease only after it reached the server there from the internet (`probe.rs`:
-TCP to the lease's address and port, `PUBLIC 1`, an answer starting `SERVER 1 `). That
+## Server keys
+
+A session protocol 17 server has its own Ed25519 key and reports its fingerprint (SHA-256 of its
+certificate's SubjectPublicKeyInfo) with `POST /game/session`, authenticated by its license key.
+The portal stores it on the lease (`transport_key`) and vouches for it: the holder of this
+license, at this address, uses this key. It hands the key to launchers with the server list and
+the join answer, and puts it in the join ticket (`key` claim, which the server checks against its
+own); launchers and games connect over QUIC with it pinned and refuse any other key, so nobody
+on the path between a player and a server can read or change their traffic or pose as the
+server. The trust root is the portal and its HTTPS: whoever steals a license key can report
+another key, but could already run that server. A new key replaces the old one with the next
+session, and the server is unlisted until the probe has reached it with the new key.
+
+## Reachability probe
+
+The portal lists a lease only after it reached the server there from the internet (`probe/`):
+protocol 17 servers over QUIC on UDP with the lease's server key pinned (the probe's verifier
+checks the key in constant time and the TLS 1.3 handshake signature; a server that shows another
+key, or a copied certificate without its private key, is `identity mismatch` and not listed),
+older servers over TCP; then `PUBLIC 1` and an answer starting `SERVER 1 `. The probe uses no
+0-RTT, no session resumption and no SNI. That
 connection goes only to the address the game server's own request came from, and never to a
 private, loopback, link-local, CGNAT, multicast, unspecified, documentation or other
 special-purpose address (IPv4 or IPv6, including IPv4 inside mapped, NAT64 and 6to4 IPv6
 addresses), so a game server cannot use it to reach the portal's own network. It is bounded: 5
 seconds to connect and 5 to answer, 4 KB read, 32 in flight per instance, each lease about once a
-minute plus once per new session (sessions are rate-limited per license).
+minute plus once per new session (sessions are rate-limited per license). `ROMEVI_KEYLOGFILE`
+in the API's environment writes the probe's TLS secrets to that file (NSS key log format, for
+Wireshark); it is off unless set, and logs a warning when on.
 
 ## Assets
 

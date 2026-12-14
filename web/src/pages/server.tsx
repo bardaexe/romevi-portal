@@ -16,7 +16,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { api } from '@/lib/api';
 import { ago, dateTime } from '@/lib/format';
 import { keys, useAssets, useServer } from '@/lib/queries';
-import { reach } from '@/lib/reachable';
+import { overUdp, reach } from '@/lib/reachable';
 import type { Server, WithLicense } from '@/lib/types';
 import { useTitle } from '@/lib/use-title';
 
@@ -28,6 +28,7 @@ function Reachability({ server }: { server: Server }) {
   }
   if (state !== 'unreachable') return null;
   const port = server.port ?? 46060;
+  const udp = overUdp(server.version);
   return (
     <div role="status" className="mt-5 flex gap-2.5 rounded-lg border border-warn/20 bg-warn/8 px-3 py-2.5 text-secondary leading-relaxed text-warn">
       <TriangleAlert className="mt-0.5 size-4 shrink-0" />
@@ -35,11 +36,24 @@ function Reachability({ server }: { server: Server }) {
         <p className="font-medium">
           Not reachable from the internet, so {server.listed ? 'it is not in the server list' : 'players cannot join it'}: {server.probe_error}.
         </p>
-        <p>
-          Open TCP and UDP port {port} in the server's firewall and in your router (port forwarding, if you host at home), and listen on{' '}
-          <code className="font-mono">0.0.0.0</code>: put <code className="font-mono break-all">endpoint_add_tcp "0.0.0.0:{port}"</code> in{' '}
-          <code className="font-mono">server.cfg</code>.
-        </p>
+        {server.probe_error === 'identity mismatch' ? (
+          <p>
+            Something answered on port {port} with another server key than the one your server reported. Make sure no other ROME VI server runs on that
+            address and port; if you just restarted the server, wait for the next check.
+          </p>
+        ) : udp ? (
+          <p>
+            Open UDP port {port} in the server's firewall, in your router (port forwarding, if you host at home) and in your hosting provider's firewall,
+            and listen on <code className="font-mono">0.0.0.0</code>: put <code className="font-mono break-all">endpoint_add_udp "0.0.0.0:{port}"</code> in{' '}
+            <code className="font-mono">server.cfg</code>. Some providers filter UDP unless you allow it.
+          </p>
+        ) : (
+          <p>
+            Open TCP and UDP port {port} in the server's firewall and in your router (port forwarding, if you host at home), and listen on{' '}
+            <code className="font-mono">0.0.0.0</code>: put <code className="font-mono break-all">endpoint_add_tcp "0.0.0.0:{port}"</code> in{' '}
+            <code className="font-mono">server.cfg</code>.
+          </p>
+        )}
         <p>A VPN on the server's PC usually blocks incoming players: turn it off, or forward the port through the VPN.</p>
         <p className="text-fg-3">The portal checks again about once a minute.</p>
       </div>
@@ -147,6 +161,16 @@ function ServerView({ server }: { server: Server }) {
                 <Stat label="Mode">{server.game_mode || '—'}</Stat>
                 <Stat label="Version">{server.version || '—'}</Stat>
               </dl>
+              {server.key && (
+                <div className="mt-5">
+                  <p className="text-caption text-fg-3">Server key</p>
+                  <p className="mt-1 font-mono text-secondary break-all text-fg-2">{server.key}</p>
+                  <p className="mt-1 text-caption text-fg-4">
+                    Players' games check that the server shows this key. Keep the server's <code className="font-mono">db</code> folder when you move or
+                    reinstall it, or it makes a new one.
+                  </p>
+                </div>
+              )}
               <Reachability server={server} />
             </CardBody>
           </Card>

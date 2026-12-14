@@ -55,6 +55,8 @@ pub struct Listing {
     pub max_players: i32,
     pub game_mode: String,
     pub version: String,
+    /// The server key (64 hex) players connect with; null for older servers.
+    pub key: Option<String>,
     pub upvotes: i32,
     #[serde(with = "time::serde::rfc3339")]
     pub online_since: OffsetDateTime,
@@ -83,7 +85,7 @@ impl ListCache {
         let list: Arc<Vec<Listing>> = Arc::new(
             sqlx::query_as::<_, Listing>(&format!(
                 "SELECT s.id, s.name AS name, s.description, s.tags, u.nickname AS owner, s.owner_id, s.region, host(l.address) AS address, \
-                 l.port, l.players, l.max_players, l.game_mode, l.version, s.upvotes, l.started_at AS online_since, s.pictures -> 'icon' ->> 'tag' AS icon \
+                 l.port, l.players, l.max_players, l.game_mode, l.version, encode(l.transport_key, 'hex') AS key, s.upvotes, l.started_at AS online_since, s.pictures -> 'icon' ->> 'tag' AS icon \
                  FROM server_leases l JOIN servers s ON s.id = l.server_id JOIN users u ON u.id = s.owner_id \
                  WHERE {LISTED} AND s.listed AND u.disabled_at IS NULL \
                  ORDER BY l.players DESC, s.upvotes DESC, l.started_at LIMIT 5000",
@@ -184,6 +186,8 @@ struct ServerPage {
     players: Option<i32>,
     max_players: Option<i32>,
     version: Option<String>,
+    /// The server key (64 hex) players connect with, while online; null for older servers.
+    key: Option<String>,
     #[serde(with = "time::serde::rfc3339::option")]
     online_since: Option<OffsetDateTime>,
     /// The most players at once in the last 24 hours.
@@ -205,6 +209,7 @@ async fn page(State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<
          CASE WHEN {LISTED} THEN l.players END AS players, \
          CASE WHEN {LISTED} THEN l.max_players END AS max_players, \
          CASE WHEN {LISTED} THEN l.version END AS version, \
+         CASE WHEN {LISTED} THEN encode(l.transport_key, 'hex') END AS key, \
          CASE WHEN {LISTED} THEN l.started_at END AS online_since, \
          coalesce((SELECT max(peak) FROM server_player_hours h WHERE h.server_id = s.id \
              AND h.hour > now() - interval '24 hours'), 0) AS peak_24h \

@@ -85,9 +85,12 @@ pub struct Server {
     /// The portal's last successful probe of the running server (null while offline).
     #[serde(with = "time::serde::rfc3339::option")]
     pub reachable_at: Option<OffsetDateTime>,
-    /// Why the last probe failed (`timed out`, `refused`, `not a ROME VI server`, `private
-    /// address`, ...), or null.
+    /// Why the last probe failed (`timed out`, `no answer on UDP`, `identity mismatch`,
+    /// `refused`, `not a ROME VI server`, `private address`, ...), or null.
     pub probe_error: Option<String>,
+    /// The running server's key (64 hex), as it reported it; null while offline and for older
+    /// servers.
+    pub key: Option<String>,
 }
 
 const SELECT: &str = "SELECT s.id, s.name, s.description, s.tags, s.region, s.details, \
@@ -96,7 +99,8 @@ const SELECT: &str = "SELECT s.id, s.name, s.description, s.tags, s.region, s.de
     l.players, l.max_players, l.hostname, l.game_mode, l.version, l.started_at, l.heartbeat_at, \
     coalesce(l.expires_at > now() AND l.reachable_at > now() - interval '3 minutes', false) AS reachable, \
     CASE WHEN l.expires_at > now() THEN l.reachable_at END AS reachable_at, \
-    CASE WHEN l.expires_at > now() THEN l.probe_error END AS probe_error \
+    CASE WHEN l.expires_at > now() THEN l.probe_error END AS probe_error, \
+    CASE WHEN l.expires_at > now() THEN encode(l.transport_key, 'hex') END AS key \
     FROM servers s LEFT JOIN server_leases l ON l.server_id = s.id";
 
 impl Server {

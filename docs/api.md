@@ -73,9 +73,11 @@ in the running server's server.cfg, which is shown to the owner only.
 It also says whether players can reach it: `reachable` (online, and the portal got through to it
 from the internet in the last three minutes; only then is it in the public list), `reachable_at`
 (the last successful check, or null) and `probe_error` (why the last check failed: `timed out`,
-`refused`, `unreachable`, `connection reset`, `closed without answering`, `not a ROME VI server`
-or `private address`; null when it succeeded). Both are null while the server is offline. See
-[Reachability](#reachability).
+`no answer on UDP`, `identity mismatch`, `refused`, `unreachable`, `connection reset`, `closed
+without answering`, `not a ROME VI server` or `private address`; null when it succeeded). Both
+are null while the server is offline. See [Reachability](#reachability). `key` is the running
+server's key as it reported it (see [Server keys](#server-keys)); null while offline and for
+servers older than session protocol 17.
 
 ## Public — `/public` (no sign-in)
 
@@ -83,13 +85,16 @@ or `private address`; null when it succeeded). Both are null while the server is
 and listed, busiest first; cached 5 s) · `GET /public/servers/{id}` · `GET /public/stats` → `{servers, players}` ·
 `GET /public/avatars/{user id}/{tag}` → the profile picture (PNG; 404 once replaced or removed).
 
-Each listing has `icon_url` (or null), the only picture the list carries, and `region`: the
-server's country as its ISO 3166-1 two-letter code (upper-case, `XK` for Kosovo), or empty.
+Each listing has `icon_url` (or null), the only picture the list carries, `region`: the
+server's country as its ISO 3166-1 two-letter code (upper-case, `XK` for Kosovo), or empty, and
+`key`: the server key (64 lowercase hex) clients connect with, pinned, or null for servers older
+than session protocol 17 ([Server keys](#server-keys)).
 
 `GET /public/servers/{id}/page` → a listed server's page, online or not (online here, as in the
 list and on profiles, means players can reach it): `{id, name, owner,
 description, tags, region, details: [{label, value}], upvotes, online, address, port, players,
-max_players, version, online_since, peak_24h, icon_url, banner_url}` (cached 5 s). `GET
+max_players, version, key, online_since, peak_24h, icon_url, banner_url}` (cached 5 s; `address`
+to `online_since` are null while it is not online). `GET
 /public/servers/{id}/pictures/{icon|banner}/{tag}` → the picture (icon, the server's logo: PNG
 192×192; banner: JPEG 1500×300), cached for a year, `nosniff` and a sandboxing CSP; 404 once replaced or unlisted.
 All text is plain: clients must render it as text, never as HTML.
@@ -159,7 +164,7 @@ All with `Authorization: License <key>`.
 
 | Method | Path | |
 | --- | --- | --- |
-| POST | `/game/session` | `{instance_id, port, hostname, game_mode, version, players, max_players}` → `{server_id, lease_seconds, heartbeat_seconds, max_players, owner_id}` (`owner_id`: the owning account, whom the server makes an admin); `409 license_in_use` while another instance holds the key |
+| POST | `/game/session` | `{instance_id, port, hostname, game_mode, version, players, max_players, key}` → `{server_id, lease_seconds, heartbeat_seconds, max_players, owner_id}` (`owner_id`: the owning account, whom the server makes an admin; `key`: the server key, see [Server keys](#server-keys)); `409 license_in_use` while another instance holds the key; `400 invalid_key` for a key that is not 64 hex digits, or none from a protocol 17 server |
 | POST | `/game/heartbeat` | `{instance_id, players, max_players, accounts?}` every `heartbeat_seconds`; `accounts`: the portal account ids playing now; `409 lease_lost` means start a new session |
 | POST | `/game/release` | `{instance_id}` on shutdown |
 | GET | `/game/assets` | header `X-ROMEVI-Instance`; the newest version of each assigned asset |
@@ -171,15 +176,39 @@ A `page` that older servers send with their session is ignored: the owner sets t
 portal (see Servers).
 
 `instance_id` is a random UUID the server process makes once at startup. The listed address is
-the address the request came from; `port` is the game port players connect to. `max_players` is
-capped by the owner's plan.
+the address the request came from; `port` is the game port players connect to. `version` is the
+server's session protocol (`"17"`). `max_players` is capped by the owner's plan.
+
+### Server keys
+
+A session protocol 17 server speaks QUIC on one UDP port and proves who it is with its own
+Ed25519 key, made on its first start. Its **server key** is SHA-256 of its certificate's
+SubjectPublicKeyInfo: 32 bytes, sent as 64 hex digits (either case; the portal answers in
+lowercase). The server sends it as `key` with every `/game/session`; protocol 17 servers must,
+older ones send none (`400 invalid_key` otherwise). The portal keeps it on the lease, and a new
+session replaces it: a server that lost its key makes a new one, and players get the new one
+from then on. A changed key (or address, port or protocol) makes the server unlisted until the
+portal has reached it again.
+
+So the portal vouches: "the holder of this license, at this address, uses this key". It hands
+the key out with the public list, a server and its page (`key`), and with join tickets
+(`POST /launcher/join` with `server`). Launchers and games connect with it pinned and refuse any
+other key.
 
 ### Reachability
 
-A live lease is listed only once the portal has reached the server there. It connects over TCP
-to the lease's address and `port`, sends `PUBLIC 1\n`, and counts the server reachable when the
-first line back starts with `SERVER 1 ` (the answer the launcher reads before joining). Connect
-and answer each have 5 seconds; at most 4 KB are read. The check runs right after
+A live lease is listed only once the portal has reached the server there, at the lease's address
+and `port`, the way players do:
+
+- **Protocol 17** (`version` 17 or more): QUIC on UDP, ALPN `romevi/1`, TLS 1.3 with the
+  lease's server key pinned (the key, and the handshake's signature made with it; certificate
+  names and dates are not checked), then `PUBLIC 1\n` on a stream. A server that shows another
+  key is `identity mismatch`; no answer on the UDP port within 5 seconds is `no answer on UDP`.
+- **Older servers**: the same `PUBLIC 1\n` over TCP.
+
+The server counts as reachable when the first line back starts with `SERVER 1 ` (the answer the
+launcher reads before joining). Connect and answer each have 5 seconds; at most 4 KB are read.
+The check runs right after
 `/game/session` (a new server is listed within seconds) and then about once a minute while the
 lease lives; the list keeps a server for three minutes after its last success. Every API
 instance runs the checks: each claims the leases due with one atomic update (`probed_at`), so a
@@ -257,20 +286,25 @@ limits as `POST /support/tickets` apply.
 
 ### Joining a game server
 
-`POST /launcher/join {audience}` (launcher) → `{ticket, expires_in: 60}`. `audience` is the game
-server's sign-in key (64 hex), which the server publishes in its `PUBLIC 1` answer. `server`
-(optional) is the server's portal id when the player chose a listed server: the player's play
-session there starts, so that server may ask for their profile ([Profile sharing](#profile-sharing)).
-An id no server has is ignored; older launchers leave it out. The launcher
+`POST /launcher/join {audience, server?}` (launcher) → `{ticket, expires_in: 60, key}`.
+`audience` is the game server's sign-in key (64 hex), which the server publishes in its `PUBLIC 1`
+answer. `server` (optional) is the server's portal id when the player chose a listed server: the
+player's play session there starts, so that server may ask for their profile ([Profile
+sharing](#profile-sharing)). An id no server has is ignored; older launchers leave it out. With
+`server`, `key` is that server's key ([Server keys](#server-keys)), read from its live lease at
+that moment, listed or not; it is null without `server`, while the server is not running, and for
+servers older than protocol 17. The launcher and the game connect with it pinned. The launcher
 sends the ticket to that server, encrypted to the same key (the server's `AUTH` request); the
 server checks it and signs the player in. Game servers never receive an access token.
 
 The ticket is a compact JWS (RFC 7515), `alg` `EdDSA` (Ed25519, RFC 8037), `typ`
 `romevi-join+jwt`, `kid` naming the key. Claims: `iss` (the portal's address, as in the OAuth
 metadata), `aud`, `sub` (account id), `name` (username), `nickname`, `roles`, `trusted`, `iat`,
-`exp` (one minute later) and `jti`. A server takes a ticket only if the signature checks against
+`exp` (one minute later) and `jti`, and `key` (the server key, as in the answer) when there is
+one. A server takes a ticket only if the signature checks against
 `GET /oauth/jwks` (RFC 7517, `OKP`/`Ed25519` keys, also the metadata's `jwks_uri`), `iss` and
-`aud` are its own, it has not run out, and its `jti` is new. The signing key is made on the
+`aud` are its own, it has not run out, its `jti` is new, and `key`, when present, is its own
+server key. The signing key is made on the
 first start and kept in the database (`signing_keys`); nothing needs configuring.
 
 ## Profile sharing

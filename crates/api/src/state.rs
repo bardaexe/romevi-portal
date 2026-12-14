@@ -26,6 +26,8 @@ pub struct Inner {
     pub server_list: ListCache,
     /// Slots for reachability probes (`crate::probe`), shared by the loop and new sessions.
     pub probes: tokio::sync::Semaphore,
+    /// The probe's QUIC client endpoints (protocol 17 servers), made on first use.
+    pub quic: crate::probe::Endpoints,
     /// The benchmark aggregate as served.
     pub bench: crate::routes::bench::Cache,
     /// Signs server join tickets.
@@ -102,6 +104,7 @@ impl AppState {
             mailer,
             server_list: ListCache::default(),
             probes: tokio::sync::Semaphore::new(crate::probe::IN_FLIGHT),
+            quic: Default::default(),
             bench: Default::default(),
             config,
             db: db.clone(),

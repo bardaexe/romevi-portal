@@ -14,6 +14,12 @@
 //! about once a minute after (`crate::probe`); a server it cannot reach is not listed, and its
 //! owner sees why.
 //!
+//! **Server key.** A protocol 17 server sends its key with the session (`key`, 64 hex: SHA-256
+//! of its certificate's SubjectPublicKeyInfo). The portal keeps it on the lease, replaced by each
+//! new session, and vouches for it: "the holder of this license, at this address, uses this key".
+//! The probe connects with it pinned, and players' launchers get it with the list and their join
+//! ticket (`routes::public`, `routes::launcher`). Older servers send none.
+//!
 //! **Page.** What players see of the server (name, description, tags, country, details, logo
 //! and banner) is set by its owner in the portal (`routes::servers`). A page an older server
 //! still sends from server.cfg is ignored.
@@ -41,6 +47,7 @@ use crate::crypto;
 use crate::error::{ApiError, ApiResult};
 use crate::http::ClientIp;
 use crate::limits::check;
+use crate::probe;
 use crate::routes::servers::LICENSE_PREFIX;
 use crate::state::AppState;
 use crate::validate;
@@ -142,6 +149,10 @@ struct StartSession {
     players: i32,
     #[serde(default)]
     max_players: i32,
+    /// The server key (64 hex): SHA-256 of its certificate's SubjectPublicKeyInfo. Protocol 17
+    /// servers must send it; older ones have none.
+    #[serde(default)]
+    key: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -176,23 +187,43 @@ async fn start_session(
     if body.port == 0 {
         return Err(ApiError::bad("invalid_port", "the port must be 1 to 65535"));
     }
+    let version = short(&body.version, 32)?;
+    let key =
+        match body.key.as_deref() {
+            Some(text) => Some(probe::parse_key(text).ok_or_else(|| {
+                ApiError::bad("invalid_key", "the server key must be 64 hex digits")
+            })?),
+            None if probe::speaks_tcp(&version) => None,
+            None => {
+                return Err(ApiError::bad(
+                    "invalid_key",
+                    "this server's protocol needs its server key in the session",
+                ));
+            }
+        };
     let (players, max_players) = clamp_players(body.players, body.max_players, license.max_slots);
+    // The last probe's result stays only while the server is reached the same way: same address,
+    // port, protocol and key.
     let taken = sqlx::query_scalar::<_, Uuid>(
         "INSERT INTO server_leases (server_id, instance_id, address, port, hostname, game_mode, version, players, \
-             max_players, started_at, heartbeat_at, expires_at, probed_at) \
-         VALUES ($1, $2, $3::inet, $4, $5, $6, $7, $8, $9, now(), now(), now() + make_interval(secs => $10), now()) \
+             max_players, started_at, heartbeat_at, expires_at, probed_at, transport_key) \
+         VALUES ($1, $2, $3::inet, $4, $5, $6, $7, $8, $9, now(), now(), now() + make_interval(secs => $10), now(), $11) \
          ON CONFLICT (server_id) DO UPDATE SET \
              started_at = CASE WHEN server_leases.instance_id = EXCLUDED.instance_id \
                  THEN server_leases.started_at ELSE now() END, \
              reachable_at = CASE WHEN server_leases.address = EXCLUDED.address AND server_leases.port = EXCLUDED.port \
+                 AND server_leases.version = EXCLUDED.version \
+                 AND server_leases.transport_key IS NOT DISTINCT FROM EXCLUDED.transport_key \
                  THEN server_leases.reachable_at END, \
              probe_error = CASE WHEN server_leases.address = EXCLUDED.address AND server_leases.port = EXCLUDED.port \
+                 AND server_leases.version = EXCLUDED.version \
+                 AND server_leases.transport_key IS NOT DISTINCT FROM EXCLUDED.transport_key \
                  THEN server_leases.probe_error END, \
              probed_at = now(), \
              instance_id = EXCLUDED.instance_id, address = EXCLUDED.address, port = EXCLUDED.port, \
              hostname = EXCLUDED.hostname, game_mode = EXCLUDED.game_mode, version = EXCLUDED.version, \
              players = EXCLUDED.players, max_players = EXCLUDED.max_players, heartbeat_at = now(), \
-             expires_at = EXCLUDED.expires_at \
+             expires_at = EXCLUDED.expires_at, transport_key = EXCLUDED.transport_key \
          WHERE server_leases.instance_id = EXCLUDED.instance_id OR server_leases.expires_at <= now() \
          RETURNING server_id",
     )
@@ -202,10 +233,11 @@ async fn start_session(
     .bind(i32::from(body.port))
     .bind(validate::shown(&body.hostname, "invalid_hostname", 0, 64)?)
     .bind(short(&body.game_mode, 32)?)
-    .bind(short(&body.version, 32)?)
+    .bind(&version)
     .bind(players)
     .bind(max_players)
     .bind(LEASE_SECONDS as f64)
+    .bind(key.as_ref().map(|k| &k[..]))
     .fetch_optional(&state.db)
     .await?;
     if taken.is_none() {
@@ -226,11 +258,15 @@ async fn start_session(
     record_peak(&state, license.server_id, players).await?;
     state.server_list.invalidate().await;
     // Claimed for a probe above (`probed_at`): check now, so a new server is listed in seconds.
-    tokio::spawn(crate::probe::check(
+    tokio::spawn(probe::check(
         state.clone(),
-        license.server_id,
-        ip.0.to_string(),
-        i32::from(body.port),
+        probe::Due {
+            server_id: license.server_id,
+            address: ip.0.to_string(),
+            port: i32::from(body.port),
+            version,
+            transport_key: key.map(Vec::from),
+        },
     ));
     Ok(Json(Lease {
         server_id: license.server_id,

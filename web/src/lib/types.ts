@@ -123,8 +123,10 @@ export interface Server {
   reachable: boolean;
   /** The portal's last successful check of the running server. */
   reachable_at: string | null;
-  /** Why the portal's last check failed, such as `timed out`, `refused` or `private address`. */
+  /** Why the portal's last check failed, such as `timed out`, `no answer on UDP`, `identity mismatch` or `private address`. */
   probe_error: string | null;
+  /** The running server's key (64 hex), as it reported it; null while offline and for older servers. */
+  key: string | null;
 }
 
 export interface WithLicense {
@@ -145,6 +147,8 @@ export interface Listing {
   max_players: number;
   game_mode: string;
   version: string;
+  /** The server key (64 hex) players connect with; null for older servers. */
+  key: string | null;
   upvotes: number;
   online_since: string;
   /** The server's icon, the only picture the list carries. */
@@ -176,6 +180,8 @@ export interface ServerPage {
   players: number | null;
   max_players: number | null;
   version: string | null;
+  /** The server key (64 hex) players connect with, while online; null for older servers. */
+  key: string | null;
   online_since: string | null;
   peak_24h: number;
   icon_url: string | null;

@@ -142,8 +142,10 @@ The API keeps no state between requests beyond per-instance caches (rate limits,
 the 5-second server list), so more instances can run behind a load balancer against the same
 PostgreSQL. Each instance also checks that listed servers are reachable; they claim the servers
 to check in the database, so adding instances spreads the checks instead of repeating them. The
-checks are outgoing TCP connections to game servers' ports: the API host must be allowed to make
-them. Point every instance at the same database and bucket.
+checks are outgoing connections to game servers' ports: QUIC over UDP for protocol 17 servers
+(one UDP socket per address family, from an ephemeral port), TCP for older ones. The API host
+must be allowed to send UDP to any port and receive the answers. Point every instance at the
+same database and bucket.
 Migrations take a database lock, so instances can start together. PostgreSQL is the one shared
 dependency: use a managed one with backups (and a connection pooler past a few hundred
 connections) when you outgrow the compose setup.

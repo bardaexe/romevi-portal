@@ -10,7 +10,10 @@
 //! works on the portal.
 //!
 //! With the server's portal id (`server`), it also starts the player's play session there: a
-//! server may ask for the profile of a player whose session is on it (`routes::profiles`).
+//! server may ask for the profile of a player whose session is on it (`routes::profiles`). The
+//! answer then also carries that server's key (protocol 17), read from its live lease at that
+//! moment, and so does the ticket (claim `key`): the launcher connects with it pinned, and the
+//! server refuses a ticket made for another key.
 //!
 //! `GET` and `POST /profile-requests/{id}`: a server asks for the player's profile fields; the
 //! launcher shows the prompt and sends the answer (`routes::profiles`).
@@ -123,6 +126,21 @@ struct JoinRequest {
 struct JoinTicket {
     ticket: String,
     expires_in: i64,
+    /// With `server`: the server key (64 hex) of that server's live lease, listed or not, read
+    /// now; the launcher and the game connect with it pinned. Null without `server`, while the
+    /// server is not running, and for older servers.
+    key: Option<String>,
+}
+
+/// The key of a server's live lease, if it runs and reported one.
+async fn server_key(state: &AppState, server: Uuid) -> ApiResult<Option<String>> {
+    Ok(sqlx::query_scalar::<_, Option<String>>(
+        "SELECT encode(transport_key, 'hex') FROM server_leases WHERE server_id = $1 AND expires_at > now()",
+    )
+    .bind(server)
+    .fetch_optional(&state.db)
+    .await?
+    .flatten())
 }
 
 /// A join ticket for the game server with sign-in key `audience`.
@@ -140,11 +158,13 @@ async fn join(
             "audience must be the server's 64-character sign-in key",
         ));
     }
+    let mut key = None;
     if let Some(server) = body.server {
         crate::routes::profiles::joined(&state, user.id, server).await?;
+        key = server_key(&state, server).await?;
     }
     let now = OffsetDateTime::now_utc().unix_timestamp();
-    let ticket = state.signer.sign(&json!({
+    let mut claims = json!({
         "iss": state.config.link(""),
         "aud": audience,
         "sub": user.id,
@@ -155,10 +175,16 @@ async fn join(
         "iat": now,
         "exp": now + TICKET_SECONDS,
         "jti": ticket_id(),
-    }));
+    });
+    // The server refuses a ticket whose `key` is not its own.
+    if let Some(key) = &key {
+        claims["key"] = json!(key);
+    }
+    let ticket = state.signer.sign(&claims);
     Ok(Json(JoinTicket {
         ticket,
         expires_in: TICKET_SECONDS,
+        key,
     }))
 }
 

@@ -1,9 +1,13 @@
 //! Whether players can reach a server. The public list shows a server only when the portal itself
 //! got through to it from the internet, so players never see a server they cannot join.
 //!
-//! **The probe.** Connect over TCP to the lease's address and port, send `PUBLIC 1`, and read the
-//! first line back: a ROME VI server answers `SERVER 1 <base64 JSON>` (the launcher's
-//! `server_info` in romevi-client, `src-tauri/src/romevi/online.rs`). Connecting and answering
+//! **The probe.** Session protocol 17 servers speak QUIC on one UDP port ([`quic`]): the portal
+//! connects to the lease's address and port with the server key the server reported
+//! (`POST /game/session`) pinned, opens a stream, sends `PUBLIC 1`, and reads the first line back:
+//! a ROME VI server answers `SERVER 1 <base64 JSON>` (what launchers read before joining). A
+//! server that shows another key is `identity mismatch`. So a listed server is one whose UDP port
+//! is open to the internet and whose key is the one the portal hands to players. Older servers
+//! (protocol 16 and before) get the same exchange over TCP ([`tcp`]). Connecting and answering
 //! each get five seconds; no more than a few KB are read.
 //!
 //! **When.** Right after a session starts (so a new server shows within seconds), then about once
@@ -17,15 +21,21 @@
 //! as not reachable (`private address`), and the portal cannot be made to reach into a private
 //! network.
 
+pub mod quic;
+// Protocol 16 and before. To drop them, delete `tcp.rs`, this line and the marked lines in
+// `speaks_tcp` and `probe` below.
+pub mod tcp;
+
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
 
 use sqlx::PgPool;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use uuid::Uuid;
 
 use crate::state::AppState;
+
+pub use quic::Endpoints;
 
 /// The connect timeout, and separately the timeout for the answer.
 pub const TIMEOUT: Duration = Duration::from_secs(5);
@@ -37,6 +47,8 @@ const TICK: Duration = Duration::from_secs(10);
 const ANSWER_LIMIT: usize = 4096;
 const REQUEST: &[u8] = b"PUBLIC 1\n";
 const ANSWER: &[u8] = b"SERVER 1 ";
+/// The first session protocol on QUIC, with a server key.
+pub const QUIC_PROTOCOL: u32 = 17;
 
 /// The SQL condition (on the lease `l`) under which a server is online for players: a live lease
 /// whose last successful probe is under three minutes old.
@@ -46,6 +58,36 @@ pub const PRIVATE: &str = "private address";
 pub const TIMED_OUT: &str = "timed out";
 pub const REFUSED: &str = "refused";
 pub const NOT_ROMEVI: &str = "not a ROME VI server";
+pub const CLOSED: &str = "closed without answering";
+/// QUIC: the server showed a key other than the one it reported to the portal.
+pub const IDENTITY_MISMATCH: &str = "identity mismatch";
+/// QUIC: nothing came back on the UDP port within the connect timeout.
+pub const NO_ANSWER_ON_UDP: &str = "no answer on UDP";
+/// A protocol 17 lease without a key (the session refuses that; never expected).
+pub const NO_KEY: &str = "no server key";
+
+/// The session protocol a lease's `version` names (`"17"`), if it is a number.
+pub fn protocol(version: &str) -> Option<u32> {
+    version.trim().parse().ok()
+}
+
+/// Whether a server of this `version` is reached over TCP and may start a session without a key:
+/// protocol 16 and before (and versions that are not a protocol number, as older servers sent).
+pub fn speaks_tcp(version: &str) -> bool {
+    // Protocol 16 and before: `false` once they are dropped.
+    tcp::speaks(version)
+}
+
+/// A server key as servers report it: 64 hex digits (either case), as its 32 bytes.
+pub fn parse_key(text: &str) -> Option<[u8; 32]> {
+    let text = text.trim();
+    if text.len() != 64 {
+        return None;
+    }
+    let mut key = [0u8; 32];
+    hex::decode_to_slice(text, &mut key).ok()?;
+    Some(key)
+}
 
 /// Whether an address is on the public internet. Everything special-purpose is not: private,
 /// loopback, link-local, shared (CGNAT), multicast, unspecified, broadcast, documentation,
@@ -102,7 +144,7 @@ fn public_v6(ip: Ipv6Addr) -> bool {
     global && !special
 }
 
-/// Why a connection failed, in a few words.
+/// Why a connection or a stream failed, in a few words.
 fn io_reason(error: &std::io::Error) -> &'static str {
     use std::io::ErrorKind;
     match error.kind() {
@@ -114,43 +156,47 @@ fn io_reason(error: &std::io::Error) -> &'static str {
     }
 }
 
-/// Probes a server: `Ok` when it answers as a ROME VI server, else the reason. Private and other
-/// special-purpose addresses are never contacted.
-pub async fn probe(address: SocketAddr) -> Result<(), &'static str> {
+/// Probes a server: `Ok` when it answers as a ROME VI server, else the reason. A protocol 17
+/// server (`version`) is reached over QUIC with `key` pinned; older ones over TCP. Private and
+/// other special-purpose addresses are never contacted.
+pub async fn probe(
+    endpoints: &Endpoints,
+    address: SocketAddr,
+    version: &str,
+    key: Option<[u8; 32]>,
+) -> Result<(), &'static str> {
     let address = SocketAddr::new(address.ip().to_canonical(), address.port());
     if !is_public(address.ip()) {
         return Err(PRIVATE);
     }
-    exchange(address, TIMEOUT).await
+    // Protocol 16 and before: drop these two lines with them.
+    if speaks_tcp(version) {
+        return tcp::exchange(address, TIMEOUT).await;
+    }
+    let key = key.ok_or(NO_KEY)?;
+    quic::exchange(endpoints, address, key, TIMEOUT).await
 }
 
-/// The exchange itself, with no address check: `PUBLIC 1` out, and the first line back must
-/// start with `SERVER 1 `. `timeout` bounds the connect, and separately the answer.
-pub async fn exchange(address: SocketAddr, timeout: Duration) -> Result<(), &'static str> {
-    let mut stream = match tokio::time::timeout(timeout, TcpStream::connect(address)).await {
-        Err(_) => return Err(TIMED_OUT),
-        Ok(Err(error)) => return Err(io_reason(&error)),
-        Ok(Ok(stream)) => stream,
-    };
-    let _ = stream.set_nodelay(true);
-    tokio::time::timeout(timeout, ask(&mut stream))
-        .await
-        .unwrap_or(Err(TIMED_OUT))
-}
-
-async fn ask(stream: &mut TcpStream) -> Result<(), &'static str> {
-    stream.write_all(REQUEST).await.map_err(|e| io_reason(&e))?;
+/// `PUBLIC 1` out, and the first line back must start with `SERVER 1 `. Reads no more than
+/// [`ANSWER_LIMIT`] bytes, and decides as soon as the first bytes say it.
+async fn ask<R, W>(reader: &mut R, writer: &mut W) -> Result<(), &'static str>
+where
+    R: AsyncRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    writer.write_all(REQUEST).await.map_err(|e| io_reason(&e))?;
+    writer.flush().await.map_err(|e| io_reason(&e))?;
     let mut answer = Vec::with_capacity(256);
     let mut chunk = [0u8; 1024];
     loop {
         let room = (ANSWER_LIMIT - answer.len()).min(chunk.len());
-        let read = stream
+        let read = reader
             .read(&mut chunk[..room])
             .await
             .map_err(|e| io_reason(&e))?;
         if read == 0 {
             return Err(if answer.is_empty() {
-                "closed without answering"
+                CLOSED
             } else {
                 NOT_ROMEVI
             });
@@ -172,8 +218,17 @@ async fn ask(stream: &mut TcpStream) -> Result<(), &'static str> {
     }
 }
 
-/// A lease due for a probe: server, address, port.
-pub type Due = (Uuid, String, i32);
+/// A lease due for a probe.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct Due {
+    pub server_id: Uuid,
+    pub address: String,
+    pub port: i32,
+    /// The session protocol the server reported.
+    pub version: String,
+    /// The server key it reported (32 bytes), if any.
+    pub transport_key: Option<Vec<u8>>,
+}
 
 /// Claims up to `limit` live leases not probed in the last 50 seconds (never probed first), and
 /// marks them probed now. Atomic: concurrent claims, from any instance, never return the same
@@ -184,52 +239,56 @@ pub async fn claim(db: &PgPool, limit: i64) -> sqlx::Result<Vec<Due>> {
              SELECT server_id FROM server_leases \
              WHERE expires_at > now() AND (probed_at IS NULL OR probed_at < now() - interval '50 seconds') \
              ORDER BY probed_at NULLS FIRST LIMIT $1 FOR UPDATE SKIP LOCKED) \
-         RETURNING server_id, host(address), port",
+         RETURNING server_id, host(address) AS address, port, version, transport_key",
     )
     .bind(limit)
     .fetch_all(db)
     .await
 }
 
-/// Stores a probe's result on the lease, if it still has that address and port. Answers whether
-/// the server just became listed (it was not reachable before).
-pub async fn record(
-    db: &PgPool,
-    server_id: Uuid,
-    address: &str,
-    port: i32,
-    result: Result<(), &str>,
-) -> sqlx::Result<bool> {
+/// Stores a probe's result on the lease, if it still has the address, port and key probed.
+/// Answers whether the server just became listed (it was not reachable before).
+pub async fn record(db: &PgPool, due: &Due, result: Result<(), &str>) -> sqlx::Result<bool> {
     let was: Option<bool> = sqlx::query_scalar(
         "UPDATE server_leases l SET probe_error = $4, \
              reachable_at = CASE WHEN $4::text IS NULL THEN now() ELSE l.reachable_at END \
          FROM server_leases o \
          WHERE o.server_id = l.server_id AND l.server_id = $1 AND l.address = $2::inet AND l.port = $3 \
+             AND l.transport_key IS NOT DISTINCT FROM $5 \
          RETURNING coalesce(o.reachable_at > now() - interval '3 minutes', false)",
     )
-    .bind(server_id)
-    .bind(address)
-    .bind(port)
+    .bind(due.server_id)
+    .bind(&due.address)
+    .bind(due.port)
     .bind(result.err())
+    .bind(due.transport_key.as_deref())
     .fetch_optional(db)
     .await?;
     Ok(result.is_ok() && was == Some(false))
 }
 
 /// Probes one lease and stores the result. Waits for a free slot first.
-pub async fn check(state: AppState, server_id: Uuid, address: String, port: i32) {
+pub async fn check(state: AppState, due: Due) {
     let Ok(_slot) = state.probes.acquire().await else {
         return;
     };
-    let result = match (address.parse::<IpAddr>(), u16::try_from(port)) {
-        (Ok(ip), Ok(port)) => probe(SocketAddr::new(ip, port)).await,
+    let key = due
+        .transport_key
+        .as_deref()
+        .and_then(|k| <[u8; 32]>::try_from(k).ok());
+    let result = match (due.address.parse::<IpAddr>(), u16::try_from(due.port)) {
+        (Ok(ip), Ok(port)) => {
+            probe(&state.quic, SocketAddr::new(ip, port), &due.version, key).await
+        }
         _ => Err(PRIVATE),
     };
-    match record(&state.db, server_id, &address, port, result).await {
+    match record(&state.db, &due, result).await {
         // Listed now: show it at once on this instance; the others' copies are 5 s old at most.
         Ok(true) => state.server_list.invalidate().await,
         Ok(false) => {}
-        Err(error) => tracing::warn!(%error, %server_id, "could not store a probe's result"),
+        Err(error) => {
+            tracing::warn!(%error, server_id = %due.server_id, "could not store a probe's result")
+        }
     }
 }
 
@@ -248,11 +307,7 @@ pub async fn run(state: AppState) {
                 }
             };
             let full = due.len() >= IN_FLIGHT;
-            futures::future::join_all(
-                due.into_iter()
-                    .map(|(id, address, port)| check(state.clone(), id, address, port)),
-            )
-            .await;
+            futures::future::join_all(due.into_iter().map(|due| check(state.clone(), due))).await;
             if !full {
                 break;
             }
@@ -263,7 +318,6 @@ pub async fn run(state: AppState) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tokio::net::TcpListener;
 
     fn public(text: &str) -> bool {
         is_public(text.parse().unwrap())
@@ -362,101 +416,54 @@ mod tests {
         }
     }
 
+    #[test]
+    fn protocol_17_and_later_speak_quic() {
+        for version in ["17", " 17 ", "18", "100"] {
+            assert!(!speaks_tcp(version), "{version}");
+        }
+        for version in ["16", "1", "", "1.0.0", "seventeen"] {
+            assert!(speaks_tcp(version), "{version}");
+        }
+    }
+
+    #[test]
+    fn server_keys_are_64_hex_digits() {
+        let key = parse_key(&"aB".repeat(32)).unwrap();
+        assert_eq!(key, [0xab; 32]);
+        for bad in [
+            "",
+            "ab",
+            &"ab".repeat(31),
+            &"ab".repeat(33),
+            &"zz".repeat(32),
+            &format!("{}é", "a".repeat(62)),
+        ] {
+            assert_eq!(parse_key(bad), None, "{bad}");
+        }
+    }
+
     #[tokio::test]
     async fn private_addresses_are_never_contacted() {
-        // A listener on loopback that would answer right: the filter stops the probe first.
-        let (address, _server) = fake(Some(b"SERVER 1 e30\n")).await;
-        assert_eq!(probe(address).await, Err(PRIVATE));
-    }
-
-    /// A fake server on loopback: answers `answer` to the first line (None: stays silent).
-    async fn fake(answer: Option<&'static [u8]>) -> (SocketAddr, tokio::task::JoinHandle<()>) {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let task = tokio::spawn(async move {
-            while let Ok((mut socket, _)) = listener.accept().await {
-                tokio::spawn(async move {
-                    let mut line = Vec::new();
-                    let mut byte = [0u8; 1];
-                    while socket.read(&mut byte).await.unwrap_or(0) == 1 && byte[0] != b'\n' {
-                        line.push(byte[0]);
-                    }
-                    assert_eq!(line, b"PUBLIC 1");
-                    match answer {
-                        Some(answer) => {
-                            let _ = socket.write_all(answer).await;
-                        }
-                        None => tokio::time::sleep(Duration::from_secs(30)).await,
-                    }
-                });
-            }
-        });
-        (address, task)
-    }
-
-    const SHORT: Duration = Duration::from_millis(500);
-
-    #[tokio::test]
-    async fn a_rome_vi_server_is_reachable() {
-        let (address, _server) = fake(Some(b"SERVER 1 eyJuYW1lIjoiTGVvbmlkYSJ9\n")).await;
-        assert_eq!(exchange(address, SHORT).await, Ok(()));
-    }
-
-    #[tokio::test]
-    async fn the_answer_may_arrive_in_pieces_and_be_long() {
-        let mut long = b"SERVER 1 ".to_vec();
-        long.extend(std::iter::repeat_n(b'A', 8000));
-        long.push(b'\n');
-        let (address, _server) = fake(Some(Box::leak(long.into_boxed_slice()))).await;
-        assert_eq!(exchange(address, SHORT).await, Ok(()));
-    }
-
-    #[tokio::test]
-    async fn another_answer_is_not_a_rome_vi_server() {
-        for answer in [
-            &b"HTTP/1.1 400 Bad Request\r\n\r\n"[..],
-            b"SERVER 2 e30\n",
-            b"SERVER 1\n",
-            b"ERROR unknown request\n",
-            b"server 1 e30\n",
-        ] {
-            let (address, _server) = fake(Some(answer)).await;
-            assert_eq!(
-                exchange(address, SHORT).await,
-                Err(NOT_ROMEVI),
-                "{}",
-                String::from_utf8_lossy(answer)
-            );
-        }
-        let (address, _server) = fake(Some(b"")).await;
+        // A server on loopback that would answer right: the filter stops the probe first.
+        let endpoints = Endpoints::default();
+        let fake = quic::tests::Fake::start(quic::tests::Answer::Line(b"SERVER 1 e30\n")).await;
         assert_eq!(
-            exchange(address, SHORT).await,
-            Err("closed without answering")
+            probe(&endpoints, fake.address, "17", Some(fake.key)).await,
+            Err(PRIVATE)
         );
-    }
-
-    #[tokio::test]
-    async fn a_silent_server_times_out() {
-        let (address, _server) = fake(None).await;
-        let started = std::time::Instant::now();
-        assert_eq!(exchange(address, SHORT).await, Err(TIMED_OUT));
-        assert!(started.elapsed() < Duration::from_secs(5));
-    }
-
-    #[tokio::test]
-    async fn a_closed_port_is_refused() {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        drop(listener);
-        // Windows retries a refused connect for about two seconds before it reports it.
-        assert_eq!(exchange(address, TIMEOUT).await, Err(REFUSED));
-    }
-
-    #[tokio::test]
-    async fn an_endless_answer_is_cut_off() {
-        // No newline and not the answer: decided on the first bytes, never read to the end.
-        let junk: &'static [u8] = Box::leak(vec![b'x'; 1 << 20].into_boxed_slice());
-        let (address, _server) = fake(Some(junk)).await;
-        assert_eq!(exchange(address, SHORT).await, Err(NOT_ROMEVI));
+        assert_eq!(fake.connections(), 0, "never contacted");
+        for address in ["[::1]:46060", "[::ffff:127.0.0.1]:46060", "10.1.2.3:46060"] {
+            for version in ["16", "17"] {
+                assert_eq!(
+                    probe(&endpoints, address.parse().unwrap(), version, Some([0; 32])).await,
+                    Err(PRIVATE)
+                );
+            }
+        }
+        // A protocol 17 lease without a key (never stored) is not contacted either.
+        assert_eq!(
+            probe(&endpoints, "8.8.8.8:46060".parse().unwrap(), "17", None).await,
+            Err(NO_KEY)
+        );
     }
 }
