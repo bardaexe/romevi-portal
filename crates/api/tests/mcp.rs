@@ -119,17 +119,48 @@ async fn mcp_over_http() {
     assert_eq!(search["annotations"]["readOnlyHint"], true);
 
     let (text, error) = c
-        .tool("search_docs", json!({ "query": "SpawnPlayer" }))
+        .tool("search_docs", json!({ "query": "Player.Get" }))
         .await;
     assert!(!error, "{text}");
     let hits: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(hits["results"][0]["id"], "ref:function/SpawnPlayer");
+    assert_eq!(hits["results"][0]["id"], "ref:function/Player.Get");
+
+    let (text, error) = c
+        .tool("get_reference", json!({ "id": "ref:class/Player" }))
+        .await;
+    assert!(!error, "{text}");
+    assert!(text.starts_with("# Player (class)"), "{text}");
+    assert!(text.contains("`ref:method/Player:SetHealth`"), "{text}");
+
+    let (text, error) = c.tool("list_reference", json!({ "kind": "hook" })).await;
+    assert!(!error, "{text}");
+    assert!(text.contains("ref:hook/Player.OnDied"), "{text}");
 
     let (text, error) = c
         .tool("get_native", json!({ "name_or_hash": "SET_ENTITY_HEALTH" }))
         .await;
     assert!(!error, "{text}");
     assert!(text.starts_with("# SET_ENTITY_HEALTH"), "{text}");
+    assert!(
+        text.contains("player.Native.Await.Entity.SET_ENTITY_HEALTH("),
+        "{text}"
+    );
+
+    let (text, error) = c
+        .tool(
+            "search_natives",
+            json!({ "query": "SET_ENTITY_HEALTH", "limit": 1 }),
+        )
+        .await;
+    assert!(!error, "{text}");
+    let found: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(found["results"][0]["domain"], "Entity");
+    assert!(
+        found["results"][0]["calls"]["server"]
+            .as_str()
+            .unwrap()
+            .starts_with("player.Native.Entity.SET_ENTITY_HEALTH(")
+    );
 
     let (text, error) = c
         .tool("get_reference", json!({ "id": "ref:function/NotAThing" }))
@@ -157,14 +188,23 @@ async fn mcp_over_http() {
             json!({ "name": "port_fivem_resource", "arguments": { "resource": "fx_version 'cerulean'" } }),
         )
         .await;
+    let text = prompt["messages"][0]["content"]["text"].as_str().unwrap();
+    assert!(text.contains("fx_version 'cerulean'"));
+    assert!(text.contains("player.Native.<Domain>.<NAME>"), "{text}");
+    let prompt = c
+        .rpc(
+            "prompts/get",
+            json!({ "name": "write_resource", "arguments": { "idea": "heal on a key" } }),
+        )
+        .await;
+    let text = prompt["messages"][0]["content"]["text"].as_str().unwrap();
     assert!(
-        prompt["messages"][0]["content"]["text"]
-            .as_str()
-            .unwrap()
-            .contains("fx_version 'cerulean'")
+        text.contains("heal on a key") && text.contains("scripts {"),
+        "{text}"
     );
+    assert!(!text.contains("FiveM"), "{text}");
 
-    // Stateless: a call needs no initialize first (what `curl` in docs/api.md does).
+    // Stateless: a call needs no initialize first (what a bare `curl` does).
     let mut bare = Client {
         url: c.url.clone(),
         http: reqwest::Client::new(),

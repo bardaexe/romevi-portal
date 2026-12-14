@@ -3,14 +3,17 @@
  * scripts/sync-docs.py) and web/docs-pages (the portal's own pages):
  *
  *   guide/<path>.json       a guide's HTML and headings
- *   reference.json          every reference entry but the natives, Markdown already HTML
+ *   class/<Name>.json       a class's or group's page: every member, its tables, what it inherits
+ *   reference.json          every other reference entry but the natives, Markdown already HTML
  *   natives-index.json      every native in a few columns: what the list and search need
- *   natives/<NS>.json       one namespace's natives in full
- *   search.json             guides by part and reference entries, for the search box
+ *   natives/<Domain>.json   one domain's natives in full
+ *   search.json             guides by part, classes, members and entries, for the search box
  *   catalog/<kind>.json     the game catalog, one kind per file, when there is one
  *   catalog/objects-*.json  the objects' names in chunks, and their keys by first two hex digits
  *
- * plus the manifest (the sidebar and the files' names) that goes into the bundle.
+ * plus the manifest (the sidebar, the classes, the files' names) that goes into the bundle.
+ * The reference is romevi-api.json of schema version 2: the API is classes and groups, each
+ * with its functions, methods, properties and hooks.
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,10 +23,13 @@ import type {
   CatalogEntry,
   CatalogInfo,
   CatalogKindInfo,
+  ClassInfo,
+  ClassPage,
   DocsManifest,
   Example,
   GuideData,
   GuideRef,
+  Member,
   Native,
   NativesIndex,
   NavAudience,
@@ -34,11 +40,14 @@ import type {
 } from '../src/docs/types.ts';
 import { NATIVE_DOCUMENTED, NATIVE_EXAMPLES, NATIVE_REFUSED } from '../src/docs/types.ts';
 import { joaat, modelKey } from '../src/docs/hashes.ts';
-import { catalogSlug, encodeName, pascalOf, refUrl } from '../src/docs/names.ts';
+import { catalogSlug, encodeName, memberAnchor, PAGE_OBJECT_CLASS, refLabel, refUrl } from '../src/docs/names.ts';
 
-export { catalogSlug, encodeName, pascalOf, refUrl };
+export { catalogSlug, encodeName, refUrl };
 
 export const SITE = 'https://portal.romevi.net';
+
+/** The reference's schema this generator reads. */
+export const SCHEMA_VERSION = 2;
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- romevi-api.json is checked by its own schema */
 type Json = any;
@@ -59,6 +68,11 @@ export function plain(text: string) {
     .replace(/[*_]{1,2}([^*_]+)[*_]{1,2}/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/** HTML to plain text, for search. */
+function text(html: string) {
+  return plain(html.replace(/<[^>]+>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
 }
 
 interface FrontMatter {
@@ -99,32 +113,44 @@ export function guidePath(file: string) {
   return file.replace(/\.md$/, '').replace(/(^|\/)index$/, '');
 }
 
-const FUNCTION_GROUPS: Record<string, string> = {
-  'runtime.api.toml': 'Runtime: threads, timers, values',
-  'api.api.toml': 'Resources, events and commands',
-  'peds.api.toml': 'Peds',
-  'vehicles.api.toml': 'Vehicles',
-  'objects.api.toml': 'Objects and doors',
-  'storage.api.toml': 'Saving data',
-  'blasts.api.toml': 'Explosions and fire',
-  'presence.api.toml': 'Discord presence',
-  'natives.api.toml': 'Game natives',
-  'nui.api.toml': 'Pages (NUI)',
-  'ingame/server.api.toml': 'In-game functions',
-  'ingame/game.api.toml': 'In players’ games',
-};
+/**
+ * What the site shows never sends the reader to a file of a repository: a path under docs/,
+ * tools/ or crates/, a README, a .rs or .toml file. The build warns where one appears.
+ */
+export const REPOSITORY_PATH = /(?:^|[\s`'"(])(?:docs|tools|crates)\/[\w.-]|README(?:\.md)?\b|\b[\w-]+\.(?:rs|toml)\b/;
 
+/** The kinds that have a list page, in the order of the reference's index and the sidebar. */
 const KINDS: { kind: string; key: string; title: string; description: string }[] = [
-  { kind: 'function', key: 'functions', title: 'Functions', description: 'Lua globals of server scripts, in-game functions and legacy client scripts.' },
-  { kind: 'event', key: 'events', title: 'Events', description: 'What resources hear, what the server tells games, and what passes between them.' },
+  {
+    kind: 'class',
+    key: 'classes',
+    title: 'Classes and groups',
+    description: 'Everything a script calls, by its home: `Player`, `Vehicle`, `Thread`, `Event`… Each page has the functions, methods, properties and hooks, with an example of each.',
+  },
+  { kind: 'manifest', key: 'manifest', title: 'Manifest keys', description: 'What a resource’s `manifest.lua` may say.' },
   { kind: 'command', key: 'commands', title: 'Commands', description: 'Console commands and server.cfg lines.' },
   { kind: 'setting', key: 'settings', title: 'Settings', description: 'The server’s own `set <name> <value>` settings.' },
-  { kind: 'manifest', key: 'manifest', title: 'Manifest keys', description: 'What a resource’s manifest.lua may say, and what is ignored.' },
-  { kind: 'class', key: 'classes', title: 'Classes', description: 'Types of values scripts get.' },
-  { kind: 'convar', key: 'convars', title: 'Convars', description: 'Variables resources read with GetConvar that the server itself uses.' },
+  { kind: 'shape', key: 'shapes', title: 'Tables', description: 'Plain tables with named fields: what a hook hands over, options, answers.' },
+  { kind: 'event', key: 'events', title: 'Events', description: 'The messages between the server and players’ games, and those the server hands the resources’ hooks.' },
+  { kind: 'reason', key: 'reasons', title: 'Reasons', description: 'The words a method gives after `false`, when it could not do what it was asked.' },
+  { kind: 'global', key: 'globals', title: 'Lua globals', description: 'Lua’s own names whose behaviour ROME VI defines.' },
+  { kind: 'convar', key: 'convars', title: 'Convars', description: 'Settings the server itself uses that resources read with [`Server.GetSetting`](ref:function/Server.GetSetting).' },
   { kind: 'ace', key: 'aces', title: 'ACE objects', description: 'What the server checks permissions on.' },
   { kind: 'principal', key: 'principals', title: 'Principals', description: 'Who permissions are given to.' },
 ];
+
+/** The name a class's object goes by in its members' signatures: `player:GetHealth()`. */
+const INSTANCE: Record<string, string> = {
+  InGameFunction: 'fn',
+  RelationshipGroup: 'group',
+  TaskGroup: 'group',
+  Vector2: 'vector',
+  Vector3: 'vector',
+  Vector4: 'vector',
+};
+const instanceOf = (cls: string) => INSTANCE[cls] ?? cls[0]!.toLowerCase() + cls.slice(1);
+
+const OPERATORS: Record<string, string> = { add: '+', sub: '-', mul: '*', div: '/', mod: '%', pow: '^', unm: '-', idiv: '//', concat: '..', len: '#', eq: '==', lt: '<', le: '<=' };
 
 const CATALOG_TITLES: Record<string, string> = { vehicles: 'Vehicles', weapons: 'Weapons', weapon_specs: 'Weapon specs', peds: 'Peds' };
 const CATALOG_SINGULAR: Record<string, string> = { vehicles: 'vehicle', weapons: 'weapon', weapon_specs: 'weapon spec', peds: 'ped' };
@@ -146,6 +172,19 @@ function listMarkdown(dir: string, prefix = ''): string[] {
   return out.sort();
 }
 
+/** Every id of the reference: classes, their members, and every other entry, natives included. */
+export function referenceIds(api: Json): Set<string> {
+  const ids = new Set<string>();
+  for (const c of api.classes) {
+    ids.add(c.id);
+    for (const key of ['properties', 'functions', 'methods', 'hooks']) for (const m of c[key]) ids.add(m.id);
+  }
+  for (const { key } of KINDS) if (key !== 'classes') for (const e of api[key]) ids.add(e.id);
+  for (const p of api.page) ids.add(p.id);
+  for (const n of api.natives.entries) ids.add(n.id);
+  return ids;
+}
+
 export function generate(contentDir: string, pagesDir: string): Generated {
   const warnings: string[] = [];
   const warn = (m: string) => warnings.push(m);
@@ -154,13 +193,12 @@ export function generate(contentDir: string, pagesDir: string): Generated {
   const put = (name: string, value: unknown) => files.set(name, JSON.stringify(value));
 
   const api: Json = readJson(join(contentDir, 'romevi-api.json'));
+  if (api.schema_version !== SCHEMA_VERSION) throw new Error(`romevi-api.json is of schema version ${api.schema_version}; the site reads version ${SCHEMA_VERSION}`);
   const nav: Json[] = readJson(join(contentDir, 'nav.json'));
   const source = existsSync(join(contentDir, 'SOURCE.json')) ? readJson(join(contentDir, 'SOURCE.json')) : {};
 
   // Every id the reference has, for links.
-  const ids = new Set<string>();
-  for (const { key } of KINDS) for (const e of api[key]) ids.add(e.id);
-  for (const n of api.natives.entries) ids.add(n.id);
+  const ids = referenceIds(api);
   const resolveRef = (id: string) => (ids.has(id) ? refUrl(id) : undefined);
 
   // Guides: romevi-server's, then the portal's own.
@@ -187,6 +225,12 @@ export function generate(contentDir: string, pagesDir: string): Generated {
   for (const file of listMarkdown(pagesDir)) load(pagesDir, file, true);
   const guideUrl = (file: string) => guides.get(file)?.ref.url;
 
+  // Words the site must not show: a repository's files.
+  const shown = (where: string, html: string) => {
+    const m = REPOSITORY_PATH.exec(text(html));
+    if (m) warn(`${where}: names a file of the repository (${m[0].trim()})`);
+  };
+
   const searchDocs: SearchDoc[] = [];
   const anchors = new Map<string, Set<string>>();
   const links: { from: string; url: string }[] = [];
@@ -194,6 +238,7 @@ export function generate(contentDir: string, pagesDir: string): Generated {
     const rendered = renderGuide(body, { file, resolveRef, guideUrl, warn });
     const data: GuideData = { html: rendered.html, headings: rendered.headings };
     put(ref.file, data);
+    shown(file, rendered.html);
     anchors.set(ref.url, rendered.ids);
     for (const m of rendered.html.matchAll(/href="(\/docs[^"#]*)#([^"]+)"/g)) links.push({ from: file, url: `${m[1]}#${m[2]}` });
     if (ref.url !== '/docs') urls.push(ref.url);
@@ -211,7 +256,7 @@ export function generate(contentDir: string, pagesDir: string): Generated {
   // The sidebar, from _nav.yml.
   const byFile = (file: string) => {
     const g = guides.get(file);
-    if (!g) throw new Error(`_nav.yml lists ${file}, which is not in docs/site`);
+    if (!g) throw new Error(`_nav.yml lists ${file}, which is not in the synced pages`);
     return g.ref;
   };
   const homeEntry = nav.find((n) => n.path);
@@ -229,21 +274,174 @@ export function generate(contentDir: string, pagesDir: string): Generated {
   }
   const extra = [...guides.entries()].filter(([k]) => k.startsWith('own/')).map(([, g]) => g.ref);
 
-  // The reference, natives aside.
-  const reference: RefEntry[] = [];
-  const md = (text: string | null | undefined, inline = false) => renderText(text ?? '', { resolveRef }, inline);
+  /* The reference, natives aside. */
+
+  const md = (value: string | null | undefined, inline = false) => renderText(value ?? '', { resolveRef }, inline);
+  const code = (value: string) => `<code>${escapeHtml(value)}</code>`;
+  const refLink = (id: string | null) => (id && ids.has(id) ? `<a href="${refUrl(id)}" data-ref="${id.slice(4)}"><code>${escapeHtml(refLabel(id))}</code></a>` : id ? code(refLabel(id)) : '');
+  const classNames = new Set<string>(api.classes.map((c: Json) => c.name));
+  const shapeNames = new Set<string>(api.shapes.map((s: Json) => s.name));
+
+  /** A type as HTML, the classes and tables in it linked: `Player?`, `Vehicle|Ped|nil`, `PlayerHit`. */
+  const typeHtml = (type: string | null | undefined) =>
+    (type ?? '')
+      .split(/([A-Za-z_][A-Za-z0-9_]*)/)
+      .map((part, i) => {
+        if (i % 2 === 0) return escapeHtml(part);
+        if (classNames.has(part)) return `<a href="/docs/reference/class/${part}">${part}</a>`;
+        if (shapeNames.has(part)) return `<a href="/docs/reference/shape/${part}">${part}</a>`;
+        if (part === 'reason') return `<a href="/docs/reference/reason">${part}</a>`;
+        return part;
+      })
+      .join('');
+  /** The class and table names a type mentions. */
+  const typeWords = (type: string | null | undefined) => (type ?? '').match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? [];
+
   const param = (p: Json): Param => ({
     name: p.name,
-    type: p.type ?? '',
-    optional: p.optional,
-    variadic: p.variadic,
+    type: typeHtml(p.type ?? ''),
+    optional: p.optional || undefined,
+    variadic: p.variadic || undefined,
     doc: md(p.doc, true),
     choices: p.choices?.length ? p.choices : undefined,
   });
-  const examples = (list: Json[] | undefined): Example[] => (list ?? []).map((e) => ({ title: e.title, html: codeBlock(e.lua.replace(/\n$/, ''), 'lua') }));
-  const code = (text: string) => `<code>${escapeHtml(text)}</code>`;
-  const refLink = (id: string | null) => (id && ids.has(id) ? `<a href="${refUrl(id)}" data-ref="${id.slice(4)}"><code>${id.split('/').slice(1).join('/')}</code></a>` : id ? code(id.split('/').slice(1).join('/')) : '');
+  const returns = (list: Json[] | undefined) => (list ?? []).map((x: Json) => ({ type: typeHtml(x.type), name: x.name ?? undefined, doc: md(x.doc, true) }));
+  const examples = (list: Json[] | undefined): Example[] =>
+    (list ?? []).map((e) => ({
+      title: e.title,
+      html: codeBlock(e.lua.replace(/\n$/, ''), 'lua', e.page ? 'Lua, in the resource' : undefined),
+      page: e.page ? codeBlock(e.page.replace(/\n$/, ''), 'js', 'JavaScript, in the page') : undefined,
+    }));
+  const see = (e: Json) =>
+    (e.see ?? []).filter((id: string) => {
+      if (!ids.has(id)) warn(`${e.id}: "see" names ${id}, which is not in the reference`);
+      return ids.has(id);
+    });
+  const argList = (list: Json[]) => list.map((p: Json) => `${p.variadic ? '...' : p.name}${p.optional && !p.variadic ? '?' : ''}: ${p.type}`).join(', ');
+  const arrow = (list: Json[] | undefined) => {
+    const r = (list ?? []).map((x: Json) => x.type).filter((t: string) => t && t !== 'void');
+    return r.length ? ` → ${r.join(', ')}` : '';
+  };
 
+  // Who uses each table, and who gives each reason: shown on their pages.
+  const shapeUsers = new Map<string, Set<string>>();
+  const reasonUsers = new Map<string, string[]>();
+  const noteUses = (id: string, types: (string | null | undefined)[]) => {
+    for (const t of types) {
+      for (const w of typeWords(t)) {
+        if (!shapeNames.has(w)) continue;
+        if (!shapeUsers.has(w)) shapeUsers.set(w, new Set());
+        shapeUsers.get(w)!.add(id);
+      }
+    }
+  };
+
+  /** One member of a class, as its page shows it. */
+  const member = (c: Json, m: Json, kind: string): Member => {
+    const side = m.id.includes('@') ? m.id.slice(m.id.indexOf('@') + 1) : null;
+    const owner = kind === 'page' ? PAGE_OBJECT_CLASS : c.name;
+    let signature: string;
+    if (kind === 'property' || (kind === 'page' && m.kind === 'property')) {
+      const holder = kind === 'page' || c.kind === 'group' ? owner : instanceOf(owner);
+      signature = `${holder}.${m.name}: ${m.type}`;
+    } else if (kind === 'method') {
+      signature = `${instanceOf(owner)}:${m.name}(${argList(m.params)})${arrow(m.returns)}`;
+    } else if (kind === 'hook') {
+      const before = m.params.length ? `${argList(m.params)}, ` : '';
+      signature = `${owner}.${m.name}(${before}function(${m.args.map((a: Json) => a.name).join(', ')}) end)`;
+    } else if (kind === 'call') {
+      signature = `${owner}(${argList(m.params)})${arrow(m.returns)}`;
+    } else if (kind === 'page') {
+      signature = `${owner}.${m.name}(${argList(m.params ?? [])})${m.type && m.type !== 'void' ? ` → ${m.type}` : ''}`;
+    } else {
+      signature = `${owner}.${m.name}(${argList(m.params)})${arrow(m.returns)}`;
+    }
+    const reasons: string[] = m.reasons ?? [];
+    for (const r of reasons) {
+      if (!reasonUsers.has(r)) reasonUsers.set(r, []);
+      reasonUsers.get(r)!.push(m.id);
+    }
+    noteUses(m.id, [m.type, ...(m.params ?? []).map((p: Json) => p.type), ...(m.args ?? []).map((p: Json) => p.type), ...(m.returns ?? []).map((x: Json) => x.type)]);
+    return {
+      id: m.id,
+      kind,
+      name: m.name,
+      anchor: kind === 'call' ? 'call' : memberAnchor(kind, m.name, side),
+      sides: m.sides ?? c.sides ?? [],
+      signature,
+      summary: md(m.summary, true),
+      description: md(m.description),
+      params: (m.params ?? []).map(param),
+      args: (m.args ?? []).map(param),
+      returns: kind === 'page' ? (m.kind === 'function' && m.type && m.type !== 'void' ? [{ type: typeHtml(m.type), doc: '' }] : []) : kind === 'property' ? [] : returns(m.returns),
+      reasons,
+      waits: !!m.waits,
+      asks: !!m.asks,
+      examples: examples(m.examples),
+      see: see(m),
+      since: m.since ?? null,
+    };
+  };
+
+  const byName = new Map<string, Json>(api.classes.map((c: Json) => [c.name, c]));
+  const chain = (c: Json) => {
+    const out: Json[] = [];
+    for (let at = c.extends ? byName.get(c.extends) : undefined; at && !out.includes(at); at = at.extends ? byName.get(at.extends) : undefined) out.push(at);
+    return out;
+  };
+
+  const classPages: ClassPage[] = [];
+  const classes: ClassInfo[] = [];
+  const classSearch: SearchDoc[] = [];
+  for (const c of [...api.classes].sort((a: Json, b: Json) => a.name.localeCompare(b.name))) {
+    const page: Json[] = c.name === PAGE_OBJECT_CLASS ? api.page : [];
+    const cls: ClassPage = {
+      id: c.id,
+      name: c.name,
+      kind: c.kind,
+      sides: c.sides,
+      extends: chain(c).map((a) => a.name),
+      summary: md(c.summary, true),
+      description: md(c.description),
+      call: c.call ? member(c, { ...c.call, name: c.name }, 'call') : null,
+      operators: (c.operators ?? []).map((o: Json) => ({ op: o.op, symbol: OPERATORS[o.op] ?? o.op, with: o.with ?? null, returns: o.returns })),
+      properties: c.properties.map((m: Json) => member(c, m, 'property')),
+      functions: c.functions.map((m: Json) => member(c, m, 'function')),
+      methods: c.methods.map((m: Json) => member(c, m, 'method')),
+      hooks: c.hooks.map((m: Json) => member(c, m, 'hook')),
+      page: page.map((m: Json) => member(c, m, 'page')),
+      inherited: chain(c).map((a) => ({
+        from: a.name,
+        members: [...a.properties.map((m: Json) => ['property', m]), ...a.methods.map((m: Json) => ['method', m])].map(([kind, m]) => ({ id: m.id, kind, name: m.name, summary: md(m.summary, true) })),
+      })),
+      shapes: [],
+      examples: examples(c.examples),
+      see: see(c),
+    };
+    if (c.call) cls.call!.examples = examples(c.call.examples);
+    classPages.push(cls);
+    const file = `class/${c.name}.json`;
+    classes.push({
+      name: c.name,
+      kind: c.kind,
+      sides: c.sides,
+      summary: cls.summary,
+      extends: c.extends ?? null,
+      file,
+      counts: { property: cls.properties.length, function: cls.functions.length, method: cls.methods.length, hook: cls.hooks.length, page: cls.page.length },
+    });
+    const url = refUrl(c.id);
+    urls.push(url);
+    classSearch.push({ t: c.name, u: url, k: 'class', s: text(cls.summary), x: text(cls.description).slice(0, 400) });
+    for (const m of [...cls.properties, ...cls.functions, ...cls.methods, ...cls.hooks, ...cls.page]) {
+      const inGame = m.id.endsWith('@ingame');
+      const title = m.kind === 'page' ? `${PAGE_OBJECT_CLASS}.${m.name}` : `${c.name}${m.kind === 'method' ? ':' : '.'}${m.name}`;
+      const where = m.kind === 'page' ? 'In the page: ' : inGame ? 'In a game: ' : '';
+      classSearch.push({ t: title, n: m.name, u: refUrl(m.id), k: m.kind, s: where + text(m.summary), x: text(m.description).slice(0, 400) });
+    }
+  }
+
+  const reference: RefEntry[] = [];
   const base = (e: Json, kind: string): RefEntry => ({
     id: e.id,
     kind,
@@ -255,55 +453,62 @@ export function generate(contentDir: string, pagesDir: string): Generated {
     params: [],
     returns: [],
     fields: [],
-    overloads: [],
     examples: [],
     facts: [],
-    see: (e.see ?? []).filter((id: string) => {
-      if (!ids.has(id)) warn(`${e.id}: "see" names ${id}, which is not in the reference`);
-      return ids.has(id);
-    }),
-    methods: [],
-    definedIn: e.defined_in,
+    see: see(e),
     since: e.since ?? null,
   });
 
-  for (const f of api.functions) {
-    const kind = f.id.slice(4).split('/')[0];
-    const r = base(f, kind);
-    r.sides = f.sides;
-    const file = (f.defined_in as string).split('/src/')[1] ?? '';
-    r.group = FUNCTION_GROUPS[file.replace(/^resources\//, '')] ?? FUNCTION_GROUPS[file] ?? 'Other';
-    r.params = f.params.map(param);
-    r.returns = f.returns.map((x: Json) => ({ type: x.type, name: x.name, doc: md(x.doc, true) }));
-    r.overloads = f.overloads;
-    r.examples = examples(f.examples);
-    const args = f.params.map((p: Json) => `${p.name}${p.optional && !p.variadic ? '?' : ''}: ${p.type}`).join(', ');
-    const rets = f.returns.map((x: Json) => x.type).join(', ');
-    r.signature =
-      f.kind === 'variable' ? `${f.name}: ${f.type ?? 'any'}` : f.kind === 'table' ? `${f.name} (a table)` : `${f.name}(${args})${rets ? ` → ${rets}` : ''}`;
-    if (f.kind !== 'function') r.facts.push(['Kind', f.kind === 'callable' ? 'A table you can also call' : f.kind === 'method' ? 'Method' : f.kind === 'table' ? 'Table of functions' : 'Value']);
-    if (f.since) r.facts.push(['Since', md(f.since, true)]);
+  for (const s of api.shapes) {
+    const r = base(s, 'shape');
+    r.group = 'Tables';
+    r.fields = s.fields.map(param);
+    noteUses(s.id, s.fields.map((f: Json) => f.type));
     reference.push(r);
   }
-  for (const c of api.classes) {
-    const r = base(c, 'class');
-    r.sides = c.sides;
-    r.group = 'Classes';
-    r.fields = c.fields.map(param);
-    r.methods = c.methods.filter((id: string) => ids.has(id));
+  // The tables each class's members use, and the tables those use, on the class's page.
+  const shapeEntries = new Map(reference.filter((r) => r.kind === 'shape').map((r) => [r.name, r]));
+  for (const cls of classPages) {
+    const own = new Set([cls.id, ...[cls.call, ...cls.properties, ...cls.functions, ...cls.methods, ...cls.hooks, ...cls.page].filter(Boolean).map((m) => m!.id)]);
+    const used: string[] = [];
+    for (const [shape, users] of shapeUsers) if ([...users].some((u) => own.has(u))) used.push(shape);
+    for (let i = 0; i < used.length; i++) {
+      for (const [shape, users] of shapeUsers) if (users.has(`ref:shape/${used[i]}`) && !used.includes(shape)) used.push(shape);
+    }
+    cls.shapes = used.sort().map((name) => shapeEntries.get(name)!).filter(Boolean);
+  }
+  for (const r of reference) {
+    const users = [...(shapeUsers.get(r.name) ?? [])].filter((id) => id !== r.id).sort();
+    if (users.length) r.facts.push(['Used by', users.map(refLink).join(', ')]);
+  }
+  for (const reason of api.reasons) {
+    const r = base(reason, 'reason');
+    r.group = 'Reasons';
+    r.signature = `false, '${reason.name}'`;
+    const givers = reasonUsers.get(reason.name) ?? [];
+    if (givers.length) r.facts.push(['Given by', givers.map(refLink).join(', ')]);
     reference.push(r);
   }
-  const EVENT_GROUPS: Record<string, string> = { resources: 'Resources hear these', game: 'The server tells games', internal: 'Between games and the server' };
+  for (const g of api.globals) {
+    const r = base(g, 'global');
+    r.group = 'Lua globals';
+    r.sides = g.sides;
+    r.params = g.params.map(param);
+    r.returns = returns(g.returns);
+    r.examples = examples(g.examples);
+    r.signature = `${g.name}(${argList(g.params)})${arrow(g.returns)}`;
+    reference.push(r);
+  }
+  const EVENT_GROUPS: Record<string, string> = { resources: 'Handed to the resources’ hooks', game: 'The server tells games', internal: 'Between games and the server' };
   for (const e of api.events) {
     const r = base(e, 'event');
     r.sides = [e.audience];
     r.group = EVENT_GROUPS[e.audience] ?? e.audience;
     r.params = e.args.map(param);
     r.fields = e.fields.map(param);
-    r.signature = `AddEventHandler('${e.name}', function(${e.fields.length ? 'data' : e.args.map((a: Json) => a.name).join(', ')}) end)`;
-    if (e.audience === 'resources') r.facts.push(['source', md(e.source, true)]);
-    r.facts.push(['Cancellable', e.cancellable ? 'Yes: a handler refuses it with <code>CancelEvent()</code>' : 'No']);
-    if (e.since) r.facts.push(['Since', md(e.since, true)]);
+    if (e.source) r.facts.push(['Comes from', md(e.source, true)]);
+    const hooks = r.see.filter((id) => id.startsWith('ref:hook/'));
+    if (e.audience === 'resources' && hooks.length) r.facts.push(['Scripts hear it with', hooks.map(refLink).join(', ')]);
     reference.push(r);
   }
   for (const c of api.commands) {
@@ -313,7 +518,7 @@ export function generate(contentDir: string, pagesDir: string): Generated {
     r.group = c.group ?? 'Other';
     r.signature = c.usage;
     r.params = c.params.map(param);
-    r.fields = c.options.map((o: Json) => ({ name: o.name, type: o.value ?? '', doc: md(o.doc, true) }));
+    r.fields = c.options.map((o: Json) => ({ name: o.name, type: escapeHtml(o.value ?? ''), doc: md(o.doc, true) }));
     if (c.aliases.length) r.facts.push(['Also', c.aliases.map((a: string) => code(a)).join(', ')]);
     if (c.ace) r.facts.push(['Permission', ids.has(`ref:ace/${c.ace}`) ? refLink(`ref:ace/${c.ace}`) : code(c.ace)]);
     if (c.default) r.facts.push(['Default', code(c.default)]);
@@ -333,20 +538,20 @@ export function generate(contentDir: string, pagesDir: string): Generated {
     if (s.default) r.facts.push(['Default', code(s.default)]);
     r.facts.push(['Takes effect', s.live ? 'At once, while the server runs' : 'On the next start']);
     if (s.console) r.facts.push(['Change it live with', code(s.console)]);
-    if (s.convar) r.facts.push(['Convar', 'Resources read it with <code>GetConvar</code> too']);
+    if (s.convar) r.facts.push(['Scripts', `Resources read it with ${refLink('ref:function/Server.GetSetting')} too`]);
     if (s.example) r.examples.push({ title: 'In server.cfg', html: codeBlock(s.example, 'cfg') });
     reference.push(r);
   }
   for (const c of api.convars) {
     const r = base(c, 'convar');
     r.group = 'Convars';
-    r.signature = `GetConvar('${c.name}', ${c.default ? `'${c.default}'` : "''"})`;
-    r.facts.push(['Type', c.type]);
+    r.signature = `Server.GetSetting('${c.name}'${c.default ? `, ${/^-?\d+(\.\d+)?$/.test(c.default) ? c.default : `'${c.default}'`}` : ''})`;
+    r.facts.push(['Type', escapeHtml(c.type)]);
     if (c.default) r.facts.push(['Default', code(c.default)]);
     if (c.setting) r.facts.push(['Setting', refLink(c.setting)]);
     reference.push(r);
   }
-  const MANIFEST_GROUPS: Record<string, string> = { read: 'Read', 'ignored-with-note': 'Ignored, with a warning', ignored: 'Ignored (FiveM keys)' };
+  const MANIFEST_GROUPS: Record<string, string> = { read: 'Keys', 'ignored-with-note': 'Ignored, with a warning', ignored: 'Ignored' };
   for (const m of api.manifest) {
     const r = base(m, 'manifest');
     r.status = m.status;
@@ -373,6 +578,7 @@ export function generate(contentDir: string, pagesDir: string): Generated {
     urls.push(refUrl(r.id));
   }
   put('reference.json', reference);
+  for (const cls of classPages) put(`class/${cls.name}.json`, cls);
 
   const referenceKinds: ReferenceKindInfo[] = KINDS.map((k) => ({
     kind: k.kind,
@@ -383,12 +589,21 @@ export function generate(contentDir: string, pagesDir: string): Generated {
   for (const k of KINDS) urls.push(`/docs/reference/${k.kind}`);
   urls.push('/docs/reference');
 
+  searchDocs.push(...classSearch);
   for (const r of reference) {
-    searchDocs.push({ t: r.name, u: refUrl(r.id), k: r.kind, s: plain(r.summary.replace(/<[^>]+>/g, '')), x: plain(r.description.replace(/<[^>]+>/g, ' ')).slice(0, 400) });
+    searchDocs.push({ t: r.name, u: refUrl(r.id), k: r.kind, s: text(r.summary), x: text(r.description).slice(0, 400) });
   }
 
-  // Natives: a compact index, then each namespace in full.
-  const namespaces: string[] = [];
+  for (const cls of classPages) {
+    shown(cls.id, cls.summary + cls.description);
+    for (const m of [cls.call, ...cls.properties, ...cls.functions, ...cls.methods, ...cls.hooks, ...cls.page]) {
+      if (m) shown(m.id, m.summary + m.description + m.params.map((p) => p.doc).join(' ') + m.args.map((p) => p.doc).join(' ') + m.returns.map((x) => x.doc).join(' '));
+    }
+  }
+  for (const r of reference) shown(r.id, r.summary + r.description + r.params.map((p) => p.doc).join(' ') + r.fields.map((p) => p.doc).join(' '));
+
+  // Natives: a compact index, then each domain in full.
+  const domains: string[] = [];
   const confidences: string[] = [];
   const indexOf = (list: string[], v: string) => {
     let i = list.indexOf(v);
@@ -396,31 +611,29 @@ export function generate(contentDir: string, pagesDir: string): Generated {
     return i;
   };
   const rows: NativesIndex['rows'] = [];
-  const byNamespace = new Map<string, Native[]>();
+  const byDomain = new Map<string, Native[]>();
   for (const n of api.natives.entries) {
     const flags = (n.fully_documented ? NATIVE_DOCUMENTED : 0) | (n.refused ? NATIVE_REFUSED : 0) | (n.examples.length ? NATIVE_EXAMPLES : 0);
-    const pascal = n.pascal_name && n.pascal_name !== pascalOf(n.name) ? n.pascal_name : '';
-    rows.push([n.name, indexOf(namespaces, n.namespace), n.hash.slice(2), indexOf(confidences, n.confidence), flags, pascal, n.aliases.join(' ')]);
+    rows.push([n.name, indexOf(domains, n.domain), n.hash.slice(2), indexOf(confidences, n.confidence), flags, n.aliases.join(' ')]);
     const native: Native = {
       name: n.name,
-      namespace: n.namespace,
+      domain: n.domain,
       hash: n.hash,
       params: n.params,
       returns: n.returns,
       confidence: n.confidence,
       aliases: n.aliases,
-      pascal: n.pascal_name,
       refused: n.refused,
       documented: n.fully_documented,
       examples: examples(n.examples),
     };
-    if (!byNamespace.has(n.namespace)) byNamespace.set(n.namespace, []);
-    byNamespace.get(n.namespace)!.push(native);
+    if (!byDomain.has(n.domain)) byDomain.set(n.domain, []);
+    byDomain.get(n.domain)!.push(native);
     urls.push(`/docs/natives/${n.name}`);
   }
-  const index: NativesIndex = { namespaces, confidences, rows };
+  const index: NativesIndex = { domains, confidences, rows };
   put('natives-index.json', index);
-  for (const [ns, list] of byNamespace) put(`natives/${ns}.json`, list);
+  for (const [domain, list] of byDomain) put(`natives/${domain}.json`, list);
   urls.push('/docs/natives');
 
   // The game catalog, when scripts/sync-docs.py has copied one in.
@@ -486,12 +699,14 @@ export function generate(contentDir: string, pagesDir: string): Generated {
       audiences,
       extra,
       referenceKinds,
+      classes,
       natives: {
         count: api.natives.count,
         callable: api.natives.callable,
         documented: api.natives.fully_documented,
         gameBuild: api.game_build,
         rule: md(api.natives.fully_documented_rule, true),
+        domains: domains.length,
       },
       catalog,
       source: { commit: source.commit ?? null, date: source.commit_date ?? null },

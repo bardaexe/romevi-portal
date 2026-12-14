@@ -1,7 +1,7 @@
 /*
  * The game's two name hashes, of the lowercase name:
  * - the 64-bit model key model natives take (MurmurHash3_x64_128, seed 0, the first half);
- * - the 32-bit JOAAT name hash (FiveM's GetHashKey), which weapon natives take.
+ * - the 32-bit JOAAT name hash (Hash.Of in a script), which weapon natives take.
  * Objects are published as names only; their keys are worked out here.
  */
 

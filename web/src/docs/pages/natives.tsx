@@ -9,12 +9,13 @@ import { cn } from '@/lib/cn';
 import { CodeBox, CopyValue, Crumbs, DOC_COLUMN, DocsNotFound, LoadFailed, PageSkeleton, PageTitle, PartTitle, Prose } from '../components';
 import { confidenceTone, findNative, manifest, useDocFile, useNatives, type NativeRow } from '../data';
 import { useDocMeta } from '../meta';
+import { nativeName } from '../names';
 import type { Native } from '../types';
 
 /*
- * The natives database, like FiveM's: 6,829 entries. The list loads one compact index
- * (name, namespace, hash, confidence, flags) and draws only the rows on screen; a native's own
- * page loads its namespace's file. Filters live in the address, so a filtered list can be shared.
+ * The natives database: 6,829 entries. The list loads one compact index (name, domain, hash,
+ * confidence, flags) and draws only the rows on screen; a native's own page loads its domain's
+ * file. Filters live in the address, so a filtered list can be shared.
  */
 
 export function ConfidenceBadge({ confidence }: { confidence: string }) {
@@ -37,12 +38,12 @@ export function NativesPage() {
   const natives = useNatives();
   const [params, setParams] = useSearchParams();
   const query = params.get('q') ?? '';
-  const namespace = params.get('ns') ?? '';
+  const domain = params.get('domain') ?? '';
   const documented = params.get('documented') === '1';
   const deferred = useDeferredValue(query);
   useDocMeta(
     'Game natives',
-    `All ${manifest.natives.count.toLocaleString('en')} GTA VI natives ROME VI knows (game build ${manifest.natives.gameBuild}): search by name or hash, filter by namespace, with how sure each name is.`,
+    `All ${manifest.natives.count.toLocaleString('en')} GTA VI natives ROME VI knows (game build ${manifest.natives.gameBuild}): search by name or hash, filter by domain, with how sure each name is and how to call each one.`,
     '/docs/natives',
   );
 
@@ -55,11 +56,11 @@ export function NativesPage() {
 
   const rows = useMemo(() => {
     if (!natives.data) return [];
-    const q = deferred.trim().toLowerCase();
+    const q = nativeName(deferred).toLowerCase();
     const hash = /^0x[0-9a-f]+$/.test(q) ? q : null;
     const loose = q.split(/\s+/).filter(Boolean).map((w) => w.replace(/_/g, ''));
-    return natives.data.rows.filter((r) => (!namespace || r.namespace === namespace) && (!documented || r.documented) && (!q || matches(r, q, hash, loose)));
-  }, [natives.data, deferred, namespace, documented]);
+    return natives.data.rows.filter((r) => (!domain || r.domain === domain) && (!documented || r.documented) && (!q || matches(r, q, hash, loose)));
+  }, [natives.data, deferred, domain, documented]);
 
   return (
     <div className="mx-auto w-full max-w-[1120px]">
@@ -68,15 +69,13 @@ export function NativesPage() {
         title="Game natives"
         lead={
           <>
-            GTA VI’s script functions (game build {manifest.natives.gameBuild}). A server script runs them in a player’s game with{' '}
-            <Link to="/docs/reference/function/InvokeNative" className="text-accent-fg hover:underline">
-              InvokeNative
+            GTA VI’s own script functions (game build {manifest.natives.gameBuild}), in {manifest.natives.domains} domains. In an in-game function, call one as{' '}
+            <code className="font-mono text-[0.9em] text-fg">Native.&lt;Domain&gt;.&lt;NAME&gt;(…)</code>; from the server it runs in one player’s game, as{' '}
+            <code className="font-mono text-[0.9em] text-fg">player.Native.&lt;Domain&gt;.&lt;NAME&gt;(…)</code>, or with <code className="font-mono text-[0.9em] text-fg">player.Native.Await…</code> to wait for its result.{' '}
+            <Link to="/docs/developers/natives" className="text-accent-fg hover:underline">
+              The guide
             </Link>{' '}
-            and{' '}
-            <Link to="/docs/reference/function/AwaitNative" className="text-accent-fg hover:underline">
-              AwaitNative
-            </Link>
-            ; <Link to="/docs/developers/natives" className="text-accent-fg hover:underline">the guide</Link> explains how.
+            explains how.
           </>
         }
       />
@@ -99,20 +98,20 @@ export function NativesPage() {
             type="search"
             value={query}
             onChange={(e) => set('q', e.target.value)}
-            placeholder="Name, FiveM spelling or hash: GET_ENTITY_COORDS, SetEntityHealth, 0x…"
+            placeholder="Name, words or hash: GET_ENTITY_COORDS, entity health, 0x…"
             aria-label="Search natives"
             className="pl-9"
           />
         </div>
         <div className="flex items-center gap-3">
           <select
-            value={namespace}
-            onChange={(e) => set('ns', e.target.value)}
-            aria-label="Namespace"
+            value={domain}
+            onChange={(e) => set('domain', e.target.value)}
+            aria-label="Domain"
             className="h-9 min-w-0 flex-1 cursor-pointer rounded-md border border-line bg-fill-1 px-2.5 text-body text-fg hover:border-line-2 sm:w-[200px] sm:flex-none"
           >
-            <option value="">All namespaces</option>
-            {natives.data?.namespaces.map((n) => (
+            <option value="">All domains</option>
+            {natives.data?.domains.map((n) => (
               <option key={n.name} value={n.name}>
                 {n.name} ({n.count})
               </option>
@@ -150,10 +149,10 @@ export function NativesPage() {
                   <span className="min-w-0">
                     <code className={cn('block truncate font-mono text-[13px] group-hover:text-accent-fg', r.refused ? 'text-fg-4 line-through' : 'text-fg')}>{r.name}</code>
                     <span className="block truncate font-mono text-[11px] text-fg-4 sm:hidden">
-                      {r.namespace} · {r.hash}
+                      {r.domain} · {r.hash}
                     </span>
                   </span>
-                  <span className="hidden truncate text-secondary text-fg-3 sm:block">{r.namespace}</span>
+                  <span className="hidden truncate text-secondary text-fg-3 sm:block">{r.domain}</span>
                   <code className="hidden font-mono text-[12px] text-fg-4 sm:block">{r.hash}</code>
                   <span className="flex items-center justify-end gap-1.5">
                     {r.documented && <Check className="size-3.5 text-ok" aria-label="Fully documented" />}
@@ -182,7 +181,7 @@ function Legend() {
           <Badge tone="accent">Likely</Badge> inferred, from a guide, or reviewed on another build
         </li>
         <li className="flex items-start gap-2">
-          <Badge>Proposed</Badge> suggested without proof; the name starts with <code className="font-mono">_</code> and still runs
+          <Badge>Proposed</Badge> suggested without proof; the name starts with <code className="font-mono">_</code> and still runs. When a name is proven it changes, and the old one stops working
         </li>
         <li className="flex items-start gap-2">
           <Badge tone="danger">Unnamed</Badge> nobody has named it: refused
@@ -197,21 +196,51 @@ function Legend() {
 
 /* /docs/natives/:name */
 
-const LUA_TYPE: Record<string, string> = { BOOL: 'boolean', int: 'integer', float: 'number', 'char*': 'string', 'const char*': 'string', Vector3: 'vector3', void: '' };
+/** What `Native.Out` is given for a pointer parameter, by the pointer's type. */
+const OUT: Record<string, string> = {
+  'int*': "'int'",
+  'Hash*': "'int'",
+  'Hash32*': "'int'",
+  'BOOL*': "'bool'",
+  'float*': "'float'",
+  'Vector3*': "'vector3'",
+  'Entity*': "'entity'",
+  'Ped*': "'entity'",
+  'Vehicle*': "'entity'",
+  'Object*': "'entity'",
+  'Pickup*': "'entity'",
+  'InventoryGuid*': "'entity'",
+};
 
-/** How a server script calls it, with the types in comments as FiveM's pages write them. */
-function luaCall(n: Native) {
-  const args = [`'${n.name}'`, ...n.params.map((p) => `${p.name} --[[ ${p.type} ]]`)];
-  const head = n.returns === 'void' ? 'InvokeNative(' : `local result --[[ ${LUA_TYPE[n.returns] ?? n.returns} ]] = AwaitNative(`;
-  const flat = `${head}player, ${args.join(', ')})`;
-  // Long calls one argument a line, so a phone does not scroll sideways.
-  return flat.length <= 72 ? flat : `${head}\n    player,\n${args.map((a) => `    ${a}`).join(',\n')}\n)`;
+const isOut = (type: string) => type.endsWith('*') && type !== 'const char*' && type !== 'char*';
+
+/** One call, its arguments on one line, or one a line when that is long. */
+function call(head: string, args: string[]) {
+  const flat = `${head}(${args.join(', ')})`;
+  return flat.length <= 76 ? flat : `${head}(\n${args.map((a) => `    ${a}`).join(',\n')}\n)`;
+}
+
+/** The three ways to call a native: in a game, and from the server sending or waiting. */
+export function callForms(n: Native) {
+  const args = n.params.map((p) => (isOut(p.type) ? `Native.Out(${OUT[p.type] ?? ''})` : p.name));
+  const results = [...(n.returns !== 'void' ? ['result'] : []), ...n.params.filter((p) => isOut(p.type)).map((p) => p.name)];
+  const take = results.length ? `local ${results.join(', ')} = ` : '';
+  const path = `${n.domain}.${n.name}`;
+  return [
+    { label: 'In an in-game function', note: 'Runs in that game, in the frame, and returns at once.', code: take + call(`Native.${path}`, args) },
+    { label: 'From the server, sending', note: 'Runs in that player’s game; the script goes on and nothing comes back. No thread needed.', code: call(`player.Native.${path}`, args) },
+    {
+      label: 'From the server, waiting',
+      note: results.length ? 'Waits in this thread for the player’s game to answer.' : 'Waits in this thread until the player’s game has run it.',
+      code: take + call(`player.Native.Await.${path}`, args),
+    },
+  ];
 }
 
 function LuaHighlighted({ code }: { code: string }) {
   // Strings and comments set apart, the rest plain.
   const parts: ReactNode[] = [];
-  const re = /('[^']*'|--\[\[.*?\]\])/g;
+  const re = /('[^']*'|--[^\n]*)/g;
   let last = 0;
   for (const m of code.matchAll(re)) {
     parts.push(code.slice(last, m.index));
@@ -230,40 +259,66 @@ export function NativePage() {
   const { name = '' } = useParams();
   const natives = useNatives();
   const row = natives.data ? findNative(natives.data, name) : undefined;
-  const ns = useDocFile<Native[]>(row ? `natives/${row.namespace}.json` : null);
-  const native = ns.data?.find((n) => n.name === row?.name);
-  useDocMeta(row?.name ?? name, row ? `${row.name} (${row.hash}), a GTA VI native of the ${row.namespace} namespace: its parameters, result and how to call it from a ROME VI server script.` : '', `/docs/natives/${row?.name ?? name}`);
+  const file = useDocFile<Native[]>(row ? `natives/${row.domain}.json` : null);
+  const native = file.data?.find((n) => n.name === row?.name);
+  useDocMeta(
+    row?.name ?? name,
+    row ? `${row.name} (${row.hash}), a GTA VI native of the ${row.domain} domain: its parameters, result, and how to call it in a player’s game and from a ROME VI server script.` : '',
+    `/docs/natives/${row?.name ?? name}`,
+  );
 
-  if (natives.isPending || (row && ns.isPending)) return <PageSkeleton />;
-  if (natives.error || ns.error) return <LoadFailed error={natives.error ?? ns.error} />;
+  if (natives.isPending || (row && file.isPending)) return <PageSkeleton />;
+  if (natives.error || file.error) return <LoadFailed error={natives.error ?? file.error} />;
   if (!row || !native) return <DocsNotFound what="native" />;
 
   const declaration = `${native.returns} ${native.name}(${native.params.map((p) => `${p.type} ${p.name}`).join(', ')});`;
-  const call = luaCall(native);
   return (
     <div className={DOC_COLUMN}>
-      <Crumbs items={[{ to: '/docs', label: 'Docs' }, { to: '/docs/natives', label: 'Game natives' }, { to: `/docs/natives?ns=${native.namespace}`, label: native.namespace }, { label: native.name }]} />
+      <Crumbs items={[{ to: '/docs', label: 'Docs' }, { to: '/docs/natives', label: 'Game natives' }, { to: `/docs/natives?domain=${native.domain}`, label: native.domain }, { label: native.name }]} />
       <PageTitle title={native.name} mono>
         <ConfidenceBadge confidence={native.confidence} />
         {native.documented && <Badge tone="ok">Fully documented</Badge>}
-        {native.refused && <Badge tone="danger">Refused: {native.refused === 'crash' ? 'crashes the game' : 'has no name'}</Badge>}
+        {native.refused && <Badge tone="danger">Cannot be called: {native.refused === 'crash' ? 'it crashes the game' : 'it has no name'}</Badge>}
         {native.examples.length > 0 && <Badge>Example</Badge>}
       </PageTitle>
 
       <div className="flex flex-wrap gap-2">
+        <CopyValue value={`Native.${native.domain}`} label="Domain" />
         <CopyValue value={native.hash} label="Hash" />
-        {native.pascal && <CopyValue value={native.pascal} label="FiveM spelling" />}
       </div>
 
-      <PartTitle>From a server script</PartTitle>
-      <CodeBox code={call} label="Lua">
-        <LuaHighlighted code={call} />
-      </CodeBox>
-      <p className="mt-2 text-secondary text-fg-3">
-        {native.returns === 'void' ? 'Runs in that player’s game; nothing comes back. ' : 'AwaitNative waits for the answer, so call it inside CreateThread. '}
-        <code className="font-mono text-fg-2">-1</code> as the player runs it in every player’s game.
-      </p>
-      <div className="mt-4">
+      {native.refused ? (
+        <p className="mt-6 text-body text-fg-2">
+          ROME VI refuses this native: {native.refused === 'crash' ? 'it crashes the game on purpose' : 'nobody has named it yet, and a native without a name cannot be called'}. It is listed so that its hash can be looked up.
+        </p>
+      ) : (
+        <>
+          <PartTitle>How to call it</PartTitle>
+          <div className="space-y-5">
+            {callForms(native).map((f) => (
+              <div key={f.label}>
+                <CodeBox code={f.code} label={f.label}>
+                  <LuaHighlighted code={f.code} />
+                </CodeBox>
+                <p className="mt-1.5 text-secondary text-fg-3">{f.note}</p>
+              </div>
+            ))}
+          </div>
+          <p className="mt-4 text-secondary text-fg-3">
+            From the server, <code className="font-mono text-fg-2">player</code> is a{' '}
+            <Link to="/docs/reference/class/Player" className="font-mono text-accent-fg hover:underline">
+              Player
+            </Link>
+            , and the native runs in that player’s game. A <code className="font-mono text-fg-2">Player</code>, <code className="font-mono text-fg-2">Vehicle</code>, <code className="font-mono text-fg-2">Ped</code> or{' '}
+            <code className="font-mono text-fg-2">Object</code> may be given where the native takes an entity. To do something to every player, loop over{' '}
+            <Link to="/docs/reference/class/Player#function-All" className="font-mono text-accent-fg hover:underline">
+              Player.All()
+            </Link>
+            .
+          </p>
+        </>
+      )}
+      <div className="mt-6">
         <CodeBox code={declaration} label="Declaration" />
       </div>
 
@@ -276,7 +331,8 @@ export function NativePage() {
             <thead>
               <tr>
                 <th>Name</th>
-                <th className="w-full">Type</th>
+                <th>Type</th>
+                <th className="w-full">Give it</th>
               </tr>
             </thead>
             <tbody>
@@ -286,8 +342,9 @@ export function NativePage() {
                     <code className="font-mono text-[13px] text-fg">{p.name}</code>
                   </td>
                   <td>
-                    <code className="font-mono text-[13px] text-accent-fg">{p.type}</code>
+                    <code className="font-mono text-[13px] whitespace-nowrap text-accent-fg">{p.type}</code>
                   </td>
+                  <td className="text-fg-2">{giveIt(p)}</td>
                 </tr>
               ))}
             </tbody>
@@ -296,20 +353,24 @@ export function NativePage() {
       )}
       <PartTitle>Returns</PartTitle>
       <code className="font-mono text-[13px] text-accent-fg">{native.returns}</code>
+      {native.returns !== 'void' && <span className="ml-3 text-body text-fg-2">{giveIt({ name: '', type: native.returns }, true)}</span>}
 
       <dl className="mt-8 grid grid-cols-[minmax(110px,max-content)_1fr] gap-x-6 gap-y-2 rounded-lg border border-line p-4 text-body">
-        <dt className="text-fg-3">Namespace</dt>
+        <dt className="text-fg-3">Domain</dt>
         <dd>
-          <Link to={`/docs/natives?ns=${native.namespace}`} className="text-accent-fg hover:underline">
-            {native.namespace}
+          <Link to={`/docs/natives?domain=${native.domain}`} className="font-mono text-accent-fg hover:underline">
+            Native.{native.domain}
           </Link>
         </dd>
         <dt className="text-fg-3">Name known by</dt>
         <dd className="font-mono text-[13px] text-fg-2">{native.confidence}</dd>
         {native.aliases.length > 0 && (
           <>
-            <dt className="text-fg-3">Also named</dt>
-            <dd className="font-mono text-[13px] text-fg-2">{native.aliases.join(', ')}</dd>
+            <dt className="text-fg-3">Older names</dt>
+            <dd className="text-fg-2">
+              <span className="font-mono text-[13px]">{native.aliases.join(', ')}</span>
+              <span className="block text-secondary text-fg-3">Search finds it by these; only {native.name} can be called.</span>
+            </dd>
           </>
         )}
         <dt className="text-fg-3">Runs</dt>
@@ -330,8 +391,24 @@ export function NativePage() {
         </>
       )}
       <p className="mt-12 border-t border-line pt-4 text-caption text-fg-4">
-        These are GTA VI’s natives: a GTA V native of the same name may take other arguments. Arguments are checked against this page before anything is sent.
+        Arguments are checked against this signature before anything runs or is sent: a wrong count or type raises at once. Where a class does the same thing (health, armour, weapons,
+        positions, seats), use the class: a native changes one game, the class changes what the server keeps and every game agrees.
       </p>
     </div>
   );
+}
+
+/** What a script gives for a parameter of this type, or gets back for a result. */
+function giveIt(p: { name: string; type: string }, result = false): string {
+  const t = p.type;
+  if (isOut(t)) return 'Native.Out: what the native writes comes back after its result.';
+  if (t === 'BOOL') return 'A boolean.';
+  if (t === 'int' || t === 'float') return 'A number.';
+  if (t === 'Hash' || t === 'Hash32') return result ? 'The 32-bit hash.' : 'The 32-bit hash, or the name (hashed as Hash.Of).';
+  if (t === 'Hash64') return p.name === 'modelKey' ? 'The model’s 64-bit key, or its name (as Hash.Model).' : 'The 64-bit number.';
+  if (t === 'const char*' || t === 'char*') return 'A string.';
+  if (t.startsWith('Vector3')) return result ? 'A Vector3.' : 'A Vector3, or three numbers in a row.';
+  if (['Entity', 'Ped', 'Vehicle', 'Object', 'Pickup'].includes(t)) return result ? 'A handle of that game: it means something only there.' : 'A handle of that game, or a Player, Ped, Vehicle, Object or Pickup.';
+  if (t.startsWith('Any')) return result ? 'A number.' : 'A number, a boolean or a handle.';
+  return result ? 'The handle.' : 'What an earlier native returned.';
 }

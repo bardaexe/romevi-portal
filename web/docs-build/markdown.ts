@@ -55,9 +55,10 @@ export function escapeHtml(text: string) {
 const COPY_ICON =
   '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>';
 
-/** A code block as the site draws it: a bar with the language and a copy button, then the code. */
-export function codeBlock(code: string, fence: string): string {
-  const [language, label] = LANGUAGES[fence.toLowerCase()] ?? [hljs.getLanguage(fence) ? fence : null, fence];
+/** A code block as the site draws it: a bar with the language (or `title`) and a copy button, then the code. */
+export function codeBlock(code: string, fence: string, title?: string): string {
+  const [language, known] = LANGUAGES[fence.toLowerCase()] ?? [hljs.getLanguage(fence) ? fence : null, fence];
+  const label = title ?? known;
   const body = language ? hljs.highlight(code, { language, ignoreIllegals: true }).value : escapeHtml(code);
   const name = label ? `<span class="doc-code-lang">${escapeHtml(label)}</span>` : '<span></span>';
   return (
@@ -96,7 +97,17 @@ function resolvePath(from: string, target: string) {
   return parts.join('/');
 }
 
-function rewriteHref(href: string, ctx: LinkContext): { href?: string; external?: boolean } {
+/** A `ref:` id as written, though Markdown percent-encodes `<` and `>` in a link (`group.<name>`). */
+export function refId(href: string) {
+  try {
+    return decodeURI(href);
+  } catch {
+    return href;
+  }
+}
+
+function rewriteHref(raw: string, ctx: LinkContext): { href?: string; external?: boolean } {
+  const href = raw.startsWith('ref:') ? refId(raw) : raw;
   if (href.startsWith('ref:')) {
     const url = ctx.resolveRef(href);
     if (!url) ctx.warn(`${ctx.file}: ${href} is not in the reference`);
@@ -142,7 +153,7 @@ function makeRenderer() {
         return '<span class="doc-dead-link" title="Not in the reference yet">';
       }
       token.attrSet('href', to);
-      if (href.startsWith('ref:')) token.attrSet('data-ref', href.slice(4));
+      if (href.startsWith('ref:')) token.attrSet('data-ref', refId(href).slice(4));
       if (external) {
         token.attrSet('target', '_blank');
         token.attrSet('rel', 'noopener noreferrer');

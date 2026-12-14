@@ -44,10 +44,25 @@ export interface GuideData {
 
 export interface ReferenceKindInfo {
   kind: string;
-  /** Plural, for the index: Functions. */
+  /** Plural, for the index: Commands. */
   title: string;
   description: string;
   count: number;
+}
+
+/** A class, a group or a value type, as the index and the sidebar list it. */
+export interface ClassInfo {
+  name: string;
+  /** class, group or value. */
+  kind: string;
+  sides: string[];
+  /** Inline HTML. */
+  summary: string;
+  extends: string | null;
+  /** The data file with its page (a key of `DocsManifest.files`). */
+  file: string;
+  /** How many members of each kind it has. */
+  counts: { property: number; function: number; method: number; hook: number; page: number };
 }
 
 export interface CatalogKindInfo {
@@ -73,7 +88,9 @@ export interface DocsManifest {
   /** Pages of the portal's own (Use with AI). */
   extra: GuideRef[];
   referenceKinds: ReferenceKindInfo[];
-  natives: { count: number; callable: number; documented: number; gameBuild: string; rule: string };
+  /** Every class and group, by name. */
+  classes: ClassInfo[];
+  natives: { count: number; callable: number; documented: number; gameBuild: string; rule: string; domains: number };
   /** Null until a catalog has been synced. */
   catalog: CatalogInfo | null;
   source: { commit: string | null; date: string | null };
@@ -95,9 +112,11 @@ export interface Example {
   title: string;
   /** Highlighted HTML of the Lua, with its copy button. */
   html: string;
+  /** A page example's JavaScript, highlighted the same way. */
+  page?: string;
 }
 
-/** One entry of the reference (natives aside), its fields as in romevi-api.json. */
+/** One entry of the reference that has a page of its own (classes and natives aside). */
 export interface RefEntry {
   id: string;
   kind: string;
@@ -106,9 +125,9 @@ export interface RefEntry {
   summary: string;
   /** Block HTML, may be empty. */
   description: string;
-  /** Where it applies: sides of a function, contexts of a command, audience of an event. */
+  /** Where it applies: sides of a global, contexts of a command, audience of an event. */
   sides: string[];
-  /** active, ignored, refused, read, ignored-with-note; absent when it has none. */
+  /** active, ignored, refused, read; absent when it has none. */
   status?: string;
   /** A group for the kind's index (topic, console group, audience). */
   group: string;
@@ -116,22 +135,79 @@ export interface RefEntry {
   params: Param[];
   returns: { type: string; name?: string; doc: string }[];
   fields: Param[];
-  overloads: string[];
   examples: Example[];
   /** Label → value rows: default, usage, takes, range, ace… (value HTML). */
   facts: [string, string][];
   see: string[];
-  methods: string[];
-  definedIn?: string;
   since?: string | null;
+}
+
+/** A member of a class: a property, a function, a method, a hook, or a member of the page's object. */
+export interface Member {
+  id: string;
+  /** property, function, method, hook, page; `call` for a class that is called to make one. */
+  kind: string;
+  name: string;
+  /** Its anchor on the class's page. */
+  anchor: string;
+  /** Where it works: server, ingame. */
+  sides: string[];
+  /** How it is written: `player:SetHealth(health: number) → boolean, reason?`. */
+  signature: string;
+  /** Inline HTML. */
+  summary: string;
+  /** Block HTML, may be empty. */
+  description: string;
+  /** A function's or method's parameters; a hook's parameters before its handler. */
+  params: Param[];
+  /** What a hook's handler gets. */
+  args: Param[];
+  returns: { type: string; doc: string }[];
+  /** The reason words it may give with `false`. */
+  reasons: string[];
+  /** It needs a thread: it waits. */
+  waits: boolean;
+  /** A hook that asks: returning false refuses. */
+  asks: boolean;
+  examples: Example[];
+  see: string[];
+  since: string | null;
+}
+
+/** A class's or group's page: everything on it. */
+export interface ClassPage {
+  id: string;
+  name: string;
+  kind: string;
+  sides: string[];
+  /** What it builds on, nearest first: Pickup → Object, Entity. */
+  extends: string[];
+  summary: string;
+  description: string;
+  /** A class called to make one: `Vector3(x, y, z)`. */
+  call: Member | null;
+  /** A value type's operators (HTML of the operand and result types). */
+  operators: { op: string; symbol: string; with: string | null; returns: string }[];
+  properties: Member[];
+  functions: Member[];
+  methods: Member[];
+  hooks: Member[];
+  /** The page's `Nui` object (on the Nui group's page only). */
+  page: Member[];
+  /** What it gets from the classes it builds on. */
+  inherited: { from: string; members: { id: string; kind: string; name: string; summary: string }[] }[];
+  /** The tables its members take or give. */
+  shapes: RefEntry[];
+  examples: Example[];
+  see: string[];
 }
 
 /** The natives' compact index: columns, one row per native. */
 export interface NativesIndex {
-  namespaces: string[];
+  domains: string[];
   confidences: string[];
-  /** [name, namespace index, hash without 0x, confidence index, flags, pascal name or "" when it is the usual spelling, aliases joined by space] */
-  rows: [string, number, string, number, number, string, string][];
+  /** [name, domain index, hash without 0x, confidence index, flags, aliases joined by space] */
+  rows: [string, number, string, number, number, string][];
 }
 
 /** Flags of a native row. */
@@ -141,13 +217,14 @@ export const NATIVE_EXAMPLES = 4;
 
 export interface Native {
   name: string;
-  namespace: string;
+  /** The domain scripts call it in: `Native.Entity.…`. */
+  domain: string;
   hash: string;
   params: { name: string; type: string }[];
   returns: string;
   confidence: string;
+  /** Older names, for search only. */
   aliases: string[];
-  pascal: string | null;
   refused: string | null;
   documented: boolean;
   examples: Example[];
@@ -159,8 +236,10 @@ export interface SearchDoc {
   t: string;
   /** Address. */
   u: string;
-  /** guide · section · function · event · … */
+  /** guide · section · class · method · hook · event · … */
   k: string;
+  /** A member's own name (GetHealth), so the bare name finds it too. */
+  n?: string;
   /** Where: the guide's title for a section, the summary for an entry. */
   s: string;
   /** Text to match (plain). */

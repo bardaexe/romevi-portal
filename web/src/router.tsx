@@ -16,6 +16,7 @@ export const router = createBrowserRouter([
       { index: true, lazy: () => import('./docs/pages/guide').then((m) => ({ Component: m.GuidePage })) },
       page('reference', () => import('./docs/pages/reference').then((m) => ({ Component: m.ReferenceHome }))),
       page('reference/:kind', () => import('./docs/pages/reference').then((m) => ({ Component: m.ReferenceKind }))),
+      page('reference/class/:name', () => import('./docs/pages/reference').then((m) => ({ Component: m.ClassPageRoute }))),
       page('reference/:kind/:name', () => import('./docs/pages/reference').then((m) => ({ Component: m.ReferenceEntry }))),
       page('natives', () => import('./docs/pages/natives').then((m) => ({ Component: m.NativesPage }))),
       page('natives/:name', () => import('./docs/pages/natives').then((m) => ({ Component: m.NativePage }))),

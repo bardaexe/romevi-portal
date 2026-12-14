@@ -382,6 +382,11 @@
 .doc-inline a:hover {
   text-decoration: underline;
 }
+/* A reference type: its classes and tables are links, marked so they show among the rest. */
+.doc-type a {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
 .doc-dead-link {
   border-bottom: 1px dashed var(--color-fg-4);
 }

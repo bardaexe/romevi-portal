@@ -141,7 +141,7 @@ function SearchButton({ onClick, className }: { onClick: () => void; className?:
       className={cn('pressable flex h-9 w-full max-w-[420px] cursor-pointer items-center gap-2.5 rounded-md border border-line bg-fill-1 px-3 text-left text-body text-fg-4 hover:border-line-2 hover:text-fg-3', className)}
     >
       <Search className="size-4 shrink-0" strokeWidth={1.75} />
-      <span className="flex-1 truncate">Search guides, functions, natives…</span>
+      <span className="flex-1 truncate">Search guides, classes, natives…</span>
       <kbd className="hidden rounded border border-line-2 px-1.5 font-sans text-[11px] text-fg-4 sm:inline">Ctrl K</kbd>
     </button>
   );

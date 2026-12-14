@@ -39,17 +39,25 @@ function HashNote({ kind }: { kind: string }) {
   if (MODEL_KINDS.has(kind)) {
     return (
       <p className="text-secondary text-fg-3">
-        <b className="font-semibold text-fg-2">Model key</b> is the 64-bit key model natives take: pass the name, or{' '}
-        <Link to="/docs/reference/function/GetModelKey" className="font-mono text-fg-2 underline decoration-line underline-offset-2 hover:text-fg">
-          GetModelKey(name)
+        <b className="font-semibold text-fg-2">Model key</b> is the 64-bit key models go by: scripts give the name, or{' '}
+        <Link to="/docs/reference/class/Hash#function-Model" className="font-mono text-fg-2 underline decoration-line underline-offset-2 hover:text-fg">
+          Hash.Model(name)
         </Link>
-        ; <code className="font-mono text-fg-2">GetHashKey</code> gives the 32-bit name hash (<b className="font-semibold text-fg-2">JOAAT</b>), which model natives don’t take.
+        .{' '}
+        <Link to="/docs/reference/class/Hash#function-Of" className="font-mono text-fg-2 underline decoration-line underline-offset-2 hover:text-fg">
+          Hash.Of(name)
+        </Link>{' '}
+        gives the 32-bit name hash (<b className="font-semibold text-fg-2">JOAAT</b>), which model natives don’t take.
       </p>
     );
   }
   return (
     <p className="text-secondary text-fg-3">
-      <b className="font-semibold text-fg-2">Hash</b> is the 32-bit JOAAT of the name, the key weapon natives take (<code className="font-mono text-fg-2">SET_CURRENT_PED_WEAPON</code>).
+      <b className="font-semibold text-fg-2">Hash</b> is the 32-bit JOAAT of the name (
+      <Link to="/docs/reference/class/Hash#function-Of" className="font-mono text-fg-2 underline decoration-line underline-offset-2 hover:text-fg">
+        Hash.Of(name)
+      </Link>
+      ), the value weapon natives take; they take the name too.
     </p>
   );
 }
@@ -252,17 +260,33 @@ function flatten(value: unknown, prefix = ''): [string, string][] {
   return [[prefix, Array.isArray(value) ? value.join(', ') : String(value)]];
 }
 
+const MAKERS: Record<string, string> = { vehicles: 'Vehicle', peds: 'Ped', objects: 'Object' };
+
 function usage(kind: string, e: CatalogEntry): { code: string; note: ReactNode } | null {
   if (!e.name) return null;
-  if (MODEL_KINDS.has(kind)) {
-    const create = kind === 'vehicles' ? 'CreateVehicle' : kind === 'peds' ? 'CreatePed' : 'CreateObject';
+  const maker = MAKERS[kind];
+  if (maker) {
     return {
-      code: `-- Model natives take the name, or GetModelKey('${e.name}')\nInvokeNative(player, 'REQUEST_MODEL', '${e.name}')`,
+      code: `Command.Register('spawn', function(player)\n    if not player then return end\n    ${maker}.Create('${e.name}', player:GetPosition())\nend)`,
       note: (
         <>
-          On the server, spawn a shared one with{' '}
-          <Link to={`/docs/reference/function/${create}`} className="text-accent-fg hover:underline">
-            {create}
+          A shared one, every game shows it:{' '}
+          <Link to={`/docs/reference/class/${maker}#function-Create`} className="font-mono text-accent-fg hover:underline">
+            {maker}.Create
+          </Link>
+          . Natives that take a model take the name too.
+        </>
+      ),
+    };
+  }
+  if (kind === 'weapon_specs') {
+    return {
+      code: `Player.OnSpawned(function(player)\n    player:GiveWeapon('${e.name}')\nend)`,
+      note: (
+        <>
+          The server keeps the weapon it gives:{' '}
+          <Link to="/docs/reference/class/Player#method-GiveWeapon" className="font-mono text-accent-fg hover:underline">
+            player:GiveWeapon
           </Link>
           .
         </>
@@ -270,7 +294,7 @@ function usage(kind: string, e: CatalogEntry): { code: string; note: ReactNode }
     };
   }
   if (kind === 'weapons') {
-    return { code: `-- ${e.name}\nInvokeNative(player, 'SET_CURRENT_PED_WEAPON', ped, ${e.hash}, true)`, note: 'Weapon natives take the 32-bit hash.' };
+    return { code: `local hash = Hash.Of('${e.name}') -- ${e.hash}`, note: 'Weapon natives take this hash, or the name.' };
   }
   return null;
 }

@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import manifest from 'virtual:docs';
-import type { DocsManifest, GuideRef, NativesIndex, RefEntry } from './types';
+import type { ClassInfo, DocsManifest, GuideRef, NativesIndex, RefEntry } from './types';
 import { NATIVE_DOCUMENTED, NATIVE_EXAMPLES, NATIVE_REFUSED } from './types';
-import { pascalOf } from './names';
+import { nativeName } from './names';
 
-export { catalogSlug, encodeName, refUrl } from './names';
+export { catalogSlug, encodeName, refLabel, refUrl } from './names';
 
 export { manifest };
 
@@ -49,7 +49,12 @@ export function neighbours(guide: GuideRef): { prev?: GuideRef; next?: GuideRef 
   return { prev: list[at - 1], next: list[at + 1] };
 }
 
-/* The reference (natives aside): one file, kept once loaded. */
+/** A class or group by name, as the manifest lists them. */
+export function classByName(name: string): ClassInfo | undefined {
+  return manifest.classes.find((c) => c.name === name);
+}
+
+/* The reference (classes and natives aside): one file, kept once loaded. */
 
 export interface Reference {
   entries: RefEntry[];
@@ -73,15 +78,16 @@ export function useReference() {
 
 export interface NativeRow {
   name: string;
-  namespace: string;
+  /** The domain scripts call it in: `Native.Entity.…`. */
+  domain: string;
   hash: string;
   confidence: string;
   documented: boolean;
   refused: boolean;
   examples: boolean;
-  pascal: string;
+  /** Older names, joined by spaces: found by search, never called. */
   aliases: string;
-  /** Lower case name, spelling and aliases, for matching. */
+  /** Lower case name and aliases, for matching. */
   key: string;
 }
 
@@ -89,32 +95,28 @@ export interface Natives {
   rows: NativeRow[];
   byName: Map<string, NativeRow>;
   byHash: Map<string, NativeRow>;
-  namespaces: { name: string; count: number }[];
+  domains: { name: string; count: number }[];
 }
 
 export function unpackNatives(index: NativesIndex): Natives {
-  const rows = index.rows.map(([name, ns, hash, conf, flags, pascal, aliases]): NativeRow => {
-    const spelled = pascal || pascalOf(name);
-    return {
-      name,
-      namespace: index.namespaces[ns]!,
-      hash: `0x${hash}`,
-      confidence: index.confidences[conf]!,
-      documented: (flags & NATIVE_DOCUMENTED) !== 0,
-      refused: (flags & NATIVE_REFUSED) !== 0,
-      examples: (flags & NATIVE_EXAMPLES) !== 0,
-      pascal: spelled,
-      aliases,
-      key: `${name} ${spelled} ${aliases}`.toLowerCase(),
-    };
-  });
+  const rows = index.rows.map(([name, domain, hash, conf, flags, aliases]): NativeRow => ({
+    name,
+    domain: index.domains[domain]!,
+    hash: `0x${hash}`,
+    confidence: index.confidences[conf]!,
+    documented: (flags & NATIVE_DOCUMENTED) !== 0,
+    refused: (flags & NATIVE_REFUSED) !== 0,
+    examples: (flags & NATIVE_EXAMPLES) !== 0,
+    aliases,
+    key: `${name} ${aliases}`.toLowerCase(),
+  }));
   const counts = new Map<string, number>();
-  for (const r of rows) counts.set(r.namespace, (counts.get(r.namespace) ?? 0) + 1);
+  for (const r of rows) counts.set(r.domain, (counts.get(r.domain) ?? 0) + 1);
   return {
     rows,
-    byName: new Map(rows.flatMap((r) => [[r.name.toUpperCase(), r] as const, [r.pascal.toUpperCase(), r] as const, ...r.aliases.split(' ').filter(Boolean).map((a) => [a.toUpperCase(), r] as const)])),
+    byName: new Map(rows.flatMap((r) => [[r.name.toUpperCase(), r] as const, ...r.aliases.split(' ').filter(Boolean).map((a) => [a.toUpperCase(), r] as const)])),
     byHash: new Map(rows.map((r) => [r.hash.toUpperCase(), r])),
-    namespaces: [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name)),
+    domains: [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name)),
   };
 }
 
@@ -128,9 +130,12 @@ export function useNatives() {
   return useQuery({ queryKey: ['docs-natives'], queryFn: loadNatives, staleTime: Infinity, gcTime: Infinity });
 }
 
-/** Finds a native by name, FiveM spelling, alias or hash (`0x…`, any case). */
+/**
+ * Finds a native by name, older name or hash (`0x…`), in any case. A call as a script writes it
+ * finds it too: `Native.Entity.GET_ENTITY_HEALTH`, `player.Native.Await.Entity.GET_ENTITY_HEALTH`.
+ */
 export function findNative(natives: Natives, query: string): NativeRow | undefined {
-  const q = query.trim().toUpperCase();
+  const q = nativeName(query).toUpperCase();
   if (/^0X[0-9A-F]{1,16}$/.test(q)) return natives.byHash.get(`0x${q.slice(2).padStart(16, '0')}`);
   return natives.byName.get(q);
 }

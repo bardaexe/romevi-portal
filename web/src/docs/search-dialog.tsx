@@ -13,14 +13,19 @@ import type { SearchDoc } from './types';
 const KIND_LABEL: Record<string, string> = {
   guide: 'Guide',
   section: 'Guide',
+  class: 'Class',
   function: 'Function',
-  ingame: 'In-game',
-  legacy: 'Legacy',
+  method: 'Method',
+  property: 'Property',
+  hook: 'Hook',
+  page: 'Page',
+  global: 'Lua',
+  shape: 'Table',
+  reason: 'Reason',
   event: 'Event',
   command: 'Command',
   setting: 'Setting',
   manifest: 'Manifest',
-  class: 'Class',
   convar: 'Convar',
   ace: 'ACE',
   principal: 'Principal',
@@ -85,7 +90,7 @@ function SearchPanel({ onDone }: { onDone: () => void }) {
               go(results[active]);
             }
           }}
-          placeholder="Search guides, functions, events, natives, vehicles…"
+          placeholder="Search guides, classes, methods, hooks, natives, vehicles…"
           aria-label="Search"
           role="combobox"
           aria-expanded={results.length > 0}
@@ -97,7 +102,7 @@ function SearchPanel({ onDone }: { onDone: () => void }) {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {!q.trim() ? (
-          <p className="px-3 py-6 text-center text-secondary text-fg-4">Names (SpawnPlayer, GET_ENTITY_COORDS, SetEntityHealth), hashes (0x…), or words (open ports, saving data).</p>
+          <p className="px-3 py-6 text-center text-secondary text-fg-4">Names (Player:GetHealth, OnDied, GET_ENTITY_COORDS), hashes (0x…), or words (open ports, saving data).</p>
         ) : results.length === 0 && !loading ? (
           <p className="px-3 py-6 text-center text-secondary text-fg-3">Nothing matches “{q}”.</p>
         ) : (
