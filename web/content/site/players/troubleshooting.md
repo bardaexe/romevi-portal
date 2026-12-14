@@ -36,8 +36,33 @@ section: Help
   the server or the launcher. The launcher says why; see [Joining fails](#joining-fails).
 - **The game closes at once with exit code 70.** ROME VI's own memory for game calls ran out.
   That is a bug in ROME VI: send a problem report.
+- **Server pages keep disappearing, or never show.** Pages (a server's menus, HUD and other
+  screens over the game) are drawn by a separate program, and some graphics drivers (seen with
+  NVIDIA's) crash it while it starts. `framework.log` (see [Logs](#logs)) then says the host
+  ended with code `0xc0000008`, and after five such crashes in ten minutes "pages (NUI) are off
+  for this game". Turn off Settings › Shaders and launch › **Strict handle checks for server
+  pages** and start the game again. Leave it on otherwise: it is an extra protection, and the
+  rest of the pages' sandbox stays either way.
 - **Only on one server.** A server can run anything its resources ask of your game. Try another
   server; if the crash only happens on that one, tell its owner.
+
+## The connection to the server is lost
+
+When the game loses the server (your internet drops for a moment, or the server restarts), it
+does not close at once. A panel in the middle of the screen says **Connection to the server
+lost** and **Reconnecting… 42 s**, counting down from 60 seconds, while the game tries to get
+back on by itself once a second. You do not need to do anything.
+
+- **Back within 60 seconds:** the panel goes and you are on the server again. You usually keep
+  your place as the same player; if the server restarted, you join it again as a new player.
+  Either way the server places you in its world again, as when you first joined.
+- **Not back after 60 seconds:** the game closes with exit code 69, and the launcher says "The
+  connection to the server was lost." Check your internet connection, then join again from the
+  launcher.
+- **Removed by the server meanwhile** (kicked or banned): the game closes at once and the launcher
+  says why.
+- **The launcher must stay open** while the game reconnects: it signs you in again when the
+  server needs it.
 
 ## Joining fails
 
@@ -62,6 +87,18 @@ Things that differ under Proton or Wine:
   decoder. Servers that use WebM video are not affected.
 - Some of Windows' extra protections around server pages are not there; ROME VI's own rules still
   apply.
+
+## A server's menu holds the keyboard or mouse
+
+A server's page (a menu, a shop, a chat box) can take your keyboard and mouse while it is open;
+it usually closes with Escape or a Close button. If one does not let go (it shows nothing, or its
+Close does nothing), **hold Escape for 5 seconds**. Every server page lets go of the keyboard and
+mouse at once, and the game has them again. A short press of Escape still goes to the page as
+usual.
+
+`framework.log` (see [Logs](#logs)) then says `Escape held 5 s: the keyboard and mouse were taken
+back from the page of` and the resource's name. If it happens often on one server, tell its
+owner which menu it was.
 
 ## Logs
 

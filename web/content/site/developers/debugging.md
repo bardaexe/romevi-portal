@@ -113,7 +113,7 @@ thread simply ends: nothing the script could do next would matter. That is one l
 | An in-game function is refused at start, naming a variable | It used a local variable of the server script. Pass the value as an argument of `fn:Run`. See [In-game functions](in-game-functions.md). |
 | The player never appears | No resource calls `player:Spawn` in `Player.OnJoining`. |
 | A hook that asks never refuses | The handler waited before it returned `false`: a handler that waits first has allowed. At `debug`, the log says `Vehicle.OnEntering: a handler waited before it answered, so it allowed`. |
-| The page shows nothing from the server | The page had not loaded yet. Have it call a callback when it is ready. See [Pages](pages.md). |
+| The page shows nothing from the server | Its code never listens: it needs `Nui.onMessage` (or a `message` listener on `window`). Messages sent before it listens wait for it. See [Pages](pages.md). |
 | Players cannot type commands | ROME VI has no chat of its own. Add a chat resource, which hears replies with `Command.OnReply`. |
 
 ## Seeing more
@@ -178,7 +178,13 @@ Each game writes `framework.log`, in the game build's folder under `framework\ho
 - in-game functions' `print` output and errors;
 - page script errors, and sites a page was refused;
 - natives refused for a bad argument, naming the native, the parameter and the resource, and
-  natives that were not made because the game does not have the entity they name.
+  natives that were not made because the game does not have the entity they name;
+- why the game ended, when a native failed while it held the game's native lock (the resource and
+  the native are named; the server's console shows the player leaving with the same reason);
+- a `census:` line a minute while in the world: how many pedestrians and cars the game has, as
+  read from its memory for the shared streets, and `census check:` lines comparing that reading
+  with what the game's natives say. A line that says `DISAGREE`, `MISSES` or `not trusted` is
+  worth reporting.
 
 An in-game function's failure is also printed on the server console with your file and line, and
 rejects its task, so you rarely need the player's log for that.
