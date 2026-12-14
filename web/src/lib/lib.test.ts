@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ago, bytes, device, limit, price } from './format';
-import { overUdp, reach } from './reachable';
+import { reach } from './reachable';
 import { emailError, passwordError, usernameError } from './validate';
 
 describe('format', () => {
@@ -74,14 +74,6 @@ describe('reachability', () => {
     expect(reach({ online: true, reachable: false, probe_error: 'timed out' })).toBe('unreachable');
     expect(reach({ online: true, reachable: true, probe_error: null })).toBe('reachable');
     expect(reach({ online: true, reachable: true, probe_error: 'timed out' })).toBe('reachable');
-  });
-  it('protocol 17 and later are reached over UDP', () => {
-    expect(overUdp('17')).toBe(true);
-    expect(overUdp('18')).toBe(true);
-    expect(overUdp('16')).toBe(false);
-    expect(overUdp('1.0.0')).toBe(false);
-    expect(overUdp('')).toBe(false);
-    expect(overUdp(null)).toBe(false);
   });
 });
 

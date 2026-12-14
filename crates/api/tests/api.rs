@@ -593,7 +593,7 @@ async fn servers_and_licenses(env: &Env) {
     game.auth = Some(format!("License {key}"));
     let first = uuid::Uuid::new_v4();
     let second = uuid::Uuid::new_v4();
-    let session = |id: uuid::Uuid| json!({ "instance_id": id, "port": 30120, "hostname": "Leonida RP", "game_mode": "roleplay", "version": "1.0.0", "max_players": 500, "page": { "tags": ["RP", "economy"] } });
+    let session = |id: uuid::Uuid| json!({ "instance_id": id, "port": 30120, "hostname": "Leonida RP", "game_mode": "roleplay", "version": "17", "key": "abababababababababababababababababababababababababababababababab",  "max_players": 500, "page": { "tags": ["RP", "economy"] } });
     let r = game.post("/api/v1/game/session", session(first)).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     assert_eq!(r.body["max_players"], 32, "capped by the free plan");
@@ -981,10 +981,12 @@ async fn server_keys(env: &Env) {
         false,
         "no lease taken"
     );
-    // Protocol 16 has none.
+    // A server before protocol 17 sends none: refused.
     let r = game.post("/api/v1/game/session", session("16", None)).await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
-    assert_eq!(probed(&mut owner, &server_id).await["key"], Value::Null);
+    assert_eq!(
+        (r.status, r.code()),
+        (StatusCode::BAD_REQUEST, "invalid_key")
+    );
 
     // Stored as reported (either case), shown lower-case to the owner.
     let key = "ab".repeat(32);
@@ -1182,7 +1184,7 @@ async fn assets_reach_only_their_servers(env: &Env) {
     let instance = uuid::Uuid::new_v4();
     game.post(
         "/api/v1/game/session",
-        json!({ "instance_id": instance, "port": 30120 }),
+        json!({ "instance_id": instance, "port": 30120, "key": "abababababababababababababababababababababababababababababababab" }),
     )
     .await;
     let list = game
@@ -1258,7 +1260,7 @@ async fn assets_reach_only_their_servers(env: &Env) {
     thief
         .post(
             "/api/v1/game/session",
-            json!({ "instance_id": thief_instance, "port": 30120 }),
+            json!({ "instance_id": thief_instance, "port": 30120, "key": "abababababababababababababababababababababababababababababababab" }),
         )
         .await;
     let r = thief
@@ -2529,7 +2531,7 @@ async fn running_server<'a>(
     ));
     let instance = uuid::Uuid::new_v4();
     let s = game
-        .post("/api/v1/game/session", json!({ "instance_id": instance, "port": 46060, "hostname": "Leonida Free Roam", "max_players": 8 }))
+        .post("/api/v1/game/session", json!({ "instance_id": instance, "port": 46060, "hostname": "Leonida Free Roam", "max_players": 8, "key": "abababababababababababababababababababababababababababababababab" }))
         .await;
     assert_eq!(s.status, StatusCode::OK, "{}", s.body);
     let server_id = r.body["server"]["id"].as_str().unwrap().to_owned();
@@ -2648,7 +2650,7 @@ async fn server_pages(env: &Env) {
     assert_eq!(image::load_from_memory(&jpg).unwrap().height(), 300);
 
     // A server restart changes nothing of the page, whatever its server.cfg says.
-    let restart = json!({ "instance_id": instance, "port": 46060, "hostname": "Other", "max_players": 8, "page": { "description": "from cfg", "pictures": {} } });
+    let restart = json!({ "instance_id": instance, "port": 46060, "hostname": "Other", "max_players": 8, "key": "abababababababababababababababababababababababababababababababab", "page": { "description": "from cfg", "pictures": {} } });
     assert_eq!(
         game.post("/api/v1/game/session", restart).await.status,
         StatusCode::OK

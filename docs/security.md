@@ -82,8 +82,8 @@ session, and the server is unlisted until the probe has reached it with the new 
 The portal lists a lease only after it reached the server there from the internet (`probe/`):
 protocol 17 servers over QUIC on UDP with the lease's server key pinned (the probe's verifier
 checks the key in constant time and the TLS 1.3 handshake signature; a server that shows another
-key, or a copied certificate without its private key, is `identity mismatch` and not listed),
-older servers over TCP; then `PUBLIC 1` and an answer starting `SERVER 1 `. The probe uses no
+key, or a copied certificate without its private key, is `identity mismatch` and not listed);
+then `PUBLIC 1` and an answer starting `SERVER 1 `. The probe uses no
 0-RTT, no session resumption and no SNI. That
 connection goes only to the address the game server's own request came from, and never to a
 private, loopback, link-local, CGNAT, multicast, unspecified, documentation or other

@@ -16,7 +16,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { api } from '@/lib/api';
 import { ago, dateTime } from '@/lib/format';
 import { keys, useAssets, useServer } from '@/lib/queries';
-import { overUdp, reach } from '@/lib/reachable';
+import { reach } from '@/lib/reachable';
 import type { Server, WithLicense } from '@/lib/types';
 import { useTitle } from '@/lib/use-title';
 
@@ -28,7 +28,6 @@ function Reachability({ server }: { server: Server }) {
   }
   if (state !== 'unreachable') return null;
   const port = server.port ?? 46060;
-  const udp = overUdp(server.version);
   return (
     <div role="status" className="mt-5 flex gap-2.5 rounded-lg border border-warn/20 bg-warn/8 px-3 py-2.5 text-secondary leading-relaxed text-warn">
       <TriangleAlert className="mt-0.5 size-4 shrink-0" />
@@ -41,17 +40,11 @@ function Reachability({ server }: { server: Server }) {
             Something answered on port {port} with another server key than the one your server reported. Make sure no other ROME VI server runs on that
             address and port; if you just restarted the server, wait for the next check.
           </p>
-        ) : udp ? (
+        ) : (
           <p>
             Open UDP port {port} in the server's firewall, in your router (port forwarding, if you host at home) and in your hosting provider's firewall,
             and listen on <code className="font-mono">0.0.0.0</code>: put <code className="font-mono break-all">endpoint_add_udp "0.0.0.0:{port}"</code> in{' '}
             <code className="font-mono">server.cfg</code>. Some providers filter UDP unless you allow it.
-          </p>
-        ) : (
-          <p>
-            Open TCP and UDP port {port} in the server's firewall and in your router (port forwarding, if you host at home), and listen on{' '}
-            <code className="font-mono">0.0.0.0</code>: put <code className="font-mono break-all">endpoint_add_tcp "0.0.0.0:{port}"</code> in{' '}
-            <code className="font-mono">server.cfg</code>.
           </p>
         )}
         <p>A VPN on the server's PC usually blocks incoming players: turn it off, or forward the port through the VPN.</p>

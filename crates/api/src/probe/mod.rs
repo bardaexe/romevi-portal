@@ -6,8 +6,7 @@
 //! (`POST /game/session`) pinned, opens a stream, sends `PUBLIC 1`, and reads the first line back:
 //! a ROME VI server answers `SERVER 1 <base64 JSON>` (what launchers read before joining). A
 //! server that shows another key is `identity mismatch`. So a listed server is one whose UDP port
-//! is open to the internet and whose key is the one the portal hands to players. Older servers
-//! (protocol 16 and before) get the same exchange over TCP ([`tcp`]). Connecting and answering
+//! is open to the internet and whose key is the one the portal hands to players. Connecting and answering
 //! each get five seconds; no more than a few KB are read.
 //!
 //! **When.** Right after a session starts (so a new server shows within seconds), then about once
@@ -22,9 +21,6 @@
 //! network.
 
 pub mod quic;
-// Protocol 16 and before. To drop them, delete `tcp.rs`, this line and the marked lines in
-// `speaks_tcp` and `probe` below.
-pub mod tcp;
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
@@ -69,13 +65,6 @@ pub const NO_KEY: &str = "no server key";
 /// The session protocol a lease's `version` names (`"17"`), if it is a number.
 pub fn protocol(version: &str) -> Option<u32> {
     version.trim().parse().ok()
-}
-
-/// Whether a server of this `version` is reached over TCP and may start a session without a key:
-/// protocol 16 and before (and versions that are not a protocol number, as older servers sent).
-pub fn speaks_tcp(version: &str) -> bool {
-    // Protocol 16 and before: `false` once they are dropped.
-    tcp::speaks(version)
 }
 
 /// A server key as servers report it: 64 hex digits (either case), as its 32 bytes.
@@ -156,22 +145,16 @@ fn io_reason(error: &std::io::Error) -> &'static str {
     }
 }
 
-/// Probes a server: `Ok` when it answers as a ROME VI server, else the reason. A protocol 17
-/// server (`version`) is reached over QUIC with `key` pinned; older ones over TCP. Private and
-/// other special-purpose addresses are never contacted.
+/// Probes a server: `Ok` when it answers as a ROME VI server, else the reason. It is reached over
+/// QUIC with `key` pinned. Private and other special-purpose addresses are never contacted.
 pub async fn probe(
     endpoints: &Endpoints,
     address: SocketAddr,
-    version: &str,
     key: Option<[u8; 32]>,
 ) -> Result<(), &'static str> {
     let address = SocketAddr::new(address.ip().to_canonical(), address.port());
     if !is_public(address.ip()) {
         return Err(PRIVATE);
-    }
-    // Protocol 16 and before: drop these two lines with them.
-    if speaks_tcp(version) {
-        return tcp::exchange(address, TIMEOUT).await;
     }
     let key = key.ok_or(NO_KEY)?;
     quic::exchange(endpoints, address, key, TIMEOUT).await
@@ -277,9 +260,7 @@ pub async fn check(state: AppState, due: Due) {
         .as_deref()
         .and_then(|k| <[u8; 32]>::try_from(k).ok());
     let result = match (due.address.parse::<IpAddr>(), u16::try_from(due.port)) {
-        (Ok(ip), Ok(port)) => {
-            probe(&state.quic, SocketAddr::new(ip, port), &due.version, key).await
-        }
+        (Ok(ip), Ok(port)) => probe(&state.quic, SocketAddr::new(ip, port), key).await,
         _ => Err(PRIVATE),
     };
     match record(&state.db, &due, result).await {
@@ -417,16 +398,6 @@ mod tests {
     }
 
     #[test]
-    fn protocol_17_and_later_speak_quic() {
-        for version in ["17", " 17 ", "18", "100"] {
-            assert!(!speaks_tcp(version), "{version}");
-        }
-        for version in ["16", "1", "", "1.0.0", "seventeen"] {
-            assert!(speaks_tcp(version), "{version}");
-        }
-    }
-
-    #[test]
     fn server_keys_are_64_hex_digits() {
         let key = parse_key(&"aB".repeat(32)).unwrap();
         assert_eq!(key, [0xab; 32]);
@@ -448,21 +419,19 @@ mod tests {
         let endpoints = Endpoints::default();
         let fake = quic::tests::Fake::start(quic::tests::Answer::Line(b"SERVER 1 e30\n")).await;
         assert_eq!(
-            probe(&endpoints, fake.address, "17", Some(fake.key)).await,
+            probe(&endpoints, fake.address, Some(fake.key)).await,
             Err(PRIVATE)
         );
         assert_eq!(fake.connections(), 0, "never contacted");
         for address in ["[::1]:46060", "[::ffff:127.0.0.1]:46060", "10.1.2.3:46060"] {
-            for version in ["16", "17"] {
-                assert_eq!(
-                    probe(&endpoints, address.parse().unwrap(), version, Some([0; 32])).await,
-                    Err(PRIVATE)
-                );
-            }
+            assert_eq!(
+                probe(&endpoints, address.parse().unwrap(), Some([0; 32])).await,
+                Err(PRIVATE)
+            );
         }
         // A protocol 17 lease without a key (never stored) is not contacted either.
         assert_eq!(
-            probe(&endpoints, "8.8.8.8:46060".parse().unwrap(), "17", None).await,
+            probe(&endpoints, "8.8.8.8:46060".parse().unwrap(), None).await,
             Err(NO_KEY)
         );
     }

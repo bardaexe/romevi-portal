@@ -188,19 +188,16 @@ async fn start_session(
         return Err(ApiError::bad("invalid_port", "the port must be 1 to 65535"));
     }
     let version = short(&body.version, 32)?;
-    let key =
-        match body.key.as_deref() {
-            Some(text) => Some(probe::parse_key(text).ok_or_else(|| {
-                ApiError::bad("invalid_key", "the server key must be 64 hex digits")
-            })?),
-            None if probe::speaks_tcp(&version) => None,
-            None => {
-                return Err(ApiError::bad(
-                    "invalid_key",
-                    "this server's protocol needs its server key in the session",
-                ));
-            }
-        };
+    let key = match body.key.as_deref() {
+        Some(text) => probe::parse_key(text)
+            .ok_or_else(|| ApiError::bad("invalid_key", "the server key must be 64 hex digits"))?,
+        None => {
+            return Err(ApiError::bad(
+                "invalid_key",
+                "a server needs its server key in the session: update the server",
+            ));
+        }
+    };
     let (players, max_players) = clamp_players(body.players, body.max_players, license.max_slots);
     // The last probe's result stays only while the server is reached the same way: same address,
     // port, protocol and key.
@@ -237,7 +234,7 @@ async fn start_session(
     .bind(players)
     .bind(max_players)
     .bind(LEASE_SECONDS as f64)
-    .bind(key.as_ref().map(|k| &k[..]))
+    .bind(&key[..])
     .fetch_optional(&state.db)
     .await?;
     if taken.is_none() {
@@ -265,7 +262,7 @@ async fn start_session(
             address: ip.0.to_string(),
             port: i32::from(body.port),
             version,
-            transport_key: key.map(Vec::from),
+            transport_key: Some(Vec::from(key)),
         },
     ));
     Ok(Json(Lease {

@@ -200,11 +200,11 @@ other key.
 A live lease is listed only once the portal has reached the server there, at the lease's address
 and `port`, the way players do:
 
-- **Protocol 17** (`version` 17 or more): QUIC on UDP, ALPN `romevi/1`, TLS 1.3 with the
-  lease's server key pinned (the key, and the handshake's signature made with it; certificate
-  names and dates are not checked), then `PUBLIC 1\n` on a stream. A server that shows another
-  key is `identity mismatch`; no answer on the UDP port within 5 seconds is `no answer on UDP`.
-- **Older servers**: the same `PUBLIC 1\n` over TCP.
+QUIC on UDP, ALPN `romevi/1`, TLS 1.3 with the lease's server key pinned (the key, and the
+handshake's signature made with it; certificate names and dates are not checked), then
+`PUBLIC 1\n` on a stream. A server that shows another key is `identity mismatch`; no answer on
+the UDP port within 5 seconds is `no answer on UDP`. A session without a server key is refused
+(`invalid_key`): servers before protocol 17 cannot start one.
 
 The server counts as reachable when the first line back starts with `SERVER 1 ` (the answer the
 launcher reads before joining). Connect and answer each have 5 seconds; at most 4 KB are read.
