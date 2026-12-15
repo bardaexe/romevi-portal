@@ -59,6 +59,9 @@ pub struct Limits {
     pub profile_answers: DefaultKeyedRateLimiter<uuid::Uuid>,
     /// The docs' MCP server, by address: an assistant calls tools in quick runs, then reads.
     pub mcp: DefaultKeyedRateLimiter<IpAddr>,
+    /// The docs' catalog search, by address: a page turn is the page and five loaded ahead, and
+    /// a reader may turn several pages a second.
+    pub catalog: DefaultKeyedRateLimiter<IpAddr>,
 }
 
 impl Limits {
@@ -82,6 +85,7 @@ impl Limits {
             profiles: RateLimiter::keyed(quota(Duration::from_millis(50), 120)),
             profile_answers: RateLimiter::keyed(quota(Duration::from_millis(500), 20)),
             mcp: RateLimiter::keyed(quota(Duration::from_millis(500), 60)),
+            catalog: RateLimiter::keyed(quota(Duration::from_millis(50), 60)),
         }
     }
 
@@ -105,6 +109,7 @@ impl Limits {
         self.profiles.retain_recent();
         self.profile_answers.retain_recent();
         self.mcp.retain_recent();
+        self.catalog.retain_recent();
     }
 }
 

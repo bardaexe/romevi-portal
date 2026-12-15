@@ -4,6 +4,7 @@
 //! too; two prompts start common jobs. Everything comes from the data embedded at build time
 //! (`docs.rs`). The caller rate-limits it (`limits.mcp`).
 
+pub mod catalog;
 pub mod docs;
 
 use std::sync::Arc;
@@ -108,6 +109,8 @@ pub struct GetCatalogArgs {
     pub query: Option<String>,
     /// How many results, at most 100 (default 20).
     pub limit: Option<u32>,
+    /// Which page of results, each `limit` long (default 1).
+    pub page: Option<u32>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -387,7 +390,7 @@ impl DocsServer {
     }
 
     #[tool(
-        description = "Look up the game catalog: vehicles, weapons, weapon_specs, peds or objects, by name, display name, class or hash. Models (vehicles, peds, objects): `hash` is the 64-bit model key model natives take (pass the name, or Hash.Model(name)); `joaat` is the 32-bit name hash Hash.Of gives, which model natives don't take. Weapons: `hash` is the 32-bit key weapon natives take.",
+        description = "Look up the game catalog: vehicles, weapons, weapon_specs, peds or objects, by name, display name, class or hash (any length; `0x` and 8 or 16 hex digits looks a key up exactly), a page at a time. Models (vehicles, peds, objects): `hash` is the 64-bit model key model natives take (pass the name, or Hash.Model(name)); `joaat` is the 32-bit name hash Hash.Of gives, which model natives don't take. Weapons: `hash` is the 32-bit key weapon natives take.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     pub fn get_catalog(
@@ -399,21 +402,26 @@ impl DocsServer {
         };
         let kind = args.kind.trim().to_lowercase();
         let query = args.query.unwrap_or_default();
-        let Some(results) = DOCS.catalog_search(&kind, &query, limit(args.limit, 20, 100)) else {
-            let mut kinds: Vec<&str> = catalog.kinds.iter().map(|(k, _)| k.as_str()).collect();
-            if !catalog.objects.is_empty() {
-                kinds.push("objects");
-            }
+        let filter = catalog::Filter {
+            q: &query,
+            ..catalog::Filter::default()
+        };
+        let Some(found) = catalog.find(&kind, &filter) else {
             return Err(format!(
                 "No catalog kind {kind}. The kinds: {}.",
-                kinds.join(", ")
+                catalog.kind_names().join(", ")
             ));
         };
+        let size = limit(args.limit, 20, 100);
+        let page = args.page.unwrap_or(1).max(1) as usize;
         Ok(pretty(&json!({
             "kind": kind,
             "game_build": catalog.game_build,
-            "results": results,
-            "page": format!("{SITE}/docs/catalog/{kind}"),
+            "total": found.len(),
+            "page": page,
+            "pages": found.len().div_ceil(size),
+            "results": found.entries((page - 1).saturating_mul(size), size),
+            "url": format!("{SITE}/docs/catalog/{kind}"),
         })))
     }
 }
@@ -1122,26 +1130,45 @@ mod tests {
         let Some(catalog) = DOCS.catalog.as_ref() else {
             return;
         };
-        if catalog.kinds.iter().any(|(k, _)| k == "weapons") {
+        if catalog.kind("weapons").is_some() {
             let out = s
                 .get_catalog(Parameters(GetCatalogArgs {
                     kind: "weapons".to_owned(),
                     query: Some("pistol".to_owned()),
                     limit: Some(3),
+                    page: None,
                 }))
                 .expect("weapons");
             assert!(out.contains("\"results\""));
         }
-        if let Some(name) = catalog.objects.first() {
+        if let Some(name) = catalog.objects.names.first() {
             let key = format!("0x{:016X}", docs::model_key(name));
-            let out = DOCS.catalog_search("objects", &key, 5).expect("objects");
-            assert_eq!(out[0]["name"], *name);
+            let filter = catalog::Filter {
+                q: &key,
+                ..catalog::Filter::default()
+            };
+            let out = catalog.find("objects", &filter).expect("objects");
+            assert_eq!(out.entries(0, 5)[0]["name"], *name);
+            // Pages of a one-letter search.
+            let out = s
+                .get_catalog(Parameters(GetCatalogArgs {
+                    kind: "objects".to_owned(),
+                    query: Some("a".to_owned()),
+                    limit: Some(10),
+                    page: Some(2),
+                }))
+                .expect("objects");
+            let v: Value = serde_json::from_str(&out).expect("json");
+            assert_eq!(v["page"], 2);
+            assert_eq!(v["results"].as_array().map(Vec::len), Some(10));
+            assert!(v["total"].as_u64().unwrap_or_default() > 1000);
         }
         assert!(
             s.get_catalog(Parameters(GetCatalogArgs {
                 kind: "boats".to_owned(),
                 query: None,
-                limit: None
+                limit: None,
+                page: None,
             }))
             .is_err()
         );

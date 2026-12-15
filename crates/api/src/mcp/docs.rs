@@ -14,6 +14,8 @@ use std::sync::LazyLock;
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use super::catalog::Catalog;
+
 mod content {
     include!(concat!(env!("OUT_DIR"), "/docs_content.rs"));
 }
@@ -132,19 +134,6 @@ pub struct Native {
     pub value: Value,
 }
 
-pub struct CatalogItem {
-    pub value: Value,
-    name: Option<String>,
-    key: String,
-}
-
-pub struct Catalog {
-    pub game_build: String,
-    pub kinds: Vec<(String, Vec<CatalogItem>)>,
-    pub objects: Vec<&'static str>,
-    object_keys: HashMap<String, (String, Option<String>)>,
-}
-
 pub struct Docs {
     pub guides: Vec<Guide>,
     parts: Vec<Part>,
@@ -155,6 +144,8 @@ pub struct Docs {
     native_by_hash: HashMap<String, usize>,
     pub game_build: String,
     pub commit: Option<String>,
+    /// When the content was copied in (`SOURCE.json`).
+    pub synced_at: Option<String>,
     pub catalog: Option<Catalog>,
 }
 
@@ -412,8 +403,6 @@ pub fn joaat(name: &str) -> u32 {
     h.wrapping_add(h << 15)
 }
 
-const CATALOG_KINDS: [&str; 4] = ["vehicles", "weapons", "weapon_specs", "peds"];
-
 impl Docs {
     fn load() -> Docs {
         let mut guides = Vec::new();
@@ -624,50 +613,16 @@ impl Docs {
                 .get("commit")
                 .and_then(Value::as_str)
                 .map(str::to_owned),
+            synced_at: source
+                .get("synced_at")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
             catalog: Self::load_catalog(),
         }
     }
 
     fn load_catalog() -> Option<Catalog> {
-        let data: Value = serde_json::from_str(content::CATALOG?).ok()?;
-        let mut kinds = Vec::new();
-        for kind in CATALOG_KINDS {
-            let items: Vec<CatalogItem> = data
-                .get(kind)
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .map(|v| {
-                    let name = v.get("name").and_then(Value::as_str).map(str::to_owned);
-                    let key = ["name", "display_name", "hash", "joaat", "class"]
-                        .iter()
-                        .filter_map(|k| v.get(*k).and_then(Value::as_str))
-                        .collect::<Vec<_>>()
-                        .join(" ")
-                        .to_lowercase();
-                    CatalogItem {
-                        value: v.clone(),
-                        name,
-                        key,
-                    }
-                })
-                .collect();
-            if !items.is_empty() {
-                kinds.push((kind.to_owned(), items));
-            }
-        }
-        let objects = content::OBJECTS
-            .map(|o| o.lines().filter(|l| !l.is_empty()).collect())
-            .unwrap_or_default();
-        let object_keys = content::OBJECT_KEYS
-            .and_then(|k| serde_json::from_str::<HashMap<String, (String, Option<String>)>>(k).ok())
-            .unwrap_or_default();
-        Some(Catalog {
-            game_build: text_of(&data, "game_build"),
-            kinds,
-            objects,
-            object_keys,
-        })
+        Catalog::parse(content::CATALOG?, content::OBJECTS, content::OBJECT_KEYS)
     }
 
     /* Guides */
@@ -894,102 +849,6 @@ impl Docs {
         });
         out.truncate(limit);
         out
-    }
-
-    /* The catalog */
-
-    /// Entries of a catalog kind matching a query (name, display name, hash, class), or the
-    /// first ones without a query. Objects: by name or by key.
-    pub fn catalog_search(&self, kind: &str, query: &str, limit: usize) -> Option<Vec<Value>> {
-        let catalog = self.catalog.as_ref()?;
-        let q = query.trim().to_lowercase();
-        if kind == "objects" {
-            let hash = q
-                .strip_prefix("0x")
-                .filter(|h| h.chars().all(|c| c.is_ascii_hexdigit()));
-            let keys = |name: &str| -> (String, String) {
-                match catalog.object_keys.get(name) {
-                    Some((key, j)) => (
-                        key.clone(),
-                        j.clone()
-                            .unwrap_or_else(|| format!("0x{:08X}", joaat(name))),
-                    ),
-                    None => (
-                        format!("0x{:016X}", model_key(name)),
-                        format!("0x{:08X}", joaat(name)),
-                    ),
-                }
-            };
-            let mut out = Vec::new();
-            for name in &catalog.objects {
-                let found = match hash {
-                    Some(h) => {
-                        let (key, j) = keys(name);
-                        key[2..].eq_ignore_ascii_case(&format!("{h:0>16}"))
-                            || j[2..].eq_ignore_ascii_case(&format!("{h:0>8}"))
-                    }
-                    None => q.is_empty() || name.contains(&q),
-                };
-                if found {
-                    let (key, j) = keys(name);
-                    out.push(json!({ "name": name, "hash": key, "joaat": j }));
-                    if out.len() >= limit {
-                        break;
-                    }
-                }
-            }
-            return Some(out);
-        }
-        let (_, items) = catalog.kinds.iter().find(|(k, _)| k == kind)?;
-        let words: Vec<&str> = q.split_whitespace().collect();
-        let mut scored: Vec<(f64, &CatalogItem)> = items
-            .iter()
-            .filter_map(|item| {
-                if q.is_empty() {
-                    return Some((1.0, item));
-                }
-                let name = item.name.as_deref().unwrap_or_default().to_lowercase();
-                let score = if name == q {
-                    1000.0
-                } else if name.starts_with(&q) {
-                    600.0
-                } else if item.key.contains(&q) {
-                    400.0
-                } else if words.iter().all(|w| item.key.contains(w)) {
-                    100.0
-                } else {
-                    0.0
-                };
-                (score > 0.0).then_some((score, item))
-            })
-            .collect();
-        scored.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.name.cmp(&b.1.name)));
-        Some(
-            scored
-                .into_iter()
-                .take(limit)
-                .map(|(_, item)| {
-                    let mut v = item.value.clone();
-                    let slug = item
-                        .name
-                        .clone()
-                        .unwrap_or_else(|| text_of(&item.value, "hash"));
-                    if let Some(o) = v.as_object_mut() {
-                        o.insert(
-                            "url".to_owned(),
-                            Value::String(format!(
-                                "{SITE}/docs/catalog/{kind}/{}",
-                                encode_name(&slug)
-                            )),
-                        );
-                        if let Some(Value::String(image)) = o.get("image").cloned() {
-                            o.insert("image".to_owned(), Value::String(format!("{SITE}{image}")));
-                        }
-                    }
-                    v
-                })
-                .collect(),
-        )
     }
 }
 

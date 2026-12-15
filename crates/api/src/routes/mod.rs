@@ -3,6 +3,7 @@ pub mod admin;
 pub mod assets;
 pub mod auth;
 pub mod bench;
+pub mod catalog;
 pub mod downloads;
 pub mod friends;
 pub mod game;

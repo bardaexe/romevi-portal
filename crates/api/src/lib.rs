@@ -60,6 +60,7 @@ pub fn router(state: AppState) -> Router {
         .nest("/launcher", launcher::routes())
         .nest("/bench", routes::bench::routes())
         .nest("/public", public::routes())
+        .nest("/catalog", catalog::routes())
         .nest("/support", support::routes())
         .nest("/friends", friends::routes())
         .nest("/chat", messages::routes())
