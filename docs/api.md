@@ -531,15 +531,15 @@ pieces). Answers are cached for an hour (`Cache-Control:
 public, max-age=3600`) and carry an `ETag` of the content's version; `If-None-Match` with it
 answers 304. 404 for an unknown kind, 400 `bad_parameter` for a parameter out of range.
 
-The blip and marker kinds: every `hash` is the 32-bit JOAAT of the name. `blip_icons` (1,646:
-1,244 named, 1,229 with a picture of the game's own texture) are what `SET_BLIP_SPRITE` takes;
-`blip_styles` (906, 332 named) what `BLIP_ADD_FOR_COORDS`, `BLIP_ADD_FOR_ENTITY`,
-`BLIP_ADD_FOR_RADIUS`, `_BLIP_ADD_FOR_STYLE` and `_BLIP_SET_STYLE` take; `blip_modifiers` (195)
-what `BLIP_ADD_MODIFIER` and `BLIP_REMOVE_MODIFIER` take; `blip_colors` (1,010, 147 named) the
-game's colour table, each with its `swatch`; `marker_types` (3) the marker shapes, and
-`marker_colors` (3) the colours the game's scripts give markers. A style's or modifier's full
-entry has `stats` (parent, icon, colours, overlays) and `links`, which name those entries as
-`<kind>/<name or hash>`.
+The blip and marker kinds (how many of each, and how many named: `web/content/SOURCE.json`,
+`catalog.kinds`, and the catalog's `counts`): every `hash` is the 32-bit JOAAT of the name.
+`blip_icons`, each with a picture of the game's own texture where it has one, are what
+`SET_BLIP_SPRITE` takes; `blip_styles` what `BLIP_ADD_FOR_COORDS`, `BLIP_ADD_FOR_ENTITY`,
+`BLIP_ADD_FOR_RADIUS`, `_BLIP_ADD_FOR_STYLE` and `_BLIP_SET_STYLE` take; `blip_modifiers` what
+`BLIP_ADD_MODIFIER` and `BLIP_REMOVE_MODIFIER` take; `blip_colors` the game's colour table, each
+with its `swatch`; `marker_types` the three marker shapes, and `marker_colors` the colours the
+game's scripts give markers. A style's or modifier's full entry has `stats` (parent, icon,
+colours, overlays) and `links`, which name those entries as `<kind>/<name or hash>`.
 Limited by address (`limits.catalog`: a burst of 60, then 20 a second), on top of the general
 limit.
 
