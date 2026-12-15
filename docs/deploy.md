@@ -48,7 +48,7 @@ are built from content copied into this repository, so neither build needs romev
 | --- | --- |
 | `web/content/site/**`, `web/content/nav.json` | romevi-server's `docs/site/` (the guides, `_nav.yml`) and the sidebar as JSON |
 | `web/content/romevi-api.json` | romevi-server's `docs/api/romevi-api.json`: the reference, natives included |
-| `web/content/catalog/` | The game catalog: `catalog.json` (vehicles, weapons, weapon specs, peds) and `objects.txt` (every object's name; keys are hashes of names) |
+| `web/content/catalog/` | The game catalog: `catalog.json` (a list per kind: vehicles, weapons, weapon specs, peds; each in the order the site lists it) and `objects.txt` (every object's name; keys are hashes of names) |
 | `web/public/catalog/` | The catalog's pictures (WebP), served as `/catalog/...` |
 | `web/content/SOURCE.json` | The romevi-server commit it came from, the catalog's counts, when it was copied |
 | `web/docs-pages/` | The portal's own docs pages (Use with AI); not touched by the sync |
@@ -63,7 +63,22 @@ python scripts/sync-docs.py ../romevi-server --catalog ../romevi-catalog/catalog
 
 The website's build (`web/docs-build/`, a Vite plugin) turns that into hashed JSON under
 `/docs-data/` (one file per guide and per natives namespace, a compact natives index, the search
-index, the catalog in chunks), `/sitemap.xml` and `/robots.txt`. The API embeds `web/content` at
+index), `/sitemap.xml` and `/robots.txt`, and the catalog into a folder per kind,
+`/docs-data/catalog-<kind>.<hash>/` (one hash for the folder, so the bundle carries one address
+per kind): `p/<n>.json` its pages (60 rows a page, 100 names for objects), `e/<xx>.json` its
+entries in full by the first two hex digits of their name's JOAAT (`e/all.json` under 500
+entries), and for objects `k/<xx>.json` and `j/<xx>.json` (model key and JOAAT → name). About
+3,300 files in all, every one cached for a year. The site browses the page files and sends a
+query or a filter to the API's `GET /api/v1/catalog/{kind}` ([api.md](api.md#game-catalog--catalog-no-sign-in)),
+which searches the copy of `web/content` it embeds; both list a kind in the file's order.
+
+A new catalog kind (clothing, blips) needs only its data: the sync script copies the lists in
+its `CATALOG_LISTS` (add the kind there, and its pictures go to `web/public/catalog/<folder>/`),
+the build and the API take every list in `catalog.json` as a kind, and the site pages it like
+the others. `web/src/docs/catalog-kinds.ts` says how a kind is shown (title, cards or names,
+which hash note, the "Use it" example, pictures as glyphs, whether its entries are in the
+docs-wide search); a kind it does not list gets the defaults. Entries with a `character` get a
+second filter; `class` is the first. The API embeds `web/content` at
 compile time (`crates/api/build.rs`), so Railway's build needs `web/content` too:
 `.railwayignore` and `deploy/api.Dockerfile` include it. A push with new content redeploys both.
 
