@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Pagination, paginationWindow } from '@/components/ui/pagination';
@@ -8,7 +8,7 @@ import { pageSearch, readListState, withFilter, withPage, writeListState } from 
 import { catalogSearchPath, isFiltered } from '../data';
 import { joaat } from '../hashes';
 import type { CatalogKindInfo } from '../types';
-import { CatalogKindPage, typingIn } from './catalog';
+import { CatalogKindPage, typingIn, useFieldText } from './catalog';
 
 const kind = (over: Partial<CatalogKindInfo>): CatalogKindInfo => ({
   kind: 'peds',
@@ -233,6 +233,26 @@ const pagesAsked = () =>
     .filter(Boolean)
     .map(Number)
     .sort((a, b) => a - b);
+
+describe('the search field', () => {
+  it('keeps every key typed before the address catches up, and takes an address of its own', () => {
+    const write = vi.fn();
+    const { result, rerender } = renderHook(({ address }) => useFieldText(address, write), { initialProps: { address: '' } });
+    act(() => result.current[1]('f'));
+    act(() => result.current[1]('fr'));
+    act(() => result.current[1]('fro'));
+    expect(result.current[0]).toBe('fro');
+    expect(write.mock.calls.map((c) => c[0])).toEqual(['f', 'fr', 'fro']);
+    // The address follows a key behind, then catches up: the field keeps what was typed.
+    rerender({ address: 'f' });
+    expect(result.current[0]).toBe('fro');
+    rerender({ address: 'fro' });
+    expect(result.current[0]).toBe('fro');
+    // Back to an address it never wrote: the field shows it.
+    rerender({ address: 'boat' });
+    expect(result.current[0]).toBe('boat');
+  });
+});
 
 describe('a catalog list', () => {
   beforeEach(() => {

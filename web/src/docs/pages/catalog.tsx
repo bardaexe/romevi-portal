@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Boxes, Car, Crosshair, MapPin, PackageSearch, Search, Shapes, Shirt, User } from 'lucide-react';
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { Empty } from '@/components/ui/empty';
@@ -90,7 +90,7 @@ function Credits() {
 function ComingSoon() {
   return (
     <Empty icon={PackageSearch} title="Coming soon">
-      The catalog of the game’s vehicles, weapons, peds and objects, with their names and keys, is on its way.
+      The catalog of the game’s vehicles, weapons, peds, clothing and objects, with their names and keys, is on its way.
     </Empty>
   );
 }
@@ -98,13 +98,13 @@ function ComingSoon() {
 /* /docs/catalog */
 
 export function CatalogHome() {
-  useDocMeta('Game catalog', 'GTA VI’s vehicles, weapons, peds and objects: names, model keys and hashes ready to copy for ROME VI scripts.', '/docs/catalog');
+  useDocMeta('Game catalog', 'GTA VI’s vehicles, weapons, peds, clothing and objects: names, model keys and hashes ready to copy for ROME VI scripts.', '/docs/catalog');
   const catalog = manifest.catalog;
   const notes = new Set(catalog?.kinds.map((k) => k.note));
   return (
     <div className={DOC_COLUMN}>
       <Crumbs items={[{ to: '/docs', label: 'Docs' }, { label: 'Game catalog' }]} />
-      <PageTitle title="Game catalog" lead="The game’s vehicles, weapons, peds and objects: their names, and the keys scripts pass to natives, ready to copy." />
+      <PageTitle title="Game catalog" lead="The game’s vehicles, weapons, peds, clothing and objects: their names, and the keys scripts pass to natives, ready to copy." />
       {!catalog ? (
         <ComingSoon />
       ) : (
@@ -179,6 +179,31 @@ export function typingIn(target: EventTarget | null) {
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
 }
 
+/**
+ * The search field's text. It is kept here as it is typed and written to the address, which
+ * follows a moment later: a field that showed the address would lose the keys typed before it
+ * caught up. When the address changes on its own (Back, a link), the field takes it.
+ */
+export function useFieldText(inAddress: string, write: (value: string) => void) {
+  const [text, setText] = useState(inAddress);
+  const written = useRef<string[]>([]);
+  useEffect(() => {
+    const at = written.current.indexOf(inAddress);
+    if (at >= 0) {
+      written.current.splice(0, at + 1);
+      return;
+    }
+    written.current = [];
+    setText(inAddress);
+  }, [inAddress]);
+  const type = (value: string) => {
+    written.current.push(value);
+    setText(value);
+    write(value);
+  };
+  return [text, type] as const;
+}
+
 function CatalogList({ info }: { info: CatalogKindInfo }) {
   const [params, setParams] = useSearchParams();
   const { page, filters: typed } = readListState(params);
@@ -225,6 +250,7 @@ function CatalogList({ info }: { info: CatalogKindInfo }) {
 
   const go = (n: number) => setParams((p) => withPage(p, n));
   const set = (key: 'q' | 'class' | 'character' | 'pictures', value: string | boolean) => setParams((p) => withFilter(p, key, value), { replace: true });
+  const [text, type] = useFieldText(typed.q, (value) => set('q', value));
 
   // Left and Right turn the page, unless a field has the keyboard.
   const turn = useRef({ shown, pages, go });
@@ -268,8 +294,8 @@ function CatalogList({ info }: { info: CatalogKindInfo }) {
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-4" />
           <Input
             type="search"
-            value={typed.q}
-            onChange={(e) => set('q', e.target.value)}
+            value={text}
+            onChange={(e) => type(e.target.value)}
             maxLength={64}
             placeholder={info.rows === 'names' ? 'A name (chair, barrier…) or a key (0x…)' : 'Name or hash'}
             aria-label={`Search ${noun}`}
