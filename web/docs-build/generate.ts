@@ -682,6 +682,7 @@ export function catalogRow(e: CatalogEntry): CatalogRow {
   if (e.class) row.class = e.class;
   if (e.character) row.character = e.character;
   if (e.image) row.image = e.image;
+  if (e.swatch) row.swatch = e.swatch;
   return row;
 }
 

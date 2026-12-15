@@ -84,7 +84,7 @@ local (stdio) servers can reach it through a bridge such as `mcp-remote`:
 | `search_natives` | Natives by name, words (`entity health`) or hash, in every domain or in one. |
 | `get_native` | One native: its domain, its three call forms, its parameters and result, its hash, how sure its name is, and its example. |
 | `list_namespaces` | The natives' domains (`Entity`, `Ped`, `Vehicle`…) and how many natives each has. |
-| `get_catalog` | The game's vehicles, weapons, peds, clothing and objects, with their names and keys: a search of any length over a kind, or a key (`0x…`), a page at a time. Clothing the game holds no name for is there too, as `Unnamed <category> 0x…`: use it by its hash; a garment lists the peds whose wardrobes hold it. A ped carries its wardrobe: how many outfits it has and their names (`outfit_03`, or a hash where the game spells none). |
+| `get_catalog` | The game's vehicles, weapons, peds, clothing and objects, its blips (icons, styles, modifiers, colours) and its markers (types, colours), with their names and keys: a search of any length over a kind, or a key (`0x…`), a page at a time. Clothing the game holds no name for is there too, as `Unnamed <category> 0x…`: use it by its hash, and blips whose names are not known by their key; a garment lists the peds whose wardrobes hold it. A ped carries its wardrobe: how many outfits it has and their names (`outfit_03`, or a hash where the game spells none). |
 
 The guides are also there as resources (`romevi://docs/developers/players`). Two prompts start
 common jobs: **write a resource**, from what it should do, and **port a resource** written for

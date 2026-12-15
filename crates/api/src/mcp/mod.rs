@@ -103,7 +103,8 @@ pub struct GetNativeArgs {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct GetCatalogArgs {
-    /// vehicles, weapons, weapon_specs, peds, clothing or objects.
+    /// vehicles, weapons, weapon_specs, peds, clothing, objects, blip_icons, blip_styles,
+    /// blip_modifiers, blip_colors, marker_types or marker_colors.
     pub kind: String,
     /// A name, display name, class or hash (an entry known by its key only is found by its hash or
     /// its label, `Unnamed <category> 0x…`). Objects: part of a name, or a key (0x…).
@@ -391,7 +392,7 @@ impl DocsServer {
     }
 
     #[tool(
-        description = "Look up the game catalog: vehicles, weapons, weapon_specs, peds, clothing or objects, by name, display name, class or hash (any length; `0x` and 8 or 16 hex digits looks a key up exactly), a page at a time. Models (vehicles, peds, objects): `hash` is the 64-bit model key model natives take (pass the name, or Hash.Model(name)); `joaat` is the 32-bit name hash Hash.Of gives, which model natives don't take. Weapons: `hash` is the 32-bit key weapon natives take. Clothing (garments and costumes): `hash` is the 32-bit key, the JOAAT of the name (a garment's item key; a costume's outfit key, and its `stats.Elements` lists the garments it is made of); `character` says whose it is (Jason, Lucia, Both; Other peds for an item only other peds' wardrobes hold; Unknown); `class` is Tops, Footwear, Costumes and the like; `peds` lists the first peds whose wardrobe kits hold the item and `peds_count` how many do. Items the game holds no name for are known by their key only: `name` is null, `display_name` is a label (`Unnamed <category> 0x…`), `source` is `unnamed`, `stats.Drawable` the label of its model where known, and a script uses one by its `hash`; they come after the named ones. Peds: `wardrobe` holds `items` (the items of its wardrobe kit), `outfits` (how many), `picked` (how many of them the game may pick by itself for a ped of the model) and `names`, each outfit's name (`outfit_03`) or, where the game's data spells none, its 32-bit name hash; the ped's page (`url`) lists each outfit's pieces. `total` in the answer counts what matched.",
+        description = "Look up the game catalog: vehicles, weapons, weapon_specs, peds, clothing, objects, blip_icons, blip_styles, blip_modifiers, blip_colors, marker_types or marker_colors, by name, display name, class or hash (any length; `0x` and 8 or 16 hex digits looks a key up exactly), a page at a time. Models (vehicles, peds, objects): `hash` is the 64-bit model key model natives take (pass the name, or Hash.Model(name)); `joaat` is the 32-bit name hash Hash.Of gives, which model natives don't take. Weapons: `hash` is the 32-bit key weapon natives take. Clothing (garments and costumes): `hash` is the 32-bit key, the JOAAT of the name (a garment's item key; a costume's outfit key, and its `stats.Elements` lists the garments it is made of); `character` says whose it is (Jason, Lucia, Both; Other peds for an item only other peds' wardrobes hold; Unknown); `class` is Tops, Footwear, Costumes and the like; `peds` lists the first peds whose wardrobe kits hold the item and `peds_count` how many do. Items the game holds no name for are known by their key only: `name` is null, `display_name` is a label (`Unnamed <category> 0x…`), `source` is `unnamed`, `stats.Drawable` the label of its model where known, and a script uses one by its `hash`; they come after the named ones. Peds: `wardrobe` holds `items` (the items of its wardrobe kit), `outfits` (how many), `picked` (how many of them the game may pick by itself for a ped of the model) and `names`, each outfit's name (`outfit_03`) or, where the game's data spells none, its 32-bit name hash; the ped's page (`url`) lists each outfit's pieces. Blips and markers: `hash` is the 32-bit key, the JOAAT of the name, and natives take the name too. SET_BLIP_SPRITE takes a blip_icons hash (an icon, a sprite); BLIP_ADD_FOR_COORDS, BLIP_ADD_FOR_ENTITY, BLIP_ADD_FOR_RADIUS, _BLIP_ADD_FOR_STYLE and _BLIP_SET_STYLE a blip_styles hash; BLIP_ADD_MODIFIER and BLIP_REMOVE_MODIFIER a blip_modifiers hash (hidden, flash, pulse, half alpha, an overlay, a colour). A style's or modifier's `stats` give its parent, icon, colours and overlays, and `links` name those entries as `<kind>/<name or hash>`; blip_colors are the game's colour table, `swatch` the RGBA as 8 hex digits; marker_types are the three marker shapes with their models, marker_colors the colours the game's scripts give markers. Their entries whose name is not known have `name` null and are used by `hash`; they come after the named ones (blip_icons: those with a picture first). `total` in the answer counts what matched.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     pub fn get_catalog(
@@ -499,7 +500,7 @@ function, `player.Native.<Domain>.<NAME>(...)` from the server (sent, returns no
 spelling and no call by hash.\n\
 - `fxmanifest.lua` becomes `manifest.lua` with only these keys: `scripts`, `files`, `dependencies`, `ui_page`, \
 `ui_sites`, `description`, `author`, `version`. Any other key stops the resource.\n\
-- Game names (models, weapons, clothing, animations, coordinates) are GTA VI's: look them up with get_catalog and never \
+- Game names (models, weapons, clothing, blips, markers, animations, coordinates) are GTA VI's: look them up with get_catalog and never \
 translate GTA V's.\n\n\
 Look every name up before you use it: get_reference for a class (`ref:class/Player` gives every member with its \
 example) or a member (`ref:method/Player:SetHealth`), get_native for a native (its domain, its arguments, its call \
@@ -538,7 +539,7 @@ is an `InGameFunction`, where natives are `Native.<Domain>.<NAME>(...)`. Anythin
 (`ui_page`, `Nui.Send`).\n\
 - Look up every class, member and native you use (search_docs, get_reference, get_native) instead of assuming: \
 get_reference of `ref:class/<Name>` gives every member with its example, and GTA VI's natives are not GTA V's. Game \
-names (models, weapons, clothing) are GTA VI's: look them up with get_catalog. A name that is not in the reference does not \
+names (models, weapons, clothing, blips, markers) are GTA VI's: look them up with get_catalog. A name that is not in the reference does not \
 exist. Cite reference ids.\n\
 - Four spaces, single quotes, `local` for every variable.\n\n\
 Give manifest.lua and the scripts in full, and how to install it: the folder in the server's `resources` folder \

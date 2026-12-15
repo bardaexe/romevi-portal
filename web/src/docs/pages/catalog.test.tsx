@@ -8,7 +8,7 @@ import { pageSearch, readListState, withFilter, withPage, writeListState } from 
 import { catalogSearchPath, isFiltered } from '../data';
 import { joaat } from '../hashes';
 import type { CatalogKindInfo } from '../types';
-import { CatalogKindPage, typingIn, useFieldText } from './catalog';
+import { CatalogKindPage, flatten, statLinks, swatchColour, typingIn, useFieldText } from './catalog';
 
 const kind = (over: Partial<CatalogKindInfo>): CatalogKindInfo => ({
   kind: 'peds',
@@ -20,6 +20,7 @@ const kind = (over: Partial<CatalogKindInfo>): CatalogKindInfo => ({
   use: null,
   picture: 'photo',
   search: true,
+  section: 'game',
   count: 2714,
   named: 2495,
   pages: 46,
@@ -53,16 +54,16 @@ vi.mock('virtual:docs', () => ({
       gameBuild: 'test',
       kinds: [
         {
-          kind: 'peds', title: 'Peds', singular: 'ped', rows: 'cards', pageSize: 60, note: 'model', use: null, picture: 'photo', search: true,
+          kind: 'peds', title: 'Peds', singular: 'ped', rows: 'cards', pageSize: 60, note: 'model', use: null, picture: 'photo', search: true, section: 'game',
           count: 2714, named: 2495, pages: 46, images: 226, group: 'catalog-peds', entries: 'shards',
           classes: [{ value: 'Gang members', count: 300 }, { value: 'Amphibians', count: 20 }], characters: [],
         },
         {
-          kind: 'objects', title: 'Objects', singular: 'object', rows: 'names', pageSize: 100, note: 'model', use: null, picture: 'photo', search: false,
+          kind: 'objects', title: 'Objects', singular: 'object', rows: 'names', pageSize: 100, note: 'model', use: null, picture: 'photo', search: false, section: 'game',
           count: 240802, named: 240802, pages: 2409, images: 0, group: 'catalog-objects', entries: 'none', classes: [], characters: [],
         },
         {
-          kind: 'clothing', title: 'Clothing', singular: 'garment', rows: 'names', pageSize: 100, note: 'hash', use: { kind: 'hash' }, picture: 'photo', search: false,
+          kind: 'clothing', title: 'Clothing', singular: 'garment', rows: 'names', pageSize: 100, note: 'hash', use: { kind: 'hash' }, picture: 'photo', search: false, section: 'game',
           count: 150, named: 100, pages: 2, images: 0, group: 'catalog-clothing', entries: 'shards',
           classes: [{ value: 'Tops', count: 100 }, { value: 'Headwear', count: 50 }],
           characters: [{ value: 'Lucia', count: 60 }, { value: 'Unknown', count: 50 }, { value: 'Jason', count: 40 }],
@@ -369,5 +370,33 @@ describe('a catalog list', () => {
     });
     await waitFor(() => expect(requests).toContain('/api/v1/catalog/clothing?q=0x05A365A9&page=1&size=100'));
     expect(requests.some((u) => /\/[kj]\/\w\w\.json$/.test(u))).toBe(false);
+  });
+});
+
+describe('an entry’s data', () => {
+  it('keeps a list’s values apart and names nested stats by their path', () => {
+    expect(flatten({ Colour: ['COLOR_RED'], Speed: { Top: 120 }, Parent: 'default' })).toEqual([
+      ['Colour', ['COLOR_RED']],
+      ['Speed › Top', ['120']],
+      ['Parent', ['default']],
+    ]);
+  });
+
+  it('links a stat’s values to other entries, one address per value', () => {
+    const entry = {
+      name: 'BLIP_STYLE_WAYPOINT',
+      hash: '0x85C4987B',
+      links: { Icon: 'blip_icons/blip_waypoint', Colours: ['blip_colors/COLOR_WAYPOINT', 'blip_colors/0x0490DEB3'], Model: 'objects?q=prop_am_ic_cr_ring_1' },
+    };
+    expect(statLinks(entry, 'Icon', 1)).toEqual(['/docs/catalog/blip_icons/blip_waypoint']);
+    expect(statLinks(entry, 'Colours', 3)).toEqual(['/docs/catalog/blip_colors/COLOR_WAYPOINT', '/docs/catalog/blip_colors/0x0490DEB3', null]);
+    expect(statLinks(entry, 'Model', 1)).toEqual(['/docs/catalog/objects?q=prop_am_ic_cr_ring_1']);
+    expect(statLinks(entry, 'Parent', 1)).toEqual([null]);
+  });
+
+  it('takes a swatch only as 8 hex digits', () => {
+    expect(swatchColour('ff74a6ff')).toBe('#ff74a6ff');
+    expect(swatchColour('red')).toBeUndefined();
+    expect(swatchColour(undefined)).toBeUndefined();
   });
 });

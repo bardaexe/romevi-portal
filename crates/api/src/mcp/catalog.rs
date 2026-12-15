@@ -1,5 +1,6 @@
 //! The game catalog, as `web/content/catalog` holds it: a list per kind in `catalog.json`
-//! (vehicles, weapons, weapon specs, peds, clothing, and any kind added later), each in the order
+//! (vehicles, weapons, weapon specs, peds, clothing, the blip and marker kinds, and any kind added
+//! later), each in the order
 //! the website lists it, and the objects' names in `objects.txt`. An entry known by its key only
 //! has a null name; its address is its key. One search serves the API's
 //! catalog endpoint (`GET /api/v1/catalog/{kind}`) and the MCP tool `get_catalog`.
@@ -31,7 +32,7 @@ pub const LONGEST: usize = 64;
 
 /// The fields a list shows of an entry, in the website's order (`catalogRow` in
 /// `web/docs-build/generate.ts`).
-const ROW_FIELDS: [&str; 7] = [
+const ROW_FIELDS: [&str; 8] = [
     "name",
     "hash",
     "joaat",
@@ -39,6 +40,7 @@ const ROW_FIELDS: [&str; 7] = [
     "class",
     "character",
     "image",
+    "swatch",
 ];
 
 pub struct CatalogItem {
@@ -528,6 +530,32 @@ mod tests {
         assert_eq!(
             found.entries(3, 1)[0]["url"],
             format!("{SITE}/docs/catalog/vehicles/0x00000000000000DD")
+        );
+    }
+
+    #[test]
+    fn a_colour_row_carries_its_swatch_and_its_entry_its_links() {
+        let data = r#"{
+            "blip_colors": [
+                {"name": "COLOR_OBJECTIVE", "hash": "0x0490DEB3", "swatch": "ff74a6ff", "class": "used by blips",
+                 "stats": {"Styles and modifiers with it": ["BLIP_STYLE_RADIUS"]},
+                 "links": {"Styles and modifiers with it": ["blip_styles/BLIP_STYLE_RADIUS"]}}
+            ]
+        }"#;
+        let c = Catalog::parse(data, None, None).expect("parses");
+        let found = c.find("blip_colors", &Filter::default()).expect("kind");
+        assert_eq!(
+            found.rows(0, 1)[0],
+            json!({"name": "COLOR_OBJECTIVE", "hash": "0x0490DEB3", "class": "used by blips", "swatch": "ff74a6ff"})
+        );
+        let entry = &found.entries(0, 1)[0];
+        assert_eq!(
+            entry["links"]["Styles and modifiers with it"][0],
+            "blip_styles/BLIP_STYLE_RADIUS"
+        );
+        assert_eq!(
+            entry["url"],
+            format!("{SITE}/docs/catalog/blip_colors/COLOR_OBJECTIVE")
         );
     }
 

@@ -240,9 +240,10 @@ describe('the synced content', () => {
       const first = pages[0]![0] as CatalogRow;
       expect(first).toEqual(catalogRow(entries[0]!));
       expect('stats' in first).toBe(false);
-      // Pictured first, then those with a display name, then by name; clothing by name alone, those
-      // known by their key only last (scripts/sync-docs.py's order).
-      const byName = k.kind === 'clothing';
+      // Pictured first, then those with a display name, then by name; clothing and the blip and
+      // marker kinds but the icons by name alone, those known by their key only last
+      // (scripts/sync-docs.py's order).
+      const byName = ['clothing', 'blip_styles', 'blip_modifiers', 'blip_colors', 'marker_types', 'marker_colors'].includes(k.kind);
       const rank = (e: CatalogEntry) => (byName ? 0 : (e.image ? 0 : 2) + (e.display_name ? 0 : 1));
       for (let i = 1; i < entries.length; i++) {
         const [a, b] = [entries[i - 1]!, entries[i]!];
@@ -364,7 +365,7 @@ describe('a kind with details', () => {
 describe('a catalog of any kind', () => {
   const dir = mkdtempSync(join(tmpdir(), 'romevi-catalog-'));
   const entry = (name: string, extra: Partial<CatalogEntry> = {}): CatalogEntry => ({ name, hash: joaat(name), ...extra });
-  const blips = Array.from({ length: 130 }, (_, i) => entry(`blip_test_${String(i).padStart(3, '0')}`, { class: i % 3 ? 'ambient' : 'activity', image: `/catalog/blips/${i}.webp` }));
+  const blips = Array.from({ length: 130 }, (_, i) => entry(`blip_test_${String(i).padStart(3, '0')}`, { class: i % 3 ? 'ambient' : 'activity', image: `/catalog/blips/${i}.webp`, ...(i === 0 ? { swatch: 'ff74a6ff', links: { Colour: 'blip_colors/COLOR_OBJECTIVE' } } : {}) }));
   const clothing = [
     ...Array.from({ length: 101 }, (_, i) => entry(`garment_s01_hat_${i % 2 ? 'mr1' : 'fr1'}_${String(i).padStart(3, '0')}_001`, { character: i % 2 ? 'Jason' : 'Lucia', class: 'Headwear' })),
     { name: null, hash: '0x05A365A9', display_name: 'Unnamed hats 0x05A365A9', character: 'Unknown', class: 'Headwear' },
@@ -375,15 +376,15 @@ describe('a catalog of any kind', () => {
     writeFileSync(join(dir, 'objects.txt'), names.join('\n') + '\n');
     writeFileSync(join(dir, 'widgets.txt'), 'widget_a\nwidget_b\n');
   };
-  write({ game_build: 'test', blips, clothing, gizmos: [entry('gizmo_a')] });
+  write({ game_build: 'test', blip_icons: blips, clothing, gizmos: [entry('gizmo_a')] });
   const urls: string[] = [];
   const search: SearchDoc[] = [];
   const { catalog, groups } = generateCatalog(dir, urls, search);
 
   it('takes every list and names file, the known kinds in their order', () => {
-    expect(catalog!.kinds.map((k) => k.kind)).toEqual(['clothing', 'blips', 'objects', 'gizmos', 'widgets']);
-    const blipKind = catalog!.kinds.find((k) => k.kind === 'blips')!;
-    expect(blipKind).toMatchObject({ title: 'Blips', picture: 'glyph', rows: 'cards', count: 130, pages: 3, images: 130, entries: 'all' });
+    expect(catalog!.kinds.map((k) => k.kind)).toEqual(['clothing', 'objects', 'blip_icons', 'gizmos', 'widgets']);
+    const blipKind = catalog!.kinds.find((k) => k.kind === 'blip_icons')!;
+    expect(blipKind).toMatchObject({ title: 'Blip icons', picture: 'glyph', section: 'blips', rows: 'cards', count: 130, pages: 3, images: 130, entries: 'all' });
     expect(blipKind.classes).toEqual([
       { value: 'ambient', count: 86 },
       { value: 'activity', count: 44 },
@@ -395,7 +396,9 @@ describe('a catalog of any kind', () => {
 
   it('pages them: full pages, then the rest', () => {
     const page = (kind: string, n: number) => (JSON.parse(groups.get(`catalog-${kind}`)!.get(`p/${n}.json`)!) as CatalogPageFile).items;
-    expect([page('blips', 1).length, page('blips', 2).length, page('blips', 3).length]).toEqual([60, 60, 10]);
+    expect([page('blip_icons', 1).length, page('blip_icons', 2).length, page('blip_icons', 3).length]).toEqual([60, 60, 10]);
+    // A row carries a colour, not the links (those are the entry's page's).
+    expect(page('blip_icons', 1)[0]).toEqual({ name: 'blip_test_000', hash: joaat('blip_test_000'), class: 'activity', image: '/catalog/blips/0.webp', swatch: 'ff74a6ff' });
     expect([page('clothing', 1).length, page('clothing', 2).length]).toEqual([100, 2]);
     expect(page('clothing', 2).at(-1)).toMatchObject({ name: null, hash: '0x05A365A9' });
     expect([page('objects', 1).length, page('objects', 2).length, page('objects', 3).length]).toEqual([100, 100, 50]);
@@ -418,9 +421,9 @@ describe('a catalog of any kind', () => {
 
   it('changes a group’s hash when one entry changes, and only that group’s', () => {
     const before = new Map([...groups].map(([name, files]) => [name, groupHash(files)]));
-    write({ game_build: 'test', blips: blips.map((b, i) => (i === 129 ? { ...b, class: 'emoji' } : b)), clothing, gizmos: [entry('gizmo_a')] });
+    write({ game_build: 'test', blip_icons: blips.map((b, i) => (i === 129 ? { ...b, class: 'emoji' } : b)), clothing, gizmos: [entry('gizmo_a')] });
     const after = generateCatalog(dir, [], []).groups;
-    expect(groupHash(after.get('catalog-blips')!)).not.toBe(before.get('catalog-blips'));
+    expect(groupHash(after.get('catalog-blip_icons')!)).not.toBe(before.get('catalog-blip_icons'));
     expect(groupHash(after.get('catalog-clothing')!)).toBe(before.get('catalog-clothing'));
     expect(groupHash(after.get('catalog-objects')!)).toBe(before.get('catalog-objects'));
     rmSync(dir, { recursive: true, force: true });

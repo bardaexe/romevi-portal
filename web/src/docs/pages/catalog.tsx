@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Boxes, Car, Crosshair, MapPin, PackageSearch, Search, Shapes, Shirt, User } from 'lucide-react';
+import { Boxes, Car, Crosshair, Cylinder, Layers, MapPin, PackageSearch, Palette, Search, Shapes, Shirt, Sparkles, User } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { Badge } from '@/components/ui/badge';
@@ -11,22 +11,35 @@ import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useDebounced } from '@/lib/use-debounced';
 import { CodeBox, CopyValue, Crumbs, DOC_COLUMN, DocsNotFound, LoadFailed, PageSkeleton, PageTitle, PartTitle } from '../components';
-import { preloadPages, type CatalogKindSpec } from '../catalog-kinds';
+import { CATALOG_SECTIONS, preloadPages, type CatalogKindSpec } from '../catalog-kinds';
 import { pageSearch, readListState, withFilter, withPage } from '../catalog-state';
-import { catalogKind, catalogSlug, fetchCatalogEntry, fetchCatalogPage, isFiltered, lookupCatalogKey, manifest, searchCatalog, type CatalogFilters } from '../data';
+import { catalogKind, catalogSlug, encodeName, fetchCatalogEntry, fetchCatalogPage, isFiltered, lookupCatalogKey, manifest, searchCatalog, type CatalogFilters } from '../data';
 import { joaat, modelKey } from '../hashes';
 import { useDocMeta } from '../meta';
 import type { CatalogEntry, CatalogKindInfo, CatalogPage, CatalogRow } from '../types';
 import { Wardrobe, WornBy } from './wardrobe';
 
 /*
- * The game catalog: every kind (vehicles, weapons, weapon specs, peds, objects, and any kind the
- * data adds) as one paged list. Browsing loads the kind's static page files; a query or a filter
+ * The game catalog: every kind (vehicles, weapons, weapon specs, peds, clothing, objects, the
+ * blip and marker kinds, and any kind the data adds) as one paged list. Browsing loads the kind's static page files; a query or a filter
  * asks the API, which searches the whole kind. The pages next to the one shown are loaded ahead.
  * Until a catalog is synced the pages say it is coming.
  */
 
-const ICONS: Record<string, typeof Car> = { vehicles: Car, weapons: Crosshair, weapon_specs: Shapes, peds: User, objects: Boxes, clothing: Shirt, blips: MapPin };
+const ICONS: Record<string, typeof Car> = {
+  vehicles: Car,
+  weapons: Crosshair,
+  weapon_specs: Shapes,
+  peds: User,
+  objects: Boxes,
+  clothing: Shirt,
+  blip_icons: MapPin,
+  blip_styles: Layers,
+  blip_modifiers: Sparkles,
+  blip_colors: Palette,
+  marker_types: Cylinder,
+  marker_colors: Palette,
+};
 
 /** How long typing waits before it searches. */
 const TYPING_MS = 300;
@@ -64,15 +77,20 @@ export function KeyOnlyNote({ info }: { info: CatalogKindInfo }) {
   if (unnamed <= 0) return null;
   return (
     <p className="mt-2 text-secondary text-fg-3">
-      {info.named.toLocaleString('en')} have a name. The other {unnamed.toLocaleString('en')} are known by their key only: the game holds no name for them, so the list shows them after the named ones, and scripts use them by their {info.note === 'model' ? 'model key' : 'hash'}.
+      {info.named.toLocaleString('en')} have a name. The other {unnamed.toLocaleString('en')} are known by their key only: {info.section === 'game' ? 'the game holds no name for them' : 'their names are not known'}, so the list shows them after the named ones, and scripts use them by their {info.note === 'model' ? 'model key' : 'hash'}.
     </p>
   );
 }
 
 const hashLink = 'font-mono text-fg-2 underline decoration-line underline-offset-2 hover:text-fg';
 
+/** `A`, `A and B`, `A, B and C`. */
+function joinWords(items: ReactNode[]) {
+  return items.flatMap((item, i) => (i === 0 ? [item] : [i === items.length - 1 ? ' and ' : ', ', item]));
+}
+
 /** The one line each catalog page carries: which value natives take. */
-function HashNote({ note }: { note: CatalogKindSpec['note'] }) {
+function HashNote({ note, takes }: { note: CatalogKindSpec['note']; takes?: string[] }) {
   if (note === 'model') {
     return (
       <p className="text-secondary text-fg-3">
@@ -94,7 +112,24 @@ function HashNote({ note }: { note: CatalogKindSpec['note'] }) {
       <Link to="/docs/reference/class/Hash#function-Of" className={hashLink}>
         Hash.Of(name)
       </Link>
-      ){note === 'weapon' ? ', the value weapon natives take; they take the name too.' : '.'}
+      )
+      {note === 'weapon' ? (
+        ', the value weapon natives take; they take the name too.'
+      ) : takes?.length ? (
+        <>
+          , the value{' '}
+          {joinWords(
+            takes.map((n) => (
+              <Link key={n} to={`/docs/natives/${n}`} className="font-mono text-fg-2 hover:text-fg hover:underline">
+                {n}
+              </Link>
+            )),
+          )}{' '}
+          {takes.length === 1 ? 'takes; it takes' : 'take; they take'} the name too.
+        </>
+      ) : (
+        '.'
+      )}
     </p>
   );
 }
@@ -102,7 +137,7 @@ function HashNote({ note }: { note: CatalogKindSpec['note'] }) {
 function Credits() {
   return (
     <footer className="mt-14 border-t border-line pt-4 text-caption leading-relaxed text-fg-4">
-      Names, keys, classes and pictures are read from the game{manifest.catalog?.gameBuild ? ` (${manifest.catalog.gameBuild})` : ''}; pictures © Rockstar Games. Vehicle, weapon and ped stats come from{' '}
+      Names, keys, classes, colours and pictures are read from the game{manifest.catalog?.gameBuild ? ` (${manifest.catalog.gameBuild})` : ''}; pictures © Rockstar Games. Vehicle, weapon and ped stats come from{' '}
       <a href="https://github.com/DurtyFree/gta-vi-data-dumps" target="_blank" rel="noopener noreferrer" className="underline hover:text-fg-3">
         DurtyFree’s GTA VI data dumps
       </a>
@@ -118,7 +153,7 @@ function Credits() {
 function ComingSoon() {
   return (
     <Empty icon={PackageSearch} title="Coming soon">
-      The catalog of the game’s vehicles, weapons, peds, clothing and objects, with their names and keys, is on its way.
+      The catalog of the game’s vehicles, weapons, peds, clothing, objects, blips and markers, with their names and keys, is on its way.
     </Empty>
   );
 }
@@ -126,44 +161,36 @@ function ComingSoon() {
 /* /docs/catalog */
 
 export function CatalogHome() {
-  useDocMeta('Game catalog', 'GTA VI’s vehicles, weapons, peds, clothing and objects: names, model keys and hashes ready to copy for ROME VI scripts.', '/docs/catalog');
+  useDocMeta('Game catalog', 'GTA VI’s vehicles, weapons, peds, clothing, objects, blips and markers: names, model keys and hashes ready to copy for ROME VI scripts.', '/docs/catalog');
   const catalog = manifest.catalog;
   const notes = new Set(catalog?.kinds.map((k) => k.note));
   return (
     <div className={DOC_COLUMN}>
       <Crumbs items={[{ to: '/docs', label: 'Docs' }, { label: 'Game catalog' }]} />
-      <PageTitle title="Game catalog" lead="The game’s vehicles, weapons, peds, clothing and objects: their names, and the keys scripts pass to natives, ready to copy." />
+      <PageTitle title="Game catalog" lead="The game’s vehicles, weapons, peds, clothing and objects, its blips and its markers: their names, and the keys scripts pass to natives, ready to copy." />
       {!catalog ? (
         <ComingSoon />
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {catalog.kinds.map((k) => {
-              const Icon = ICONS[k.kind] ?? Boxes;
-              return (
-                <Link key={k.kind} to={`/docs/catalog/${k.kind}`} className="group flex gap-4 rounded-lg border border-line p-4 transition-colors hover:border-line-2 hover:bg-fill-1">
-                  <Icon className="mt-0.5 size-5 shrink-0 text-fg-3" strokeWidth={1.75} />
-                  <span className="min-w-0">
-                    <span className="flex items-baseline gap-2">
-                      <span className="font-display text-lead font-semibold text-fg group-hover:text-accent-fg">{k.title}</span>
-                      <span className="text-caption text-fg-4 tabular-nums">{k.count.toLocaleString('en')}</span>
-                    </span>
-                    {k.images > 0 && <span className="block text-secondary text-fg-3">{k.images.toLocaleString('en')} with a picture</span>}
-                    {k.wardrobes && (
-                      <span className="block text-secondary text-fg-3">
-                        {k.wardrobes.peds.toLocaleString('en')} with a wardrobe, {k.wardrobes.outfits.toLocaleString('en')} outfits
-                      </span>
-                    )}
-                    {k.named < k.count && (
-                      <span className="block text-secondary text-fg-3">
-                        {k.named.toLocaleString('en')} named, {(k.count - k.named).toLocaleString('en')} known by their key only
-                      </span>
-                    )}
-                  </span>
-                </Link>
-              );
-            })}
-          </div>
+          {CATALOG_SECTIONS.map((section) => {
+            const kinds = catalog.kinds.filter((k) => k.section === section.id);
+            if (kinds.length === 0) return null;
+            return (
+              <section key={section.id} aria-labelledby={`catalog-${section.id}`}>
+                {section.id !== 'game' && (
+                  <>
+                    <PartTitle id={`catalog-${section.id}`}>{section.title}</PartTitle>
+                    <p className="-mt-1 mb-3 text-secondary text-fg-3">{section.lead}</p>
+                  </>
+                )}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {kinds.map((k) => (
+                    <KindCard key={k.kind} info={k} />
+                  ))}
+                </div>
+              </section>
+            );
+          })}
           <div className="mt-8 space-y-2 rounded-lg border border-line p-4">
             {(['model', 'weapon', 'hash'] as const)
               .filter((n) => notes.has(n) && !(n === 'hash' && notes.has('weapon')))
@@ -175,6 +202,32 @@ export function CatalogHome() {
         </>
       )}
     </div>
+  );
+}
+
+function KindCard({ info: k }: { info: CatalogKindInfo }) {
+  const Icon = ICONS[k.kind] ?? Boxes;
+  return (
+    <Link to={`/docs/catalog/${k.kind}`} className="group flex gap-4 rounded-lg border border-line p-4 transition-colors hover:border-line-2 hover:bg-fill-1">
+      <Icon className="mt-0.5 size-5 shrink-0 text-fg-3" strokeWidth={1.75} />
+      <span className="min-w-0">
+        <span className="flex items-baseline gap-2">
+          <span className="font-display text-lead font-semibold text-fg group-hover:text-accent-fg">{k.title}</span>
+          <span className="text-caption text-fg-4 tabular-nums">{k.count.toLocaleString('en')}</span>
+        </span>
+        {k.images > 0 && <span className="block text-secondary text-fg-3">{k.images.toLocaleString('en')} with a picture</span>}
+        {k.wardrobes && (
+          <span className="block text-secondary text-fg-3">
+            {k.wardrobes.peds.toLocaleString('en')} with a wardrobe, {k.wardrobes.outfits.toLocaleString('en')} outfits
+          </span>
+        )}
+        {k.named < k.count && (
+          <span className="block text-secondary text-fg-3">
+            {k.named.toLocaleString('en')} named, {(k.count - k.named).toLocaleString('en')} known by their key only
+          </span>
+        )}
+      </span>
+    </Link>
   );
 }
 
@@ -330,7 +383,8 @@ function CatalogList({ info }: { info: CatalogKindInfo }) {
         title={info.title}
         lead={
           <>
-            <HashNote note={info.note} />
+            {info.about && <p className="mb-2 text-secondary text-fg-2">{info.about}</p>}
+            <HashNote note={info.note} takes={info.takes} />
             <KeyOnlyNote info={info} />
             <WardrobesNote info={info} />
           </>
@@ -412,11 +466,28 @@ function Select({ label, value, onChange, all, options }: { label: string; value
   );
 }
 
+/** `ff74a6ff` → `#ff74a6ff`, or nothing for a value that is not 8 hex digits. */
+export function swatchColour(value: string | undefined) {
+  return value && /^[0-9a-f]{8}$/i.test(value) ? `#${value}` : undefined;
+}
+
+/** A colour's tile: the colour over a checkerboard, so its alpha shows. */
+function SwatchTile({ value, className }: { value: string; className?: string }) {
+  return (
+    <div className={cn('overflow-hidden rounded-md bg-[repeating-conic-gradient(#808080_0%_25%,#c0c0c0_0%_50%)] bg-[length:16px_16px]', className)}>
+      <div className="size-full" style={{ backgroundColor: value }} />
+    </div>
+  );
+}
+
 function Thumb({ entry, info, className }: { entry: CatalogRow; info: CatalogKindSpec; className?: string }) {
   const Icon = ICONS[info.kind] ?? Boxes;
   const glyph = info.picture === 'glyph';
+  const colour = swatchColour(entry.swatch);
+  if (info.picture === 'swatch' && colour) return <SwatchTile value={colour} className={className} />;
   return (
-    <div className={cn('grid place-items-center overflow-hidden rounded-md', glyph ? 'bg-ground' : 'bg-fill-1', className)}>
+    <div className={cn('relative grid place-items-center overflow-hidden rounded-md', glyph ? 'bg-ground' : 'bg-fill-1', className)}>
+      {colour && <span className="absolute right-2 bottom-2 size-3 rounded-full ring-1 ring-white/30" style={{ backgroundColor: colour }} title={`Colour ${colour}`} />}
       {entry.image ? (
         <img src={entry.image} alt="" loading="lazy" decoding="async" className={cn('object-contain', glyph ? 'size-16 [image-rendering:pixelated]' : 'size-full p-2')} />
       ) : (
@@ -495,16 +566,54 @@ function NameRow({ name, hash, joaat: given }: { name: string; hash?: string; jo
 
 /* /docs/catalog/:kind/:name */
 
-function flatten(value: unknown, prefix = ''): [string, string][] {
+/** Stats as rows: nested ones as `Outer › Inner`; a list as its values. */
+export function flatten(value: unknown, prefix = ''): [string, string[]][] {
   if (value && typeof value === 'object' && !Array.isArray(value)) {
     return Object.entries(value as Record<string, unknown>).flatMap(([k, v]) => flatten(v, prefix ? `${prefix} › ${k}` : k));
   }
-  return [[prefix, Array.isArray(value) ? value.join(', ') : String(value)]];
+  return [[prefix, Array.isArray(value) ? value.map(String) : [String(value)]]];
+}
+
+/** Where a stat's values link: an address per value, or none. */
+export function statLinks(entry: CatalogEntry, key: string, count: number): (string | null)[] {
+  const raw = entry.links?.[key];
+  const list = raw === undefined ? [] : Array.isArray(raw) ? raw : [raw];
+  return Array.from({ length: count }, (_, i) => {
+    const to = list[i];
+    if (!to) return null;
+    const [kind, rest = ''] = to.split(/\/(.*)/s);
+    if (!rest && to.includes('?')) return `/docs/catalog/${to}`;
+    return `/docs/catalog/${kind}/${encodeName(rest)}`;
+  });
+}
+
+function StatValue({ values, links }: { values: string[]; links: (string | null)[] }) {
+  return (
+    <>
+      {values.map((v, i) => (
+        <span key={i}>
+          {i > 0 && ', '}
+          {links[i] ? (
+            <Link to={links[i]} className="text-accent-fg hover:underline">
+              {v}
+            </Link>
+          ) : (
+            v
+          )}
+        </span>
+      ))}
+    </>
+  );
 }
 
 function usage(info: CatalogKindSpec, e: CatalogEntry): { code: string; note: ReactNode } | null {
   if (!info.use) return null;
   const use = info.use;
+  if (use.kind === 'code') {
+    // A name is passed as it is (natives hash it); one known by its key only, as its hash.
+    const key = e.name ? `'${e.name}'` : e.hash;
+    return { code: use.code.replaceAll('{key}', key), note: e.name ? use.note : `${use.note} Its name is not known, so the example passes its hash.` };
+  }
   if (!e.name) {
     // Known by its key only: a kind used by hash still is.
     if (use.kind !== 'hash') return null;
@@ -554,6 +663,7 @@ export function CatalogEntryPage() {
   const stats = entry.stats ? flatten(entry.stats) : [];
   const use = usage(info, entry);
   const glyph = info.picture === 'glyph';
+  const colour = swatchColour(entry.swatch);
   return (
     <div className={DOC_COLUMN}>
       <Crumbs items={[{ to: '/docs', label: 'Docs' }, { to: '/docs/catalog', label: 'Game catalog' }, { to: `/docs/catalog/${kind}`, label: info.title }, { label: title(entry) }]} />
@@ -562,10 +672,15 @@ export function CatalogEntryPage() {
         {entry.character && <Badge>{characterLabel(entry.character)}</Badge>}
         {!entry.name && <Badge tone="warn">Known by its key only</Badge>}
       </PageTitle>
-      {entry.image && (
-        <div className={cn('mb-6 grid place-items-center rounded-lg border border-line p-4', glyph ? 'bg-ground' : 'bg-fill-1')}>
-          <img src={entry.image} alt={title(entry)} className={cn('object-contain', glyph ? 'size-32 [image-rendering:pixelated]' : 'max-h-[256px] w-auto max-w-full')} />
-        </div>
+      {info.picture === 'swatch' && colour ? (
+        <SwatchTile value={colour} className="mb-6 h-32 w-full border border-line" />
+      ) : (
+        entry.image && (
+          <div className={cn('relative mb-6 grid place-items-center rounded-lg border border-line p-4', glyph ? 'bg-ground' : 'bg-fill-1')}>
+            {colour && <span className="absolute right-3 bottom-3 size-5 rounded-full ring-1 ring-white/30" style={{ backgroundColor: colour }} title={`Colour ${colour}`} />}
+            <img src={entry.image} alt={title(entry)} className={cn('object-contain', glyph ? 'size-32 [image-rendering:pixelated]' : 'max-h-[256px] w-auto max-w-full')} />
+          </div>
+        )
       )}
       <div className="flex flex-col items-start gap-2">
         {entry.name && <CopyValue value={entry.name} label="Name" />}
@@ -573,7 +688,7 @@ export function CatalogEntryPage() {
         {entry.joaat && <CopyValue value={entry.joaat} label="JOAAT" />}
       </div>
       <div className="mt-4">
-        <HashNote note={info.note} />
+        <HashNote note={info.note} takes={info.takes} />
       </div>
       {use && (
         <>
@@ -593,7 +708,9 @@ export function CatalogEntryPage() {
                 {stats.map(([k, v]) => (
                   <tr key={k}>
                     <td className="text-fg-3">{k}</td>
-                    <td className="w-full font-mono text-[13px] break-all text-fg-2">{v}</td>
+                    <td className="w-full font-mono text-[13px] break-all text-fg-2">
+                      <StatValue values={v} links={statLinks(entry, k, v.length)} />
+                    </td>
                   </tr>
                 ))}
               </tbody>

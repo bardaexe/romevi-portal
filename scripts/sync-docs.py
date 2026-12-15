@@ -152,7 +152,19 @@ def joaat(name):
 
 # The kinds the website shows. Objects are names only (their keys follow from the names);
 # ui_renders are not published.
-CATALOG_LISTS = ("vehicles", "weapons", "weapon_specs", "peds", "clothing")
+CATALOG_LISTS = (
+    "vehicles",
+    "weapons",
+    "weapon_specs",
+    "peds",
+    "clothing",
+    "blip_icons",
+    "blip_styles",
+    "blip_modifiers",
+    "blip_colors",
+    "marker_types",
+    "marker_colors",
+)
 CATALOG_META = ("game_build", "generated", "sources", "counts")
 # What the hashes are, in the portal's words (the catalog's own notes are not copied).
 HASH_FIELDS = {
@@ -171,6 +183,14 @@ HASH_FIELDS = {
     "where the name is known (outfit_03); a piece's key is the 32-bit item key (the clothing's hash "
     "where the item is in the clothing list); its state, when given, the state's 32-bit key "
     "(none given: base, 0x44E21C90, the JOAAT of base).",
+    "blips": "blip_icons, blip_styles, blip_modifiers, blip_colors: hash = the 32-bit JOAAT of the "
+    "lowercase name, the key the game files the icon, style, modifier or colour under. "
+    "SET_BLIP_SPRITE takes an icon's; BLIP_ADD_FOR_COORDS, BLIP_ADD_FOR_ENTITY, BLIP_ADD_FOR_RADIUS, "
+    "_BLIP_ADD_FOR_STYLE and _BLIP_SET_STYLE a style's; BLIP_ADD_MODIFIER and BLIP_REMOVE_MODIFIER a "
+    "modifier's. Styles and modifiers name their icon and colour by these keys (links). An entry "
+    "whose name is not known has name null. swatch = a colour's RGBA as 8 hex digits.",
+    "markers": "marker_types, marker_colors: hash = the 32-bit JOAAT of the lowercase name: the keys "
+    "of a marker's type and colour, both carried in the structure _CREATE_MARKER reads.",
 }
 
 
@@ -193,7 +213,7 @@ DETAILS = {"peds": {"wardrobe": wardrobe_summary}}
 # Kinds listed by name alone, the entries known by their key only last in the file's own order;
 # the others put those with a picture first, then those with a display name, then the rest, each
 # by name.
-CATALOG_BY_NAME = ("clothing",)
+CATALOG_BY_NAME = ("clothing", "blip_styles", "blip_modifiers", "blip_colors", "marker_types", "marker_colors")
 
 
 def catalog_order(kind, entries):

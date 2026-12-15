@@ -503,20 +503,22 @@ are made.
 
 `GET /catalog/{kind}?q=&class=&character=&pictures=&page=&size=` → `{kind, total, page, pages,
 size, items}`: one page of a catalog kind (`vehicles`, `weapons`, `weapon_specs`, `peds`,
-`clothing`, `objects`, and any kind the synced catalog adds), searched over the whole kind. The docs site
+`clothing`, `objects`, the blip kinds `blip_icons`, `blip_styles`, `blip_modifiers`,
+`blip_colors`, the marker kinds `marker_types`, `marker_colors`, and any kind the synced catalog
+adds), searched over the whole kind. The docs site
 browses a kind from its static page files and asks this only for a query or a filter.
 
 | Parameter | Meaning |
 | --- | --- |
-| `q` | At most 64 characters, no minimum. Found in the name, the display name, the class and both hashes; `0x` and 8 or 16 hex digits looks a key up exactly. Ranked: an exact name or display name, then names that start with it, then those that hold it, then entries that hold every word, each by name. Without it, the kind's own order (pictured first, then those with a display name, then by name; clothing and objects by name, clothing's entries known by their key only last) |
+| `q` | At most 64 characters, no minimum. Found in the name, the display name, the class and both hashes; `0x` and 8 or 16 hex digits looks a key up exactly. Ranked: an exact name or display name, then names that start with it, then those that hold it, then entries that hold every word, each by name. Without it, the kind's own order (pictured first, then those with a display name, then by name; clothing, objects and the blip and marker kinds but `blip_icons` by name; entries known by their key only last) |
 | `class`, `character` | An exact value of the entries' `class` or `character` |
 | `pictures` | `1`: only entries with a picture |
 | `page` | From 1 (default 1). Past the end: no items, with the real `pages` |
 | `size` | 1 to 100; default 60, clothing and objects 100 |
 
 `items` are rows in the site's list form: `{name, hash, joaat?, display_name?, class?,
-character?, image?}` (`name` is null for an entry known by its key only); objects are names
-only (their keys are hashes of the names). Clothing holds the named garments and costumes, and
+character?, image?, swatch?}` (`name` is null for an entry known by its key only; `swatch` is a
+colour's RGBA as 8 hex digits); objects are names only (their keys are hashes of the names). Clothing holds the named garments and costumes, and
 the items of the game's clothing categories that the game holds no name for (how many of each:
 `web/content/SOURCE.json`, `catalog.kinds`, and the catalog's `counts`). Those have `name` null,
 a `display_name` that is a label (`Unnamed <category> 0x…`, not the game's) and the category's
@@ -528,6 +530,16 @@ no wardrobe data: a ped's `wardrobe` and a garment's `peds` are in the full entr
 pieces). Answers are cached for an hour (`Cache-Control:
 public, max-age=3600`) and carry an `ETag` of the content's version; `If-None-Match` with it
 answers 304. 404 for an unknown kind, 400 `bad_parameter` for a parameter out of range.
+
+The blip and marker kinds: every `hash` is the 32-bit JOAAT of the name. `blip_icons` (1,646:
+1,244 named, 1,229 with a picture of the game's own texture) are what `SET_BLIP_SPRITE` takes;
+`blip_styles` (906, 332 named) what `BLIP_ADD_FOR_COORDS`, `BLIP_ADD_FOR_ENTITY`,
+`BLIP_ADD_FOR_RADIUS`, `_BLIP_ADD_FOR_STYLE` and `_BLIP_SET_STYLE` take; `blip_modifiers` (195)
+what `BLIP_ADD_MODIFIER` and `BLIP_REMOVE_MODIFIER` take; `blip_colors` (1,010, 147 named) the
+game's colour table, each with its `swatch`; `marker_types` (3) the marker shapes, and
+`marker_colors` (3) the colours the game's scripts give markers. A style's or modifier's full
+entry has `stats` (parent, icon, colours, overlays) and `links`, which name those entries as
+`<kind>/<name or hash>`.
 Limited by address (`limits.catalog`: a burst of 60, then 20 a second), on top of the general
 limit.
 
@@ -550,7 +562,7 @@ binary at build time from `web/content` (`crates/api/build.rs`, see [deploy.md](
 | `search_natives` | `query`, `namespace?`, `documented_only?`, `limit?` | Name, hash, namespace, confidence, signature |
 | `get_native` | `name_or_hash` | Signature, how a script calls it, examples, then JSON |
 | `list_namespaces` | | Each namespace with its counts |
-| `get_catalog` | `kind` (vehicles, weapons, weapon_specs, peds, clothing, objects), `query?` (any length; `0x…` looks a key up), `limit?` (a page's size, default 20, at most 100), `page?` | `total`, `page`, `pages` and the page's entries in full with both hashes and their page addresses (clothing: the unnamed items too, `name` null, and `peds`/`peds_count`, the peds whose wardrobe kits hold an item; peds: `wardrobe`, the counts of its kit's items and its outfits and each outfit's name or name hash) |
+| `get_catalog` | `kind` (vehicles, weapons, weapon_specs, peds, clothing, objects, blip_icons, blip_styles, blip_modifiers, blip_colors, marker_types, marker_colors), `query?` (any length; `0x…` looks a key up), `limit?` (a page's size, default 20, at most 100), `page?` | `total`, `page`, `pages` and the page's entries in full with both hashes and their page addresses (clothing and blips: the entries known by their key only too, `name` null; clothing: `peds`/`peds_count`, the peds whose wardrobe kits hold an item; peds: `wardrobe`, the counts of its kit's items and its outfits and each outfit's name or name hash) |
 
 Resources: every guide, as `romevi://docs/<path>` (Markdown). Prompts: `port_fivem_resource`
 (`resource`) and `write_resource` (`idea`).

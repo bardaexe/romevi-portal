@@ -48,7 +48,7 @@ are built from content copied into this repository, so neither build needs romev
 | --- | --- |
 | `web/content/site/**`, `web/content/nav.json` | romevi-server's `docs/site/` (the guides, `_nav.yml`) and the sidebar as JSON |
 | `web/content/romevi-api.json` | romevi-server's `docs/api/romevi-api.json`: the reference, natives included |
-| `web/content/catalog/` | The game catalog: `catalog.json` (a list per kind: vehicles, weapons, weapon specs, peds, clothing, the unnamed clothing items with a null name; each in the order the site lists it; a ped's wardrobe as a summary: its counts and its outfits' names), `peds-details.jsonl` (each ped's wardrobe in full, one line a ped: its outfits and the pieces they hold; only the site's entry pages use it, the API does not embed it) and `objects.txt` (every object's name; keys are hashes of names) |
+| `web/content/catalog/` | The game catalog: `catalog.json` (a list per kind: vehicles, weapons, weapon specs, peds, clothing, the unnamed clothing items with a null name; blip icons, styles, modifiers and colours; marker types and colours; each in the order the site lists it; a ped's wardrobe as a summary: its counts and its outfits' names), `peds-details.jsonl` (each ped's wardrobe in full, one line a ped: its outfits and the pieces they hold; only the site's entry pages use it, the API does not embed it) and `objects.txt` (every object's name; keys are hashes of names) |
 | `web/public/catalog/` | The catalog's pictures (WebP), served as `/catalog/...` |
 | `web/content/SOURCE.json` | The romevi-server commit it came from, the catalog's counts, when it was copied |
 | `web/docs-pages/` | The portal's own docs pages (Use with AI); not touched by the sync |
@@ -87,14 +87,21 @@ python -I scripts/catalog-wardrobes.py ped-kits.jsonl <ped-outfits.tsv> ../romev
 ```
 
 Both print what they found and write `catalog.json` in place (keep a copy); then sync with
-`--catalog`. Their tests: `python -I -m unittest discover -s scripts -p "test_*.py"`.
+`--catalog`.
 
-A new catalog kind (blips, say) needs only its data: the sync script copies the lists in
+The blip and marker lists are built apart from the rest of the catalog and merged in:
+`scripts/catalog-blips-markers.py build` reads the game's blip pictures and tables (exported
+beside the catalog) and writes `staging/blips-markers.json` there;
+`scripts/catalog-blips-markers.py merge <staging.json> <catalog.json>` puts its six lists, and
+their `sources` and `counts`, into `catalog.json` and leaves every other list as it is. Their tests: `python -I -m unittest discover -s scripts -p "test_*.py"`.
+
+A new catalog kind needs only its data: the sync script copies the lists in
 its `CATALOG_LISTS` (add the kind there, and its pictures go to `web/public/catalog/<folder>/`),
 the build and the API take every list in `catalog.json` as a kind, and the site pages it like
 the others. `web/src/docs/catalog-kinds.ts` says how a kind is shown (title, cards or names,
-which hash note, the "Use it" example, pictures as glyphs, whether its entries are in the
-docs-wide search); a kind it does not list gets the defaults. Entries with a `character` get a
+which hash note and the natives that take its hash, the "Use it" example, pictures as glyphs or
+colour swatches, the heading of the catalog's home page it is listed under, whether its entries
+are in the docs-wide search); a kind it does not list gets the defaults. Entries with a `character` get a
 second filter; `class` is the first. The API embeds `web/content` at
 compile time (`crates/api/build.rs`), so Railway's build needs `web/content` too:
 `.railwayignore` and `deploy/api.Dockerfile` include it. A push with new content redeploys both.

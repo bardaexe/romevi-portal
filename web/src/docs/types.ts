@@ -143,6 +143,8 @@ export interface CatalogRow {
   class?: string;
   character?: string;
   image?: string;
+  /** A colour (blip colours, styles): RGBA as 8 hex digits. */
+  swatch?: string;
 }
 
 /** A page file: rows, or for a names kind its names. */
@@ -346,4 +348,11 @@ export interface CatalogEntry {
   /** Clothing: the peds whose wardrobe kits hold it (names, or model keys), the first few, and how many in all. */
   peds?: string[];
   peds_count?: number;
+  /** A colour (blip colours, styles): RGBA as 8 hex digits. */
+  swatch?: string;
+  /**
+   * Stats whose values are other entries: the stat's key → `<kind>/<slug>` (or a list of them, one
+   * per value, in the same order); `objects?q=<name>` for an object.
+   */
+  links?: Record<string, string | string[]>;
 }

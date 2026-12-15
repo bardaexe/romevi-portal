@@ -23,7 +23,18 @@ export type CatalogUse =
   /** `player:GiveWeapon('<name>')`. */
   | { kind: 'give-weapon' }
   /** `Hash.Of('<name>')`. */
-  | { kind: 'hash'; note?: string };
+  | { kind: 'hash'; note?: string }
+  /** Lua with `{key}` for the entry: its name quoted, or its hash for one known by its key only. */
+  | { kind: 'code'; code: string; note: string };
+
+/** The headings the catalog's home page groups its kinds under, in this order. */
+export const CATALOG_SECTIONS = [
+  { id: 'game', title: 'Vehicles, weapons, peds and objects', lead: '' },
+  { id: 'blips', title: 'Blips', lead: 'The icons, styles, modifiers and colours of the game’s map and radar blips.' },
+  { id: 'markers', title: 'Markers', lead: 'The shapes and colours of the game’s markers in the world.' },
+] as const;
+
+export type CatalogSection = (typeof CATALOG_SECTIONS)[number]['id'];
 
 export interface CatalogKindSpec {
   /** Its list's key in catalog.json, and its address: `/docs/catalog/<kind>`. */
@@ -41,10 +52,19 @@ export interface CatalogKindSpec {
   pageSize: number;
   note: CatalogHashNote;
   use: CatalogUse | null;
-  /** `glyph`: small white icons with alpha, shown on a dark tile and not smoothed. */
-  picture: 'photo' | 'glyph';
+  /**
+   * `glyph`: small icons with alpha, shown on a dark tile and not smoothed; `swatch`: a colour,
+   * the entry's `swatch` (RGBA hex) filling its tile.
+   */
+  picture: 'photo' | 'glyph' | 'swatch';
   /** Its entries are in the docs-wide search (Ctrl K) and the sitemap. */
   search: boolean;
+  /** The home page's heading it is listed under. */
+  section: CatalogSection;
+  /** The natives that take its hash, named in its hash note. */
+  takes?: string[];
+  /** What it is, a few sentences under the title of its page. */
+  about?: string;
 }
 
 export const CATALOG_CARDS_PAGE = 60;
@@ -57,7 +77,19 @@ const DEFAULTS: Omit<CatalogKindSpec, 'kind' | 'title' | 'singular'> = {
   use: { kind: 'hash' },
   picture: 'photo',
   search: false,
+  section: 'game',
 };
+
+/** A blip made in a player's game by an in-game function, for the blip kinds' examples. */
+const blipAt = (body: string) => `local show = InGameFunction(function(x, y, z)
+${body}
+end)
+
+Command.Register('blip', function(player)
+    if not player then return end
+    local at = player:GetPosition()
+    show:Run(player, at.x, at.y, at.z)
+end)`;
 
 /** In the order of the catalog's home page. */
 export const CATALOG_KIND_SPECS: CatalogKindSpec[] = [
@@ -66,8 +98,81 @@ export const CATALOG_KIND_SPECS: CatalogKindSpec[] = [
   { ...DEFAULTS, kind: 'weapon_specs', title: 'Weapon specs', singular: 'weapon spec', note: 'weapon', use: { kind: 'give-weapon' }, search: true },
   { ...DEFAULTS, kind: 'peds', title: 'Peds', singular: 'ped', note: 'model', use: { kind: 'create', class: 'Ped' }, search: true },
   { ...DEFAULTS, kind: 'clothing', title: 'Clothing', singular: 'garment', rows: 'names', pageSize: CATALOG_NAMES_PAGE },
-  { ...DEFAULTS, kind: 'blips', title: 'Blips', singular: 'blip', picture: 'glyph' },
   { ...DEFAULTS, kind: 'objects', title: 'Objects', singular: 'object', rows: 'names', pageSize: CATALOG_NAMES_PAGE, note: 'model', use: { kind: 'create', class: 'Object' } },
+  {
+    ...DEFAULTS,
+    kind: 'blip_icons',
+    title: 'Blip icons',
+    singular: 'blip icon',
+    picture: 'glyph',
+    section: 'blips',
+    takes: ['SET_BLIP_SPRITE'],
+    about: 'The pictures a blip shows on the map and the radar (its sprite), each the game’s own texture. A blip gets one from its style, and SET_BLIP_SPRITE puts another on top. Icons known by their key only are in the game’s icon table with no name; a few textures are not in the table at all, and their pages say so.',
+    use: {
+      kind: 'code',
+      code: blipAt("    local blip = Native.Map.BLIP_ADD_FOR_COORDS('default', Vector3(x, y, z))\n    Native.Hud.SET_BLIP_SPRITE(blip, {key}, true)"),
+      note: 'Puts a blip with this icon at the player, on their map only: the plain style `default`, then the icon (true: the blip also takes its name from the icon’s label). The blip stays on that player’s map until a script removes it.',
+    },
+  },
+  {
+    ...DEFAULTS,
+    kind: 'blip_styles',
+    title: 'Blip styles',
+    singular: 'blip style',
+    picture: 'glyph',
+    section: 'blips',
+    takes: ['BLIP_ADD_FOR_COORDS', 'BLIP_ADD_FOR_ENTITY', 'BLIP_ADD_FOR_RADIUS', '_BLIP_ADD_FOR_STYLE', '_BLIP_SET_STYLE'],
+    about: 'What a blip is made with: its icon, its colour and how it behaves. A style built on another (its parent) takes from it what it does not set itself; the page says where each part comes from. The game keeps styles and modifiers in one table, so a key with no known name may be either.',
+    use: {
+      kind: 'code',
+      code: blipAt('    Native.Map.BLIP_ADD_FOR_COORDS({key}, Vector3(x, y, z))'),
+      note: 'Puts a blip of this style at the player, on their map only. The blip stays on that player’s map until a script removes it.',
+    },
+  },
+  {
+    ...DEFAULTS,
+    kind: 'blip_modifiers',
+    title: 'Blip modifiers',
+    singular: 'blip modifier',
+    picture: 'glyph',
+    section: 'blips',
+    takes: ['BLIP_ADD_MODIFIER', 'BLIP_REMOVE_MODIFIER'],
+    about: 'What changes a blip that exists: hide it, flash it, pulse it, half its alpha, fade it out, add an overlay or a colour. BLIP_ADD_MODIFIER puts one on and BLIP_REMOVE_MODIFIER takes it off, as the game’s own scripts do. Each page shows the colour and overlay a modifier carries; what the others do is known from their names.',
+    use: {
+      kind: 'code',
+      code: blipAt("    local blip = Native.Map.BLIP_ADD_FOR_COORDS('default', Vector3(x, y, z))\n    Native.Map.BLIP_ADD_MODIFIER(blip, {key})"),
+      note: 'Puts a blip at the player, on their map only, and this modifier on it; BLIP_REMOVE_MODIFIER with the same key takes it off.',
+    },
+  },
+  {
+    ...DEFAULTS,
+    kind: 'blip_colors',
+    title: 'Blip colours',
+    singular: 'colour',
+    picture: 'swatch',
+    section: 'blips',
+    about: 'The game’s named colours, each with its RGBA, from its colour table. Blip styles and modifiers name their colour by one of these keys, and so do markers; a blip takes a colour from its style or a modifier. The game keeps three more colours beside each (assumed: for its colour-blind settings).',
+    use: { kind: 'hash', note: 'Styles, modifiers and markers carry this key; a script gives a blip a colour through a style or a modifier that has it.' },
+  },
+  {
+    ...DEFAULTS,
+    kind: 'marker_types',
+    title: 'Marker types',
+    singular: 'marker type',
+    section: 'markers',
+    about: 'The game’s three marker shapes, each drawn with a model of its own. The game makes a marker with _CREATE_MARKER from a structure (the type’s key, a position, a colour key, a rotation in radians, a scale), which a script cannot build. The names are proven by their hashes, and the game’s marker table links each type to its model.',
+    use: null,
+  },
+  {
+    ...DEFAULTS,
+    kind: 'marker_colors',
+    title: 'Marker colours',
+    singular: 'marker colour',
+    picture: 'swatch',
+    section: 'markers',
+    about: 'The colours the game’s own scripts give markers. A marker’s colour is a key of the same colour table as the blip colours.',
+    use: { kind: 'hash', note: 'The marker structure carries this key as its colour.' },
+  },
 ];
 
 /** `weapon_specs` → Weapon specs. */
