@@ -1,12 +1,16 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { encodeName, frontMatter, generate, guidePath, REPOSITORY_PATH, refUrl } from './generate';
+import { catalogRow, encodeName, frontMatter, generate, generateCatalog, guidePath, REPOSITORY_PATH, refUrl } from './generate';
 import { renderGuide, slugify } from './markdown';
+import { build, groupHash } from './plugin';
+import { CATALOG_ONE_FILE, catalogShard } from '../src/docs/catalog-kinds';
 import { joaat, modelKey } from '../src/docs/hashes';
 import { memberOf, nativeName, refLabel } from '../src/docs/names';
-import type { ClassPage, GuideData, Native, NativesIndex, RefEntry, SearchDoc } from '../src/docs/types';
+import type { CatalogEntry, CatalogPageFile, CatalogRow, ClassPage, GuideData, Native, NativesIndex, RefEntry, SearchDoc } from '../src/docs/types';
 
 const content = fileURLToPath(new URL('../content', import.meta.url));
 const pages = fileURLToPath(new URL('../docs-pages', import.meta.url));
@@ -178,7 +182,7 @@ describe('the synced content', () => {
     const porting = (d: SearchDoc) => d.u.startsWith('/docs/developers/porting');
     for (const d of json<SearchDoc[]>('search.json').filter((x) => !porting(x))) expect(platforms.exec(JSON.stringify(d))?.[0], d.u).toBeUndefined();
     for (const [name, data] of out.files) {
-      if (name === 'guide/developers/porting.json' || name === 'search.json' || name.startsWith('catalog/')) continue;
+      if (name === 'guide/developers/porting.json' || name === 'search.json') continue;
       // The reference's descriptions and the pages; no file the site serves says where in a repository it came from.
       expect(platforms.exec(data)?.[0], name).toBeUndefined();
       if (name.startsWith('class/') || name === 'reference.json' || name.startsWith('natives/')) {
@@ -200,16 +204,66 @@ describe('the synced content', () => {
     expect(out.files.get('natives-index.json')!.length).toBeLessThan(700_000);
   });
 
-  it('splits the catalog, objects by name and by key', () => {
+  it('pages every kind of the catalog in a group of files', () => {
     const catalog = out.manifest.catalog;
     if (!catalog) return; // No catalog synced yet: the pages say it is coming.
-    for (const k of catalog.kinds) expect(out.files.has(k.file), k.file).toBe(true);
-    if (catalog.objects) {
-      expect(out.files.has('catalog/objects-names-0.json')).toBe(true);
-      const names = JSON.parse(out.files.get('catalog/objects-names-0.json')!) as string[];
-      const key = modelKey(names[0]!);
-      const keys = JSON.parse(out.files.get(`catalog/objects-key-${key.slice(2, 4)}.json`)!) as Record<string, string>;
-      expect(keys[key]).toBe(names[0]);
+    const data = JSON.parse(readFileSync(`${content}/catalog/catalog.json`, 'utf8'));
+    for (const k of catalog.kinds) {
+      const group = out.groups.get(k.group)!;
+      expect(group, k.kind).toBeDefined();
+      expect(k.pages).toBe(Math.ceil(k.count / k.pageSize));
+      const pages = Array.from({ length: k.pages }, (_, i) => (JSON.parse(group.get(`p/${i + 1}.json`)!) as CatalogPageFile).items);
+      // Full pages, the last one the rest; nothing past it.
+      for (const items of pages.slice(0, -1)) expect(items.length, k.kind).toBe(k.pageSize);
+      expect(pages.at(-1)!.length).toBe(k.count - (k.pages - 1) * k.pageSize);
+      expect(group.has(`p/${k.pages + 1}.json`)).toBe(false);
+      // Every entry on exactly one page, in the data's order.
+      const listed = pages.flat().map((r) => (typeof r === 'string' ? r : (r.name ?? r.hash)));
+      expect(new Set(listed).size, k.kind).toBe(k.count);
+      if (k.entries === 'none') continue;
+      const entries = data[k.kind] as CatalogEntry[];
+      expect(listed).toEqual(entries.map((e) => e.name ?? e.hash));
+      // …and in exactly one shard, the one its slug's JOAAT names.
+      const sharded = new Map<string, string>();
+      for (const [path, json] of group) {
+        if (!path.startsWith('e/')) continue;
+        for (const e of JSON.parse(json) as CatalogEntry[]) {
+          const slug = e.name ?? e.hash;
+          expect(sharded.has(slug), slug).toBe(false);
+          sharded.set(slug, path);
+        }
+      }
+      expect(sharded.size).toBe(k.count);
+      for (const [slug, path] of sharded) expect(path).toBe(`e/${catalogShard(k.count, joaat(slug))}.json`);
+      expect(k.entries).toBe(k.count < CATALOG_ONE_FILE ? 'all' : 'shards');
+      // The rows are the slim list form: no stats.
+      const first = pages[0]![0] as CatalogRow;
+      expect(first).toEqual(catalogRow(entries[0]!));
+      expect('stats' in first).toBe(false);
+      // Pictured first, then those with a display name, then by name (scripts/sync-docs.py's order).
+      const rank = (e: CatalogEntry) => (e.image ? 0 : 2) + (e.display_name ? 0 : 1);
+      for (let i = 1; i < entries.length; i++) {
+        const [a, b] = [entries[i - 1]!, entries[i]!];
+        expect(rank(a) < rank(b) || (rank(a) === rank(b) && (a.name ?? '~') <= (b.name ?? '~')), `${k.kind}: ${a.name} before ${b.name}`).toBe(true);
+      }
+    }
+    const peds = catalog.kinds.find((k) => k.kind === 'peds');
+    if (peds) {
+      expect(peds.pageSize).toBe(60);
+      expect(peds.classes.reduce((n, c) => n + c.count, 0)).toBeLessThanOrEqual(peds.count);
+    }
+    const objects = catalog.kinds.find((k) => k.kind === 'objects');
+    if (objects) {
+      expect(objects).toMatchObject({ rows: 'names', pageSize: 100, entries: 'none' });
+      const group = out.groups.get(objects.group)!;
+      const name = (JSON.parse(group.get('p/1.json')!) as CatalogPageFile).items[0] as string;
+      // Keys look up their names in their prefix's file.
+      const key = modelKey(name);
+      expect((JSON.parse(group.get(`k/${key.slice(2, 4).toLowerCase()}.json`)!) as Record<string, string>)[key]).toBe(name);
+      const hash = joaat(name);
+      expect((JSON.parse(group.get(`j/${hash.slice(2, 4).toLowerCase()}.json`)!) as Record<string, string>)[hash]).toBe(name);
+      // Every prefix has its file, so none is answered with the site's page.
+      for (let i = 0; i < 256; i++) expect(group.has(`k/${i.toString(16).padStart(2, '0')}.json`)).toBe(true);
     }
   });
 
@@ -220,5 +274,79 @@ describe('the synced content', () => {
     expect(search.find((d) => d.t === 'Player')).toMatchObject({ k: 'class', u: '/docs/reference/class/Player' });
     expect(search.find((d) => d.t === 'Nui.call')).toMatchObject({ k: 'page' });
     expect(search.some((d) => d.k === 'native')).toBe(false);
+  });
+
+  it('puts one address per kind in the manifest, none per file', () => {
+    if (!out.manifest.catalog) return;
+    expect([...out.files.keys()].filter((f) => f.startsWith('catalog'))).toEqual([]);
+    const built = build(out);
+    expect(Object.keys(built.groups).sort()).toEqual(out.manifest.catalog.kinds.map((k) => k.group).sort());
+    for (const k of out.manifest.catalog.kinds) {
+      const base = built.groups[k.group]!;
+      expect(base).toMatch(new RegExp(`^/docs-data/catalog-${k.kind}\\.[0-9a-f]{10}$`));
+      expect(built.served.has(`${base}/p/1.json`)).toBe(true);
+      expect(built.served.has(`${base}/p/${k.pages}.json`)).toBe(true);
+    }
+    expect(Object.values(built.addresses).some((a) => a.includes('catalog'))).toBe(false);
+  });
+});
+
+describe('a catalog of any kind', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'romevi-catalog-'));
+  const entry = (name: string, extra: Partial<CatalogEntry> = {}): CatalogEntry => ({ name, hash: joaat(name), ...extra });
+  const blips = Array.from({ length: 130 }, (_, i) => entry(`blip_test_${String(i).padStart(3, '0')}`, { class: i % 3 ? 'ambient' : 'activity', image: `/catalog/blips/${i}.webp` }));
+  const clothing = Array.from({ length: 61 }, (_, i) => entry(`garment_s01_hat_${i % 2 ? 'mr1' : 'fr1'}_${String(i).padStart(3, '0')}_001`, { character: i % 2 ? 'Jason' : 'Lucia', class: 'Headwear' }));
+  const names = Array.from({ length: 250 }, (_, i) => `prop_test_${String(i).padStart(3, '0')}`);
+  const write = (catalog: object) => {
+    writeFileSync(join(dir, 'catalog.json'), JSON.stringify(catalog));
+    writeFileSync(join(dir, 'objects.txt'), names.join('\n') + '\n');
+    writeFileSync(join(dir, 'widgets.txt'), 'widget_a\nwidget_b\n');
+  };
+  write({ game_build: 'test', blips, clothing, gizmos: [entry('gizmo_a')] });
+  const urls: string[] = [];
+  const search: SearchDoc[] = [];
+  const { catalog, groups } = generateCatalog(dir, urls, search);
+
+  it('takes every list and names file, the known kinds in their order', () => {
+    expect(catalog!.kinds.map((k) => k.kind)).toEqual(['clothing', 'blips', 'objects', 'gizmos', 'widgets']);
+    const blipKind = catalog!.kinds.find((k) => k.kind === 'blips')!;
+    expect(blipKind).toMatchObject({ title: 'Blips', picture: 'glyph', rows: 'cards', count: 130, pages: 3, images: 130, entries: 'all' });
+    expect(blipKind.classes).toEqual([
+      { value: 'ambient', count: 86 },
+      { value: 'activity', count: 44 },
+    ]);
+    // A kind nothing describes gets the defaults.
+    expect(catalog!.kinds.find((k) => k.kind === 'gizmos')).toMatchObject({ title: 'Gizmos', singular: 'gizmo', rows: 'cards', pageSize: 60, pages: 1 });
+    expect(catalog!.kinds.find((k) => k.kind === 'widgets')).toMatchObject({ rows: 'names', pageSize: 100, pages: 1, entries: 'none' });
+  });
+
+  it('pages them: full pages, then the rest', () => {
+    const page = (kind: string, n: number) => (JSON.parse(groups.get(`catalog-${kind}`)!.get(`p/${n}.json`)!) as CatalogPageFile).items;
+    expect([page('blips', 1).length, page('blips', 2).length, page('blips', 3).length]).toEqual([60, 60, 10]);
+    expect([page('clothing', 1).length, page('clothing', 2).length]).toEqual([60, 1]);
+    expect([page('objects', 1).length, page('objects', 2).length, page('objects', 3).length]).toEqual([100, 100, 50]);
+    expect(page('objects', 3).at(-1)).toBe('prop_test_249');
+  });
+
+  it('counts the characters of clothing for its second filter, and leaves it out of search', () => {
+    const kind = catalog!.kinds.find((k) => k.kind === 'clothing')!;
+    expect(kind.characters).toEqual([
+      { value: 'Lucia', count: 31 },
+      { value: 'Jason', count: 30 },
+    ]);
+    expect((JSON.parse(groups.get('catalog-clothing')!.get('p/1.json')!) as CatalogPageFile).items[0]).toMatchObject({ character: 'Lucia' });
+    expect(search).toEqual([]);
+    expect(urls).toContain('/docs/catalog/clothing');
+    expect(urls.some((u) => u.startsWith('/docs/catalog/clothing/'))).toBe(false);
+  });
+
+  it('changes a group’s hash when one entry changes, and only that group’s', () => {
+    const before = new Map([...groups].map(([name, files]) => [name, groupHash(files)]));
+    write({ game_build: 'test', blips: blips.map((b, i) => (i === 129 ? { ...b, class: 'emoji' } : b)), clothing, gizmos: [entry('gizmo_a')] });
+    const after = generateCatalog(dir, [], []).groups;
+    expect(groupHash(after.get('catalog-blips')!)).not.toBe(before.get('catalog-blips'));
+    expect(groupHash(after.get('catalog-clothing')!)).toBe(before.get('catalog-clothing'));
+    expect(groupHash(after.get('catalog-objects')!)).toBe(before.get('catalog-objects'));
+    rmSync(dir, { recursive: true, force: true });
   });
 });

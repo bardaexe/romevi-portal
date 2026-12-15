@@ -1,8 +1,10 @@
 /*
  * The docs' data as part of the Vite build. `virtual:docs` is the manifest (sidebar, the data
- * files' addresses); the data files are written to /docs-data/<name>.<hash>.json, so each can
- * be cached for good, plus /sitemap.xml and /robots.txt. In development they are served from
- * memory and made again when web/content or web/docs-pages change.
+ * files' and groups' addresses); the data files are written to /docs-data/<name>.<hash>.json
+ * and a group's files to /docs-data/<group>.<hash>/<path> (one hash for the whole group, so the
+ * manifest carries one address per group), each cached for good, plus /sitemap.xml and
+ * /robots.txt. In development they are served from memory and made again when web/content or
+ * web/docs-pages change.
  */
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -20,10 +22,17 @@ interface Built {
   /** Address → JSON. */
   served: Map<string, string>;
   addresses: Record<string, string>;
+  groups: Record<string, string>;
 }
 
-function build(): Built {
-  const generated = generate(contentDir, pagesDir);
+/** A group's hash: of every file's path and JSON, in path order. */
+export function groupHash(files: Map<string, string>) {
+  const hash = createHash('sha256');
+  for (const name of [...files.keys()].sort()) hash.update(name).update('\0').update(files.get(name)!).update('\0');
+  return hash.digest('hex').slice(0, 10);
+}
+
+export function build(generated = generate(contentDir, pagesDir)): Built {
   const served = new Map<string, string>();
   const addresses: Record<string, string> = {};
   for (const [name, json] of generated.files) {
@@ -32,7 +41,13 @@ function build(): Built {
     served.set(address, json);
     addresses[name] = address;
   }
-  return { generated, served, addresses };
+  const groups: Record<string, string> = {};
+  for (const [name, files] of generated.groups) {
+    const base = `/docs-data/${name}.${groupHash(files)}`;
+    for (const [path, json] of files) served.set(`${base}/${path}`, json);
+    groups[name] = base;
+  }
+  return { generated, served, addresses, groups };
 }
 
 function sitemap(urls: string[]) {
@@ -54,8 +69,8 @@ export function docsData(): Plugin {
     },
     load(id) {
       if (id !== RESOLVED) return;
-      const { generated, addresses } = get();
-      return `export default ${JSON.stringify({ ...generated.manifest, files: addresses })};`;
+      const { generated, addresses, groups } = get();
+      return `export default ${JSON.stringify({ ...generated.manifest, files: addresses, groups })};`;
     },
     buildStart() {
       const { generated } = get();

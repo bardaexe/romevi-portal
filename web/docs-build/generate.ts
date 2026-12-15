@@ -8,10 +8,10 @@
  *   natives-index.json      every native in a few columns: what the list and search need
  *   natives/<Domain>.json   one domain's natives in full
  *   search.json             guides by part, classes, members and entries, for the search box
- *   catalog/<kind>.json     the game catalog, one kind per file, when there is one
- *   catalog/objects-*.json  the objects' names in chunks, and their keys by first two hex digits
  *
- * plus the manifest (the sidebar, the classes, the files' names) that goes into the bundle.
+ * and, when a game catalog is synced, a group of files per kind (catalog-<kind>/: its pages,
+ * its entries in shards, a names kind's key lookups; see `CatalogKindInfo`), plus the manifest
+ * (the sidebar, the classes, the files' and groups' names) that goes into the bundle.
  * The reference is romevi-api.json of schema version 2: the API is classes and groups, each
  * with its functions, methods, properties and hooks.
  */
@@ -20,9 +20,12 @@ import { join } from 'node:path';
 import { codeBlock, escapeHtml, renderGuide, renderText } from './markdown.ts';
 import type {
   Audience,
+  CatalogCount,
   CatalogEntry,
   CatalogInfo,
   CatalogKindInfo,
+  CatalogPageFile,
+  CatalogRow,
   ClassInfo,
   ClassPage,
   DocsManifest,
@@ -41,6 +44,7 @@ import type {
 import { NATIVE_DOCUMENTED, NATIVE_EXAMPLES, NATIVE_REFUSED } from '../src/docs/types.ts';
 import { joaat, modelKey } from '../src/docs/hashes.ts';
 import { catalogSlug, encodeName, memberAnchor, PAGE_OBJECT_CLASS, refLabel, refUrl } from '../src/docs/names.ts';
+import { CATALOG_KIND_SPECS, CATALOG_NAMES_PAGE, catalogKindSpec, catalogShard, type CatalogKindSpec } from '../src/docs/catalog-kinds.ts';
 
 export { catalogSlug, encodeName, refUrl };
 
@@ -53,9 +57,11 @@ export const SCHEMA_VERSION = 2;
 type Json = any;
 
 export interface Generated {
-  manifest: Omit<DocsManifest, 'files'>;
+  manifest: Omit<DocsManifest, 'files' | 'groups'>;
   /** Data file name → its JSON. */
   files: Map<string, string>;
+  /** Group name → its files (path inside the group → JSON), hashed and addressed together. */
+  groups: Map<string, Map<string, string>>;
   /** Every address of the docs, for the sitemap. */
   urls: string[];
   warnings: string[];
@@ -152,11 +158,6 @@ const instanceOf = (cls: string) => INSTANCE[cls] ?? cls[0]!.toLowerCase() + cls
 
 const OPERATORS: Record<string, string> = { add: '+', sub: '-', mul: '*', div: '/', mod: '%', pow: '^', unm: '-', idiv: '//', concat: '..', len: '#', eq: '==', lt: '<', le: '<=' };
 
-const CATALOG_TITLES: Record<string, string> = { vehicles: 'Vehicles', weapons: 'Weapons', weapon_specs: 'Weapon specs', peds: 'Peds' };
-const CATALOG_SINGULAR: Record<string, string> = { vehicles: 'vehicle', weapons: 'weapon', weapon_specs: 'weapon spec', peds: 'ped' };
-/** Object names per file: about 0.5 MB, 70 KB compressed. */
-const OBJECT_CHUNK = 20_000;
-export const CATALOG_KINDS = Object.keys(CATALOG_TITLES);
 
 function readJson(path: string): Json {
   return JSON.parse(readFileSync(path, 'utf8'));
@@ -637,59 +638,7 @@ export function generate(contentDir: string, pagesDir: string): Generated {
   urls.push('/docs/natives');
 
   // The game catalog, when scripts/sync-docs.py has copied one in.
-  let catalog: CatalogInfo | null = null;
-  const catalogDir = join(contentDir, 'catalog');
-  if (existsSync(join(catalogDir, 'catalog.json'))) {
-    const data: Json = readJson(join(catalogDir, 'catalog.json'));
-    const kinds: CatalogKindInfo[] = [];
-    for (const kind of CATALOG_KINDS) {
-      // Those with a picture first, then those with a display name, then by name.
-      const entries: CatalogEntry[] = [...(data[kind] ?? [])].sort(
-        (a: CatalogEntry, b: CatalogEntry) =>
-          Number(!!b.image) - Number(!!a.image) || Number(!!b.display_name) - Number(!!a.display_name) || (a.name ?? '~').localeCompare(b.name ?? '~'),
-      );
-      if (!entries.length) continue;
-      const file = `catalog/${kind}.json`;
-      put(file, entries);
-      kinds.push({ kind, title: CATALOG_TITLES[kind]!, count: entries.length, file, images: entries.filter((e) => e.image).length });
-      urls.push(`/docs/catalog/${kind}`);
-      for (const e of entries) {
-        const slug = catalogSlug(e);
-        urls.push(`/docs/catalog/${kind}/${slug}`);
-        searchDocs.push({
-          t: e.display_name || e.name || e.hash,
-          u: `/docs/catalog/${kind}/${slug}`,
-          k: CATALOG_SINGULAR[kind]!,
-          s: [e.display_name ? e.name : null, e.class].filter(Boolean).join(' · '),
-          x: [e.hash, e.joaat].filter(Boolean).join(' '),
-        });
-      }
-    }
-    let objects: CatalogInfo['objects'] = null;
-    const objectsPath = join(catalogDir, 'objects.txt');
-    if (existsSync(objectsPath)) {
-      const names = readFileSync(objectsPath, 'utf8').split('\n').filter(Boolean);
-      const odd: Record<string, [string, string | null]> = existsSync(join(catalogDir, 'objects-keys.json')) ? readJson(join(catalogDir, 'objects-keys.json')) : {};
-      const chunks = Math.ceil(names.length / OBJECT_CHUNK);
-      for (let i = 0; i < chunks; i++) put(`catalog/objects-names-${i}.json`, names.slice(i * OBJECT_CHUNK, (i + 1) * OBJECT_CHUNK));
-      const byKey = new Map<string, Record<string, string>>();
-      const byJoaat = new Map<string, Record<string, string>>();
-      const add = (map: Map<string, Record<string, string>>, hash: string, name: string) => {
-        const prefix = hash.slice(2, 4);
-        if (!map.has(prefix)) map.set(prefix, {});
-        map.get(prefix)![hash] = name;
-      };
-      for (const name of names) {
-        add(byKey, odd[name]?.[0] ?? modelKey(name), name);
-        add(byJoaat, odd[name]?.[1] ?? joaat(name), name);
-      }
-      for (const [prefix, map] of byKey) put(`catalog/objects-key-${prefix}.json`, map);
-      for (const [prefix, map] of byJoaat) put(`catalog/objects-joaat-${prefix}.json`, map);
-      objects = { count: names.length, chunks };
-      urls.push('/docs/catalog/objects');
-    }
-    catalog = { gameBuild: data.game_build ?? '', kinds, objects };
-  }
+  const { catalog, groups } = generateCatalog(join(contentDir, 'catalog'), urls, searchDocs);
   urls.push('/docs/catalog');
   put('search.json', searchDocs);
 
@@ -712,7 +661,127 @@ export function generate(contentDir: string, pagesDir: string): Generated {
       source: { commit: source.commit ?? null, date: source.commit_date ?? null },
     },
     files,
+    groups,
     urls,
     warnings,
   };
+}
+
+/* The game catalog. */
+
+/** 00 to ff: the shards of a kind's files by the first two hex digits of a hash. */
+const HEX_PREFIXES = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
+
+/** The fields a list shows of an entry: the page files' and the search API's rows. */
+export function catalogRow(e: CatalogEntry): CatalogRow {
+  const row: CatalogRow = { name: e.name, hash: e.hash };
+  if (e.joaat) row.joaat = e.joaat;
+  if (e.display_name) row.display_name = e.display_name;
+  if (e.class) row.class = e.class;
+  if (e.character) row.character = e.character;
+  if (e.image) row.image = e.image;
+  return row;
+}
+
+/** Each value of a field and how many entries have it, most common first. */
+function counts(values: (string | undefined)[]): CatalogCount[] {
+  const map = new Map<string, number>();
+  for (const v of values) if (v) map.set(v, (map.get(v) ?? 0) + 1);
+  return [...map].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count || (a.value < b.value ? -1 : 1));
+}
+
+/**
+ * The catalog's kinds, from catalog.json's lists and the names files (`<kind>.txt`) beside it,
+ * in the order the data has them (scripts/sync-docs.py sorts them): a group of files each.
+ */
+export function generateCatalog(dir: string, urls: string[], searchDocs: SearchDoc[]): { catalog: CatalogInfo | null; groups: Map<string, Map<string, string>> } {
+  const groups = new Map<string, Map<string, string>>();
+  if (!existsSync(join(dir, 'catalog.json'))) return { catalog: null, groups };
+  const data: Json = readJson(join(dir, 'catalog.json'));
+  const lists = Object.keys(data).filter((k) => Array.isArray(data[k]));
+  const names = readdirSync(dir).filter((f) => f.endsWith('.txt')).map((f) => f.slice(0, -4));
+  const order = CATALOG_KIND_SPECS.map((k) => k.kind);
+  const rank = (kind: string) => (order.includes(kind) ? order.indexOf(kind) : order.length);
+  const present = [...new Set([...lists, ...names])].sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : 1));
+
+  const kinds: CatalogKindInfo[] = [];
+  for (const kind of present) {
+    const fromNames = names.includes(kind);
+    const known = catalogKindSpec(kind);
+    // A names file is a names kind, whatever its spec says.
+    const spec: CatalogKindSpec = fromNames && known.rows !== 'names' ? { ...known, rows: 'names', pageSize: CATALOG_NAMES_PAGE } : known;
+    const group = new Map<string, string>();
+    const put = (name: string, value: unknown) => group.set(name, JSON.stringify(value));
+    let items: (CatalogRow | string)[];
+    let info: Omit<CatalogKindInfo, keyof CatalogKindSpec | 'count' | 'pages' | 'group'>;
+    if (fromNames) {
+      const list = readFileSync(join(dir, `${kind}.txt`), 'utf8').split('\n').map((n) => n.trim()).filter(Boolean);
+      // Keys are hashes of the names, worked out in the browser; the few that are not are kept.
+      const odd: Record<string, [string, string | null]> = existsSync(join(dir, `${kind}-keys.json`)) ? readJson(join(dir, `${kind}-keys.json`)) : {};
+      const byKey = new Map<string, Record<string, string>>();
+      const byJoaat = new Map<string, Record<string, string>>();
+      const add = (map: Map<string, Record<string, string>>, hash: string, name: string) => {
+        const prefix = hash.slice(2, 4).toLowerCase();
+        if (!map.has(prefix)) map.set(prefix, {});
+        map.get(prefix)![hash] = name;
+      };
+      items = list.map((name) => {
+        const keys = odd[name];
+        const key = keys?.[0] ?? modelKey(name);
+        const hash = keys?.[1] ?? joaat(name);
+        add(byKey, key, name);
+        add(byJoaat, hash, name);
+        return keys ? { name, hash: key, joaat: hash } : name;
+      });
+      // Every prefix has its file, empty or not: a missing file would be answered with the site's page.
+      for (const prefix of HEX_PREFIXES) {
+        put(`k/${prefix}.json`, byKey.get(prefix) ?? {});
+        put(`j/${prefix}.json`, byJoaat.get(prefix) ?? {});
+      }
+      info = { images: 0, entries: 'none', classes: [], characters: [] };
+    } else {
+      const entries: CatalogEntry[] = data[kind];
+      if (!entries.length) continue;
+      items = entries.map(catalogRow);
+      const shards = new Map<string, CatalogEntry[]>();
+      for (const e of entries) {
+        const shard = catalogShard(entries.length, joaat(e.name ?? e.hash));
+        if (!shards.has(shard)) shards.set(shard, []);
+        shards.get(shard)!.push(e);
+      }
+      if (shards.has('all')) put('e/all.json', shards.get('all'));
+      else for (const prefix of HEX_PREFIXES) put(`e/${prefix}.json`, shards.get(prefix) ?? []);
+      info = {
+        images: entries.filter((e) => e.image).length,
+        entries: shards.has('all') ? 'all' : 'shards',
+        classes: counts(entries.map((e) => e.class)),
+        characters: counts(entries.map((e) => e.character)),
+      };
+      urls.push(`/docs/catalog/${kind}`);
+      if (spec.search) {
+        for (const e of entries) {
+          const slug = catalogSlug(e);
+          urls.push(`/docs/catalog/${kind}/${slug}`);
+          searchDocs.push({
+            t: e.display_name || e.name || e.hash,
+            u: `/docs/catalog/${kind}/${slug}`,
+            k: spec.singular,
+            s: [e.display_name ? e.name : null, e.class].filter(Boolean).join(' · '),
+            x: [e.hash, e.joaat].filter(Boolean).join(' '),
+          });
+        }
+      }
+    }
+    if (!items.length) continue;
+    if (fromNames) urls.push(`/docs/catalog/${kind}`);
+    const pages = Math.ceil(items.length / spec.pageSize);
+    for (let n = 1; n <= pages; n++) {
+      const page: CatalogPageFile = { items: items.slice((n - 1) * spec.pageSize, n * spec.pageSize) };
+      put(`p/${n}.json`, page);
+    }
+    const name = `catalog-${kind}`;
+    groups.set(name, group);
+    kinds.push({ ...spec, ...info, count: items.length, pages, group: name });
+  }
+  return { catalog: { gameBuild: data.game_build ?? '', kinds }, groups };
 }

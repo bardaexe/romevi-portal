@@ -9,7 +9,8 @@ What it copies, into web/content/ (read by the website's build and embedded in t
   nav.json            _nav.yml as JSON, so neither the website nor the API needs a YAML parser
   romevi-api.json     docs/api/romevi-api.json: the generated reference (natives included)
   catalog/            the game catalog, when --catalog is given: catalog.json (vehicles,
-                      weapons, weapon specs, peds, and where the data comes from) and
+                      weapons, weapon specs, peds, each in the order the site lists it, and
+                      where the data comes from; what the hashes are, in our words) and
                       objects.txt (every object's name, one a line: an object's keys are
                       hashes of its name, which the website and the API compute)
   SOURCE.json         where it all came from: the server commit, whether its docs had
@@ -134,7 +135,7 @@ def model_key(name):
 
 
 def joaat(name):
-    """The 32-bit name hash (FiveM's GetHashKey) of the lowercase name."""
+    """The 32-bit JOAAT of the lowercase name (Hash.Of in a script)."""
     h = 0
     for b in name.lower().encode("ascii"):
         h = (h + b) & 0xFFFFFFFF
@@ -148,7 +149,31 @@ def joaat(name):
 # The kinds the website shows. Objects are names only (their keys follow from the names);
 # ui_renders are not published.
 CATALOG_LISTS = ("vehicles", "weapons", "weapon_specs", "peds")
-CATALOG_META = ("game_build", "generated", "sources", "hash_fields", "counts")
+CATALOG_META = ("game_build", "generated", "sources", "counts")
+# What the hashes are, in the portal's words (the catalog's own notes are not copied).
+HASH_FIELDS = {
+    "models": "vehicles, peds, objects: hash = the 64-bit model key that model natives take "
+    "(REQUEST_MODEL, IS_MODEL_VALID, CREATE_VEHICLE, GET_ENTITY_MODEL read a full qword): "
+    "MurmurHash3_x64_128 of the lowercase ASCII name, seed 0, its first 64-bit half. "
+    "joaat = the 32-bit JOAAT of the lowercase name (Hash.Of in a script); the game stores it "
+    "next to the key as the name hash, but model natives do not take it.",
+    "weapons": "weapons, weapon_specs: hash = the 32-bit JOAAT of the lowercase name; weapon "
+    "natives take a 32-bit key (Hash32), e.g. SET_CURRENT_PED_WEAPON.",
+}
+# Kinds listed by name alone; the others put those with a picture first, then those with a
+# display name, then the rest, each by name.
+CATALOG_BY_NAME = ("clothing",)
+
+
+def catalog_order(kind, entries):
+    """The order the website and the API list a kind in (both keep the file's order)."""
+
+    def name(entry):
+        return entry.get("name") or "~"
+
+    if kind in CATALOG_BY_NAME:
+        return sorted(entries, key=name)
+    return sorted(entries, key=lambda e: (not e.get("image"), not e.get("display_name"), name(e)))
 
 
 def copy_catalog(path):
@@ -162,6 +187,7 @@ def copy_catalog(path):
     if IMAGES.exists():
         shutil.rmtree(IMAGES)
     out = {key: catalog[key] for key in CATALOG_META if key in catalog}
+    out["hash_fields"] = HASH_FIELDS
     images = {}
     for kind in CATALOG_LISTS:
         entries = catalog.get(kind, [])
@@ -188,7 +214,7 @@ def copy_catalog(path):
                         picture.save(published, "WEBP", quality=80, method=6)
                 images[published] = published.stat().st_size
             entry["image"] = f"/catalog/{folder}/{name}"
-        out[kind] = entries
+        out[kind] = catalog_order(kind, entries)
     (target / "catalog.json").write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
 
     # Objects: their names only. Each key is checked against model_key and joaat of the name;

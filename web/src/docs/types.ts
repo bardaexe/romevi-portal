@@ -3,6 +3,7 @@
  * copies that from romevi-server). The small part (the sidebar, the data files' addresses) is
  * in the bundle as `virtual:docs`; the rest is JSON fetched when a page needs it.
  */
+import type { CatalogKindSpec } from './catalog-kinds';
 
 export type Audience = 'owners' | 'developers' | 'players' | 'all';
 
@@ -65,21 +66,63 @@ export interface ClassInfo {
   counts: { property: number; function: number; method: number; hook: number; page: number };
 }
 
-export interface CatalogKindInfo {
-  /** vehicles, weapons, weapon_specs, peds; objects has its own entry. */
-  kind: string;
-  title: string;
+/** A value of a filter and how many entries have it. */
+export interface CatalogCount {
+  value: string;
   count: number;
-  file: string;
+}
+
+/**
+ * A kind of the catalog as the site shows it: its spec (`catalog-kinds.ts`) and what its data
+ * holds. Its files are one group (`DocsManifest.groups[group]` is the group's address):
+ *
+ *   p/<n>.json     page n (1-based), `CatalogPageFile`
+ *   e/<xx>.json    full entries by the first two hex digits of their slug's JOAAT, or e/all.json
+ *                  (`entries: 'all'`); none for a names kind
+ *   k/<xx>.json    names kinds: model key → name, by the key's first two hex digits
+ *   j/<xx>.json    names kinds: JOAAT → name, the same way
+ */
+export interface CatalogKindInfo extends CatalogKindSpec {
+  count: number;
+  pages: number;
   /** How many have a picture. */
   images: number;
+  /** The group's name, a key of `DocsManifest.groups`. */
+  group: string;
+  entries: 'all' | 'shards' | 'none';
+  /** The `class` values, most common first. */
+  classes: CatalogCount[];
+  /** The `character` values (clothing), when any entry has one. */
+  characters: CatalogCount[];
 }
 
 export interface CatalogInfo {
   gameBuild: string;
   kinds: CatalogKindInfo[];
-  /** Every object's name, in `chunks` files (catalog/objects-names-<i>.json); keys are looked up in catalog/objects-key-<XX>.json and catalog/objects-joaat-<XX>.json by their first two hex digits. */
-  objects: { count: number; chunks: number } | null;
+}
+
+/** An entry as a list shows it: the page files' and the search API's rows. */
+export interface CatalogRow {
+  name: string | null;
+  hash: string;
+  joaat?: string;
+  display_name?: string;
+  class?: string;
+  character?: string;
+  image?: string;
+}
+
+/** A page file: rows, or for a names kind its names. */
+export interface CatalogPageFile {
+  items: (CatalogRow | string)[];
+}
+
+/** A page as a list shows it, from a page file or from the search API. */
+export interface CatalogPage {
+  items: (CatalogRow | string)[];
+  total: number;
+  page: number;
+  pages: number;
 }
 
 export interface DocsManifest {
@@ -96,6 +139,8 @@ export interface DocsManifest {
   source: { commit: string | null; date: string | null };
   /** Data file name → its address (hashed, cached for good). */
   files: Record<string, string>;
+  /** Group name → its address, a folder of data files (hashed together, cached for good). */
+  groups: Record<string, string>;
 }
 
 /** Markdown fields of the reference arrive as HTML. */
@@ -251,6 +296,8 @@ export interface SearchDoc {
 export interface CatalogEntry {
   /** Null for the few peds known only by their key. */
   name: string | null;
+  /** Clothing: whose garment it is (Jason, Lucia). */
+  character?: string;
   /** Models: the 64-bit model key. Weapons: the 32-bit JOAAT. */
   hash: string;
   /** Models: the 32-bit JOAAT name hash. */

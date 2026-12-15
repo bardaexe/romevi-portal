@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/cn';
 import { CodeBox, CopyValue, Crumbs, DOC_COLUMN, DocsNotFound, LoadFailed, PageSkeleton, PageTitle, PartTitle } from '../components';
-import { catalogSlug, fetchDocFile, manifest, useDocFile } from '../data';
+import { catalogKind, catalogSlug, fetchCatalogEntry, fetchCatalogPage, lookupCatalogKey, manifest } from '../data';
 import { joaat, modelKey } from '../hashes';
 import { useDocMeta } from '../meta';
 import type { CatalogEntry, CatalogKindInfo } from '../types';
@@ -92,7 +92,7 @@ export function CatalogHome() {
   useDocMeta('Game catalog', 'GTA VI’s vehicles, weapons, peds and objects: names, model keys and hashes ready to copy for ROME VI scripts.', '/docs/catalog');
   const catalog = manifest.catalog;
   const cards: { kind: string; title: string; count: number; note?: string }[] = catalog
-    ? [...catalog.kinds.map((k) => ({ kind: k.kind, title: k.title, count: k.count, note: k.images ? `${k.images} with a picture` : undefined })), ...(catalog.objects ? [{ kind: 'objects', title: 'Objects', count: catalog.objects.count, note: 'names and keys, by search' }] : [])]
+    ? catalog.kinds.map((k) => ({ kind: k.kind, title: k.title, count: k.count, note: k.images ? `${k.images} with a picture` : undefined }))
     : [];
   return (
     <div className={DOC_COLUMN}>
@@ -134,7 +134,7 @@ export function CatalogHome() {
 
 export function CatalogKindPage() {
   const { kind = '' } = useParams();
-  const info = manifest.catalog?.kinds.find((k) => k.kind === kind);
+  const info = manifest.catalog?.kinds.find((k) => k.kind === kind && k.rows === 'cards');
   useDocMeta(info?.title ?? 'Game catalog', info ? `All ${info.count.toLocaleString('en')} GTA VI ${info.title.toLowerCase()}: names, classes and keys for ROME VI scripts.` : '', `/docs/catalog/${kind}`);
   if (!manifest.catalog) {
     return (
@@ -158,7 +158,12 @@ function Thumb({ entry, kind, className }: { entry: CatalogEntry; kind: string; 
 }
 
 function KindGrid({ info }: { info: CatalogKindInfo }) {
-  const { data, error, isPending } = useDocFile<CatalogEntry[]>(info.file);
+  // Until the list pages: every page of the kind, put together.
+  const { data, error, isPending } = useQuery({
+    queryKey: ['catalog-all', info.kind],
+    queryFn: () => Promise.all(Array.from({ length: info.pages }, (_, i) => fetchCatalogPage(info, i + 1))).then((pages) => pages.flatMap((p) => p.items as CatalogEntry[])),
+    staleTime: Infinity,
+  });
   const [params, setParams] = useSearchParams();
   const query = params.get('q') ?? '';
   const klass = params.get('class') ?? '';
@@ -302,8 +307,7 @@ function usage(kind: string, e: CatalogEntry): { code: string; note: ReactNode }
 export function CatalogEntryPage() {
   const { kind = '', name = '' } = useParams();
   const info = manifest.catalog?.kinds.find((k) => k.kind === kind);
-  const { data, error, isPending } = useDocFile<CatalogEntry[]>(info?.file ?? null);
-  const entry = data?.find((e) => (e.name ?? e.hash) === name);
+  const { data: entry, error, isPending } = useQuery({ queryKey: ['catalog-entry', kind, name], queryFn: () => fetchCatalogEntry(info!, name), enabled: !!info, staleTime: Infinity });
   useDocMeta(entry ? title(entry) : name, entry ? `${title(entry)} (${entry.name ?? entry.hash}), a GTA VI ${kind.replace(/s$/, '').replace('_', ' ')}: its model key and hashes for ROME VI scripts.` : '', `/docs/catalog/${kind}/${name}`);
   if (!info) return <DocsNotFound what="part of the catalog" />;
   if (isPending) return <PageSkeleton />;
@@ -369,45 +373,15 @@ export function CatalogEntryPage() {
 
 /* /docs/catalog/objects */
 
-const OBJECT_RESULTS = 200;
-
-async function loadObjectNames(chunks: number): Promise<string[]> {
-  const parts = await Promise.all(Array.from({ length: chunks }, (_, i) => fetchDocFile<string[]>(`catalog/objects-names-${i}.json`)));
-  return parts.flat();
-}
-
-async function lookupHash(hash: string): Promise<string | undefined> {
-  const kind = hash.length === 18 ? 'key' : 'joaat';
-  const file = `catalog/objects-${kind}-${hash.slice(2, 4)}.json`;
-  if (!(file in manifest.files)) return undefined;
-  const map = await fetchDocFile<Record<string, string>>(file);
-  return map[hash];
-}
-
 export function ObjectsPage() {
-  const objects = manifest.catalog?.objects;
+  const objects = catalogKind('objects');
   const [query, setQuery] = useState('');
   const deferred = useDeferredValue(query.trim());
-  const isHash = /^0x([0-9a-f]{8}|[0-9a-f]{16})$/i.test(deferred);
-  const hash = isHash ? `0x${deferred.slice(2).toUpperCase()}` : '';
-  useDocMeta('Objects', `Search all ${objects?.count.toLocaleString('en') ?? ''} GTA VI object names, with their model keys and JOAAT hashes.`, '/docs/catalog/objects');
-  // Every name, in chunks, once someone searches by name.
-  const names = useQuery({ queryKey: ['catalog-objects'], queryFn: () => loadObjectNames(objects!.chunks), enabled: !!objects && deferred.length >= 2 && !isHash, staleTime: Infinity, gcTime: Infinity });
-  const byHash = useQuery({ queryKey: ['catalog-object-hash', hash], queryFn: () => lookupHash(hash), enabled: !!objects && isHash, staleTime: Infinity });
-  const results = useMemo(() => {
-    if (isHash) return byHash.data ? [byHash.data] : [];
-    if (!names.data || deferred.length < 2) return [];
-    const q = deferred.toLowerCase();
-    const out: string[] = [];
-    for (const n of names.data) {
-      if (n.includes(q)) {
-        out.push(n);
-        if (out.length > OBJECT_RESULTS) break;
-      }
-    }
-    return out;
-  }, [names.data, byHash.data, deferred, isHash]);
-
+  useDocMeta('Objects', `All ${objects?.count.toLocaleString('en') ?? ''} GTA VI object names, with their model keys and JOAAT hashes.`, '/docs/catalog/objects');
+  // Until the list pages: the first page, and a key (0x…) looked up.
+  const first = useQuery({ queryKey: ['catalog-objects-first'], queryFn: () => fetchCatalogPage(objects!, 1), enabled: !!objects, staleTime: Infinity });
+  const byKey = useQuery({ queryKey: ['catalog-object-key', deferred], queryFn: () => lookupCatalogKey(objects!, deferred).then((n) => n ?? null), enabled: !!objects && /^0x/i.test(deferred), staleTime: Infinity });
+  const results: string[] = /^0x/i.test(deferred) ? (byKey.data ? [byKey.data] : []) : ((first.data?.items ?? []) as string[]);
   if (!objects) {
     return (
       <div className={DOC_COLUMN}>
@@ -416,29 +390,16 @@ export function ObjectsPage() {
       </div>
     );
   }
-  const loading = (isHash ? byHash.isFetching : names.isFetching) && deferred.length >= 2;
   return (
     <div className={DOC_COLUMN}>
       <Crumbs items={[{ to: '/docs', label: 'Docs' }, { to: '/docs/catalog', label: 'Game catalog' }, { label: 'Objects' }]} />
       <PageTitle title="Objects" lead={<HashNote kind="objects" />} />
-      <p className="-mt-4 mb-5 text-secondary text-fg-3">
-        All {objects.count.toLocaleString('en')} named archetypes of the game: props, map pieces and their LODs, as the game lists them.
-      </p>
       <div className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-4" />
-        <Input type="search" autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="A name (chair, barrier…) or a key (0x…)" aria-label="Search objects" className="pl-9" />
+        <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="A key (0x…)" aria-label="Look up an object by its key" className="pl-9" />
       </div>
-      <p className="py-3 text-caption text-fg-4" aria-live="polite">
-        {deferred.length < 2 && !isHash
-          ? 'Type at least two letters. The names load on your first search (about 1 MB).'
-          : loading
-            ? 'Searching…'
-            : results.length > OBJECT_RESULTS
-              ? `The first ${OBJECT_RESULTS}: narrow the search for the rest.`
-              : `${results.length} found`}
-      </p>
-      <ul className="divide-y divide-line rounded-lg border border-line empty:hidden">
-        {results.slice(0, OBJECT_RESULTS).map((n) => (
+      <ul className="mt-4 divide-y divide-line rounded-lg border border-line empty:hidden">
+        {results.map((n) => (
           <ObjectRow key={n} name={n} />
         ))}
       </ul>
