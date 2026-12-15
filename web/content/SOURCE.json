@@ -4,7 +4,7 @@
   "commit_date": "2026-12-15T03:13:31+02:00",
   "branch": "main",
   "docs_modified": false,
-  "synced_at": "2026-12-15T07:43:10+00:00",
+  "synced_at": "2026-12-15T08:48:55+00:00",
   "guides": 48,
   "reference": {
     "aces": 31,
@@ -31,6 +31,13 @@
       "peds": 2714,
       "clothing": 10659,
       "objects": 240802
+    },
+    "details": {
+      "peds": 2713,
+      "wardrobes": {
+        "peds": 2713,
+        "outfits": 33684
+      }
     },
     "images": 600,
     "image_bytes": 12024966
