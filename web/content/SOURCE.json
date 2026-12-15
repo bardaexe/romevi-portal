@@ -4,7 +4,7 @@
   "commit_date": "2026-12-15T03:13:31+02:00",
   "branch": "main",
   "docs_modified": false,
-  "synced_at": "2026-12-15T08:48:55+00:00",
+  "synced_at": "2026-12-15T09:10:25+00:00",
   "guides": 48,
   "reference": {
     "aces": 31,
@@ -30,6 +30,12 @@
       "weapon_specs": 103,
       "peds": 2714,
       "clothing": 10659,
+      "blip_icons": 1646,
+      "blip_styles": 906,
+      "blip_modifiers": 195,
+      "blip_colors": 1010,
+      "marker_types": 3,
+      "marker_colors": 3,
       "objects": 240802
     },
     "details": {
@@ -39,7 +45,7 @@
         "outfits": 33684
       }
     },
-    "images": 600,
-    "image_bytes": 12024966
+    "images": 1798,
+    "image_bytes": 13139588
   }
 }
