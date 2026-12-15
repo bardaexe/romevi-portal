@@ -1,27 +1,34 @@
-import { useQuery } from '@tanstack/react-query';
-import { Boxes, Car, Crosshair, PackageSearch, Search, Shapes, User } from 'lucide-react';
-import { useDeferredValue, useMemo, useState, type ReactNode } from 'react';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Boxes, Car, Crosshair, MapPin, PackageSearch, Search, Shapes, Shirt, User } from 'lucide-react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { VirtuosoGrid } from 'react-virtuoso';
 import { Badge } from '@/components/ui/badge';
 import { Empty } from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
+import { Pagination } from '@/components/ui/pagination';
 import { Switch } from '@/components/ui/switch';
+import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { useDebounced } from '@/lib/use-debounced';
 import { CodeBox, CopyValue, Crumbs, DOC_COLUMN, DocsNotFound, LoadFailed, PageSkeleton, PageTitle, PartTitle } from '../components';
-import { catalogKind, catalogSlug, fetchCatalogEntry, fetchCatalogPage, lookupCatalogKey, manifest } from '../data';
+import { preloadPages, type CatalogKindSpec } from '../catalog-kinds';
+import { pageSearch, readListState, withFilter, withPage } from '../catalog-state';
+import { catalogKind, catalogSlug, fetchCatalogEntry, fetchCatalogPage, isFiltered, lookupCatalogKey, manifest, searchCatalog, type CatalogFilters } from '../data';
 import { joaat, modelKey } from '../hashes';
 import { useDocMeta } from '../meta';
-import type { CatalogEntry, CatalogKindInfo } from '../types';
+import type { CatalogEntry, CatalogKindInfo, CatalogPage, CatalogRow } from '../types';
 
 /*
- * The game catalog: vehicles, weapons, weapon specs and peds as grids with a page each, and the
- * 240,000 objects as a search over their names (loaded in chunks on the first search; their keys
- * are worked out from the names). Until a catalog is synced the pages say it is coming.
+ * The game catalog: every kind (vehicles, weapons, weapon specs, peds, objects, and any kind the
+ * data adds) as one paged list. Browsing loads the kind's static page files; a query or a filter
+ * asks the API, which searches the whole kind. The pages next to the one shown are loaded ahead.
+ * Until a catalog is synced the pages say it is coming.
  */
 
-const ICONS: Record<string, typeof Car> = { vehicles: Car, weapons: Crosshair, weapon_specs: Shapes, peds: User, objects: Boxes };
-const MODEL_KINDS = new Set(['vehicles', 'peds', 'objects']);
+const ICONS: Record<string, typeof Car> = { vehicles: Car, weapons: Crosshair, weapon_specs: Shapes, peds: User, objects: Boxes, clothing: Shirt, blips: MapPin };
+
+/** How long typing waits before it searches. */
+const TYPING_MS = 300;
 
 /** VC_SPORT_CLASSIC → Sport classic; group_rifle → Rifle. */
 export function prettyClass(value: string | undefined) {
@@ -30,21 +37,23 @@ export function prettyClass(value: string | undefined) {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-function title(e: CatalogEntry) {
+function title(e: CatalogRow) {
   return e.display_name || e.name || e.hash;
 }
 
+const hashLink = 'font-mono text-fg-2 underline decoration-line underline-offset-2 hover:text-fg';
+
 /** The one line each catalog page carries: which value natives take. */
-function HashNote({ kind }: { kind: string }) {
-  if (MODEL_KINDS.has(kind)) {
+function HashNote({ note }: { note: CatalogKindSpec['note'] }) {
+  if (note === 'model') {
     return (
       <p className="text-secondary text-fg-3">
         <b className="font-semibold text-fg-2">Model key</b> is the 64-bit key models go by: scripts give the name, or{' '}
-        <Link to="/docs/reference/class/Hash#function-Model" className="font-mono text-fg-2 underline decoration-line underline-offset-2 hover:text-fg">
+        <Link to="/docs/reference/class/Hash#function-Model" className={hashLink}>
           Hash.Model(name)
         </Link>
         .{' '}
-        <Link to="/docs/reference/class/Hash#function-Of" className="font-mono text-fg-2 underline decoration-line underline-offset-2 hover:text-fg">
+        <Link to="/docs/reference/class/Hash#function-Of" className={hashLink}>
           Hash.Of(name)
         </Link>{' '}
         gives the 32-bit name hash (<b className="font-semibold text-fg-2">JOAAT</b>), which model natives don’t take.
@@ -54,10 +63,10 @@ function HashNote({ kind }: { kind: string }) {
   return (
     <p className="text-secondary text-fg-3">
       <b className="font-semibold text-fg-2">Hash</b> is the 32-bit JOAAT of the name (
-      <Link to="/docs/reference/class/Hash#function-Of" className="font-mono text-fg-2 underline decoration-line underline-offset-2 hover:text-fg">
+      <Link to="/docs/reference/class/Hash#function-Of" className={hashLink}>
         Hash.Of(name)
       </Link>
-      ), the value weapon natives take; they take the name too.
+      ){note === 'weapon' ? ', the value weapon natives take; they take the name too.' : '.'}
     </p>
   );
 }
@@ -91,9 +100,7 @@ function ComingSoon() {
 export function CatalogHome() {
   useDocMeta('Game catalog', 'GTA VI’s vehicles, weapons, peds and objects: names, model keys and hashes ready to copy for ROME VI scripts.', '/docs/catalog');
   const catalog = manifest.catalog;
-  const cards: { kind: string; title: string; count: number; note?: string }[] = catalog
-    ? catalog.kinds.map((k) => ({ kind: k.kind, title: k.title, count: k.count, note: k.images ? `${k.images} with a picture` : undefined }))
-    : [];
+  const notes = new Set(catalog?.kinds.map((k) => k.note));
   return (
     <div className={DOC_COLUMN}>
       <Crumbs items={[{ to: '/docs', label: 'Docs' }, { label: 'Game catalog' }]} />
@@ -103,25 +110,28 @@ export function CatalogHome() {
       ) : (
         <>
           <div className="grid gap-3 sm:grid-cols-2">
-            {cards.map((c) => {
-              const Icon = ICONS[c.kind] ?? Boxes;
+            {catalog.kinds.map((k) => {
+              const Icon = ICONS[k.kind] ?? Boxes;
               return (
-                <Link key={c.kind} to={`/docs/catalog/${c.kind}`} className="group flex gap-4 rounded-lg border border-line p-4 transition-colors hover:border-line-2 hover:bg-fill-1">
+                <Link key={k.kind} to={`/docs/catalog/${k.kind}`} className="group flex gap-4 rounded-lg border border-line p-4 transition-colors hover:border-line-2 hover:bg-fill-1">
                   <Icon className="mt-0.5 size-5 shrink-0 text-fg-3" strokeWidth={1.75} />
                   <span className="min-w-0">
                     <span className="flex items-baseline gap-2">
-                      <span className="font-display text-lead font-semibold text-fg group-hover:text-accent-fg">{c.title}</span>
-                      <span className="text-caption text-fg-4 tabular-nums">{c.count.toLocaleString('en')}</span>
+                      <span className="font-display text-lead font-semibold text-fg group-hover:text-accent-fg">{k.title}</span>
+                      <span className="text-caption text-fg-4 tabular-nums">{k.count.toLocaleString('en')}</span>
                     </span>
-                    {c.note && <span className="block text-secondary text-fg-3">{c.note}</span>}
+                    {k.images > 0 && <span className="block text-secondary text-fg-3">{k.images.toLocaleString('en')} with a picture</span>}
                   </span>
                 </Link>
               );
             })}
           </div>
           <div className="mt-8 space-y-2 rounded-lg border border-line p-4">
-            <HashNote kind="vehicles" />
-            <HashNote kind="weapons" />
+            {(['model', 'weapon', 'hash'] as const)
+              .filter((n) => notes.has(n) && !(n === 'hash' && notes.has('weapon')))
+              .map((n) => (
+                <HashNote key={n} note={n} />
+              ))}
           </div>
           <Credits />
         </>
@@ -134,8 +144,8 @@ export function CatalogHome() {
 
 export function CatalogKindPage() {
   const { kind = '' } = useParams();
-  const info = manifest.catalog?.kinds.find((k) => k.kind === kind && k.rows === 'cards');
-  useDocMeta(info?.title ?? 'Game catalog', info ? `All ${info.count.toLocaleString('en')} GTA VI ${info.title.toLowerCase()}: names, classes and keys for ROME VI scripts.` : '', `/docs/catalog/${kind}`);
+  const info = catalogKind(kind);
+  useDocMeta(info?.title ?? 'Game catalog', info ? `All ${info.count.toLocaleString('en')} GTA VI ${info.title.toLowerCase()}: names, ${info.rows === 'cards' ? 'classes and ' : ''}keys for ROME VI scripts.` : '', `/docs/catalog/${kind}`);
   if (!manifest.catalog) {
     return (
       <div className={DOC_COLUMN}>
@@ -145,114 +155,245 @@ export function CatalogKindPage() {
     );
   }
   if (!info) return <DocsNotFound what="part of the catalog" />;
-  return <KindGrid info={info} />;
+  return <CatalogList key={info.kind} info={info} />;
 }
 
-function Thumb({ entry, kind, className }: { entry: CatalogEntry; kind: string; className?: string }) {
-  const Icon = ICONS[kind] ?? Boxes;
-  return (
-    <div className={cn('grid place-items-center overflow-hidden rounded-md bg-fill-1', className)}>
-      {entry.image ? <img src={entry.image} alt="" loading="lazy" decoding="async" className="size-full object-contain p-2" /> : <Icon className="size-7 text-fg-4" strokeWidth={1.25} />}
-    </div>
-  );
+/** The query cache's key of a page: by kind, by where it comes from, by what narrows it. */
+export function catalogQueryKey(kind: string, filters: CatalogFilters | null, page: number) {
+  return filters ? ['catalog', kind, 'search', filters.q.trim(), filters.class, filters.character, filters.pictures, page] : ['catalog', kind, 'pages', page];
 }
 
-function KindGrid({ info }: { info: CatalogKindInfo }) {
-  // Until the list pages: every page of the kind, put together.
-  const { data, error, isPending } = useQuery({
-    queryKey: ['catalog-all', info.kind],
-    queryFn: () => Promise.all(Array.from({ length: info.pages }, (_, i) => fetchCatalogPage(info, i + 1))).then((pages) => pages.flatMap((p) => p.items as CatalogEntry[])),
-    staleTime: Infinity,
-  });
+/** Loads a page: a static file without filters, the API with them (a names kind's exact key from its lookup files). */
+export async function loadCatalogPage(info: CatalogKindInfo, filters: CatalogFilters | null, page: number, signal?: AbortSignal): Promise<CatalogPage> {
+  if (!filters) return fetchCatalogPage(info, page, signal);
+  if (!filters.class && !filters.character && !filters.pictures) {
+    const name = await lookupCatalogKey(info, filters.q, signal);
+    if (name !== undefined) return { items: name && page === 1 ? [name] : [], total: name ? 1 : 0, page, pages: name ? 1 : 0 };
+  }
+  return searchCatalog(info, filters, page, signal);
+}
+
+/** A field the keyboard is typing into: arrow keys stay its own. */
+export function typingIn(target: EventTarget | null) {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+}
+
+function CatalogList({ info }: { info: CatalogKindInfo }) {
   const [params, setParams] = useSearchParams();
-  const query = params.get('q') ?? '';
-  const klass = params.get('class') ?? '';
-  const pictured = params.get('pictures') === '1';
-  const deferred = useDeferredValue(query);
-  const set = (key: string, value: string) => {
-    const next = new URLSearchParams(params);
-    if (value) next.set(key, value);
-    else next.delete(key);
-    setParams(next, { replace: true });
-  };
-  const classes = useMemo(() => [...new Set((data ?? []).map((e) => e.class).filter((c): c is string => !!c))].sort(), [data]);
-  const list = useMemo(() => {
-    const q = deferred.trim().toLowerCase();
-    return (data ?? []).filter(
-      (e) =>
-        (!klass || e.class === klass) &&
-        (!pictured || e.image) &&
-        (!q || [e.name, e.display_name, e.hash, e.joaat].some((v) => v?.toLowerCase().includes(q))),
-    );
-  }, [data, deferred, klass, pictured]);
+  const { page, filters: typed } = readListState(params);
+  const q = useDebounced(typed.q, TYPING_MS);
+  const narrowed = useMemo<CatalogFilters | null>(() => {
+    const f = { q, class: typed.class, character: typed.character, pictures: typed.pictures };
+    return isFiltered(f) ? f : null;
+  }, [q, typed.class, typed.character, typed.pictures]);
+  const queryClient = useQueryClient();
+  // Without filters the page count is known: a page past the end shows the last.
+  const shown = narrowed ? page : Math.min(page, info.pages);
+  const result = useQuery({
+    queryKey: catalogQueryKey(info.kind, narrowed, shown),
+    queryFn: ({ signal }) => loadCatalogPage(info, narrowed, shown, signal),
+    staleTime: Infinity,
+    gcTime: 10 * 60_000,
+    placeholderData: keepPreviousData,
+    retry: (count, error) => count < 1 && !(error instanceof ApiError && error.status >= 400 && error.status < 500),
+  });
+  const data = result.data;
+  const settled = result.isSuccess && !result.isPlaceholderData;
+  const pages = data?.pages ?? info.pages;
+
+  // A page out of range: the last one, and the address corrected.
+  useEffect(() => {
+    const last = narrowed ? (settled && data ? data.pages : 0) : info.pages;
+    if (last > 0 && page > last) setParams((p) => withPage(p, last), { replace: true });
+  }, [page, settled, data, info.pages, narrowed, setParams]);
+
+  // Once the page has arrived: the next three, the first and the last, loaded ahead.
+  useEffect(() => {
+    if (!settled || !data) return;
+    for (const n of preloadPages(shown, data.pages)) {
+      void queryClient.prefetchQuery({ queryKey: catalogQueryKey(info.kind, narrowed, n), queryFn: ({ signal }) => loadCatalogPage(info, narrowed, n, signal), staleTime: Infinity, gcTime: 10 * 60_000 });
+    }
+  }, [settled, shown, data, info, narrowed, queryClient]);
+
+  // A new query or filter: what is still loading for the previous one is dropped.
+  useEffect(() => {
+    if (!narrowed) return;
+    const prefix = catalogQueryKey(info.kind, narrowed, 0).slice(0, -1);
+    return () => void queryClient.cancelQueries({ queryKey: prefix, predicate: (query) => query.state.fetchStatus === 'fetching' });
+  }, [narrowed, info.kind, queryClient]);
+
+  const go = (n: number) => setParams((p) => withPage(p, n));
+  const set = (key: 'q' | 'class' | 'character' | 'pictures', value: string | boolean) => setParams((p) => withFilter(p, key, value), { replace: true });
+
+  // Left and Right turn the page, unless a field has the keyboard.
+  const turn = useRef({ shown, pages, go });
+  turn.current = { shown, pages, go };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || typingIn(e.target)) return;
+      const { shown: at, pages: count, go: to } = turn.current;
+      if (e.key === 'ArrowLeft' && at > 1) to(at - 1);
+      else if (e.key === 'ArrowRight' && at < count) to(at + 1);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // A new page: the list's top comes into view.
+  const top = useRef<HTMLDivElement>(null);
+  const firstPage = useRef(shown);
+  useEffect(() => {
+    if (firstPage.current === shown) return;
+    firstPage.current = -1;
+    top.current?.scrollIntoView?.({ block: 'start' });
+  }, [shown]);
+
+  const noun = info.title.toLowerCase();
+  const status = !data
+    ? 'Loading…'
+    : data.total === 0
+      ? 'Nothing matches.'
+      : `Page ${shown.toLocaleString('en')} of ${data.pages.toLocaleString('en')} · ${narrowed ? `${data.total.toLocaleString('en')} of ${info.count.toLocaleString('en')}` : info.count.toLocaleString('en')} ${noun}`;
+  const to = (n: number) => ({ search: pageSearch(params, n) });
 
   return (
     <div className="mx-auto w-full max-w-[1120px]">
       <Crumbs items={[{ to: '/docs', label: 'Docs' }, { to: '/docs/catalog', label: 'Game catalog' }, { label: info.title }]} />
-      <PageTitle title={info.title} lead={<HashNote kind={info.kind} />} />
+      <PageTitle title={info.title} lead={<HashNote note={info.note} />} />
       <div className="sticky top-14 z-10 -mx-5 flex flex-col gap-3 border-b border-line bg-page/90 px-5 py-3 backdrop-blur-md sm:-mx-10 sm:flex-row sm:items-center sm:px-10 lg:top-16">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-4" />
-          <Input type="search" value={query} onChange={(e) => set('q', e.target.value)} placeholder="Name or hash" aria-label={`Search ${info.title.toLowerCase()}`} className="pl-9" />
+          <Input
+            type="search"
+            value={typed.q}
+            onChange={(e) => set('q', e.target.value)}
+            maxLength={64}
+            placeholder={info.rows === 'names' ? 'A name (chair, barrier…) or a key (0x…)' : 'Name or hash'}
+            aria-label={`Search ${noun}`}
+            className="pl-9"
+          />
         </div>
-        <div className="flex items-center gap-3">
-          {classes.length > 1 && (
-            <select
-              value={klass}
-              onChange={(e) => set('class', e.target.value)}
-              aria-label="Class"
-              className="h-9 min-w-0 flex-1 cursor-pointer rounded-md border border-line bg-fill-1 px-2.5 text-body text-fg hover:border-line-2 sm:w-[200px] sm:flex-none"
-            >
-              <option value="">Every class</option>
-              {classes.map((c) => (
-                <option key={c} value={c}>
-                  {prettyClass(c)}
-                </option>
-              ))}
-            </select>
-          )}
-          {info.images > 0 && (
-            <label className="flex shrink-0 cursor-pointer items-center gap-2 text-secondary text-fg-2">
-              <Switch checked={pictured} onCheckedChange={(v) => set('pictures', v ? '1' : '')} label="With a picture only" />
-              Pictures
-            </label>
-          )}
-        </div>
+        {(info.classes.length > 1 || info.characters.length > 0 || (info.images > 0 && info.rows === 'cards')) && (
+          <div className="flex flex-wrap items-center gap-3">
+            {info.characters.length > 0 && <Select label="Character" value={typed.character} onChange={(v) => set('character', v)} all="Every character" options={info.characters.map((c) => [c.value, c.value])} />}
+            {info.classes.length > 1 && (
+              <Select
+                label="Class"
+                value={typed.class}
+                onChange={(v) => set('class', v)}
+                all="Every class"
+                options={[...info.classes].sort((a, b) => prettyClass(a.value).localeCompare(prettyClass(b.value))).map((c) => [c.value, prettyClass(c.value)])}
+              />
+            )}
+            {info.images > 0 && info.rows === 'cards' && (
+              <label className="flex shrink-0 cursor-pointer items-center gap-2 text-secondary text-fg-2">
+                <Switch checked={typed.pictures} onCheckedChange={(v) => set('pictures', v)} label="With a picture only" />
+                Pictures
+              </label>
+            )}
+          </div>
+        )}
       </div>
-      {isPending ? (
+      <div ref={top} className="scroll-mt-40 lg:scroll-mt-44" />
+      <div className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-caption text-fg-4" aria-live="polite" aria-atomic="true">
+          {status}
+        </p>
+        <Pagination page={shown} pages={pages} to={to} onGo={go} />
+      </div>
+      {result.isPending ? (
         <PageSkeleton />
-      ) : error ? (
-        <LoadFailed error={error} />
+      ) : !data ? (
+        <LoadFailed error={result.error} />
+      ) : data.items.length === 0 ? (
+        <p className="py-10 text-center text-body text-fg-3">{data.total === 0 ? 'Nothing matches.' : 'No entries on this page.'}</p>
       ) : (
-        <>
-          <p className="py-3 text-caption text-fg-4" aria-live="polite">
-            {list.length === data!.length ? `${list.length.toLocaleString('en')} ${info.title.toLowerCase()}` : `${list.length.toLocaleString('en')} of ${data!.length.toLocaleString('en')}`}
-          </p>
-          {list.length === 0 ? (
-            <p className="py-10 text-center text-body text-fg-3">Nothing matches.</p>
-          ) : (
-            <VirtuosoGrid
-              useWindowScroll
-              data={list}
-              increaseViewportBy={600}
-              listClassName="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"
-              computeItemKey={(_, e) => e.name ?? e.hash}
-              itemContent={(_, e) => (
-                <Link to={`/docs/catalog/${info.kind}/${catalogSlug(e)}`} className="group flex h-full flex-col gap-2 rounded-lg border border-line p-2.5 transition-colors hover:border-line-2 hover:bg-fill-1">
-                  <Thumb entry={e} kind={info.kind} className="aspect-[2/1] w-full" />
-                  <span className="min-w-0 px-0.5">
-                    <span className={cn('block truncate text-body text-fg group-hover:text-accent-fg', !e.display_name && 'font-mono text-[13px]')}>{title(e)}</span>
-                    <span className="block truncate text-caption text-fg-3">{[e.display_name ? e.name : null, prettyClass(e.class)].filter(Boolean).join(' · ') || ' '}</span>
-                    <code className="block truncate font-mono text-[11px] text-fg-4">{e.hash}</code>
-                  </span>
-                </Link>
-              )}
-            />
-          )}
-        </>
+        <div className={cn('transition-opacity duration-150', result.isPlaceholderData && 'opacity-60')} aria-busy={result.isFetching || undefined}>
+          {info.rows === 'names' ? <NameRows items={data.items} /> : <Cards info={info} items={data.items as CatalogRow[]} />}
+        </div>
       )}
+      {data && data.pages > 1 && <Pagination page={shown} pages={pages} to={to} onGo={go} label="Pagination, at the end of the list" className="mt-6" />}
       <Credits />
     </div>
+  );
+}
+
+function Select({ label, value, onChange, all, options }: { label: string; value: string; onChange: (value: string) => void; all: string; options: [string, string][] }) {
+  return (
+    <select
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      aria-label={label}
+      className="h-9 min-w-0 flex-1 cursor-pointer rounded-md border border-line bg-fill-1 px-2.5 text-body text-fg hover:border-line-2 sm:w-[200px] sm:flex-none pointer-coarse:h-11"
+    >
+      <option value="">{all}</option>
+      {options.map(([v, text]) => (
+        <option key={v} value={v}>
+          {text}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function Thumb({ entry, info, className }: { entry: CatalogRow; info: CatalogKindSpec; className?: string }) {
+  const Icon = ICONS[info.kind] ?? Boxes;
+  const glyph = info.picture === 'glyph';
+  return (
+    <div className={cn('grid place-items-center overflow-hidden rounded-md', glyph ? 'bg-ground' : 'bg-fill-1', className)}>
+      {entry.image ? (
+        <img src={entry.image} alt="" loading="lazy" decoding="async" className={cn('object-contain', glyph ? 'size-16 [image-rendering:pixelated]' : 'size-full p-2')} />
+      ) : (
+        <Icon className="size-7 text-fg-4" strokeWidth={1.25} />
+      )}
+    </div>
+  );
+}
+
+function Cards({ info, items }: { info: CatalogKindInfo; items: CatalogRow[] }) {
+  return (
+    <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+      {items.map((e) => (
+        <li key={e.name ?? e.hash}>
+          <Link to={`/docs/catalog/${info.kind}/${catalogSlug(e)}`} className="group flex h-full flex-col gap-2 rounded-lg border border-line p-2.5 transition-colors hover:border-line-2 hover:bg-fill-1">
+            <Thumb entry={e} info={info} className="aspect-[2/1] w-full" />
+            <span className="min-w-0 px-0.5">
+              <span className={cn('block truncate text-body text-fg group-hover:text-accent-fg', !e.display_name && 'font-mono text-[13px]')}>{title(e)}</span>
+              <span className="block truncate text-caption text-fg-3">{[e.display_name ? e.name : null, e.character, prettyClass(e.class)].filter(Boolean).join(' · ') || ' '}</span>
+              <code className="block truncate font-mono text-[11px] text-fg-4">{e.hash}</code>
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function NameRows({ items }: { items: (CatalogRow | string)[] }) {
+  return (
+    <ul className="divide-y divide-line rounded-lg border border-line">
+      {items.map((item) =>
+        typeof item === 'string' ? <NameRow key={item} name={item} /> : <NameRow key={item.name ?? item.hash} name={item.name ?? ''} hash={item.hash} joaat={item.joaat} />,
+      )}
+    </ul>
+  );
+}
+
+/** A name and its two keys: worked out from the name unless the row carries them. */
+function NameRow({ name, hash, joaat: given }: { name: string; hash?: string; joaat?: string }) {
+  const key = useMemo(() => hash ?? modelKey(name), [name, hash]);
+  const nameHash = useMemo(() => given ?? joaat(name), [name, given]);
+  return (
+    <li className="flex flex-col gap-1.5 px-3 py-2.5 sm:flex-row sm:items-center sm:gap-3">
+      <code className="min-w-0 flex-1 truncate font-mono text-[13px] text-fg">{name}</code>
+      <span className="flex flex-wrap gap-1.5">
+        <CopyValue value={key} label="Key" />
+        <CopyValue value={nameHash} label="JOAAT" />
+      </span>
+    </li>
   );
 }
 
@@ -265,26 +406,24 @@ function flatten(value: unknown, prefix = ''): [string, string][] {
   return [[prefix, Array.isArray(value) ? value.join(', ') : String(value)]];
 }
 
-const MAKERS: Record<string, string> = { vehicles: 'Vehicle', peds: 'Ped', objects: 'Object' };
-
-function usage(kind: string, e: CatalogEntry): { code: string; note: ReactNode } | null {
-  if (!e.name) return null;
-  const maker = MAKERS[kind];
-  if (maker) {
+function usage(info: CatalogKindSpec, e: CatalogEntry): { code: string; note: ReactNode } | null {
+  if (!e.name || !info.use) return null;
+  const use = info.use;
+  if (use.kind === 'create') {
     return {
-      code: `Command.Register('spawn', function(player)\n    if not player then return end\n    ${maker}.Create('${e.name}', player:GetPosition())\nend)`,
+      code: `Command.Register('spawn', function(player)\n    if not player then return end\n    ${use.class}.Create('${e.name}', player:GetPosition())\nend)`,
       note: (
         <>
           A shared one, every game shows it:{' '}
-          <Link to={`/docs/reference/class/${maker}#function-Create`} className="font-mono text-accent-fg hover:underline">
-            {maker}.Create
+          <Link to={`/docs/reference/class/${use.class}#function-Create`} className="font-mono text-accent-fg hover:underline">
+            {use.class}.Create
           </Link>
           . Natives that take a model take the name too.
         </>
       ),
     };
   }
-  if (kind === 'weapon_specs') {
+  if (use.kind === 'give-weapon') {
     return {
       code: `Player.OnSpawned(function(player)\n    player:GiveWeapon('${e.name}')\nend)`,
       note: (
@@ -298,42 +437,42 @@ function usage(kind: string, e: CatalogEntry): { code: string; note: ReactNode }
       ),
     };
   }
-  if (kind === 'weapons') {
-    return { code: `local hash = Hash.Of('${e.name}') -- ${e.hash}`, note: 'Weapon natives take this hash, or the name.' };
-  }
-  return null;
+  return { code: `local hash = Hash.Of('${e.name}') -- ${e.hash}`, note: use.note ?? 'Natives that take this hash take it as it is, or the name.' };
 }
 
 export function CatalogEntryPage() {
   const { kind = '', name = '' } = useParams();
-  const info = manifest.catalog?.kinds.find((k) => k.kind === kind);
-  const { data: entry, error, isPending } = useQuery({ queryKey: ['catalog-entry', kind, name], queryFn: () => fetchCatalogEntry(info!, name), enabled: !!info, staleTime: Infinity });
-  useDocMeta(entry ? title(entry) : name, entry ? `${title(entry)} (${entry.name ?? entry.hash}), a GTA VI ${kind.replace(/s$/, '').replace('_', ' ')}: its model key and hashes for ROME VI scripts.` : '', `/docs/catalog/${kind}/${name}`);
-  if (!info) return <DocsNotFound what="part of the catalog" />;
+  const info = catalogKind(kind);
+  const cards = !!info && info.entries !== 'none';
+  const { data: entry, error, isPending } = useQuery({ queryKey: ['catalog-entry', kind, name], queryFn: () => fetchCatalogEntry(info!, name), enabled: cards, staleTime: Infinity });
+  useDocMeta(entry ? title(entry) : name, entry && info ? `${title(entry)} (${entry.name ?? entry.hash}), a GTA VI ${info.singular}: its ${info.note === 'model' ? 'model key and ' : ''}hashes for ROME VI scripts.` : '', `/docs/catalog/${kind}/${name}`);
+  if (!info || !cards) return <DocsNotFound what="part of the catalog" />;
   if (isPending) return <PageSkeleton />;
   if (error) return <LoadFailed error={error} />;
-  if (!entry) return <DocsNotFound what={info.title.toLowerCase().replace(/s$/, '')} />;
+  if (!entry) return <DocsNotFound what={info.singular} />;
   const stats = entry.stats ? flatten(entry.stats) : [];
-  const use = usage(kind, entry);
+  const use = usage(info, entry);
+  const glyph = info.picture === 'glyph';
   return (
     <div className={DOC_COLUMN}>
       <Crumbs items={[{ to: '/docs', label: 'Docs' }, { to: '/docs/catalog', label: 'Game catalog' }, { to: `/docs/catalog/${kind}`, label: info.title }, { label: title(entry) }]} />
       <PageTitle title={title(entry)} mono={!entry.display_name}>
         {entry.class && <Badge>{prettyClass(entry.class)}</Badge>}
+        {entry.character && <Badge>{entry.character}</Badge>}
         {!entry.name && <Badge tone="warn">Known by its key only</Badge>}
       </PageTitle>
       {entry.image && (
-        <div className="mb-6 grid place-items-center rounded-lg border border-line bg-fill-1 p-4">
-          <img src={entry.image} alt={title(entry)} className="max-h-[256px] w-auto max-w-full object-contain" />
+        <div className={cn('mb-6 grid place-items-center rounded-lg border border-line p-4', glyph ? 'bg-ground' : 'bg-fill-1')}>
+          <img src={entry.image} alt={title(entry)} className={cn('object-contain', glyph ? 'size-32 [image-rendering:pixelated]' : 'max-h-[256px] w-auto max-w-full')} />
         </div>
       )}
       <div className="flex flex-col items-start gap-2">
         {entry.name && <CopyValue value={entry.name} label="Name" />}
-        <CopyValue value={entry.hash} label={MODEL_KINDS.has(kind) ? 'Model key' : 'Hash'} />
+        <CopyValue value={entry.hash} label={info.note === 'model' ? 'Model key' : 'Hash'} />
         {entry.joaat && <CopyValue value={entry.joaat} label="JOAAT" />}
       </div>
       <div className="mt-4">
-        <HashNote kind={kind} />
+        <HashNote note={info.note} />
       </div>
       {use && (
         <>
@@ -368,56 +507,5 @@ export function CatalogEntryPage() {
       )}
       <Credits />
     </div>
-  );
-}
-
-/* /docs/catalog/objects */
-
-export function ObjectsPage() {
-  const objects = catalogKind('objects');
-  const [query, setQuery] = useState('');
-  const deferred = useDeferredValue(query.trim());
-  useDocMeta('Objects', `All ${objects?.count.toLocaleString('en') ?? ''} GTA VI object names, with their model keys and JOAAT hashes.`, '/docs/catalog/objects');
-  // Until the list pages: the first page, and a key (0x…) looked up.
-  const first = useQuery({ queryKey: ['catalog-objects-first'], queryFn: () => fetchCatalogPage(objects!, 1), enabled: !!objects, staleTime: Infinity });
-  const byKey = useQuery({ queryKey: ['catalog-object-key', deferred], queryFn: () => lookupCatalogKey(objects!, deferred).then((n) => n ?? null), enabled: !!objects && /^0x/i.test(deferred), staleTime: Infinity });
-  const results: string[] = /^0x/i.test(deferred) ? (byKey.data ? [byKey.data] : []) : ((first.data?.items ?? []) as string[]);
-  if (!objects) {
-    return (
-      <div className={DOC_COLUMN}>
-        <Crumbs items={[{ to: '/docs', label: 'Docs' }, { to: '/docs/catalog', label: 'Game catalog' }, { label: 'Objects' }]} />
-        <ComingSoon />
-      </div>
-    );
-  }
-  return (
-    <div className={DOC_COLUMN}>
-      <Crumbs items={[{ to: '/docs', label: 'Docs' }, { to: '/docs/catalog', label: 'Game catalog' }, { label: 'Objects' }]} />
-      <PageTitle title="Objects" lead={<HashNote kind="objects" />} />
-      <div className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-4" />
-        <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="A key (0x…)" aria-label="Look up an object by its key" className="pl-9" />
-      </div>
-      <ul className="mt-4 divide-y divide-line rounded-lg border border-line empty:hidden">
-        {results.map((n) => (
-          <ObjectRow key={n} name={n} />
-        ))}
-      </ul>
-      <Credits />
-    </div>
-  );
-}
-
-function ObjectRow({ name }: { name: string }) {
-  const key = useMemo(() => modelKey(name), [name]);
-  const hash = useMemo(() => joaat(name), [name]);
-  return (
-    <li className="flex flex-col gap-1.5 px-3 py-2.5 sm:flex-row sm:items-center sm:gap-3">
-      <code className="min-w-0 flex-1 truncate font-mono text-[13px] text-fg">{name}</code>
-      <span className="flex flex-wrap gap-1.5">
-        <CopyValue value={key} label="Key" />
-        <CopyValue value={hash} label="JOAAT" />
-      </span>
-    </li>
   );
 }

@@ -21,7 +21,6 @@ export const router = createBrowserRouter([
       page('natives', () => import('./docs/pages/natives').then((m) => ({ Component: m.NativesPage }))),
       page('natives/:name', () => import('./docs/pages/natives').then((m) => ({ Component: m.NativePage }))),
       page('catalog', () => import('./docs/pages/catalog').then((m) => ({ Component: m.CatalogHome }))),
-      page('catalog/objects', () => import('./docs/pages/catalog').then((m) => ({ Component: m.ObjectsPage }))),
       page('catalog/:kind', () => import('./docs/pages/catalog').then((m) => ({ Component: m.CatalogKindPage }))),
       page('catalog/:kind/:name', () => import('./docs/pages/catalog').then((m) => ({ Component: m.CatalogEntryPage }))),
       page('*', () => import('./docs/pages/guide').then((m) => ({ Component: m.GuidePage }))),

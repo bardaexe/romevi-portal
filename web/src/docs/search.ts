@@ -6,6 +6,7 @@
  * then every word somewhere (title words count most). A dot and a colon are the same to search,
  * so `Player.GetHealth` finds `Player:GetHealth`.
  */
+import { CATALOG_KIND_SPECS } from './catalog-kinds';
 import type { SearchDoc } from './types';
 import type { NativeRow } from './data';
 import { nativeName } from './names';
@@ -24,7 +25,7 @@ export function words(query: string) {
 }
 
 /** Catalog entries are many and alike: they rank below the docs unless they match exactly. */
-const CATALOG = new Set(['vehicle', 'weapon', 'weapon spec', 'ped']);
+const CATALOG = new Set(CATALOG_KIND_SPECS.map((k) => k.singular));
 
 const KIND_WEIGHT: Record<string, number> = {
   guide: 40,
