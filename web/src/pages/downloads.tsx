@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 import { useMutation } from '@tanstack/react-query';
 import { Download, Gamepad2, Hammer, MonitorDown, Server } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';

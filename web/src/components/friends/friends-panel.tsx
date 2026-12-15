@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronDown, Ellipsis, Flag, Gamepad2, MessageSquare, MessageSquarePlus, Search, ShieldBan, UserMinus, UserPlus, Users, X } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';

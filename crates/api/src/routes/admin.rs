@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! Administration: find users, change their roles and plan, disable them; edit plans.
 //! Admin role only. Every change is in the audit log.
 

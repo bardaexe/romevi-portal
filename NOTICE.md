@@ -1,0 +1,42 @@
+# Notices and credits
+
+The ROME VI portal: the website (`web/`) is under the ROME VI Source-Available License 1.0; the
+API (`crates/`, `migrations/`, `deploy/`, `docs/`) is private (see `LICENSE`). This page lists
+what the website is built with that is not ROME VI's own work.
+
+## Fonts
+
+Installed from npm (Fontsource) and served with the website.
+
+| Font | Copyright | License |
+|---|---|---|
+| Inter | Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) | SIL Open Font License 1.1 (`LICENSES/OFL-1.1.txt`) |
+| Schibsted Grotesk | Copyright 2023 The Schibsted-Grotesk Project Authors (https://github.com/schibsted/schibsted-grotesk) | SIL Open Font License 1.1 (`LICENSES/OFL-1.1.txt`) |
+| Yellowtail | By Astigmatic (Brian J. Bonislawsky); the font ships no copyright line | Apache License 2.0 (`LICENSES/Apache-2.0.txt`) |
+
+## Libraries under their vendors' own terms
+
+These are not open source. They are installed from npm when the website is built and are not
+part of this repository; their terms bind whoever builds and runs the website.
+
+| Library | Vendor | Terms |
+|---|---|---|
+| `stream-chat`, `@stream-io/logger`, `@stream-io/state-store` (messages) | Stream.io, Inc. | Stream's source code license agreement (the `LICENSE` file in each package) |
+| `botid` (bot protection on sign-up and sign-in) | Vercel, Inc. | Licensed for use with Vercel BotID under the Vercel Terms of Service |
+
+## Other libraries
+
+The website is built with React, React Router, TanStack Query, Base UI, Floating UI, Motion,
+Lucide, Sonner, React Virtuoso, NumberFlow, country-flag-icons, clsx, class-variance-authority
+and Vercel Analytics and Speed Insights, among others: MIT, ISC, Apache-2.0 and 0BSD. Every
+package the built website contains, with its license text, is listed in
+`THIRD-PARTY-LICENSES.txt`, which `npm run build` makes (`web/scripts/third-party-notices.mjs`)
+and the portal serves at https://portal.romevi.net/THIRD-PARTY-LICENSES.txt.
+
+Build tools that are not part of the website (Vite, Tailwind CSS, TypeScript, Vitest, and
+Lightning CSS under the Mozilla Public License 2.0) are under their own licenses.
+
+## Names and pictures
+
+"ROME VI" and its logos are not licensed by `LICENSE`. Game names, pictures and marks belong
+to their owners.

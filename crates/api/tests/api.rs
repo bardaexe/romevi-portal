@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! End-to-end tests of the API against a real PostgreSQL (downloaded and started by
 //! `postgresql_embedded`), one fresh database per scenario. Requests go through the full router
 //! (middleware included) without a network socket.

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! The game catalog's search: `GET /api/v1/catalog/{kind}`, public, no sign-in.
 //!
 //! The docs site (https://docs.romevi.net) browses a kind from static page files; a query or a

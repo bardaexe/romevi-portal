@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! Downloads: the launcher, the client builds and the dedicated server, per channel and system.
 //! The dev channel is for the developer role: it is not listed and its files are not served to
 //! anyone else. Files live in storage (R2).

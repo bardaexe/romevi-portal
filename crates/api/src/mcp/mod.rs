@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! The documentation's MCP server at `/mcp`: read-only, no sign-in, Streamable HTTP
 //! (`rmcp`, the official SDK), stateless so any instance answers any request. Tools search and
 //! read the guides, the reference, the natives and the game catalog; the guides are resources

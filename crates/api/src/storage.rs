@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! Object storage for asset packages and downloads: any S3-compatible service (not AWS-specific:
 //! Cloudflare R2, Backblaze B2, Wasabi, MinIO), a local folder in development, memory in tests.
 //!

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! Player telemetry: what each player's game records for future anti-cheat work (positions,
 //! actions, shots, hits, damage and deaths, the server's decisions), sent by ROME VI's own code
 //! in the game straight to the portal as the signed-in player, never through the game server.

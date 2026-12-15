@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 import { cn } from '@/lib/cn';
 
 export function Skeleton({ className }: { className?: string }) {

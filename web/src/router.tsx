@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 import { createBrowserRouter, type RouteObject } from 'react-router';
 import { AppShell } from './layouts/app-shell';
 import { AuthLayout } from './layouts/auth-layout';
@@ -8,6 +11,7 @@ const page = (path: string, load: () => Promise<{ Component: React.ComponentType
 export const router = createBrowserRouter([
   // Public, signed in or not.
   page('/privacy', () => import('./pages/privacy').then((m) => ({ Component: m.PrivacyPage }))),
+  page('/licenses', () => import('./pages/licenses').then((m) => ({ Component: m.LicensesPage }))),
   // The documentation lives at https://docs.romevi.net; vercel.json sends /docs/* to the same
   // path at its root (308).
   {

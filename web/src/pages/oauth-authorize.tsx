@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { CircleCheck, CircleX, MonitorDown } from 'lucide-react';
 import { useEffect } from 'react';

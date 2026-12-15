@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! Telemetry files: Parquet, zstd-compressed, one row per record, every kind in one table (the
 //! columns a kind does not use are null). Read them with DuckDB, ClickHouse or anything else
 //! that reads Parquet; `docs/telemetry.md` lists the columns.

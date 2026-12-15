@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! The documentation the MCP server and the catalog search answer from: the guides, the
 //! reference (`schema_version` 2: classes and their members, natives included) and the game
 //! catalog. It comes from the docs site at run time (`super::content`), parsed into a [`Docs`]

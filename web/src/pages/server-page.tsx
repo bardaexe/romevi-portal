@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 import { UserName } from '@/components/users/user-name';
 import NumberFlow from '@number-flow/react';
 import { ArrowLeft, ArrowUpRight, Check, Flag, Globe, Link2, Play } from 'lucide-react';

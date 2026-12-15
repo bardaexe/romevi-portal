@@ -75,3 +75,14 @@ server at a time. While the lease lives, the server can fetch the assets assigne
 is in the public list if it is listed and the portal can reach it from the internet (it checks
 the server's port about once a minute, over QUIC on UDP with the server key it reported pinned;
 the owner's page says why when it cannot). See [docs/api.md](docs/api.md#game-servers).
+
+## License
+
+The website (`web/`) and the release scripts are source-available, not open source: they are
+under the ROME VI Source-Available License 1.0 (`LICENSES/ROMEVI-1.0.md`). The API, its database
+migrations, deployment files and docs are private: no license is granted for them. `LICENSE`
+is the exact list; `NOTICE.md` lists the fonts and libraries and their terms, and the website's
+Licenses page (`/licenses`) says what every part of ROME VI is licensed under and where the
+source of each build is. Contributions: `CONTRIBUTING.md`.
+
+"ROME VI" and its logos are not licensed. Game names, pictures and marks belong to their owners.

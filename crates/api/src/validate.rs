@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! Input rules, shared by every route that takes the same kind of value. Each returns the value
 //! normalised (trimmed, lowercased where case does not matter) or a 400 naming the field.
 

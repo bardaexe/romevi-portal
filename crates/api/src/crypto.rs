@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! Secrets and keys.
 //!
 //! - Tokens (sessions, license keys, email links, OAuth codes and tokens) are 32 random bytes from the OS,

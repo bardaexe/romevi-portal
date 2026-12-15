@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 import { Avatar } from '@/components/ui/avatar';
 import { Dialog } from '@base-ui/react/dialog';
 import { useMutation } from '@tanstack/react-query';
@@ -103,6 +106,9 @@ function Sidebar({ user, area }: { user: User; area: Area }) {
         <UserLink user={user} />
         <Link to="/privacy" className="mt-1 block pl-[22px] text-caption text-fg-4 hover:text-fg-3">
           Privacy
+        </Link>
+        <Link to="/licenses" className="mt-1 block pl-[22px] text-caption text-fg-4 hover:text-fg-3">
+          Licenses
         </Link>
       </div>
     </aside>
@@ -258,6 +264,9 @@ function MobileBar({ user, list, area }: { user: User; list: Area[]; area: Area 
                   <UserLink user={user} />
                   <Link to="/privacy" className="flex h-11 items-center pl-[22px] text-secondary text-fg-4 hover:text-fg-3">
                     Privacy
+                  </Link>
+                  <Link to="/licenses" className="flex h-11 items-center pl-[22px] text-secondary text-fg-4 hover:text-fg-3">
+                    Licenses
                   </Link>
                 </div>
               </Dialog.Popup>

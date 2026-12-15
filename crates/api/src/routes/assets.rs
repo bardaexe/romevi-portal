@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! Assets: a user's scripts, that only the servers they pick can run.
 //!
 //! Each upload becomes a version: the zip is checked (sizes, paths, a manifest) and repacked

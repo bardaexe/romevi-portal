@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! Whether players can reach a server. The public list shows a server only when the portal itself
 //! got through to it from the internet, so players never see a server they cannot join.
 //!

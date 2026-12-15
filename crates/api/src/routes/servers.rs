@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! The signed-in user's game servers and their license keys.
 //!
 //! Here the owner sets everything players see of a server: its name in the list, description,

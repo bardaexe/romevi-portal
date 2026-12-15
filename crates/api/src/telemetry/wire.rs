@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! The telemetry batch as the game sends it: version 1. `docs/telemetry.md` is the reference;
 //! this module and that page change together.
 //!

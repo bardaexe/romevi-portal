@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! Player telemetry (`crate::telemetry`, `docs/telemetry.md`).
 //!
 //! - `POST /launcher/telemetry {server}` (launcher access token) → a telemetry token for the

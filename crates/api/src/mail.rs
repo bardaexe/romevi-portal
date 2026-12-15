@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! Outgoing email. Sending happens in the background: a request never waits on the mail server,
 //! and "we sent you a link" takes the same time whether an account exists or not.
 

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! Where the documentation comes from, and keeping it current.
 //!
 //! The docs site (`PORTAL_DOCS_URL`, `https://docs.romevi.net`) publishes what the API reads as

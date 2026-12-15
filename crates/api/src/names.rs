@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! Is a username or email taken? Each API instance answers from bloom filters in memory, so the
 //! sign-up form can check as people type without a database query per keystroke.
 //!

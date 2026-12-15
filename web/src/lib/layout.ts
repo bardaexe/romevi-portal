@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 /**
  * The one page column every signed-in page uses: the whole width between the sidebar and the
  * friends list, 48 px sides (24 px on phones), wider where a phone's notch or rounded corner

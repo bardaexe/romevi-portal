@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import { Wordmark } from '@/components/brand';
 import { useMe } from '@/lib/queries';
@@ -33,6 +36,9 @@ export function AuthLayout() {
         <div className="mt-6 text-center max-lg:mt-3">
           <Link to="/privacy" className="inline-flex min-h-11 items-center px-2 text-caption text-fg-4 hover:text-fg-3 lg:min-h-0">
             Privacy
+          </Link>
+          <Link to="/licenses" className="inline-flex min-h-11 items-center px-2 text-caption text-fg-4 hover:text-fg-3 lg:min-h-0">
+            Licenses
           </Link>
         </div>
       </div>

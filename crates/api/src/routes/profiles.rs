@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! Profile sharing: a game server's script asks for some of a player's profile fields
 //! (`avatar`, `username`, `nickname`, `email`, `about`), and the player decides what it gets,
 //! per server and per field. The values always come from here, never from the player's PC.

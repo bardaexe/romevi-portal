@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! Plans and the signed-in user's subscription: what they may use, and how much they use.
 //! Payment is not wired yet; an admin assigns plans.
 

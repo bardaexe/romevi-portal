@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! The public server list: what the launcher and the portal show players. No sign-in.
 //! Also profile pictures, which anyone may see.
 //!

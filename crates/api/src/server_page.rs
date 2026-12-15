@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! A server's public page: what its owner sets in Manage servers (`routes::servers`), and the
 //! rules every part of it is held to. Everything here is shown to strangers, so text is
 //! plain (no control or direction-changing characters; the website escapes it) and pictures are

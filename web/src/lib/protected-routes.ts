@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 // The forms Vercel BotID guards (bots can't sign up, sign in, or flood mail and support). The
 // page marks these requests (`initBotId` in main.tsx) and the website's proxy checks them
 // (`api/forward.ts`) before they reach the API. Paths are what the browser calls.

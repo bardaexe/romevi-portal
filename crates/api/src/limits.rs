@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! Request rate limits, kept in memory per instance (GCRA, from `governor`).
 //!
 //! With several instances behind a load balancer each enforces its own share, so the effective

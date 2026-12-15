@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 // The one way the portal talks to its API: same origin, cookie session, CSRF header on every
 // request, errors as `ApiError` with the server's code and message.
 

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! Turns an uploaded resource (a zip) into the package a server runs: checked and repacked with
 //! only the resource's own files, contents unchanged.
 //!

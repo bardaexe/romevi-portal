@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! The API a ROME VI game server calls, authenticated by its license key:
 //! `Authorization: License romevi_sk_…`.
 //!

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! Pictures people upload: profile pictures and server pages. Whatever arrives is decoded and
 //! drawn again at one fixed size per kind, so no metadata (camera, location) survives and every
 //! picture of a kind costs the same to store and serve. Photos become JPEG; icons and avatars,

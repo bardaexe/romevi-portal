@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! Support tickets: users open and answer their own; staff (support or admin role) see all.
 
 use axum::extract::{Path, Query, State};

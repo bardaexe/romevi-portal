@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! Signed-in sessions. The browser holds a random token in an HttpOnly cookie; the database holds
 //! its SHA-256. Signing out, a password change or an admin can end a session at once, which a
 //! self-contained token (a JWT) could not do.

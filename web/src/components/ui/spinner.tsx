@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 import { cn } from '@/lib/cn';
 
 /** Spins fast on purpose: a quick spinner makes the wait feel shorter. */

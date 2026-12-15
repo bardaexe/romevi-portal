@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 /**
  * Flag pictures of every country a server can name (its region, ISO 3166-1 two-letter
  * codes), from country-flag-icons. Each is its own small file that the browser fetches only when

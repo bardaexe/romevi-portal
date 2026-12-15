@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! `portal-api [serve | migrate | grant-role <username> <role> | revoke-role <username> <role> |
 //! set-plan <username> <plan>]`
 

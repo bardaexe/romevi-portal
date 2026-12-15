@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! Profile pictures. Whatever is uploaded is decoded and drawn again as a 256×256 PNG: no
 //! metadata (camera, location) and nothing else from the original file survives, and every
 //! picture costs the same to store and serve.

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! Server join tickets: short-lived statements, signed by the portal, that a player is who they
 //! say to one game server.
 //!

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! Errors as the API answers them: `{"error": {"code": "...", "message": "..."}}` with a fitting
 //! status. Internal failures are logged with detail and answered without any.
 

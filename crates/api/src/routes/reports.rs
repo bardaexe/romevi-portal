@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! Reports of players and servers, and the staff queue that reads them. A reporter has one open
 //! report per target: reporting again while it is open changes nothing.
 

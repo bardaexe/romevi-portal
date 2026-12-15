@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 import { cn } from '@/lib/cn';
 
 /** The ROME VI mark (assets/colorful_no_bg.png, with room for its glow). Size it by height. */

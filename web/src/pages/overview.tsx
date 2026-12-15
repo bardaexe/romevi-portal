@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 import NumberFlow from '@number-flow/react';
 import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';

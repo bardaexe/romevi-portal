@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! The docs' MCP server over real HTTP, as a client sees it: initialize, list the tools, call
 //! some, list and read a resource, get a prompt. (Through the whole router, with its CSRF
 //! exemption and rate limit, in `api.rs`.)

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 // The website's proxy to the portal API (a Vercel Function). vercel.json sends `/api/*` and
 // `/.well-known/oauth-authorization-server` here with the original path in `__romevi_path`.
 //

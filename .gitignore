@@ -11,3 +11,4 @@
 .env*
 !.env.example
 __pycache__/
+/web/public/THIRD-PARTY-LICENSES.txt

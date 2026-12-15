@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! The signed-in person's own account: profile, email, password, sessions, deletion.
 
 use axum::extract::{DefaultBodyLimit, Multipart, Path, State};

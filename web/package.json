@@ -1,14 +1,16 @@
 {
   "name": "romevi-portal-web",
   "private": true,
+  "license": "LicenseRef-ROMEVI-1.0",
   "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "node scripts/third-party-notices.mjs public/THIRD-PARTY-LICENSES.txt && tsc -b && vite build",
     "typecheck": "tsc -b",
     "test": "vitest run",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "notices": "node scripts/third-party-notices.mjs public/THIRD-PARTY-LICENSES.txt"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! Friends: requests, the list with the server each friend plays on, and blocks.
 //!
 //! A request is a `friendships` row without `accepted_at`; accepting sets it. One row per pair,

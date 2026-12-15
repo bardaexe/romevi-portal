@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! Conversations: direct messages between two friends, and groups whose owner adds their
 //! friends. See [`crate::chat`]: the rows here say who may read and write, every change and
 //! message goes through these routes, and Stream keeps the messages and carries them to open pages.

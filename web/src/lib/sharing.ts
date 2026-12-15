@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 import type { ProfileField, ProfileShares } from './types';
 
 /** The fields a server may ask for, in the order the API and the prompts show them: label, and the word in a sentence. */

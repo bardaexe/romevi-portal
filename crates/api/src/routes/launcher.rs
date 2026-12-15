@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! The launcher's own endpoints. The launcher signs in through the portal's OAuth 2.0 server
 //! (`routes::oauth`, client `romevi-launcher`, scope `launcher`) and calls these with its access
 //! token as `Authorization: Bearer …`. They accept nothing else, and the browser API accepts no

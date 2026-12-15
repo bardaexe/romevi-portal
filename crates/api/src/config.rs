@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
 //! Configuration, from the environment only (see `deploy/.env.example`). Secrets never have a
 //! default: a missing one disables its feature (email in development) or stops the start (the
 //! database).

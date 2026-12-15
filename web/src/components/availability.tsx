@@ -1,3 +1,6 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
 import { useQuery } from '@tanstack/react-query';
 import { Check, X } from 'lucide-react';
 import { api } from '@/lib/api';
