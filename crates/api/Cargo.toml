@@ -35,8 +35,9 @@ object_store = { version = "0.12", features = ["aws"] }
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
 rustls = { version = "0.23", default-features = false, features = ["std", "ring"] }
 webpki = { package = "rustls-webpki", version = "0.103", default-features = false, features = ["std"] }
-# Email through an HTTPS API (Cloudflare Email Sending), where outgoing SMTP is blocked.
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "json"] }
+# Email through an HTTPS API (Cloudflare Email Sending), where outgoing SMTP is blocked; the
+# documentation from the docs site (gzip: its content file is tens of MB as it is).
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "json", "gzip"] }
 rand = "0.8"
 regex = "1"
 # The docs' MCP server (/mcp): the official Rust SDK, Streamable HTTP, stateless.

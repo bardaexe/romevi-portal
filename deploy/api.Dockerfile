@@ -5,9 +5,6 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates crates
 COPY migrations migrations
-# The docs the MCP server (/mcp) embeds at compile time (crates/api/build.rs).
-COPY web/content web/content
-COPY web/docs-pages web/docs-pages
 RUN cargo build --release --locked -p romevi-portal-api --bin portal-api
 
 FROM debian:bookworm-slim

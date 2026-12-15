@@ -7,8 +7,3 @@
 !/deploy
 /deploy/*
 !/deploy/api.Dockerfile
-# The docs the MCP server embeds (crates/api/build.rs); none of the website's code.
-!/web
-/web/*
-!/web/content
-!/web/docs-pages

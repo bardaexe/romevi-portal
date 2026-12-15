@@ -1,10 +1,12 @@
 //! The documentation's MCP server at `/mcp`: read-only, no sign-in, Streamable HTTP
 //! (`rmcp`, the official SDK), stateless so any instance answers any request. Tools search and
 //! read the guides, the reference, the natives and the game catalog; the guides are resources
-//! too; two prompts start common jobs. Everything comes from the data embedded at build time
-//! (`docs.rs`). The caller rate-limits it (`limits.mcp`).
+//! too; two prompts start common jobs. Everything comes from the docs the docs site publishes
+//! (`content.rs`, `docs.rs`), read at the start and refreshed when the site changes; each call
+//! answers from the docs in use when it starts. The caller rate-limits it (`limits.mcp`).
 
 pub mod catalog;
+pub mod content;
 pub mod docs;
 
 use std::sync::Arc;
@@ -28,7 +30,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use self::docs::{
-    DOCS, KINDS, SITE, entry_signature, entry_summary, native_calls_json, native_summary, signature,
+    Docs, KINDS, SITE, entry_signature, entry_summary, native_calls_json, native_summary, signature,
 };
 
 /// The most a request body may be: tool calls are small.
@@ -173,7 +175,7 @@ impl DocsServer {
             ));
         }
         let kind = args.kind.as_deref().filter(|k| !k.is_empty());
-        let hits = DOCS.search(&args.query, audience, kind, limit(args.limit, 15, 50));
+        let hits = docs::docs().search(&args.query, audience, kind, limit(args.limit, 15, 50));
         if hits.is_empty() {
             return Ok(format!(
                 "Nothing matches \"{}\". Try other words, or a name.",
@@ -188,8 +190,9 @@ impl DocsServer {
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     pub fn get_page(&self, Parameters(args): Parameters<GetPageArgs>) -> Result<String, String> {
-        let Some(guide) = DOCS.guide(&args.path) else {
-            let paths: Vec<&str> = DOCS
+        let docs = docs::docs();
+        let Some(guide) = docs.guide(&args.path) else {
+            let paths: Vec<&str> = docs
                 .guides
                 .iter()
                 .map(|g| {
@@ -231,19 +234,20 @@ impl DocsServer {
         } else {
             format!("ref:{raw}")
         };
+        let docs = docs::docs();
         if let Some(native) = id.strip_prefix("ref:native/") {
-            return self.native_text(native);
+            return Self::native_text(&docs, native);
         }
-        if let Some(entry) = DOCS.entry(&id) {
-            return Ok(Self::entry_text(entry));
+        if let Some(entry) = docs.entry(&id) {
+            return Ok(Self::entry_text(&docs, entry));
         }
         // A bare name, or an id of the wrong kind: the one entry of that name, or the native.
         let name = raw
             .strip_prefix("ref:")
             .map_or(raw, |r| r.split_once('/').map_or(r, |(_, n)| n));
-        match DOCS.named(name).as_slice() {
-            [one] => Ok(Self::entry_text(one)),
-            [] if DOCS.native(name).is_some() => self.native_text(name),
+        match docs.named(name).as_slice() {
+            [one] => Ok(Self::entry_text(&docs, one)),
+            [] if docs.native(name).is_some() => Self::native_text(&docs, name),
             [] => Err(format!(
                 "No reference entry {raw}. Search for it with search_docs: a name that is not in the reference does not exist."
             )),
@@ -288,13 +292,14 @@ impl DocsServer {
         if kind == "native" || kind == "natives" {
             return Err("There are thousands of natives: use list_namespaces, then search_natives with a namespace.".to_owned());
         }
-        let list: Vec<Value> = DOCS
+        let docs = docs::docs();
+        let list: Vec<Value> = docs
             .entries
             .iter()
             .filter(|e| e.kind == kind)
             .map(|e| {
                 let mut v = json!({ "id": e.id, "summary": e.summary });
-                if let Some(signature) = entry_signature(e) {
+                if let Some(signature) = entry_signature(&docs, e) {
                     v["signature"] = Value::String(signature);
                 }
                 if kind == "class"
@@ -330,7 +335,8 @@ impl DocsServer {
         if args.query.trim().is_empty() && args.namespace.is_none() {
             return Err("Give a query, a namespace, or both.".to_owned());
         }
-        let found = DOCS.search_natives(
+        let docs = docs::docs();
+        let found = docs.search_natives(
             &args.query,
             args.namespace.as_deref(),
             args.documented_only.unwrap_or(false),
@@ -342,7 +348,7 @@ impl DocsServer {
         let results: Vec<Value> = found
             .iter()
             .map(|&(i, _)| {
-                let n = &DOCS.natives[i];
+                let n = &docs.natives[i];
                 let mut v = json!({
                     "name": n.name,
                     "domain": n.domain,
@@ -375,7 +381,7 @@ impl DocsServer {
         &self,
         Parameters(args): Parameters<GetNativeArgs>,
     ) -> Result<String, String> {
-        self.native_text(&args.name_or_hash)
+        Self::native_text(&docs::docs(), &args.name_or_hash)
     }
 
     #[tool(
@@ -383,12 +389,13 @@ impl DocsServer {
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     pub fn list_namespaces(&self) -> String {
-        let list: Vec<Value> = DOCS
+        let docs = docs::docs();
+        let list: Vec<Value> = docs
             .namespaces()
             .into_iter()
             .map(|(name, domain, count, documented)| json!({ "domain": domain, "namespace": name, "natives": count, "documented": documented }))
             .collect();
-        pretty(&json!({ "game_build": DOCS.game_build, "domains": list }))
+        pretty(&json!({ "game_build": docs.game_build, "domains": list }))
     }
 
     #[tool(
@@ -399,7 +406,8 @@ impl DocsServer {
         &self,
         Parameters(args): Parameters<GetCatalogArgs>,
     ) -> Result<String, String> {
-        let Some(catalog) = DOCS.catalog.as_ref() else {
+        let docs = docs::docs();
+        let Some(catalog) = docs.catalog.as_ref() else {
             return Err("The game catalog is not published yet.".to_owned());
         };
         let kind = args.kind.trim().to_lowercase();
@@ -429,8 +437,8 @@ impl DocsServer {
 }
 
 impl DocsServer {
-    fn native_text(&self, query: &str) -> Result<String, String> {
-        let Some(n) = DOCS.native(query) else {
+    fn native_text(docs: &Docs, query: &str) -> Result<String, String> {
+        let Some(n) = docs.native(query) else {
             return Err(format!(
                 "No native {query}. Search for it with search_natives: a native that is not there does not exist in GTA VI."
             ));
@@ -446,27 +454,28 @@ impl DocsServer {
         });
         Ok(format!(
             "{note}{}\n```json\n{}\n```",
-            native_summary(n),
+            native_summary(docs, n),
             pretty(&n.value)
         ))
     }
 
     /// A reference entry's answer: a class readable only (its members are all in it), anything
     /// else readable and then as JSON.
-    fn entry_text(entry: &docs::Entry) -> String {
+    fn entry_text(docs: &Docs, entry: &docs::Entry) -> String {
         if entry.kind == "class" {
-            entry_summary(entry)
+            entry_summary(docs, entry)
         } else {
             format!(
                 "{}\n```json\n{}\n```",
-                entry_summary(entry),
+                entry_summary(docs, entry),
                 pretty(&entry.value)
             )
         }
     }
 
     fn guide_body(path: &str) -> String {
-        DOCS.guide(path)
+        docs::docs()
+            .guide(path)
             .map(|g| g.body.trim_start().to_owned())
             .unwrap_or_default()
     }
@@ -575,7 +584,8 @@ impl ServerHandler for DocsServer {
         _context: RequestContext<RoleServer>,
     ) -> Result<ListResourcesResult, ErrorData> {
         Ok(ListResourcesResult::with_all_items(
-            DOCS.guides
+            docs::docs()
+                .guides
                 .iter()
                 .map(|g| {
                     Resource::new(
@@ -600,10 +610,11 @@ impl ServerHandler for DocsServer {
         request: ReadResourceRequestParams,
         _context: RequestContext<RoleServer>,
     ) -> Result<ReadResourceResponse, ErrorData> {
+        let docs = docs::docs();
         let guide = request
             .uri
             .strip_prefix("romevi://docs/")
-            .and_then(|path| DOCS.guide(path))
+            .and_then(|path| docs.guide(path))
             .ok_or_else(|| {
                 ErrorData::resource_not_found(format!("no guide at {}", request.uri), None)
             })?;
@@ -637,50 +648,41 @@ pub fn service() -> StreamableHttpService<DocsServer, NeverSessionManager> {
     )
 }
 
-/// Parses the embedded documentation now rather than on the first request.
-pub fn warm() {
-    let docs = &*DOCS;
-    tracing::debug!(
-        guides = docs.guides.len(),
-        entries = docs.entries.len(),
-        natives = docs.natives.len(),
-        "docs loaded"
-    );
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn server() -> DocsServer {
+        docs::for_tests();
         DocsServer::new()
     }
 
     #[test]
-    fn the_embedded_docs_load() {
-        assert!(DOCS.guides.len() > 30, "guides: {}", DOCS.guides.len());
-        assert!(DOCS.guides.iter().any(|g| g.path.is_empty()), "a home page");
-        assert!(DOCS.entries.len() > 300, "entries: {}", DOCS.entries.len());
-        assert!(DOCS.natives.len() > 5000, "natives: {}", DOCS.natives.len());
-        assert!(DOCS.namespaces().len() > 40);
+    fn the_docs_load() {
+        let docs = docs::for_tests();
+        assert!(docs.guides.len() > 30, "guides: {}", docs.guides.len());
+        assert!(docs.guides.iter().any(|g| g.path.is_empty()), "a home page");
+        assert!(docs.entries.len() > 300, "entries: {}", docs.entries.len());
+        assert!(docs.natives.len() > 5000, "natives: {}", docs.natives.len());
+        assert!(docs.namespaces().len() > 40);
         // Every kind of schema 2 has entries, and the old ones are gone.
         for kind in KINDS {
             assert!(
-                DOCS.entries.iter().any(|e| e.kind == kind),
+                docs.entries.iter().any(|e| e.kind == kind),
                 "no entry of kind {kind}"
             );
         }
         assert!(
-            !DOCS
+            !docs
                 .entries
                 .iter()
                 .any(|e| e.kind == "legacy" || e.kind == "ingame" || e.kind == "old_class"),
             "an old kind"
         );
-        let get = DOCS.entry("ref:function/Player.Get").expect("Player.Get");
+        let get = docs.entry("ref:function/Player.Get").expect("Player.Get");
         assert_eq!(get.class.as_deref(), Some("Player"));
         assert_eq!(get.name, "Player.Get");
-        let n = DOCS.native("GET_ENTITY_HEALTH").expect("native");
+        let n = docs.native("GET_ENTITY_HEALTH").expect("native");
         assert_eq!(
             (n.namespace.as_str(), n.domain.as_str()),
             ("ENTITY", "Entity")
@@ -689,10 +691,11 @@ mod tests {
 
     #[test]
     fn nothing_returned_names_a_repository_file() {
-        for e in &DOCS.entries {
+        let docs = docs::for_tests();
+        for e in &docs.entries {
             let json = e.value.to_string();
             assert!(!json.contains("\"defined_in\""), "{}", e.id);
-            let text = entry_summary(e);
+            let text = entry_summary(&docs, e);
             for path in [
                 "crates/",
                 ".api.toml",
@@ -703,10 +706,10 @@ mod tests {
                 assert!(!text.contains(path), "{} names {path}", e.id);
             }
         }
-        for n in DOCS.natives.iter().take(50) {
+        for n in docs.natives.iter().take(50) {
             assert!(n.value.get("docs_page").is_none(), "{}", n.name);
         }
-        for g in &DOCS.guides {
+        for g in &docs.guides {
             assert!(
                 !g.body.contains(".md)") && !g.body.contains(".md#"),
                 "a relative link left in {}",
@@ -717,48 +720,50 @@ mod tests {
 
     #[test]
     fn search_finds_guides_reference_and_natives() {
-        let hits = DOCS.search("Player.Get", None, None, 10);
+        let docs = docs::for_tests();
+        let hits = docs.search("Player.Get", None, None, 10);
         assert_eq!(hits[0].id, "ref:function/Player.Get");
-        let hits = DOCS.search("player:SetHealth", None, None, 10);
+        let hits = docs.search("player:SetHealth", None, None, 10);
         assert_eq!(hits[0].id, "ref:method/Player:SetHealth");
-        let hits = DOCS.search("Player.SetHealth", None, Some("method"), 10);
+        let hits = docs.search("Player.SetHealth", None, Some("method"), 10);
         assert_eq!(hits[0].id, "ref:method/Player:SetHealth");
-        let hits = DOCS.search("Player", None, Some("class"), 10);
+        let hits = docs.search("Player", None, Some("class"), 10);
         assert_eq!(hits[0].id, "ref:class/Player");
-        let hits = DOCS.search("install", Some("owners"), Some("guide"), 10);
+        let hits = docs.search("install", Some("owners"), Some("guide"), 10);
         assert!(
             hits.iter().any(|h| h.id == "page:owners/install"),
             "{hits:?}"
         );
-        let hits = DOCS.search("entity health", None, Some("native"), 10);
+        let hits = docs.search("entity health", None, Some("native"), 10);
         assert!(
             hits.iter().any(|h| h.title == "GET_ENTITY_HEALTH"),
             "{hits:?}"
         );
         assert!(hits.iter().all(|h| h.snippet.starts_with("Native.")));
-        assert!(DOCS.search("", None, None, 10).is_empty());
+        assert!(docs.search("", None, None, 10).is_empty());
     }
 
     #[test]
     fn natives_have_one_spelling() {
+        let docs = docs::for_tests();
         // Another platform's spelling finds nothing.
-        assert!(DOCS.native("GetEntityHealth").is_none());
+        assert!(docs.native("GetEntityHealth").is_none());
         assert!(
-            DOCS.search_natives("GetEntityHealth", None, false, 10)
+            docs.search_natives("GetEntityHealth", None, false, 10)
                 .is_empty()
         );
         // The game's name, whole or by words, and the domain as a filter.
-        let found = DOCS.search_natives("GET_ENTITY_HEALTH", Some("Entity"), false, 5);
-        assert_eq!(DOCS.natives[found[0].0].name, "GET_ENTITY_HEALTH");
+        let found = docs.search_natives("GET_ENTITY_HEALTH", Some("Entity"), false, 5);
+        assert_eq!(docs.natives[found[0].0].name, "GET_ENTITY_HEALTH");
         // An older name is found, and the answer says which name to call.
-        let n = DOCS
+        let n = docs
             .natives
             .iter()
             .find(|n| {
                 n.refused.is_none()
                     && n.aliases
                         .iter()
-                        .any(|a| DOCS.native(a).is_some_and(|m| m.name == n.name))
+                        .any(|a| docs.native(a).is_some_and(|m| m.name == n.name))
             })
             .expect("a native with an older name");
         let alias = n.aliases[0].clone();
@@ -775,6 +780,7 @@ mod tests {
 
     #[test]
     fn a_native_gives_its_domain_call_forms_and_examples() {
+        let docs = docs::for_tests();
         let s = server();
         let text = s
             .get_native(Parameters(GetNativeArgs {
@@ -803,7 +809,7 @@ mod tests {
         );
 
         // A native that writes into a parameter: Native.Out, its value after the result.
-        let out = DOCS
+        let out = docs
             .native("GET_CLOSEST_FIRE_POS")
             .expect("GET_CLOSEST_FIRE_POS");
         let [ingame, server_send, server_await] = docs::native_calls(out);
@@ -818,7 +824,7 @@ mod tests {
         assert!(server_await.starts_with("local result, outPosition = player.Native.Await.Fire."));
 
         // A void native assigns nothing.
-        let void = DOCS
+        let void = docs
             .natives
             .iter()
             .find(|n| {
@@ -867,17 +873,18 @@ mod tests {
         assert!(first["examples"][0]["lua"].is_string());
 
         // A refused native has no call forms.
-        let refused = DOCS
+        let refused = docs
             .natives
             .iter()
             .find(|n| n.refused.is_some())
             .expect("refused");
         assert!(docs::native_calls_json(refused).is_null());
-        assert!(native_summary(refused).contains("It cannot be called"));
+        assert!(native_summary(&docs, refused).contains("It cannot be called"));
     }
 
     #[test]
     fn a_class_comes_with_all_its_members() {
+        let docs = docs::for_tests();
         let s = server();
         let text = s
             .get_reference(Parameters(GetReferenceArgs {
@@ -885,7 +892,7 @@ mod tests {
             }))
             .expect("Player");
         assert!(text.starts_with("# Player (class)"), "{text}");
-        let class = DOCS.class("Player").expect("Player");
+        let class = docs.class("Player").expect("Player");
         for key in ["properties", "functions", "methods", "hooks"] {
             for m in class.value[key].as_array().expect("members") {
                 let id = m["id"].as_str().expect("id");
@@ -900,7 +907,7 @@ mod tests {
         assert!(text.contains("Player.Get(id: integer): Player?"), "{text}");
         assert!(text.contains("player.Name: string"), "{text}");
         assert!(text.contains("Player.OnDied(function("), "{text}");
-        assert!(text.contains("Page: https://portal.romevi.net/docs/reference/class/Player"));
+        assert!(text.contains("Page: https://docs.romevi.net/docs/reference/class/Player"));
         assert!(
             !text.contains("```json"),
             "a class is answered readably only"
@@ -1060,6 +1067,7 @@ mod tests {
 
     #[test]
     fn tools_answer() {
+        let docs = docs::for_tests();
         let s = server();
         let page = s
             .get_page(Parameters(GetPageArgs {
@@ -1079,12 +1087,12 @@ mod tests {
             }))
             .is_err()
         );
-        let hash = DOCS
+        let hash = docs
             .native("GET_ENTITY_HEALTH")
             .expect("native")
             .hash
             .clone();
-        assert!(DOCS.native(&hash.to_lowercase()).is_some(), "by hash");
+        assert!(docs.native(&hash.to_lowercase()).is_some(), "by hash");
         assert!(
             s.get_native(Parameters(GetNativeArgs {
                 name_or_hash: "NOT_A_NATIVE".to_owned()
@@ -1128,8 +1136,9 @@ mod tests {
 
     #[test]
     fn the_catalog_answers_when_present() {
+        let docs = docs::for_tests();
         let s = server();
-        let Some(catalog) = DOCS.catalog.as_ref() else {
+        let Some(catalog) = docs.catalog.as_ref() else {
             return;
         };
         if catalog.kind("weapons").is_some() {
@@ -1166,7 +1175,7 @@ mod tests {
                 wardrobe["outfits"].as_u64().map(|n| n as usize)
             );
         }
-        if let Some(name) = catalog.objects.names.first() {
+        if let Some(name) = catalog.objects.names().next() {
             let key = format!("0x{:016X}", docs::model_key(name));
             let filter = catalog::Filter {
                 q: &key,

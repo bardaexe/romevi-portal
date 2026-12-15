@@ -6,7 +6,9 @@
 //! ```
 //!
 //! Downloads PostgreSQL once, keeps its data in `target/dev-postgres`, stores uploads in
-//! `target/dev-storage`, and logs emails (with their links) instead of sending them.
+//! `target/dev-storage`, and logs emails (with their links) instead of sending them. The docs (MCP
+//! server, catalog search) come from https://docs.romevi.net, or from a romevi-docs checkout
+//! with `PORTAL_DOCS_DIR=../romevi-docs`.
 
 #![allow(clippy::unwrap_used)]
 
@@ -45,6 +47,9 @@ async fn main() -> anyhow::Result<()> {
     config.storage = romevi_portal_api::config::StorageConfig::Local(root.join("dev-storage"));
     config.release_token = Some(zeroize::Zeroizing::new("dev-release-token".into()));
     config.database_max_connections = 10;
+    if let Some(dir) = std::env::var_os("PORTAL_DOCS_DIR") {
+        config.docs = romevi_portal_api::config::DocsConfig::Dir(dir.into());
+    }
     let result = romevi_portal_api::serve(config).await;
     pg.stop().await?;
     result

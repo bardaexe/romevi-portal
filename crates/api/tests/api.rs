@@ -260,6 +260,13 @@ async fn api() {
     let mut pg = PostgreSQL::new(settings);
     pg.setup().await.unwrap();
     pg.start().await.unwrap();
+    // The docs the MCP server and the catalog search answer from, read from the checkout
+    // (served, they come from the docs site).
+    let dir = docs_checkout();
+    tokio::task::spawn_blocking(move || romevi_portal_api::mcp::docs::load_dir(&dir))
+        .await
+        .unwrap()
+        .expect("romevi-docs checked out beside romevi-portal, or PORTAL_DOCS_DIR");
 
     accounts(&env(&pg, "accounts").await).await;
     email_and_password_reset(&env(&pg, "reset").await).await;
@@ -564,19 +571,24 @@ async fn docs_mcp_is_public(env: &Env) {
     assert_eq!(answer.status, StatusCode::OK);
 }
 
-/// What the content embeds, for the catalog's expectations.
-fn content_catalog() -> Option<Value> {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../web/content/catalog/catalog.json"
-    );
-    serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
+/// The romevi-docs checkout the API's docs are read from in the tests: `PORTAL_DOCS_DIR`, else
+/// the one beside romevi-portal.
+fn docs_checkout() -> std::path::PathBuf {
+    std::env::var_os("PORTAL_DOCS_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/../../../romevi-docs").into())
+}
+
+/// The checkout's catalog, for the catalog's expectations.
+fn content_catalog() -> Value {
+    let path = docs_checkout().join("content/catalog/catalog.json");
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("{}: {e} (romevi-docs checked out?)", path.display()));
+    serde_json::from_str(&text).unwrap()
 }
 
 async fn catalog_search(env: &Env) {
-    let Some(data) = content_catalog() else {
-        return; // No catalog synced: nothing to search.
-    };
+    let data = content_catalog();
     let mut c = Client::new(env, "10.8.0.1");
     let peds = data["peds"].as_array().unwrap();
 
@@ -608,8 +620,14 @@ async fn catalog_search(env: &Env) {
     assert_eq!(first.body["items"][0], row(&peds[0]));
     assert_eq!(first.body["items"].as_array().unwrap().len(), 60);
     assert!(first.body["items"][0].get("stats").is_none());
-    // Cached for an hour, and unchanged until the next deploy.
+    // Cached for an hour, and unchanged until the docs site publishes other docs.
     assert_eq!(first.headers["cache-control"], "public, max-age=3600");
+    // Readable from the docs site's pages, another origin.
+    assert_eq!(first.headers["access-control-allow-origin"], "*");
+    assert_eq!(
+        first.headers["cross-origin-resource-policy"],
+        "cross-origin"
+    );
     let etag = first.headers["etag"].to_str().unwrap().to_owned();
     let again = c
         .send(
@@ -621,6 +639,11 @@ async fn catalog_search(env: &Env) {
         .await;
     assert_eq!(again.status, StatusCode::NOT_MODIFIED);
     assert_eq!(again.headers["etag"], etag.as_str());
+    assert_eq!(again.headers["access-control-allow-origin"], "*");
+    assert_eq!(
+        again.headers["cross-origin-resource-policy"],
+        "cross-origin"
+    );
 
     // A middle page, the last page, past the end.
     let pages = peds.len().div_ceil(60);
@@ -744,6 +767,7 @@ async fn catalog_search(env: &Env) {
         let answer = b.get(&format!("/api/v1/catalog/peds?{bad}")).await;
         assert_eq!(answer.status, StatusCode::BAD_REQUEST, "{bad}");
         assert_eq!(answer.code(), "bad_parameter", "{bad}");
+        assert_eq!(answer.headers["access-control-allow-origin"], "*", "{bad}");
     }
     assert_eq!(
         b.get("/api/v1/catalog/peds?size=100").await.status,
@@ -752,6 +776,23 @@ async fn catalog_search(env: &Env) {
     let unknown = b.get("/api/v1/catalog/boats").await;
     assert_eq!(unknown.status, StatusCode::NOT_FOUND);
     assert_eq!(unknown.code(), "not_found");
+    assert_eq!(unknown.headers["access-control-allow-origin"], "*");
+    assert_eq!(
+        unknown.headers["cross-origin-resource-policy"],
+        "cross-origin"
+    );
+    // Other routes stay closed to other origins.
+    let elsewhere = b.get("/api/v1/nothing-here").await;
+    assert!(
+        elsewhere
+            .headers
+            .get("access-control-allow-origin")
+            .is_none()
+    );
+    assert_eq!(
+        elsewhere.headers["cross-origin-resource-policy"],
+        "same-origin"
+    );
 
     // Its own limit, by address: several page turns pass, a flood does not.
     let mut l = Client::new(env, "10.8.0.4");
@@ -763,7 +804,9 @@ async fn catalog_search(env: &Env) {
     }
     let mut limited = false;
     for _ in 0..80 {
-        if l.get("/api/v1/catalog/weapons?q=a").await.status == StatusCode::TOO_MANY_REQUESTS {
+        let answer = l.get("/api/v1/catalog/weapons?q=a").await;
+        if answer.status == StatusCode::TOO_MANY_REQUESTS {
+            assert_eq!(answer.headers["access-control-allow-origin"], "*");
             limited = true;
             break;
         }

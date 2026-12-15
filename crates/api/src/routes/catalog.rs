@@ -1,17 +1,19 @@
 //! The game catalog's search: `GET /api/v1/catalog/{kind}`, public, no sign-in.
 //!
-//! The docs site browses a kind from static page files; a query or a filter comes here and is
-//! answered over the whole kind, a page at a time, in the same row form as those files. The data
-//! is embedded at build time (`mcp::catalog`), so an answer only changes with a deploy: it is
-//! cached for an hour and carries an `ETag` made from the content's commit and copy time.
+//! The docs site (https://docs.romevi.net) browses a kind from static page files; a query or a
+//! filter comes here, from the visitor's browser across origins, and is answered over the whole
+//! kind, a page at a time, in the same row form as those files. The data is the docs the API
+//! reads from the docs site (`mcp::content`), refreshed within minutes of the site publishing
+//! new ones: an answer is cached for an hour and carries an `ETag` made from the docs' version,
+//! commit and copy time. Every answer, errors included, may be read by any origin
+//! (`Access-Control-Allow-Origin: *`; nothing is signed in, and a plain GET needs no preflight).
 //! Requests are limited per address by `limits.catalog`, sized for a page and the five pages
 //! the site loads ahead, several times a second.
-
-use std::sync::LazyLock;
 
 use axum::extract::{Path, RawQuery, State};
 use axum::http::StatusCode;
 use axum::http::header::{self, HeaderMap, HeaderValue};
+use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
@@ -22,26 +24,43 @@ use crate::error::{ApiError, ApiResult};
 use crate::http::ClientIp;
 use crate::limits;
 use crate::mcp::catalog::{Catalog, Filter, LONGEST, MOST_PAGE};
-use crate::mcp::docs::DOCS;
+use crate::mcp::docs::{self, Docs};
 use crate::state::AppState;
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/{kind}", get(search))
+    Router::new()
+        .route("/{kind}", get(search))
+        .layer(middleware::map_response(cross_origin))
+}
+
+/// Any site may read the answers: the docs site calls this from the browser. Set here, the
+/// resource policy wins over the API's `same-origin` (`http::api_headers` keeps a route's).
+async fn cross_origin(mut response: Response) -> Response {
+    let h = response.headers_mut();
+    h.insert(
+        header::ACCESS_CONTROL_ALLOW_ORIGIN,
+        HeaderValue::from_static("*"),
+    );
+    h.insert(
+        "cross-origin-resource-policy",
+        HeaderValue::from_static("cross-origin"),
+    );
+    response
 }
 
 /// The pages a search may go to: far past any kind's end.
 const MOST_PAGES: usize = 1_000_000;
 
-/// The content's version: changes with every sync of the docs, and so with every deploy that
-/// brings a new catalog.
-static ETAG: LazyLock<HeaderValue> = LazyLock::new(|| {
+/// The docs' version: changes whenever the docs site publishes other content.
+pub fn etag(docs: &Docs) -> HeaderValue {
     let mut hash = Sha256::new();
-    hash.update(DOCS.commit.as_deref().unwrap_or_default());
-    hash.update([0]);
-    hash.update(DOCS.synced_at.as_deref().unwrap_or_default());
+    for part in [&docs.version, &docs.commit, &docs.synced_at] {
+        hash.update(part.as_deref().unwrap_or_default());
+        hash.update([0]);
+    }
     let tag = format!("\"catalog-{}\"", &hex::encode(hash.finalize())[..16]);
     HeaderValue::from_str(&tag).unwrap_or_else(|_| HeaderValue::from_static("\"catalog\""))
-});
+}
 
 const CACHE: &str = "public, max-age=3600";
 
@@ -130,14 +149,15 @@ pub fn answer(catalog: &Catalog, kind: &str, p: &Params) -> Option<serde_json::V
     }))
 }
 
-fn fresh(headers: &HeaderMap) -> bool {
+fn fresh(headers: &HeaderMap, etag: &HeaderValue) -> bool {
+    let etag = etag.to_str().unwrap_or_default();
     headers
         .get_all(header::IF_NONE_MATCH)
         .iter()
         .filter_map(|v| v.to_str().ok())
         .flat_map(|v| v.split(','))
         .map(str::trim)
-        .any(|tag| tag == "*" || tag.trim_start_matches("W/") == ETAG.to_str().unwrap_or_default())
+        .any(|tag| tag == "*" || tag.trim_start_matches("W/") == etag)
 }
 
 async fn search(
@@ -148,18 +168,24 @@ async fn search(
     headers: HeaderMap,
 ) -> ApiResult<Response> {
     limits::check(&state.limits.catalog, &ip)?;
-    let catalog = DOCS.catalog.as_ref().ok_or(ApiError::NotFound)?;
+    let docs = docs::docs();
+    let catalog = docs.catalog.as_ref().ok_or(ApiError::NotFound)?;
     let params = parse(query.as_deref())?;
-    let cache = [
-        (header::CACHE_CONTROL, HeaderValue::from_static(CACHE)),
-        (header::ETAG, ETAG.clone()),
-    ];
+    let etag = etag(&docs);
     if !catalog.kind_names().contains(&kind.as_str()) {
         return Err(ApiError::NotFound);
     }
-    if fresh(&headers) {
+    if fresh(&headers, &etag) {
+        let cache = [
+            (header::CACHE_CONTROL, HeaderValue::from_static(CACHE)),
+            (header::ETAG, etag),
+        ];
         return Ok((StatusCode::NOT_MODIFIED, cache).into_response());
     }
+    let cache = [
+        (header::CACHE_CONTROL, HeaderValue::from_static(CACHE)),
+        (header::ETAG, etag),
+    ];
     let body = answer(catalog, &kind, &params).ok_or(ApiError::NotFound)?;
     Ok((cache, Json(body)).into_response())
 }
@@ -167,6 +193,27 @@ async fn search(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_etag_follows_the_docs() {
+        use crate::mcp::docs::Content;
+        let empty = Docs::from_content(&Content::default());
+        let a = Docs::from_content(&Content {
+            version: Some("0123456789abcdef".to_owned()),
+            ..Content::default()
+        });
+        let b = Docs::from_content(&Content {
+            version: Some("fedcba9876543210".to_owned()),
+            ..Content::default()
+        });
+        assert_ne!(etag(&empty), etag(&a));
+        assert_ne!(etag(&a), etag(&b));
+        assert_eq!(etag(&a), etag(&a));
+        let mut headers = HeaderMap::new();
+        headers.insert(header::IF_NONE_MATCH, etag(&a));
+        assert!(fresh(&headers, &etag(&a)));
+        assert!(!fresh(&headers, &etag(&b)));
+    }
 
     #[test]
     fn parameters_are_checked() {

@@ -41,6 +41,20 @@ pub enum TelemetryConfig {
     Memory,
 }
 
+/// Where the documentation the MCP server and the catalog search answer from comes from
+/// (`crate::mcp::content`).
+#[derive(Clone, Debug)]
+pub enum DocsConfig {
+    /// The docs site (`PORTAL_DOCS_URL`, `https://docs.romevi.net`): its `content/version.json`
+    /// at the start and every five minutes, and the content file it names when it changes.
+    Url(Url),
+    /// A romevi-docs checkout (`PORTAL_DOCS_DIR`), read once at the start: for development.
+    Dir(PathBuf),
+}
+
+/// The docs site the API reads its documentation from when nothing else is set.
+pub const DOCS_URL: &str = "https://docs.romevi.net";
+
 #[derive(Clone)]
 pub struct Config {
     pub bind: SocketAddr,
@@ -74,6 +88,8 @@ pub struct Config {
     pub release_token: Option<Zeroizing<String>>,
     /// Stream Chat ([`crate::chat`]). None: messages and live updates are off.
     pub stream: Option<StreamConfig>,
+    /// Where the documentation comes from.
+    pub docs: DocsConfig,
     pub production: bool,
 }
 
@@ -190,6 +206,17 @@ impl Config {
                 "PORTAL_SMTP_URL or PORTAL_CLOUDFLARE_ACCOUNT_ID with PORTAL_CLOUDFLARE_EMAIL_TOKEN is required in production"
             );
         }
+        let docs = match var("PORTAL_DOCS_DIR") {
+            Some(dir) => DocsConfig::Dir(dir.into()),
+            None => DocsConfig::Url(
+                var("PORTAL_DOCS_URL")
+                    .as_deref()
+                    .unwrap_or(DOCS_URL)
+                    .trim_end_matches('/')
+                    .parse()
+                    .context("PORTAL_DOCS_URL is not a URL")?,
+            ),
+        };
         let session_days: u64 = var("PORTAL_SESSION_DAYS")
             .map(|v| v.parse())
             .transpose()
@@ -241,6 +268,7 @@ impl Config {
                     bail!("set both PORTAL_STREAM_API_KEY and PORTAL_STREAM_API_SECRET, or neither")
                 }
             },
+            docs,
             production,
         })
     }
@@ -281,6 +309,7 @@ impl Config {
             api_url: None,
             release_token: Some(Zeroizing::new("release-token-for-tests".into())),
             stream: None,
+            docs: DocsConfig::Url(DOCS_URL.parse().expect("url")),
             production: false,
         }
     }

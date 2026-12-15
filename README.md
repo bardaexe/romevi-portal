@@ -46,6 +46,11 @@ cargo clippy --all-targets
 cd web && npm test && npm run build
 ```
 
+The API's tests read the documentation (MCP server, catalog search) from a romevi-docs checkout
+beside this one (`../romevi-docs`), or from `PORTAL_DOCS_DIR`. The documentation itself, its
+sync and catalog scripts and the docs site live in romevi-docs, served at https://docs.romevi.net;
+the API reads it from there ([docs/deploy.md](docs/deploy.md#documentation-docsromevinet)).
+
 ## CLI
 
 ```text

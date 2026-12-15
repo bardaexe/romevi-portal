@@ -7,7 +7,16 @@
 use axum::Router;
 use serde_json::{Value, json};
 
+/// Serves the MCP server with the docs of the romevi-docs checkout: `PORTAL_DOCS_DIR`, else
+/// the one beside romevi-portal.
 async fn serve() -> String {
+    let dir = std::env::var_os("PORTAL_DOCS_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/../../../romevi-docs").into());
+    tokio::task::spawn_blocking(move || romevi_portal_api::mcp::docs::load_dir(&dir))
+        .await
+        .unwrap()
+        .expect("romevi-docs checked out beside romevi-portal, or PORTAL_DOCS_DIR");
     let app = Router::new().route_service("/mcp", romevi_portal_api::mcp::service());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();

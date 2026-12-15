@@ -39,72 +39,33 @@ The website (`web/`) can run on Vercel while the API runs on the server above or
   API. After such a change, once Railway is live, purge the cache from the repository root:
   `vercel cache purge --type cdn --yes`.
 
-## Documentation (`/docs`) and its data
+## Documentation (docs.romevi.net)
 
-The docs site (`https://portal.romevi.net/docs`) and the MCP server (`https://api.romevi.net/mcp`)
-are built from content copied into this repository, so neither build needs romevi-server:
+The documentation lives in its own repository, `romevi-docs`: the guides, the reference, the
+game catalog with its pictures, the docs site's own pages (Use with AI), the scripts that sync
+them from romevi-server and build the catalog, and the site itself, served at
+https://docs.romevi.net (Vercel). Its pages keep the paths they had here
+(`/docs/owners/install`, `/docs/natives/<name>`, `/docs/catalog/vehicles/<name>`), and
+`https://portal.romevi.net/docs/*` redirects (308) to the same path on docs.romevi.net.
 
-| Path | What it is |
-| --- | --- |
-| `web/content/site/**`, `web/content/nav.json` | romevi-server's `docs/site/` (the guides, `_nav.yml`) and the sidebar as JSON |
-| `web/content/romevi-api.json` | romevi-server's `docs/api/romevi-api.json`: the reference, natives included |
-| `web/content/catalog/` | The game catalog: `catalog.json` (a list per kind: vehicles, weapons, weapon specs, peds, clothing, the unnamed clothing items with a null name; blip icons, styles, modifiers and colours; marker types and colours; each in the order the site lists it; a ped's wardrobe as a summary: its counts and its outfits' names), `peds-details.jsonl` (each ped's wardrobe in full, one line a ped: its outfits and the pieces they hold; only the site's entry pages use it, the API does not embed it) and `objects.txt` (every object's name; keys are hashes of names) |
-| `web/public/catalog/` | The catalog's pictures (WebP), served as `/catalog/...` |
-| `web/content/SOURCE.json` | The romevi-server commit it came from, the catalog's counts, when it was copied |
-| `web/docs-pages/` | The portal's own docs pages (Use with AI); not touched by the sync |
+The API still answers from that documentation, for the MCP server (`/mcp`) and the catalog search
+(`GET /api/v1/catalog/{kind}`, which the docs site calls from the browser), but nothing of it is
+in this repository or in the API's build. The docs site publishes it as one file for the API:
+`/content/version.json` names `/content/api.<version>.json`, which holds the guides, the site's
+own pages, the sidebar, the reference, the sync's record and the catalog. The API reads it at
+the start (waiting up to 30 seconds for it, then serving without it and trying again every 30
+seconds; the start never fails for it) and then asks for the version every five minutes,
+fetching and swapping in the new file when it changes. So a docs change reaches the MCP server
+and the catalog search within about five minutes of the docs site deploying, with no API
+deploy. Each load is logged (`docs loaded`, with the version and the counts); a failure is a
+warning and leaves the docs in use as they are.
 
-Copy a new version in with the sync script (needs Python with PyYAML and Pillow), then commit
-`web/content` and `web/public/catalog`:
+- `PORTAL_DOCS_URL` (default `https://docs.romevi.net`): another docs site to read from.
+- `PORTAL_DOCS_DIR`: read a romevi-docs checkout (its `content/` and `pages/`) from disk once
+  instead, for development.
 
-```sh
-python scripts/sync-docs.py ../romevi-server                                   # guides and reference
-python scripts/sync-docs.py ../romevi-server --catalog ../romevi-catalog/catalog.json   # and the catalog
-```
-
-The website's build (`web/docs-build/`, a Vite plugin) turns that into hashed JSON under
-`/docs-data/` (one file per guide and per natives namespace, a compact natives index, the search
-index), `/sitemap.xml` and `/robots.txt`, and the catalog into a folder per kind,
-`/docs-data/catalog-<kind>.<hash>/` (one hash for the folder, so the bundle carries one address
-per kind): `p/<n>.json` its pages (60 rows a page, 100 names for objects), `e/<xx>.json` its
-entries in full by the first two hex digits of their name's JOAAT (`e/all.json` under 500
-entries), and for objects `k/<xx>.json` and `j/<xx>.json` (model key and JOAAT → name). About
-3,300 files in all, every one cached for a year. A ped's entry in its shard carries its whole
-wardrobe from `peds-details.jsonl` (the build puts each `<kind>-details.jsonl` line in place of the
-entry's summary), so a ped's page needs no other file. The site browses the page files and sends a
-query or a filter to the API's `GET /api/v1/catalog/{kind}` ([api.md](api.md#game-catalog--catalog-no-sign-in)),
-which searches the copy of `web/content` it embeds; both list a kind in the file's order.
-
-The catalog itself (`../romevi-catalog/catalog.json`) is local and not in any repository; scripts
-here add to it from the game's files and a memory dump of the running game, both local too:
-
-```sh
-# Clothing: the names the game holds, its item database, its outfits (see the script's help)
-python -I scripts/catalog-clothing.py <names.tsv> ../romevi-catalog/catalog.json --items <items.tsv> --outfits <outfits.tsv>
-# Each ped's wardrobe: read its kit file from packs.rpf (with the asset reader and its library
-# index, for the labels of the models), then join the game's table of each model's outfits
-node scripts/catalog-wardrobes-kits.mjs --game <game folder> --reader <asset reader app folder> --index <its library index folder> --out ped-kits.jsonl
-python -I scripts/catalog-wardrobes.py ped-kits.jsonl <ped-outfits.tsv> ../romevi-catalog/catalog.json
-```
-
-Both print what they found and write `catalog.json` in place (keep a copy); then sync with
-`--catalog`.
-
-The blip and marker lists are built apart from the rest of the catalog and merged in:
-`scripts/catalog-blips-markers.py build` reads the game's blip pictures and tables (exported
-beside the catalog) and writes `staging/blips-markers.json` there;
-`scripts/catalog-blips-markers.py merge <staging.json> <catalog.json>` puts its six lists, and
-their `sources` and `counts`, into `catalog.json` and leaves every other list as it is. Their tests: `python -I -m unittest discover -s scripts -p "test_*.py"`.
-
-A new catalog kind needs only its data: the sync script copies the lists in
-its `CATALOG_LISTS` (add the kind there, and its pictures go to `web/public/catalog/<folder>/`),
-the build and the API take every list in `catalog.json` as a kind, and the site pages it like
-the others. `web/src/docs/catalog-kinds.ts` says how a kind is shown (title, cards or names,
-which hash note and the natives that take its hash, the "Use it" example, pictures as glyphs or
-colour swatches, the heading of the catalog's home page it is listed under, whether its entries
-are in the docs-wide search); a kind it does not list gets the defaults. Entries with a `character` get a
-second filter; `class` is the first. The API embeds `web/content` at
-compile time (`crates/api/build.rs`), so Railway's build needs `web/content` too:
-`.railwayignore` and `deploy/api.Dockerfile` include it. A push with new content redeploys both.
+The API's tests read the docs that way too: they need romevi-docs checked out beside
+romevi-portal (`../romevi-docs`), or `PORTAL_DOCS_DIR` pointing at a checkout.
 
 ## API on Railway
 

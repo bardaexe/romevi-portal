@@ -1,7 +1,7 @@
-//! The game catalog, as `web/content/catalog` holds it: a list per kind in `catalog.json`
-//! (vehicles, weapons, weapon specs, peds, clothing, the blip and marker kinds, and any kind added
-//! later), each in the order
-//! the website lists it, and the objects' names in `objects.txt`. An entry known by its key only
+//! The game catalog, as the docs site's `content/catalog` holds it (`docs::Content`): a list
+//! per kind in `catalog.json` (vehicles, weapons, weapon specs, peds, clothing, the blip and
+//! marker kinds, and any kind added later), each in the order the website lists it, and the
+//! objects' names in `objects.txt`. An entry known by its key only
 //! has a null name; its address is its key. One search serves the API's
 //! catalog endpoint (`GET /api/v1/catalog/{kind}`) and the MCP tool `get_catalog`.
 //!
@@ -10,7 +10,6 @@
 //! name or display name first, then a name that starts with the query, then one that holds it,
 //! then entries that hold every word, each by name; without a query, the kind's own order.
 
-use std::borrow::Cow;
 use std::collections::HashMap;
 
 use serde_json::{Map, Value, json};
@@ -20,7 +19,7 @@ use super::docs::{SITE, encode_name, joaat, model_key};
 /// The kind whose entries are names only (`objects.txt`).
 pub const OBJECTS: &str = "objects";
 /// The kinds the website lists as rows of names, 100 a page (`rows: 'names'` in
-/// `web/src/docs/catalog-kinds.ts`): the objects, and clothing, which has no pictures.
+/// romevi-docs' `src/docs/catalog-kinds.ts`): the objects, and clothing, which has no pictures.
 const NAME_ROWS: [&str; 2] = [OBJECTS, "clothing"];
 /// Rows per page: 60 cards (2, 3 and 4 columns), 100 names.
 pub const CARDS_PAGE: usize = 60;
@@ -31,7 +30,7 @@ pub const MOST_PAGE: usize = 100;
 pub const LONGEST: usize = 64;
 
 /// The fields a list shows of an entry, in the website's order (`catalogRow` in
-/// `web/docs-build/generate.ts`).
+/// romevi-docs' `docs-build/generate.ts`).
 const ROW_FIELDS: [&str; 8] = [
     "name",
     "hash",
@@ -119,11 +118,14 @@ pub struct CatalogKind {
     pub items: Vec<CatalogItem>,
 }
 
-/// The objects' names, with their keys sorted for exact lookups.
+/// The objects' names, with their keys sorted for exact lookups. The names are held as one
+/// text with each name's place in it, and the same text in lower case (ASCII lower case keeps
+/// every byte where it is), rather than a string each: there are hundreds of thousands.
 #[derive(Default)]
 pub struct ObjectNames {
-    pub names: Vec<&'static str>,
-    lower: Vec<Cow<'static, str>>,
+    text: String,
+    lower: String,
+    spans: Vec<(u32, u32)>,
     /// The few whose keys are not their names' hashes: model key, JOAAT.
     odd: HashMap<String, (String, Option<String>)>,
     by_key: Vec<(u64, u32)>,
@@ -131,30 +133,25 @@ pub struct ObjectNames {
 }
 
 impl ObjectNames {
-    fn new(text: &'static str, odd: HashMap<String, (String, Option<String>)>) -> Self {
-        let names: Vec<&'static str> = text
-            .lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty())
-            .collect();
-        let lower = names
-            .iter()
-            .map(|n| {
-                if n.bytes().any(|b| b.is_ascii_uppercase()) {
-                    Cow::Owned(n.to_ascii_lowercase())
-                } else {
-                    Cow::Borrowed(*n)
-                }
-            })
-            .collect();
+    fn new(source: &str, odd: HashMap<String, (String, Option<String>)>) -> Self {
+        let mut text = String::with_capacity(source.len());
+        let mut spans = Vec::new();
+        for name in source.lines().map(str::trim).filter(|l| !l.is_empty()) {
+            let start = u32::try_from(text.len()).unwrap_or(u32::MAX);
+            text.push_str(name);
+            let end = u32::try_from(text.len()).unwrap_or(u32::MAX);
+            spans.push((start, end));
+        }
+        let lower = text.to_ascii_lowercase();
         let mut out = Self {
-            names,
+            text,
             lower,
+            spans,
             odd,
             ..Self::default()
         };
-        for (i, name) in out.names.iter().enumerate() {
-            let (key, hash) = out.keys(name);
+        for i in 0..out.len() {
+            let (key, hash) = out.keys(out.name(i));
             let i = u32::try_from(i).unwrap_or(u32::MAX);
             out.by_key.push((key, i));
             out.by_joaat.push((hash, i));
@@ -165,7 +162,28 @@ impl ObjectNames {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.names.is_empty()
+        self.spans.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.spans.len()
+    }
+
+    /// The `i`th name, as `objects.txt` spells it.
+    pub fn name(&self, i: usize) -> &str {
+        let (start, end) = self.spans[i];
+        &self.text[start as usize..end as usize]
+    }
+
+    /// The `i`th name in lower case.
+    fn lower(&self, i: usize) -> &str {
+        let (start, end) = self.spans[i];
+        &self.lower[start as usize..end as usize]
+    }
+
+    /// Every name, in the file's order.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        (0..self.len()).map(|i| self.name(i))
     }
 
     fn keys(&self, name: &str) -> (u64, u32) {
@@ -184,7 +202,7 @@ impl ObjectNames {
 
     /// `{name, hash, joaat}`: the MCP tool's form.
     fn entry(&self, i: usize) -> Value {
-        let name = self.names[i];
+        let name = self.name(i);
         let (key, hash) = self.keys(name);
         json!({ "name": name, "hash": format!("0x{key:016X}"), "joaat": format!("0x{hash:08X}") })
     }
@@ -192,10 +210,10 @@ impl ObjectNames {
     /// The list's form: the name, or `{name, hash, joaat}` for one whose keys are not its
     /// name's hashes (the website's page files do the same).
     fn row(&self, i: usize) -> Value {
-        if self.odd.contains_key(self.names[i]) {
+        if self.odd.contains_key(self.name(i)) {
             self.entry(i)
         } else {
-            Value::String(self.names[i].to_owned())
+            Value::String(self.name(i).to_owned())
         }
     }
 }
@@ -234,7 +252,7 @@ impl Catalog {
     /// hashes). Every list in `catalog.json` is a kind.
     pub fn parse(
         catalog: &str,
-        objects: Option<&'static str>,
+        objects: Option<&str>,
         object_keys: Option<&str>,
     ) -> Option<Catalog> {
         let data: Value = serde_json::from_str(catalog).ok()?;
@@ -353,7 +371,7 @@ impl Catalog {
             return Vec::new();
         }
         if q.is_empty() {
-            return (0..o.names.len()).collect();
+            return (0..o.len()).collect();
         }
         if let Some(hex) = exact_key(q) {
             let mut out: Vec<usize> = if hex.len() == 16 {
@@ -382,7 +400,8 @@ impl Catalog {
         }
         let words: Vec<&str> = q.split_whitespace().collect();
         let (mut exact, mut prefix, mut inside, mut all) = (vec![], vec![], vec![], vec![]);
-        for (i, name) in o.lower.iter().enumerate() {
+        for i in 0..o.len() {
+            let name = o.lower(i);
             if name == q {
                 exact.push(i);
             } else if name.starts_with(q) {

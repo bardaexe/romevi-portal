@@ -8,6 +8,9 @@ import type { User } from '@/lib/types';
  * entry to `areas` with its sections; nothing else needs to change.
  */
 
+/** The documentation site. */
+export const DOCS = 'https://docs.romevi.net';
+
 export interface Section {
   to: string;
   label: string;
@@ -49,13 +52,13 @@ export function areas(user: User): Area[] {
       ],
     },
     {
-      // The docs have their own frame (web/src/docs/layout.tsx); these lead into it.
+      // The docs are a site of their own: these links leave the portal for it.
       label: 'Docs',
       sections: [
-        { to: '/docs', label: 'Guides', end: true },
-        { to: '/docs/reference', label: 'Reference' },
-        { to: '/docs/natives', label: 'Natives' },
-        { to: '/docs/catalog', label: 'Game catalog' },
+        { to: `${DOCS}/docs`, label: 'Guides', end: true },
+        { to: `${DOCS}/docs/reference`, label: 'Reference' },
+        { to: `${DOCS}/docs/natives`, label: 'Natives' },
+        { to: `${DOCS}/docs/catalog`, label: 'Game catalog' },
       ],
     },
   ];

@@ -505,8 +505,17 @@ are made.
 size, items}`: one page of a catalog kind (`vehicles`, `weapons`, `weapon_specs`, `peds`,
 `clothing`, `objects`, the blip kinds `blip_icons`, `blip_styles`, `blip_modifiers`,
 `blip_colors`, the marker kinds `marker_types`, `marker_colors`, and any kind the synced catalog
-adds), searched over the whole kind. The docs site
-browses a kind from its static page files and asks this only for a query or a filter.
+adds), searched over the whole kind. The docs site (https://docs.romevi.net) browses a kind from
+its static page files and asks this only for a query or a filter, from the visitor's browser:
+every answer, errors and 304 included, carries `Access-Control-Allow-Origin: *` and
+`Cross-Origin-Resource-Policy: cross-origin`, so any site may read it (a plain `GET` with no
+credentials and no custom headers, so no preflight).
+
+The data is the catalog the docs site publishes: the API reads it from
+`https://docs.romevi.net/content/version.json` at the start and every five minutes, so a new
+catalog reaches this endpoint within about five minutes of the docs site deploying, with no API
+deploy ([deploy.md](deploy.md#documentation-docsromevinet)). Until the first load succeeds
+(the docs site down at the start), every kind answers 404.
 
 | Parameter | Meaning |
 | --- | --- |
@@ -520,7 +529,7 @@ browses a kind from its static page files and asks this only for a query or a fi
 character?, image?, swatch?}` (`name` is null for an entry known by its key only; `swatch` is a
 colour's RGBA as 8 hex digits); objects are names only (their keys are hashes of the names). Clothing holds the named garments and costumes, and
 the items of the game's clothing categories that the game holds no name for (how many of each:
-`web/content/SOURCE.json`, `catalog.kinds`, and the catalog's `counts`). Those have `name` null,
+the docs site's `content/SOURCE.json`, `catalog.kinds`, and the catalog's `counts`). Those have `name` null,
 a `display_name` that is a label (`Unnamed <category> 0x…`, not the game's) and the category's
 `class`; scripts use them by `hash`, and `q` finds them by it (`0x05A365A9`) or by the label
 (`unnamed shoes`). Their `character` is the story protagonist whose wardrobe kit holds the item
@@ -528,10 +537,10 @@ a `display_name` that is a label (`Unnamed <category> 0x…`, not the game's) an
 no wardrobe data: a ped's `wardrobe` and a garment's `peds` are in the full entries (MCP
 `get_catalog`, and the site's entry pages, whose shards hold each ped's outfits with their
 pieces). Answers are cached for an hour (`Cache-Control:
-public, max-age=3600`) and carry an `ETag` of the content's version; `If-None-Match` with it
-answers 304. 404 for an unknown kind, 400 `bad_parameter` for a parameter out of range.
+public, max-age=3600`) and carry an `ETag` of the docs' version, which changes when the docs
+site publishes other docs; `If-None-Match` with it answers 304. 404 for an unknown kind, 400 `bad_parameter` for a parameter out of range.
 
-The blip and marker kinds (how many of each, and how many named: `web/content/SOURCE.json`,
+The blip and marker kinds (how many of each, and how many named: the docs site's `content/SOURCE.json`,
 `catalog.kinds`, and the catalog's `counts`): every `hash` is the 32-bit JOAAT of the name.
 `blip_icons`, each with a picture of the game's own texture where it has one, are what
 `SET_BLIP_SPRITE` takes; `blip_styles` what `BLIP_ADD_FOR_COORDS`, `BLIP_ADD_FOR_ENTITY`,
@@ -550,8 +559,12 @@ server over the documentation, so an AI assistant can look things up instead of 
 It is outside `/api/v1`, read-only, needs no sign-in and no CSRF header, and is
 rate-limited by address (`limits.mcp`, on top of the general limit). It speaks Streamable HTTP
 without sessions (`rmcp`, the official Rust SDK): every request is a `POST /mcp` of one JSON-RPC
-message, answered with JSON, so any instance answers any request. The data is embedded in the
-binary at build time from `web/content` (`crates/api/build.rs`, see [deploy.md](deploy.md)).
+message, answered with JSON, so any instance answers any request. It answers from the docs the
+docs site publishes, which the API reads from `https://docs.romevi.net/content/version.json` at
+the start and every five minutes: a docs change reaches it within about five minutes of the
+docs site deploying, with no API deploy ([deploy.md](deploy.md#documentation-docsromevinet)).
+The page addresses it gives are on the docs site (`https://docs.romevi.net/docs/...`); a guide's
+old address on the portal (`https://portal.romevi.net/docs/...`) still finds it.
 
 | Tool | Arguments | Returns |
 | --- | --- | --- |
@@ -572,7 +585,7 @@ claude mcp add --transport http romevi https://api.romevi.net/mcp
 ```
 
 Other clients (Claude Desktop, Cursor, VS Code) are covered on the docs site's
-[Use with AI](https://portal.romevi.net/docs/ai) page. A raw call:
+[Use with AI](https://docs.romevi.net/docs/ai) page. A raw call:
 
 ```sh
 curl -s https://api.romevi.net/mcp -H 'content-type: application/json' \

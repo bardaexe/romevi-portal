@@ -1,28 +1,34 @@
-//! The documentation the MCP server answers from, embedded at compile time (`build.rs`): the
-//! guides, the reference (`schema_version` 2: classes and their members, natives included) and
-//! the game catalog, parsed once on first use.
+//! The documentation the MCP server and the catalog search answer from: the guides, the
+//! reference (`schema_version` 2: classes and their members, natives included) and the game
+//! catalog. It comes from the docs site at run time (`super::content`), parsed into a [`Docs`]
+//! that is swapped whole when the site publishes a new version; until the first load it is
+//! empty. Each request takes the current one with [`docs()`] and keeps it to its end.
 //!
-//! Search ranks like the website's (`web/src/docs/search.ts`): the whole query as a title, then
-//! as its start, then inside it, then every word somewhere, title words counting most.
+//! Search ranks like the website's (romevi-docs' `src/docs/search.ts`): the whole query as a
+//! title, then as its start, then inside it, then every word somewhere, title words counting
+//! most.
 //!
 //! What is returned stands on its own: the reference's own repository paths (`defined_in`,
-//! `docs_page`) are dropped, and a guide's links to other guides become the portal's addresses.
+//! `docs_page`) are dropped, and a guide's links to other guides become the docs site's
+//! addresses.
 
 use std::collections::HashMap;
-use std::sync::LazyLock;
+use std::path::Path;
+use std::sync::{Arc, LazyLock, PoisonError, RwLock};
 
 use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::catalog::Catalog;
+pub use super::content::Content;
 
-mod content {
-    include!(concat!(env!("OUT_DIR"), "/docs_content.rs"));
-}
+/// The docs site: every address the MCP server gives is on it.
+pub const SITE: &str = "https://docs.romevi.net";
 
-pub const SITE: &str = "https://portal.romevi.net";
+/// Where the docs were before they had their own site; their old addresses still find a guide.
+const OLD_SITE: &str = "https://portal.romevi.net";
 
-/// A guide: romevi-server's docs/site, or one of the portal's own pages.
+/// A guide: romevi-server's docs/site, or one of the docs site's own pages.
 pub struct Guide {
     /// `owners/install`; `` for the home page.
     pub path: String,
@@ -146,10 +152,61 @@ pub struct Docs {
     pub commit: Option<String>,
     /// When the content was copied in (`SOURCE.json`).
     pub synced_at: Option<String>,
+    /// The docs site's version of the content (`version.json`); None when read from a folder.
+    pub version: Option<String>,
     pub catalog: Option<Catalog>,
 }
 
-pub static DOCS: LazyLock<Docs> = LazyLock::new(Docs::load);
+/// The docs in use: empty until the first load, then the latest the site published.
+static DOCS: LazyLock<RwLock<Arc<Docs>>> =
+    LazyLock::new(|| RwLock::new(Arc::new(Docs::from_content(&Content::default()))));
+
+/// The docs in use now. Hold the `Arc` for the whole of a request, so that a swap meanwhile
+/// cannot mix two versions in one answer.
+pub fn docs() -> Arc<Docs> {
+    DOCS.read().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
+/// Puts `docs` in use; requests already running keep the ones they took.
+pub fn set(docs: Docs) {
+    *DOCS.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(docs);
+}
+
+/// Reads a romevi-docs checkout (`content/` and `pages/`) and puts it in use: for
+/// `PORTAL_DOCS_DIR` and for tests, which load the checkout beside romevi-portal this way.
+pub fn load_dir(dir: &Path) -> anyhow::Result<()> {
+    let docs = Docs::from_content(&Content::read_dir(dir)?);
+    if docs.guides.is_empty() {
+        anyhow::bail!("{} holds no guides (content/site/*.md)", dir.display());
+    }
+    set(docs);
+    Ok(())
+}
+
+/// The romevi-docs checkout the tests read: `PORTAL_DOCS_DIR`, else the one beside
+/// romevi-portal.
+#[cfg(test)]
+pub(crate) fn checkout() -> std::path::PathBuf {
+    std::env::var_os("PORTAL_DOCS_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/../../../romevi-docs").into())
+}
+
+/// The checkout's docs, put in use once for the unit tests.
+#[cfg(test)]
+pub(crate) fn for_tests() -> Arc<Docs> {
+    static LOADED: std::sync::Once = std::sync::Once::new();
+    LOADED.call_once(|| {
+        let dir = checkout();
+        load_dir(&dir).unwrap_or_else(|e| {
+            panic!(
+                "the tests need romevi-docs checked out beside romevi-portal, or PORTAL_DOCS_DIR: {}: {e:#}",
+                dir.display()
+            )
+        });
+    });
+    docs()
+}
 
 /// GitHub's heading ids: lower case, punctuation dropped, spaces to hyphens.
 pub fn slugify(text: &str) -> String {
@@ -172,7 +229,7 @@ pub fn guide_path(file: &str) -> String {
 }
 
 /// A guide's links to other guides (`](manifest.md)`, `](../owners/install.md#ports)`), which
-/// are relative to the guide's folder `dir`, as the portal's addresses. Other links stay.
+/// are relative to the guide's folder `dir`, as the docs site's addresses. Other links stay.
 pub fn absolute_links(body: &str, dir: &str) -> String {
     let mut out = String::with_capacity(body.len());
     let mut rest = body;
@@ -219,7 +276,7 @@ pub fn absolute_links(body: &str, dir: &str) -> String {
     out
 }
 
-fn front_matter(source: &'static str) -> (HashMap<String, String>, &'static str) {
+fn front_matter(source: &str) -> (HashMap<String, String>, &str) {
     let mut meta = HashMap::new();
     let Some(rest) = source.strip_prefix("---\n") else {
         return (meta, source);
@@ -404,12 +461,20 @@ pub fn joaat(name: &str) -> u32 {
 }
 
 impl Docs {
-    fn load() -> Docs {
+    /// Parses the content: the guides with the site's own pages, the sidebar's order, the
+    /// reference, the source and the catalog. What is missing or unreadable is left empty.
+    pub fn from_content(content: &Content) -> Docs {
         let mut guides = Vec::new();
-        for (file, source, own) in content::GUIDES
+        for (file, source, own) in content
+            .guides
             .iter()
-            .map(|(f, s)| (*f, *s, false))
-            .chain(content::OWN_PAGES.iter().map(|(f, s)| (*f, *s, true)))
+            .map(|(f, s)| (f.as_str(), s.as_str(), false))
+            .chain(
+                content
+                    .pages
+                    .iter()
+                    .map(|(f, s)| (f.as_str(), s.as_str(), true)),
+            )
         {
             let (meta, body) = front_matter(source);
             let get = |k: &str| meta.get(k).cloned().unwrap_or_default();
@@ -429,7 +494,11 @@ impl Docs {
             });
         }
         // Sidebar order where _nav.yml gives one.
-        if let Some(nav) = content::NAV.and_then(|n| serde_json::from_str::<Value>(n).ok()) {
+        if let Some(nav) = content
+            .nav
+            .as_deref()
+            .and_then(|n| serde_json::from_str::<Value>(n).ok())
+        {
             let mut order = Vec::new();
             for item in nav.as_array().into_iter().flatten() {
                 if let Some(p) = item.get("path").and_then(Value::as_str) {
@@ -466,7 +535,9 @@ impl Docs {
             .flat_map(|(i, g)| split_parts(i, &g.body))
             .collect();
 
-        let reference: Value = content::REFERENCE
+        let reference: Value = content
+            .reference
+            .as_deref()
             .and_then(|r| serde_json::from_str(r).ok())
             .map(|r| public(&r))
             .unwrap_or_else(|| json!({}));
@@ -597,7 +668,9 @@ impl Docs {
             native_by_hash.insert(n.hash.trim_start_matches("0x").to_uppercase(), i);
         }
 
-        let source: Value = content::SOURCE
+        let source: Value = content
+            .source
+            .as_deref()
             .and_then(|s| serde_json::from_str(s).ok())
             .unwrap_or_default();
         Docs {
@@ -617,12 +690,15 @@ impl Docs {
                 .get("synced_at")
                 .and_then(Value::as_str)
                 .map(str::to_owned),
-            catalog: Self::load_catalog(),
+            version: content.version.clone(),
+            catalog: content.catalog.as_deref().and_then(|c| {
+                Catalog::parse(
+                    c,
+                    content.objects.as_deref(),
+                    content.object_keys.as_deref(),
+                )
+            }),
         }
-    }
-
-    fn load_catalog() -> Option<Catalog> {
-        Catalog::parse(content::CATALOG?, content::OBJECTS, content::OBJECT_KEYS)
     }
 
     /* Guides */
@@ -631,7 +707,7 @@ impl Docs {
     /// address or its resource address; `` or `index` for the home page.
     pub fn guide(&self, path: &str) -> Option<&Guide> {
         let mut p = path.trim();
-        for prefix in [SITE, "romevi://docs", "/docs", "docs"] {
+        for prefix in [SITE, OLD_SITE, "romevi://docs", "/docs", "docs"] {
             p = p.strip_prefix(prefix).unwrap_or(p);
         }
         let p = p.split('#').next().unwrap_or_default().trim_matches('/');
@@ -964,7 +1040,7 @@ pub fn encode_name(name: &str) -> String {
 }
 
 /// A reference id → its address on the website, as the website makes it (`refUrl` in
-/// `web/src/docs/names.ts`): a class's members are on the class's page under an anchor
+/// romevi-docs' `src/docs/names.ts`): a class's members are on the class's page under an anchor
 /// (`ref:method/Player:SetHealth` → `…/class/Player#method-SetHealth`,
 /// `ref:function/Nui.Send@ingame` → `…/class/Nui#function-Send-ingame`), the page's object on
 /// `Nui`'s page, a native on its own page.
@@ -1077,7 +1153,7 @@ pub fn native_calls_json(n: &Native) -> Value {
 }
 
 /// A native, readable: its domain, signature, the three ways to call it, and its examples.
-pub fn native_summary(n: &Native) -> String {
+pub fn native_summary(docs: &Docs, n: &Native) -> String {
     let mut s = format!(
         "# {}\n\nA native of the domain `{}` (the game's namespace {}), hash {}. How sure its name is: {}{}.\n",
         n.name,
@@ -1143,7 +1219,7 @@ comes back after the native's own result, in the order of the parameters.\n",
         "\nThese are GTA VI's natives (game build {}): a GTA V native of the same name may take other \
 arguments. Where a class has a method for the same thing (`player:SetHealth`, `vehicle:SetLocked`), \
 use the method: the server keeps that state and every game agrees.\nPage: {SITE}/docs/natives/{}\n",
-        DOCS.game_build, n.name
+        docs.game_build, n.name
     ));
     s
 }
@@ -1265,9 +1341,9 @@ pub fn member_signature(kind: &str, class: &str, class_kind: &str, v: &Value) ->
 }
 
 /// A member's signature from its entry.
-pub fn entry_signature(e: &Entry) -> Option<String> {
+pub fn entry_signature(docs: &Docs, e: &Entry) -> Option<String> {
     let class = e.class.as_deref()?;
-    let class_kind = DOCS
+    let class_kind = docs
         .class(class)
         .map(|c| text_of(&c.value, "kind"))
         .unwrap_or_default();
@@ -1375,14 +1451,14 @@ fn member_body(kind: &str, v: &Value, level: &str) -> String {
 }
 
 /// The classes a class builds on, nearest first: `Pickup` → `Object`, `Entity`.
-fn ancestors(class: &Value) -> Vec<&'static Entry> {
+fn ancestors<'a>(docs: &'a Docs, class: &Value) -> Vec<&'a Entry> {
     let mut out = Vec::new();
     let mut next = class
         .get("extends")
         .and_then(Value::as_str)
         .map(str::to_owned);
     while let Some(name) = next {
-        let Some(parent) = DOCS.class(&name) else {
+        let Some(parent) = docs.class(&name) else {
             break;
         };
         if out.iter().any(|e: &&Entry| e.name == parent.name) {
@@ -1415,7 +1491,7 @@ const OPERATORS: [(&str, &str); 13] = [
 ];
 
 /// A class or a group with every member: signatures, descriptions and examples.
-fn class_summary(e: &Entry) -> String {
+fn class_summary(docs: &Docs, e: &Entry) -> String {
     let v = &e.value;
     let name = &e.name;
     let kind = text_of(v, "kind");
@@ -1450,7 +1526,7 @@ fn class_summary(e: &Entry) -> String {
         s.push_str(&sides);
     }
     s.push('\n');
-    let parents = ancestors(v);
+    let parents = ancestors(docs, v);
     if let Some(parent) = parents.first() {
         s.push_str(&format!(
             "\nIt builds on `{}`: a {name} has every property and method of {}, listed at the end.\n",
@@ -1553,13 +1629,13 @@ fn class_summary(e: &Entry) -> String {
 }
 
 /// A function, method, property or hook with its examples.
-fn member_summary(e: &Entry) -> String {
+fn member_summary(docs: &Docs, e: &Entry) -> String {
     let class = e.class.as_deref().unwrap_or_default();
     let mut s = format!(
         "# {} ({} of {class})\n\n```lua\n{}\n```\n\n{}\n",
         e.name,
         e.kind,
-        entry_signature(e).unwrap_or_default(),
+        entry_signature(docs, e).unwrap_or_default(),
         e.summary
     );
     if e.id.ends_with("@ingame") {
@@ -1576,11 +1652,11 @@ fn member_summary(e: &Entry) -> String {
 }
 
 /// A reference entry, readable: what the website's page says, in Markdown.
-pub fn entry_summary(e: &Entry) -> String {
+pub fn entry_summary(docs: &Docs, e: &Entry) -> String {
     match e.kind.as_str() {
-        "class" => return class_summary(e),
+        "class" => return class_summary(docs, e),
         "function" | "method" | "property" | "hook" if e.class.is_some() => {
-            return member_summary(e);
+            return member_summary(docs, e);
         }
         _ => {}
     }
@@ -1676,11 +1752,11 @@ mod tests {
         );
         assert_eq!(
             ref_url("ref:event/romevi:playerDied"),
-            "https://portal.romevi.net/docs/reference/event/romevi:playerDied"
+            "https://docs.romevi.net/docs/reference/event/romevi:playerDied"
         );
         assert_eq!(
             ref_url("ref:class/Player"),
-            "https://portal.romevi.net/docs/reference/class/Player"
+            "https://docs.romevi.net/docs/reference/class/Player"
         );
         // A member is on its class's page, under the anchor the website gives it.
         for (id, anchor) in [
@@ -1691,20 +1767,20 @@ mod tests {
         ] {
             assert_eq!(
                 ref_url(id),
-                format!("https://portal.romevi.net/docs/reference/class/Player#{anchor}")
+                format!("https://docs.romevi.net/docs/reference/class/Player#{anchor}")
             );
         }
         assert_eq!(
             ref_url("ref:function/Nui.Send@ingame"),
-            "https://portal.romevi.net/docs/reference/class/Nui#function-Send-ingame"
+            "https://docs.romevi.net/docs/reference/class/Nui#function-Send-ingame"
         );
         assert_eq!(
             ref_url("ref:page/call"),
-            "https://portal.romevi.net/docs/reference/class/Nui#page-call"
+            "https://docs.romevi.net/docs/reference/class/Nui#page-call"
         );
         assert_eq!(
             ref_url("ref:native/GET_ENTITY_HEALTH"),
-            "https://portal.romevi.net/docs/natives/GET_ENTITY_HEALTH"
+            "https://docs.romevi.net/docs/natives/GET_ENTITY_HEALTH"
         );
         assert_eq!(
             native_name("player.Native.Await.Entity.GET_ENTITY_HEALTH(player)"),
@@ -1722,22 +1798,65 @@ mod tests {
     }
 
     #[test]
-    fn guide_links_become_portal_addresses() {
+    fn guide_links_become_docs_site_addresses() {
         assert_eq!(
             absolute_links(
                 "[The manifest](manifest.md), [install](../owners/install.md#ports), \
 [home](../index.md), [here](#below), [Player](ref:class/Player), [web](https://example.com/a.md)",
                 "developers"
             ),
-            "[The manifest](https://portal.romevi.net/docs/developers/manifest), \
-[install](https://portal.romevi.net/docs/owners/install#ports), \
-[home](https://portal.romevi.net/docs), [here](#below), [Player](ref:class/Player), \
+            "[The manifest](https://docs.romevi.net/docs/developers/manifest), \
+[install](https://docs.romevi.net/docs/owners/install#ports), \
+[home](https://docs.romevi.net/docs), [here](#below), [Player](ref:class/Player), \
 [web](https://example.com/a.md)"
         );
         assert_eq!(
             absolute_links("[owners](owners/index.md)", ""),
-            "[owners](https://portal.romevi.net/docs/owners)"
+            "[owners](https://docs.romevi.net/docs/owners)"
         );
+    }
+
+    #[test]
+    fn empty_content_makes_empty_docs() {
+        let docs = Docs::from_content(&Content::default());
+        assert!(docs.guides.is_empty() && docs.entries.is_empty() && docs.natives.is_empty());
+        assert!(docs.catalog.is_none() && docs.version.is_none() && docs.commit.is_none());
+        assert!(docs.guide("index").is_none());
+        assert!(docs.search("player", None, None, 10).is_empty());
+    }
+
+    #[test]
+    fn guides_are_found_by_old_and_new_addresses() {
+        let content = Content {
+            guides: vec![(
+                "owners/install.md".to_owned(),
+                "---\ntitle: Install\naudience: owners\n---\n# Install\n\nSee [home](../index.md).\n"
+                    .to_owned(),
+            )],
+            pages: vec![("ai.md".to_owned(), "---\ntitle: AI\n---\nHi\n".to_owned())],
+            ..Content::default()
+        };
+        let docs = Docs::from_content(&content);
+        for path in [
+            "owners/install",
+            "/docs/owners/install",
+            "https://docs.romevi.net/docs/owners/install#ports",
+            "https://portal.romevi.net/docs/owners/install",
+            "romevi://docs/owners/install",
+        ] {
+            let guide = docs.guide(path).unwrap_or_else(|| panic!("{path}"));
+            assert_eq!(guide.url(), "https://docs.romevi.net/docs/owners/install");
+        }
+        assert!(
+            docs.guide("owners/install")
+                .unwrap()
+                .body
+                .contains("(https://docs.romevi.net/docs)")
+        );
+        let ai = docs
+            .guide("https://portal.romevi.net/docs/ai")
+            .expect("the site's own page");
+        assert_eq!(ai.audience, "all");
     }
 
     #[test]

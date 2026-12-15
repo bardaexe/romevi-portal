@@ -117,8 +117,11 @@ pub fn router(state: AppState) -> Router {
 /// Serves the API on `config.bind` until Ctrl-C or SIGTERM, then drains.
 pub async fn serve(config: config::Config) -> anyhow::Result<()> {
     let bind = config.bind;
+    let docs = config.docs.clone();
     let state = AppState::start(config).await?;
-    mcp::warm();
+    // The docs the MCP server and the catalog search answer from: the first load is waited for
+    // (briefly), then they are kept current in the background.
+    mcp::content::start(docs).await;
     let app = router(state.clone());
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!(%bind, "portal API listening");
