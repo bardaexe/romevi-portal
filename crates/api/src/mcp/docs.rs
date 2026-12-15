@@ -43,9 +43,9 @@ pub struct Guide {
 impl Guide {
     pub fn url(&self) -> String {
         if self.path.is_empty() {
-            format!("{SITE}/docs")
+            format!("{SITE}/")
         } else {
-            format!("{SITE}/docs/{}", self.path)
+            format!("{SITE}/{}", self.path)
         }
     }
 
@@ -258,11 +258,8 @@ pub fn absolute_links(body: &str, dir: &str) -> String {
             }
             let path = guide_path(&parts.join("/"));
             out.push_str(SITE);
-            out.push_str("/docs");
-            if !path.is_empty() {
-                out.push('/');
-                out.push_str(&path);
-            }
+            out.push('/');
+            out.push_str(&path);
             if let Some(a) = anchor {
                 out.push('#');
                 out.push_str(a);
@@ -703,7 +700,7 @@ impl Docs {
 
     /* Guides */
 
-    /// A guide by `owners/install`, `owners/install.md`, `/docs/owners/install`, its full
+    /// A guide by `owners/install`, `owners/install.md`, `/owners/install`, its full
     /// address or its resource address; `` or `index` for the home page.
     pub fn guide(&self, path: &str) -> Option<&Guide> {
         let mut p = path.trim();
@@ -877,7 +874,7 @@ impl Docs {
                         id: format!("ref:native/{}", n.name),
                         kind: "native".to_owned(),
                         title: n.name.clone(),
-                        url: format!("{SITE}/docs/natives/{}", n.name),
+                        url: format!("{SITE}/natives/{}", n.name),
                         snippet: format!("Native.{} · {} · {}", n.domain, n.hash, signature(n)),
                         score: n_score(n, &q, &words) + 8.0,
                     });
@@ -1048,8 +1045,8 @@ pub fn ref_url(id: &str) -> String {
     let rest = id.strip_prefix("ref:").unwrap_or(id);
     let (kind, name) = rest.split_once('/').unwrap_or((rest, ""));
     match kind {
-        "native" => format!("{SITE}/docs/natives/{}", encode_name(name)),
-        "page" => format!("{SITE}/docs/reference/class/Nui#page-{name}"),
+        "native" => format!("{SITE}/natives/{}", encode_name(name)),
+        "page" => format!("{SITE}/reference/class/Nui#page-{name}"),
         "function" | "method" | "property" | "hook" if name.contains(['.', ':']) => {
             let (path, side) = match name.split_once('@') {
                 Some((p, s)) => (p, Some(s)),
@@ -1057,12 +1054,12 @@ pub fn ref_url(id: &str) -> String {
             };
             let (class, member) = path.split_once(['.', ':']).unwrap_or((path, ""));
             format!(
-                "{SITE}/docs/reference/class/{}#{kind}-{member}{}",
+                "{SITE}/reference/class/{}#{kind}-{member}{}",
                 encode_name(class),
                 side.map_or(String::new(), |s| format!("-{s}"))
             )
         }
-        _ => format!("{SITE}/docs/reference/{kind}/{}", encode_name(name)),
+        _ => format!("{SITE}/reference/{kind}/{}", encode_name(name)),
     }
 }
 
@@ -1218,7 +1215,7 @@ comes back after the native's own result, in the order of the parameters.\n",
     s.push_str(&format!(
         "\nThese are GTA VI's natives (game build {}): a GTA V native of the same name may take other \
 arguments. Where a class has a method for the same thing (`player:SetHealth`, `vehicle:SetLocked`), \
-use the method: the server keeps that state and every game agrees.\nPage: {SITE}/docs/natives/{}\n",
+use the method: the server keeps that state and every game agrees.\nPage: {SITE}/natives/{}\n",
         docs.game_build, n.name
     ));
     s
@@ -1752,11 +1749,11 @@ mod tests {
         );
         assert_eq!(
             ref_url("ref:event/romevi:playerDied"),
-            "https://docs.romevi.net/docs/reference/event/romevi:playerDied"
+            "https://docs.romevi.net/reference/event/romevi:playerDied"
         );
         assert_eq!(
             ref_url("ref:class/Player"),
-            "https://docs.romevi.net/docs/reference/class/Player"
+            "https://docs.romevi.net/reference/class/Player"
         );
         // A member is on its class's page, under the anchor the website gives it.
         for (id, anchor) in [
@@ -1767,20 +1764,20 @@ mod tests {
         ] {
             assert_eq!(
                 ref_url(id),
-                format!("https://docs.romevi.net/docs/reference/class/Player#{anchor}")
+                format!("https://docs.romevi.net/reference/class/Player#{anchor}")
             );
         }
         assert_eq!(
             ref_url("ref:function/Nui.Send@ingame"),
-            "https://docs.romevi.net/docs/reference/class/Nui#function-Send-ingame"
+            "https://docs.romevi.net/reference/class/Nui#function-Send-ingame"
         );
         assert_eq!(
             ref_url("ref:page/call"),
-            "https://docs.romevi.net/docs/reference/class/Nui#page-call"
+            "https://docs.romevi.net/reference/class/Nui#page-call"
         );
         assert_eq!(
             ref_url("ref:native/GET_ENTITY_HEALTH"),
-            "https://docs.romevi.net/docs/natives/GET_ENTITY_HEALTH"
+            "https://docs.romevi.net/natives/GET_ENTITY_HEALTH"
         );
         assert_eq!(
             native_name("player.Native.Await.Entity.GET_ENTITY_HEALTH(player)"),
@@ -1805,14 +1802,14 @@ mod tests {
 [home](../index.md), [here](#below), [Player](ref:class/Player), [web](https://example.com/a.md)",
                 "developers"
             ),
-            "[The manifest](https://docs.romevi.net/docs/developers/manifest), \
-[install](https://docs.romevi.net/docs/owners/install#ports), \
-[home](https://docs.romevi.net/docs), [here](#below), [Player](ref:class/Player), \
+            "[The manifest](https://docs.romevi.net/developers/manifest), \
+[install](https://docs.romevi.net/owners/install#ports), \
+[home](https://docs.romevi.net/), [here](#below), [Player](ref:class/Player), \
 [web](https://example.com/a.md)"
         );
         assert_eq!(
             absolute_links("[owners](owners/index.md)", ""),
-            "[owners](https://docs.romevi.net/docs/owners)"
+            "[owners](https://docs.romevi.net/owners)"
         );
     }
 
@@ -1840,18 +1837,18 @@ mod tests {
         for path in [
             "owners/install",
             "/docs/owners/install",
-            "https://docs.romevi.net/docs/owners/install#ports",
+            "https://docs.romevi.net/owners/install#ports",
             "https://portal.romevi.net/docs/owners/install",
             "romevi://docs/owners/install",
         ] {
             let guide = docs.guide(path).unwrap_or_else(|| panic!("{path}"));
-            assert_eq!(guide.url(), "https://docs.romevi.net/docs/owners/install");
+            assert_eq!(guide.url(), "https://docs.romevi.net/owners/install");
         }
         assert!(
             docs.guide("owners/install")
                 .unwrap()
                 .body
-                .contains("(https://docs.romevi.net/docs)")
+                .contains("(https://docs.romevi.net/)")
         );
         let ai = docs
             .guide("https://portal.romevi.net/docs/ai")

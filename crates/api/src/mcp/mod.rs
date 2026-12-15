@@ -431,7 +431,7 @@ impl DocsServer {
             "page": page,
             "pages": found.len().div_ceil(size),
             "results": found.entries((page - 1).saturating_mul(size), size),
-            "url": format!("{SITE}/docs/catalog/{kind}"),
+            "url": format!("{SITE}/catalog/{kind}"),
         })))
     }
 }
@@ -517,7 +517,7 @@ forms). GTA VI's natives are not GTA V's. A name that is not in the reference do
 feature out. Cite reference ids.\n\n\
 Give the new manifest.lua and every script in full, then list what moved to the server, what became in-game \
 functions and pages, what was dropped and why, and what must be tested in the game.\n\n\
-The porting guide ({SITE}/docs/developers/porting):\n\n{}\n\nThe resource:\n\n{}",
+The porting guide ({SITE}/developers/porting):\n\n{}\n\nThe resource:\n\n{}",
             Self::guide_body("developers/porting"),
             args.resource
         );
@@ -553,7 +553,7 @@ exist. Cite reference ids.\n\
 - Four spaces, single quotes, `local` for every variable.\n\n\
 Give manifest.lua and the scripts in full, and how to install it: the folder in the server's `resources` folder \
 and `ensure <name>` in server.cfg.\n\n\
-Your first resource ({SITE}/docs/developers/first-resource):\n\n{}",
+Your first resource ({SITE}/developers/first-resource):\n\n{}",
             args.idea,
             Self::guide_body("developers/first-resource")
         );
@@ -907,7 +907,7 @@ mod tests {
         assert!(text.contains("Player.Get(id: integer): Player?"), "{text}");
         assert!(text.contains("player.Name: string"), "{text}");
         assert!(text.contains("Player.OnDied(function("), "{text}");
-        assert!(text.contains("Page: https://docs.romevi.net/docs/reference/class/Player"));
+        assert!(text.contains("Page: https://docs.romevi.net/reference/class/Player"));
         assert!(
             !text.contains("```json"),
             "a class is answered readably only"

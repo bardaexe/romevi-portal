@@ -101,7 +101,7 @@ impl CatalogItem {
         self.name.as_deref().unwrap_or("~")
     }
 
-    /// The part of its address after `/docs/catalog/<kind>/`: its name, or its key.
+    /// The part of its address after `/catalog/<kind>/`: its name, or its key.
     pub fn slug(&self) -> String {
         self.name.clone().unwrap_or_else(|| {
             self.value
@@ -463,7 +463,7 @@ impl Found<'_> {
                         o.insert(
                             "url".to_owned(),
                             Value::String(format!(
-                                "{SITE}/docs/catalog/{kind}/{}",
+                                "{SITE}/catalog/{kind}/{}",
                                 encode_name(&item.slug())
                             )),
                         );
@@ -541,14 +541,14 @@ mod tests {
         // The MCP form is the entry in full, with addresses.
         let entry = &found.entries(0, 1)[0];
         assert_eq!(entry["stats"]["Year"], 1);
-        assert_eq!(entry["url"], format!("{SITE}/docs/catalog/vehicles/zebra"));
+        assert_eq!(entry["url"], format!("{SITE}/catalog/vehicles/zebra"));
         assert_eq!(
             entry["image"],
             format!("{SITE}/catalog/vehicles/zebra.webp")
         );
         assert_eq!(
             found.entries(3, 1)[0]["url"],
-            format!("{SITE}/docs/catalog/vehicles/0x00000000000000DD")
+            format!("{SITE}/catalog/vehicles/0x00000000000000DD")
         );
     }
 
@@ -574,7 +574,7 @@ mod tests {
         );
         assert_eq!(
             entry["url"],
-            format!("{SITE}/docs/catalog/blip_colors/COLOR_OBJECTIVE")
+            format!("{SITE}/catalog/blip_colors/COLOR_OBJECTIVE")
         );
     }
 
@@ -683,7 +683,7 @@ mod tests {
                 .map(|e| e["url"].as_str().unwrap_or_default().to_owned())
                 .collect::<Vec<_>>()
         };
-        let page = format!("{SITE}/docs/catalog/clothing/0x05A365A9");
+        let page = format!("{SITE}/catalog/clothing/0x05A365A9");
         for (q, character) in [
             ("0x05a365a9", None),
             ("0x05A3", None),

@@ -8,7 +8,8 @@ const page = (path: string, load: () => Promise<{ Component: React.ComponentType
 export const router = createBrowserRouter([
   // Public, signed in or not.
   page('/privacy', () => import('./pages/privacy').then((m) => ({ Component: m.PrivacyPage }))),
-  // The documentation lives at https://docs.romevi.net; vercel.json sends /docs/* there (308).
+  // The documentation lives at https://docs.romevi.net; vercel.json sends /docs/* to the same
+  // path at its root (308).
   {
     element: <AuthLayout />,
     children: [

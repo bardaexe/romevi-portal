@@ -563,8 +563,9 @@ message, answered with JSON, so any instance answers any request. It answers fro
 docs site publishes, which the API reads from `https://docs.romevi.net/content/version.json` at
 the start and every five minutes: a docs change reaches it within about five minutes of the
 docs site deploying, with no API deploy ([deploy.md](deploy.md#documentation-docsromevinet)).
-The page addresses it gives are on the docs site (`https://docs.romevi.net/docs/...`); a guide's
-old address on the portal (`https://portal.romevi.net/docs/...`) still finds it.
+The page addresses it gives are on the docs site, at its root (`https://docs.romevi.net/owners/install`);
+a guide's old address (`https://portal.romevi.net/docs/...`, `https://docs.romevi.net/docs/...`)
+still finds it.
 
 | Tool | Arguments | Returns |
 | --- | --- | --- |
@@ -585,7 +586,7 @@ claude mcp add --transport http romevi https://api.romevi.net/mcp
 ```
 
 Other clients (Claude Desktop, Cursor, VS Code) are covered on the docs site's
-[Use with AI](https://docs.romevi.net/docs/ai) page. A raw call:
+[Use with AI](https://docs.romevi.net/ai) page. A raw call:
 
 ```sh
 curl -s https://api.romevi.net/mcp -H 'content-type: application/json' \

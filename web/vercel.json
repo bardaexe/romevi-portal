@@ -1,8 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "redirects": [
-    { "source": "/docs", "destination": "https://docs.romevi.net/docs", "permanent": true },
-    { "source": "/docs/:path*", "destination": "https://docs.romevi.net/docs/:path*", "permanent": true },
+    { "source": "/docs", "destination": "https://docs.romevi.net/", "permanent": true },
+    { "source": "/docs/:path*", "destination": "https://docs.romevi.net/:path*", "permanent": true },
     { "source": "/catalog/:path*", "destination": "https://docs.romevi.net/catalog/:path*", "permanent": true },
     { "source": "/sitemap.xml", "destination": "https://docs.romevi.net/sitemap.xml", "permanent": true }
   ],

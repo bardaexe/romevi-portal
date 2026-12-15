@@ -55,10 +55,10 @@ export function areas(user: User): Area[] {
       // The docs are a site of their own: these links leave the portal for it.
       label: 'Docs',
       sections: [
-        { to: `${DOCS}/docs`, label: 'Guides', end: true },
-        { to: `${DOCS}/docs/reference`, label: 'Reference' },
-        { to: `${DOCS}/docs/natives`, label: 'Natives' },
-        { to: `${DOCS}/docs/catalog`, label: 'Game catalog' },
+        { to: `${DOCS}/`, label: 'Guides', end: true },
+        { to: `${DOCS}/reference`, label: 'Reference' },
+        { to: `${DOCS}/natives`, label: 'Natives' },
+        { to: `${DOCS}/catalog`, label: 'Game catalog' },
       ],
     },
   ];

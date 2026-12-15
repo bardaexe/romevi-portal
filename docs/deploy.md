@@ -44,9 +44,9 @@ The website (`web/`) can run on Vercel while the API runs on the server above or
 The documentation lives in its own repository, `romevi-docs`: the guides, the reference, the
 game catalog with its pictures, the docs site's own pages (Use with AI), the scripts that sync
 them from romevi-server and build the catalog, and the site itself, served at
-https://docs.romevi.net (Vercel). Its pages keep the paths they had here
-(`/docs/owners/install`, `/docs/natives/<name>`, `/docs/catalog/vehicles/<name>`), and
-`https://portal.romevi.net/docs/*` redirects (308) to the same path on docs.romevi.net.
+https://docs.romevi.net (Vercel). Its pages are at the root (`/owners/install`,
+`/natives/<name>`, `/catalog/vehicles/<name>`), and `https://portal.romevi.net/docs/*` redirects
+(308) to the same path there without `/docs` (`/docs` itself to the docs' home).
 
 The API still answers from that documentation, for the MCP server (`/mcp`) and the catalog search
 (`GET /api/v1/catalog/{kind}`, which the docs site calls from the browser), but nothing of it is
