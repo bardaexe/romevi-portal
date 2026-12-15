@@ -96,6 +96,37 @@ export interface CatalogKindInfo extends CatalogKindSpec {
   classes: CatalogCount[];
   /** The `character` values (clothing), when any entry has one. */
   characters: CatalogCount[];
+  /** Peds: how many have a wardrobe, their outfits (how many named) and the pieces those hold. */
+  wardrobes?: CatalogWardrobeCounts;
+}
+
+export interface CatalogWardrobeCounts {
+  peds: number;
+  outfits: number;
+  named: number;
+  pieces: number;
+}
+
+/**
+ * An outfit of a ped's wardrobe: its name hash (0x + 8 hex), its name where the hash spells one
+ * (`outfit_03`), 1 when the game may pick it by itself for a ped of the model and that pick's
+ * weight, its main garments in body order (from the drawable labels), and its pieces (indices
+ * into the wardrobe's `pieces`, in the kit's order).
+ */
+export type WardrobeOutfit = [hash: string, name: string | null, picked: 0 | 1, weight: number | null, description: string | null, pieces: number[]];
+
+/**
+ * A piece: an item in a state. Its item key (0x + 8 hex), its category (a word where the hash
+ * spells one, else 0x + 8 hex), the item word of its drawable's label, its state's key (absent:
+ * `base`), and the address of its clothing entry; the trailing ones absent when null.
+ */
+export type WardrobePiece = [key: string, category: string, description?: string | null, state?: string | null, clothing?: string | null];
+
+/** A ped's wardrobe on its own page: its kit file's item count, its outfits and their pieces. */
+export interface CatalogWardrobe {
+  items: number;
+  outfits: WardrobeOutfit[];
+  pieces: WardrobePiece[];
 }
 
 export interface CatalogInfo {
@@ -298,7 +329,7 @@ export interface SearchDoc {
 export interface CatalogEntry {
   /** Null for the few peds known only by their key. */
   name: string | null;
-  /** Clothing: whose garment it is (Jason, Lucia). */
+  /** Clothing: whose garment it is (Jason, Lucia, Both, Other peds, Unknown). */
   character?: string;
   /** Models: the 64-bit model key. Weapons: the 32-bit JOAAT. */
   hash: string;
@@ -310,4 +341,9 @@ export interface CatalogEntry {
   stats?: Record<string, unknown>;
   image?: string;
   image_via?: string;
+  /** Peds: its wardrobe (on its own page; the lists and the API have its counts only). */
+  wardrobe?: CatalogWardrobe;
+  /** Clothing: the peds whose wardrobe kits hold it (names, or model keys), the first few, and how many in all. */
+  peds?: string[];
+  peds_count?: number;
 }

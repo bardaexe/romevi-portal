@@ -654,6 +654,46 @@ mod tests {
     }
 
     #[test]
+    fn wardrobes_and_their_peds_reach_the_tool_but_not_the_rows() {
+        let c = Catalog::parse(
+            r#"{
+                "peds": [
+                    {"name": "g_m_y_guard_00", "hash": "0x000000000000000C", "joaat": "0x000000C0",
+                     "wardrobe": {"items": 9, "outfits": 2, "picked": 1, "names": ["outfit_00", "0x459CAB43"]}}
+                ],
+                "clothing": [
+                    {"name": null, "hash": "0x0EE1C578", "display_name": "Unnamed armortorso 0x0EE1C578", "character": "Other peds",
+                     "class": "Armour", "peds": ["g_m_y_guard_00"], "peds_count": 1, "stats": {"Drawable": "armortorsomilitary_mr1_000"}},
+                    {"name": null, "hash": "0x05A365A9", "display_name": "Unnamed hats 0x05A365A9", "character": "Unknown", "class": "Headwear"}
+                ]
+            }"#,
+            None,
+            None,
+        )
+        .expect("parses");
+        let peds = c.find("peds", &Filter::default()).expect("peds");
+        assert!(peds.rows(0, 1)[0].get("wardrobe").is_none());
+        let ped = &peds.entries(0, 1)[0];
+        assert_eq!(ped["wardrobe"]["names"][1], "0x459CAB43");
+        assert_eq!(ped["wardrobe"]["outfits"], 2);
+        let other = c
+            .find(
+                "clothing",
+                &Filter {
+                    character: Some("Other peds"),
+                    ..Filter::default()
+                },
+            )
+            .expect("clothing");
+        assert_eq!(other.len(), 1);
+        let item = &other.entries(0, 1)[0];
+        assert_eq!(item["peds"][0], "g_m_y_guard_00");
+        assert_eq!(item["peds_count"], 1);
+        assert_eq!(item["stats"]["Drawable"], "armortorsomilitary_mr1_000");
+        assert!(other.rows(0, 1)[0].get("peds").is_none());
+    }
+
+    #[test]
     fn objects_by_part_of_a_name_or_by_key() {
         let c = catalog();
         let find = |q: &str| {

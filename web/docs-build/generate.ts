@@ -26,6 +26,8 @@ import type {
   CatalogKindInfo,
   CatalogPageFile,
   CatalogRow,
+  CatalogWardrobe,
+  CatalogWardrobeCounts,
   ClassInfo,
   ClassPage,
   DocsManifest,
@@ -683,6 +685,50 @@ export function catalogRow(e: CatalogEntry): CatalogRow {
   return row;
 }
 
+/**
+ * A kind's details (`<kind>-details.jsonl`, one line an entry: `{slug, field: value…}`): fields
+ * only an entry's own page shows, such as a ped's wardrobe. catalog.json keeps a summary of each
+ * (for the lists and the API); the entry shards get the details in its place.
+ */
+export function readCatalogDetails(dir: string, kind: string): Map<string, Record<string, unknown>> {
+  const path = join(dir, `${kind}-details.jsonl`);
+  const out = new Map<string, Record<string, unknown>>();
+  if (!existsSync(path)) return out;
+  for (const line of readFileSync(path, 'utf8').split('\n')) {
+    if (!line.trim()) continue;
+    const { slug, ...fields } = JSON.parse(line) as { slug: string } & Record<string, unknown>;
+    out.set(slug, fields);
+  }
+  return out;
+}
+
+/** The entries as their pages show them: each detail in place of its summary, a summary with no detail left out. */
+function withDetails(entries: CatalogEntry[], details: Map<string, Record<string, unknown>>): CatalogEntry[] {
+  if (!details.size) return entries;
+  const fields = new Set([...details.values()].flatMap((d) => Object.keys(d)));
+  return entries.map((e) => {
+    const full: Record<string, unknown> = { ...e };
+    const own = details.get(e.name ?? e.hash);
+    for (const f of fields) {
+      if (own && f in own) full[f] = own[f];
+      else delete full[f];
+    }
+    return full as unknown as CatalogEntry;
+  });
+}
+
+/** How many entries have a wardrobe, their outfits and the pieces those hold. */
+function wardrobeCounts(entries: CatalogEntry[]): CatalogWardrobeCounts | undefined {
+  const all = entries.map((e) => e.wardrobe).filter((w): w is CatalogWardrobe => !!w && Array.isArray(w.outfits));
+  if (!all.length) return undefined;
+  return {
+    peds: all.length,
+    outfits: all.reduce((n, w) => n + w.outfits.length, 0),
+    named: all.reduce((n, w) => n + w.outfits.filter((o) => o[1]).length, 0),
+    pieces: all.reduce((n, w) => n + w.outfits.reduce((m, o) => m + o[5].length, 0), 0),
+  };
+}
+
 /** Each value of a field and how many entries have it, most common first. */
 function counts(values: (string | undefined)[]): CatalogCount[] {
   const map = new Map<string, number>();
@@ -743,8 +789,9 @@ export function generateCatalog(dir: string, urls: string[], searchDocs: SearchD
       const entries: CatalogEntry[] = data[kind];
       if (!entries.length) continue;
       items = entries.map(catalogRow);
+      const full = withDetails(entries, readCatalogDetails(dir, kind));
       const shards = new Map<string, CatalogEntry[]>();
-      for (const e of entries) {
+      for (const e of full) {
         const shard = catalogShard(entries.length, joaat(e.name ?? e.hash));
         if (!shards.has(shard)) shards.set(shard, []);
         shards.get(shard)!.push(e);
@@ -758,6 +805,8 @@ export function generateCatalog(dir: string, urls: string[], searchDocs: SearchD
         classes: counts(entries.map((e) => e.class)),
         characters: counts(entries.map((e) => e.character)),
       };
+      const wardrobes = wardrobeCounts(full);
+      if (wardrobes) info.wardrobes = wardrobes;
       urls.push(`/docs/catalog/${kind}`);
       if (spec.search) {
         for (const e of entries) {

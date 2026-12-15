@@ -391,7 +391,7 @@ impl DocsServer {
     }
 
     #[tool(
-        description = "Look up the game catalog: vehicles, weapons, weapon_specs, peds, clothing or objects, by name, display name, class or hash (any length; `0x` and 8 or 16 hex digits looks a key up exactly), a page at a time. Models (vehicles, peds, objects): `hash` is the 64-bit model key model natives take (pass the name, or Hash.Model(name)); `joaat` is the 32-bit name hash Hash.Of gives, which model natives don't take. Weapons: `hash` is the 32-bit key weapon natives take. Clothing (garments and costumes): `hash` is the 32-bit key, the JOAAT of the name (a garment's item key; a costume's outfit key, and its `stats.Elements` lists the garments it is made of); `character` says whose it is (Jason, Lucia, Both); `class` is Tops, Footwear, Costumes and the like. Of its 10,659 entries 5,103 are named; the other 5,556 are items the game holds no name for, known by their key only: `name` is null, `display_name` is a label (`Unnamed <category> 0x…`), `character` is Unknown, `source` is `unnamed`, and a script uses one by its `hash`. They come after the named ones.",
+        description = "Look up the game catalog: vehicles, weapons, weapon_specs, peds, clothing or objects, by name, display name, class or hash (any length; `0x` and 8 or 16 hex digits looks a key up exactly), a page at a time. Models (vehicles, peds, objects): `hash` is the 64-bit model key model natives take (pass the name, or Hash.Model(name)); `joaat` is the 32-bit name hash Hash.Of gives, which model natives don't take. Weapons: `hash` is the 32-bit key weapon natives take. Clothing (garments and costumes): `hash` is the 32-bit key, the JOAAT of the name (a garment's item key; a costume's outfit key, and its `stats.Elements` lists the garments it is made of); `character` says whose it is (Jason, Lucia, Both; Other peds for an item only other peds' wardrobes hold; Unknown); `class` is Tops, Footwear, Costumes and the like; `peds` lists the first peds whose wardrobe kits hold the item and `peds_count` how many do. Items the game holds no name for are known by their key only: `name` is null, `display_name` is a label (`Unnamed <category> 0x…`), `source` is `unnamed`, `stats.Drawable` the label of its model where known, and a script uses one by its `hash`; they come after the named ones. Peds: `wardrobe` holds `items` (the items of its wardrobe kit), `outfits` (how many), `picked` (how many of them the game may pick by itself for a ped of the model) and `names`, each outfit's name (`outfit_03`) or, where the game's data spells none, its 32-bit name hash; the ped's page (`url`) lists each outfit's pieces. `total` in the answer counts what matched.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     pub fn get_catalog(
@@ -1141,6 +1141,29 @@ mod tests {
                 }))
                 .expect("weapons");
             assert!(out.contains("\"results\""));
+        }
+        // A ped with a wardrobe answers with its outfits' names.
+        let ped = catalog.kind("peds").and_then(|k| {
+            k.items
+                .iter()
+                .find(|i| i.value.get("wardrobe").is_some() && i.value["name"].is_string())
+        });
+        if let Some(ped) = ped {
+            let name = ped.value["name"].as_str().unwrap_or_default();
+            let out = s
+                .get_catalog(Parameters(GetCatalogArgs {
+                    kind: "peds".to_owned(),
+                    query: Some(name.to_owned()),
+                    limit: Some(1),
+                    page: None,
+                }))
+                .expect("peds");
+            let v: Value = serde_json::from_str(&out).expect("json");
+            let wardrobe = &v["results"][0]["wardrobe"];
+            assert_eq!(
+                wardrobe["names"].as_array().map(Vec::len),
+                wardrobe["outfits"].as_u64().map(|n| n as usize)
+            );
         }
         if let Some(name) = catalog.objects.names.first() {
             let key = format!("0x{:016X}", docs::model_key(name));

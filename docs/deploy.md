@@ -48,7 +48,7 @@ are built from content copied into this repository, so neither build needs romev
 | --- | --- |
 | `web/content/site/**`, `web/content/nav.json` | romevi-server's `docs/site/` (the guides, `_nav.yml`) and the sidebar as JSON |
 | `web/content/romevi-api.json` | romevi-server's `docs/api/romevi-api.json`: the reference, natives included |
-| `web/content/catalog/` | The game catalog: `catalog.json` (a list per kind: vehicles, weapons, weapon specs, peds, clothing, the unnamed clothing items with a null name; each in the order the site lists it) and `objects.txt` (every object's name; keys are hashes of names) |
+| `web/content/catalog/` | The game catalog: `catalog.json` (a list per kind: vehicles, weapons, weapon specs, peds, clothing, the unnamed clothing items with a null name; each in the order the site lists it; a ped's wardrobe as a summary: its counts and its outfits' names), `peds-details.jsonl` (each ped's wardrobe in full, one line a ped: its outfits and the pieces they hold; only the site's entry pages use it, the API does not embed it) and `objects.txt` (every object's name; keys are hashes of names) |
 | `web/public/catalog/` | The catalog's pictures (WebP), served as `/catalog/...` |
 | `web/content/SOURCE.json` | The romevi-server commit it came from, the catalog's counts, when it was copied |
 | `web/docs-pages/` | The portal's own docs pages (Use with AI); not touched by the sync |
@@ -68,9 +68,26 @@ index), `/sitemap.xml` and `/robots.txt`, and the catalog into a folder per kind
 per kind): `p/<n>.json` its pages (60 rows a page, 100 names for objects), `e/<xx>.json` its
 entries in full by the first two hex digits of their name's JOAAT (`e/all.json` under 500
 entries), and for objects `k/<xx>.json` and `j/<xx>.json` (model key and JOAAT → name). About
-3,300 files in all, every one cached for a year. The site browses the page files and sends a
+3,300 files in all, every one cached for a year. A ped's entry in its shard carries its whole
+wardrobe from `peds-details.jsonl` (the build puts each `<kind>-details.jsonl` line in place of the
+entry's summary), so a ped's page needs no other file. The site browses the page files and sends a
 query or a filter to the API's `GET /api/v1/catalog/{kind}` ([api.md](api.md#game-catalog--catalog-no-sign-in)),
 which searches the copy of `web/content` it embeds; both list a kind in the file's order.
+
+The catalog itself (`../romevi-catalog/catalog.json`) is local and not in any repository; scripts
+here add to it from the game's files and a memory dump of the running game, both local too:
+
+```sh
+# Clothing: the names the game holds, its item database, its outfits (see the script's help)
+python -I scripts/catalog-clothing.py <names.tsv> ../romevi-catalog/catalog.json --items <items.tsv> --outfits <outfits.tsv>
+# Each ped's wardrobe: read its kit file from packs.rpf (with the asset reader and its library
+# index, for the labels of the models), then join the game's table of each model's outfits
+node scripts/catalog-wardrobes-kits.mjs --game <game folder> --reader <asset reader app folder> --index <its library index folder> --out ped-kits.jsonl
+python -I scripts/catalog-wardrobes.py ped-kits.jsonl <ped-outfits.tsv> ../romevi-catalog/catalog.json
+```
+
+Both print what they found and write `catalog.json` in place (keep a copy); then sync with
+`--catalog`. Their tests: `python -I -m unittest discover -s scripts -p "test_*.py"`.
 
 A new catalog kind (blips, say) needs only its data: the sync script copies the lists in
 its `CATALOG_LISTS` (add the kind there, and its pictures go to `web/public/catalog/<folder>/`),

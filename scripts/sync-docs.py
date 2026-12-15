@@ -11,7 +11,10 @@ What it copies, into web/content/ (read by the website's build and embedded in t
   catalog/            the game catalog, when --catalog is given: catalog.json (vehicles,
                       weapons, weapon specs, peds, clothing, each in the order the site
                       lists it, and where the data comes from; what the hashes are, in our
-                      words) and
+                      words),
+                      peds-details.jsonl (each ped's wardrobe in full, one line a ped: what
+                      only its own page shows; catalog.json keeps its counts and its
+                      outfits' names) and
                       objects.txt (every object's name, one a line: an object's keys are
                       hashes of its name, which the website and the API compute)
   SOURCE.json         where it all came from: the server commit, whether its docs had
@@ -164,7 +167,29 @@ HASH_FIELDS = {
     "the key the game files a garment (an item) or a costume (an outfit) under. An item whose name "
     "is not known has name null and is used by this hash; its display_name is a label "
     "(Unnamed <category> 0x...), not the game's.",
+    "wardrobes": "peds' wardrobes: an outfit's hash is its 32-bit name hash, the JOAAT of its name "
+    "where the name is known (outfit_03); a piece's key is the 32-bit item key (the clothing's hash "
+    "where the item is in the clothing list); its state, when given, the state's 32-bit key "
+    "(none given: base, 0x44E21C90, the JOAAT of base).",
 }
+
+
+def wardrobe_summary(wardrobe):
+    """What catalog.json (the lists, the API, MCP) keeps of a ped's wardrobe: its counts and its
+    outfits' names (an outfit whose name is not known by its hash)."""
+    outfits = wardrobe.get("outfits", [])
+    return {
+        "items": wardrobe.get("items", 0),
+        "outfits": len(outfits),
+        "picked": sum(1 for o in outfits if o[2]),
+        "names": [o[1] or o[0] for o in outfits],
+    }
+
+
+# Fields only an entry's own page shows, by kind: written in full to <kind>-details.jsonl (one
+# line an entry: {"slug", field: value}, in the kind's order) and kept in catalog.json as the
+# summary the function gives.
+DETAILS = {"peds": {"wardrobe": wardrobe_summary}}
 # Kinds listed by name alone, the entries known by their key only last in the file's own order;
 # the others put those with a picture first, then those with a display name, then the rest, each
 # by name.
@@ -221,6 +246,7 @@ def copy_catalog(path):
                 images[published] = published.stat().st_size
             entry["image"] = f"/catalog/{folder}/{name}"
         out[kind] = catalog_order(kind, entries)
+    details = write_details(out, target)
     (target / "catalog.json").write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
 
     # Objects: their names only. Each key is checked against model_key and joaat of the name;
@@ -239,7 +265,31 @@ def copy_catalog(path):
         (target / "objects-keys.json").write_text(json.dumps(odd, indent=1) + "\n", encoding="utf-8", newline="\n")
         print(f"note: {len(odd)} objects whose keys are not their names' hashes; kept in objects-keys.json")
     kinds = {kind: len(out[kind]) for kind in CATALOG_LISTS} | {"objects": len(names)}
-    return kinds, len(images), sum(images.values())
+    return kinds, details, len(images), sum(images.values())
+
+
+def write_details(out, target):
+    """Moves the DETAILS fields of `out`'s entries to <kind>-details.jsonl, leaving their
+    summaries; returns {kind: how many entries have details} and the wardrobes' counts."""
+    counts = {}
+    for kind, fields in DETAILS.items():
+        lines = []
+        for entry in out.get(kind, []):
+            line = {}
+            for field, summary in fields.items():
+                value = entry.pop(field, None)
+                if value is not None:
+                    line[field] = value
+                    entry[field] = summary(value)
+            if line:
+                lines.append(json.dumps({"slug": entry["name"] or entry["hash"], **line}, ensure_ascii=False, separators=(",", ":")))
+        if lines:
+            (target / f"{kind}-details.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+            counts[kind] = len(lines)
+    wardrobes = [e["wardrobe"] for e in out.get("peds", []) if "wardrobe" in e]
+    if wardrobes:
+        counts["wardrobes"] = {"peds": len(wardrobes), "outfits": sum(w["outfits"] for w in wardrobes)}
+    return counts
 
 
 def main(argv):
@@ -272,9 +322,9 @@ def main(argv):
         "catalog": None,
     }
     if catalog:
-        kinds, images, size = copy_catalog(catalog)
-        record["catalog"] = {"source": catalog.name, "kinds": kinds, "images": images, "image_bytes": size}
-        print(f"catalog: {kinds}, {images} images, {size / 1e6:.1f} MB of WebP")
+        kinds, details, images, size = copy_catalog(catalog)
+        record["catalog"] = {"source": catalog.name, "kinds": kinds, "details": details, "images": images, "image_bytes": size}
+        print(f"catalog: {kinds}, details {details}, {images} images, {size / 1e6:.1f} MB of WebP")
     elif previous.is_file():
         record["catalog"] = json.loads(previous.read_text(encoding="utf-8")).get("catalog")
     previous.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8", newline="\n")

@@ -516,11 +516,16 @@ browses a kind from its static page files and asks this only for a query or a fi
 
 `items` are rows in the site's list form: `{name, hash, joaat?, display_name?, class?,
 character?, image?}` (`name` is null for an entry known by its key only); objects are names
-only (their keys are hashes of the names). Clothing holds 10,659 entries: 5,103 named garments
-and costumes, and 5,556 items of the game's clothing categories that the game holds no name
-for. Those have `name` null, a `display_name` that is a label (`Unnamed <category> 0x…`, not the
-game's), `character` `Unknown`, and the category's `class`; scripts use them by `hash`, and `q`
-finds them by it (`0x05A365A9`) or by the label (`unnamed shoes`). Answers are cached for an hour (`Cache-Control:
+only (their keys are hashes of the names). Clothing holds the named garments and costumes, and
+the items of the game's clothing categories that the game holds no name for (how many of each:
+`web/content/SOURCE.json`, `catalog.kinds`, and the catalog's `counts`). Those have `name` null,
+a `display_name` that is a label (`Unnamed <category> 0x…`, not the game's) and the category's
+`class`; scripts use them by `hash`, and `q` finds them by it (`0x05A365A9`) or by the label
+(`unnamed shoes`). Their `character` is the story protagonist whose wardrobe kit holds the item
+(`Jason`, `Lucia`, `Both`), `Other peds` when only other peds' kits do, or `Unknown`. Rows carry
+no wardrobe data: a ped's `wardrobe` and a garment's `peds` are in the full entries (MCP
+`get_catalog`, and the site's entry pages, whose shards hold each ped's outfits with their
+pieces). Answers are cached for an hour (`Cache-Control:
 public, max-age=3600`) and carry an `ETag` of the content's version; `If-None-Match` with it
 answers 304. 404 for an unknown kind, 400 `bad_parameter` for a parameter out of range.
 Limited by address (`limits.catalog`: a burst of 60, then 20 a second), on top of the general
@@ -545,7 +550,7 @@ binary at build time from `web/content` (`crates/api/build.rs`, see [deploy.md](
 | `search_natives` | `query`, `namespace?`, `documented_only?`, `limit?` | Name, hash, namespace, confidence, signature |
 | `get_native` | `name_or_hash` | Signature, how a script calls it, examples, then JSON |
 | `list_namespaces` | | Each namespace with its counts |
-| `get_catalog` | `kind` (vehicles, weapons, weapon_specs, peds, clothing, objects), `query?` (any length; `0x…` looks a key up), `limit?` (a page's size, default 20, at most 100), `page?` | `total`, `page`, `pages` and the page's entries with both hashes and their page addresses (clothing: the unnamed items too, `name` null) |
+| `get_catalog` | `kind` (vehicles, weapons, weapon_specs, peds, clothing, objects), `query?` (any length; `0x…` looks a key up), `limit?` (a page's size, default 20, at most 100), `page?` | `total`, `page`, `pages` and the page's entries in full with both hashes and their page addresses (clothing: the unnamed items too, `name` null, and `peds`/`peds_count`, the peds whose wardrobe kits hold an item; peds: `wardrobe`, the counts of its kit's items and its outfits and each outfit's name or name hash) |
 
 Resources: every guide, as `romevi://docs/<path>` (Markdown). Prompts: `port_fivem_resource`
 (`resource`) and `write_resource` (`idea`).

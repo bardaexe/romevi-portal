@@ -17,6 +17,7 @@ import { catalogKind, catalogSlug, fetchCatalogEntry, fetchCatalogPage, isFilter
 import { joaat, modelKey } from '../hashes';
 import { useDocMeta } from '../meta';
 import type { CatalogEntry, CatalogKindInfo, CatalogPage, CatalogRow } from '../types';
+import { Wardrobe, WornBy } from './wardrobe';
 
 /*
  * The game catalog: every kind (vehicles, weapons, weapon specs, peds, objects, and any kind the
@@ -44,6 +45,17 @@ function title(e: CatalogRow) {
 /** A `character` as the page says it: Unknown is whose it is, not a name. */
 export function characterLabel(value: string) {
   return value === 'Unknown' ? 'Character unknown' : value;
+}
+
+/** Peds: how many have a wardrobe, with their outfits and the pieces those hold; nothing for other kinds. */
+export function WardrobesNote({ info }: { info: CatalogKindInfo }) {
+  const w = info.wardrobes;
+  if (!w) return null;
+  return (
+    <p className="mt-2 text-secondary text-fg-3">
+      {w.peds.toLocaleString('en')} have a wardrobe: {w.outfits.toLocaleString('en')} outfits in all ({w.named.toLocaleString('en')} with a name, the others known by their hash), holding {w.pieces.toLocaleString('en')} pieces. A ped’s page lists its outfits and what each is made of.
+    </p>
+  );
 }
 
 /** How many of a kind are known by their key only, and how scripts use them; nothing when none are. */
@@ -137,6 +149,11 @@ export function CatalogHome() {
                       <span className="text-caption text-fg-4 tabular-nums">{k.count.toLocaleString('en')}</span>
                     </span>
                     {k.images > 0 && <span className="block text-secondary text-fg-3">{k.images.toLocaleString('en')} with a picture</span>}
+                    {k.wardrobes && (
+                      <span className="block text-secondary text-fg-3">
+                        {k.wardrobes.peds.toLocaleString('en')} with a wardrobe, {k.wardrobes.outfits.toLocaleString('en')} outfits
+                      </span>
+                    )}
                     {k.named < k.count && (
                       <span className="block text-secondary text-fg-3">
                         {k.named.toLocaleString('en')} named, {(k.count - k.named).toLocaleString('en')} known by their key only
@@ -315,6 +332,7 @@ function CatalogList({ info }: { info: CatalogKindInfo }) {
           <>
             <HashNote note={info.note} />
             <KeyOnlyNote info={info} />
+            <WardrobesNote info={info} />
           </>
         }
       />
@@ -564,6 +582,8 @@ export function CatalogEntryPage() {
           <p className="mt-2 text-secondary text-fg-3">{use.note}</p>
         </>
       )}
+      {entry.wardrobe && Array.isArray(entry.wardrobe.outfits) && <Wardrobe wardrobe={entry.wardrobe} />}
+      <WornBy entry={entry} />
       {stats.length > 0 && (
         <>
           <PartTitle>Data</PartTitle>

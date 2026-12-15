@@ -4,13 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { catalogRow, encodeName, frontMatter, generate, generateCatalog, guidePath, REPOSITORY_PATH, refUrl } from './generate';
+import { catalogRow, encodeName, frontMatter, generate, generateCatalog, guidePath, readCatalogDetails, REPOSITORY_PATH, refUrl } from './generate';
 import { renderGuide, slugify } from './markdown';
 import { build, groupHash } from './plugin';
 import { CATALOG_ONE_FILE, catalogShard } from '../src/docs/catalog-kinds';
 import { joaat, modelKey } from '../src/docs/hashes';
 import { memberOf, nativeName, refLabel } from '../src/docs/names';
-import type { CatalogEntry, CatalogPageFile, CatalogRow, ClassPage, GuideData, Native, NativesIndex, RefEntry, SearchDoc } from '../src/docs/types';
+import type { CatalogEntry, CatalogPageFile, CatalogRow, CatalogWardrobe, ClassPage, GuideData, Native, NativesIndex, RefEntry, SearchDoc } from '../src/docs/types';
 
 const content = fileURLToPath(new URL('../content', import.meta.url));
 const pages = fileURLToPath(new URL('../docs-pages', import.meta.url));
@@ -254,6 +254,31 @@ describe('the synced content', () => {
     if (peds) {
       expect(peds.pageSize).toBe(60);
       expect(peds.classes.reduce((n, c) => n + c.count, 0)).toBeLessThanOrEqual(peds.count);
+      // The wardrobes: in full in the entry shards, every piece an outfit names in its list, the
+      // counts the pages show taken from them; catalog.json keeps a summary of each.
+      const wardrobes = [...out.groups.get(peds.group)!]
+        .filter(([path]) => path.startsWith('e/'))
+        .flatMap(([, json]) => JSON.parse(json) as CatalogEntry[])
+        .map((e) => e.wardrobe)
+        .filter((w): w is CatalogWardrobe => !!w);
+      if (wardrobes.length) {
+        expect(peds.wardrobes).toEqual({
+          peds: wardrobes.length,
+          outfits: wardrobes.reduce((n, w) => n + w.outfits.length, 0),
+          named: wardrobes.reduce((n, w) => n + w.outfits.filter((o) => o[1]).length, 0),
+          pieces: wardrobes.reduce((n, w) => n + w.outfits.reduce((m, o) => m + o[5].length, 0), 0),
+        });
+        for (const w of wardrobes) {
+          for (const o of w.outfits) {
+            expect(o[0]).toMatch(/^0x[0-9A-F]{8}$/);
+            if (o[1]) expect(joaat(o[1])).toBe(o[0]);
+            for (const i of o[5]) expect(w.pieces[i]).toBeDefined();
+          }
+        }
+        const summaries = (data.peds as { wardrobe?: { outfits: number; names: string[] } }[]).filter((e) => e.wardrobe);
+        expect(summaries.length).toBe(wardrobes.length);
+        expect(summaries.every((s) => typeof s.wardrobe!.outfits === 'number' && s.wardrobe!.names.length === s.wardrobe!.outfits)).toBe(true);
+      }
     }
     const objects = catalog.kinds.find((k) => k.kind === 'objects');
     if (objects) {
@@ -291,6 +316,48 @@ describe('the synced content', () => {
       expect(built.served.has(`${base}/p/${k.pages}.json`)).toBe(true);
     }
     expect(Object.values(built.addresses).some((a) => a.includes('catalog'))).toBe(false);
+  });
+});
+
+describe('a kind with details', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'romevi-details-'));
+  const wardrobe: CatalogWardrobe = {
+    items: 9,
+    outfits: [
+      ['0x31979DC0', 'outfit_00', 1, 0.973, 'tshirtpolo · pantscargo', [0, 1]],
+      ['0x459CAB43', null, 0, null, null, [1, 2]],
+    ],
+    pieces: [['0x00000010', 'tshirts', 'tshirtpolo', null, 'garment_a'], ['0x00000011', '0x00001234'], ['0x00000012', 'pants', 'pantscargo', '0x00000077']],
+  };
+  const summary = { items: 9, outfits: 2, picked: 1, names: ['outfit_00', '0x459CAB43'] };
+  writeFileSync(
+    join(dir, 'catalog.json'),
+    JSON.stringify({
+      game_build: 'test',
+      peds: [
+        { name: 'g_m_y_guard_00', hash: '0x000000000000000C', joaat: '0x000000C0', wardrobe: summary },
+        { name: null, hash: '0x000000000000000D', joaat: '0x000000D0', wardrobe: summary },
+        { name: 'a_m_y_plain_00', hash: '0x000000000000000E', joaat: '0x000000E0' },
+      ],
+    }),
+  );
+  writeFileSync(join(dir, 'peds-details.jsonl'), [{ slug: 'g_m_y_guard_00', wardrobe }, { slug: '0x000000000000000D', wardrobe: { ...wardrobe, outfits: wardrobe.outfits.slice(0, 1) } }].map((l) => JSON.stringify(l)).join('\n') + '\n');
+  const { catalog, groups } = generateCatalog(dir, [], []);
+  const group = groups.get('catalog-peds')!;
+  const entries = JSON.parse(group.get('e/all.json')!) as CatalogEntry[];
+
+  it('gives the entry pages the details in place of their summaries', () => {
+    expect(readCatalogDetails(dir, 'peds').size).toBe(2);
+    expect(entries[0]!.wardrobe).toEqual(wardrobe);
+    expect(entries[1]!.wardrobe!.outfits).toHaveLength(1);
+    expect('wardrobe' in entries[2]!).toBe(false);
+  });
+
+  it('keeps the lists slim and counts the wardrobes for the pages', () => {
+    const rows = (JSON.parse(group.get('p/1.json')!) as CatalogPageFile).items as CatalogRow[];
+    expect(rows.some((r) => 'wardrobe' in r)).toBe(false);
+    expect(catalog!.kinds[0]!.wardrobes).toEqual({ peds: 2, outfits: 3, named: 2, pieces: 6 });
+    rmSync(dir, { recursive: true, force: true });
   });
 });
 
