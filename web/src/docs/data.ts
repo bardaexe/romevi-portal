@@ -217,12 +217,13 @@ export function searchCatalog(info: CatalogKindInfo, f: CatalogFilters, page: nu
 }
 
 /**
- * A names kind's exact key lookup (`0x` and 8 or 16 hex digits), from its static lookup files:
- * the name, or null. Undefined when the query is not a key or the kind has no lookups.
+ * A kind of names alone (objects): an exact key's lookup (`0x` and 8 or 16 hex digits), from its
+ * static lookup files: the name, or null. Undefined when the query is not a key or the kind has
+ * no lookups (a kind of full entries, whose search the API does).
  */
 export async function lookupCatalogKey(info: CatalogKindInfo, query: string, signal?: AbortSignal): Promise<string | null | undefined> {
   const m = /^0x([0-9a-f]{8}|[0-9a-f]{16})$/i.exec(query.trim());
-  if (!m || info.rows !== 'names') return undefined;
+  if (!m || info.entries !== 'none') return undefined;
   const hex = m[1]!.toUpperCase();
   const path = `${hex.length === 16 ? 'k' : 'j'}/${hex.slice(0, 2).toLowerCase()}.json`;
   const response = await fetch(catalogFileUrl(info, path), { signal });

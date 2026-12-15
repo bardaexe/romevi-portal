@@ -78,12 +78,14 @@ export interface CatalogCount {
  *
  *   p/<n>.json     page n (1-based), `CatalogPageFile`
  *   e/<xx>.json    full entries by the first two hex digits of their slug's JOAAT, or e/all.json
- *                  (`entries: 'all'`); none for a names kind
- *   k/<xx>.json    names kinds: model key → name, by the key's first two hex digits
- *   j/<xx>.json    names kinds: JOAAT → name, the same way
+ *                  (`entries: 'all'`); none for a kind of names alone (`entries: 'none'`)
+ *   k/<xx>.json    names alone: model key → name, by the key's first two hex digits
+ *   j/<xx>.json    names alone: JOAAT → name, the same way
  */
 export interface CatalogKindInfo extends CatalogKindSpec {
   count: number;
+  /** How many have a name; the others are known by their key only. */
+  named: number;
   pages: number;
   /** How many have a picture. */
   images: number;

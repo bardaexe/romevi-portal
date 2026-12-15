@@ -113,7 +113,9 @@ def main(argv):
 
     tried, hits = set(), []
     per_entry = collections.Counter()
-    for entry in clothing:
+    # An entry known by its key only has no name to spell.
+    named = [entry for entry in clothing if entry.get("name")]
+    for entry in named:
         for form, text in spellings(entry):
             if not text.isascii():
                 continue

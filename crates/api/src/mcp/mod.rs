@@ -105,7 +105,8 @@ pub struct GetNativeArgs {
 pub struct GetCatalogArgs {
     /// vehicles, weapons, weapon_specs, peds, clothing or objects.
     pub kind: String,
-    /// A name, display name, class or hash. Objects: part of a name, or a key (0x…).
+    /// A name, display name, class or hash (an entry known by its key only is found by its hash or
+    /// its label, `Unnamed <category> 0x…`). Objects: part of a name, or a key (0x…).
     pub query: Option<String>,
     /// How many results, at most 100 (default 20).
     pub limit: Option<u32>,
@@ -390,7 +391,7 @@ impl DocsServer {
     }
 
     #[tool(
-        description = "Look up the game catalog: vehicles, weapons, weapon_specs, peds, clothing or objects, by name, display name, class or hash (any length; `0x` and 8 or 16 hex digits looks a key up exactly), a page at a time. Models (vehicles, peds, objects): `hash` is the 64-bit model key model natives take (pass the name, or Hash.Model(name)); `joaat` is the 32-bit name hash Hash.Of gives, which model natives don't take. Weapons: `hash` is the 32-bit key weapon natives take. Clothing (garments and costumes): `hash` is the 32-bit key, the JOAAT of the name (a garment's item key; a costume's outfit key, and its `stats.Elements` lists the garments it is made of); `character` says whose it is (Jason, Lucia, Both); `class` is Tops, Footwear, Costumes and the like.",
+        description = "Look up the game catalog: vehicles, weapons, weapon_specs, peds, clothing or objects, by name, display name, class or hash (any length; `0x` and 8 or 16 hex digits looks a key up exactly), a page at a time. Models (vehicles, peds, objects): `hash` is the 64-bit model key model natives take (pass the name, or Hash.Model(name)); `joaat` is the 32-bit name hash Hash.Of gives, which model natives don't take. Weapons: `hash` is the 32-bit key weapon natives take. Clothing (garments and costumes): `hash` is the 32-bit key, the JOAAT of the name (a garment's item key; a costume's outfit key, and its `stats.Elements` lists the garments it is made of); `character` says whose it is (Jason, Lucia, Both); `class` is Tops, Footwear, Costumes and the like. Of its 10,659 entries 5,103 are named; the other 5,556 are items the game holds no name for, known by their key only: `name` is null, `display_name` is a label (`Unnamed <category> 0x…`), `character` is Unknown, `source` is `unnamed`, and a script uses one by its `hash`. They come after the named ones.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     pub fn get_catalog(

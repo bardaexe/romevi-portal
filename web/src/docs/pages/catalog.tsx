@@ -41,6 +41,22 @@ function title(e: CatalogRow) {
   return e.display_name || e.name || e.hash;
 }
 
+/** A `character` as the page says it: Unknown is whose it is, not a name. */
+export function characterLabel(value: string) {
+  return value === 'Unknown' ? 'Character unknown' : value;
+}
+
+/** How many of a kind are known by their key only, and how scripts use them; nothing when none are. */
+export function KeyOnlyNote({ info }: { info: CatalogKindInfo }) {
+  const unnamed = info.count - info.named;
+  if (unnamed <= 0) return null;
+  return (
+    <p className="mt-2 text-secondary text-fg-3">
+      {info.named.toLocaleString('en')} have a name. The other {unnamed.toLocaleString('en')} are known by their key only: the game holds no name for them, so the list shows them after the named ones, and scripts use them by their {info.note === 'model' ? 'model key' : 'hash'}.
+    </p>
+  );
+}
+
 const hashLink = 'font-mono text-fg-2 underline decoration-line underline-offset-2 hover:text-fg';
 
 /** The one line each catalog page carries: which value natives take. */
@@ -121,6 +137,11 @@ export function CatalogHome() {
                       <span className="text-caption text-fg-4 tabular-nums">{k.count.toLocaleString('en')}</span>
                     </span>
                     {k.images > 0 && <span className="block text-secondary text-fg-3">{k.images.toLocaleString('en')} with a picture</span>}
+                    {k.named < k.count && (
+                      <span className="block text-secondary text-fg-3">
+                        {k.named.toLocaleString('en')} named, {(k.count - k.named).toLocaleString('en')} known by their key only
+                      </span>
+                    )}
                   </span>
                 </Link>
               );
@@ -145,7 +166,7 @@ export function CatalogHome() {
 export function CatalogKindPage() {
   const { kind = '' } = useParams();
   const info = catalogKind(kind);
-  useDocMeta(info?.title ?? 'Game catalog', info ? `All ${info.count.toLocaleString('en')} GTA VI ${info.title.toLowerCase()}: names, ${info.rows === 'cards' ? 'classes and ' : ''}keys for ROME VI scripts.` : '', `/docs/catalog/${kind}`);
+  useDocMeta(info?.title ?? 'Game catalog', info ? `All ${info.count.toLocaleString('en')} GTA VI ${info.title.toLowerCase()}: names, ${info.classes.length > 0 ? 'classes and ' : ''}keys for ROME VI scripts.` : '', `/docs/catalog/${kind}`);
   if (!manifest.catalog) {
     return (
       <div className={DOC_COLUMN}>
@@ -288,7 +309,15 @@ function CatalogList({ info }: { info: CatalogKindInfo }) {
   return (
     <div className="mx-auto w-full max-w-[1120px]">
       <Crumbs items={[{ to: '/docs', label: 'Docs' }, { to: '/docs/catalog', label: 'Game catalog' }, { label: info.title }]} />
-      <PageTitle title={info.title} lead={<HashNote note={info.note} />} />
+      <PageTitle
+        title={info.title}
+        lead={
+          <>
+            <HashNote note={info.note} />
+            <KeyOnlyNote info={info} />
+          </>
+        }
+      />
       <div className="sticky top-14 z-10 -mx-5 flex flex-col gap-3 border-b border-line bg-page/90 px-5 py-3 backdrop-blur-md sm:-mx-10 sm:flex-row sm:items-center sm:px-10 lg:top-16">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-4" />
@@ -297,14 +326,14 @@ function CatalogList({ info }: { info: CatalogKindInfo }) {
             value={text}
             onChange={(e) => type(e.target.value)}
             maxLength={64}
-            placeholder={info.rows === 'names' ? 'A name (chair, barrier…) or a key (0x…)' : 'Name or hash'}
+            placeholder={info.entries === 'none' ? 'A name (chair, barrier…) or a key (0x…)' : 'Name, class or hash (0x…)'}
             aria-label={`Search ${noun}`}
             className="pl-9"
           />
         </div>
         {(info.classes.length > 1 || info.characters.length > 0 || (info.images > 0 && info.rows === 'cards')) && (
           <div className="flex flex-wrap items-center gap-3">
-            {info.characters.length > 0 && <Select label="Character" value={typed.character} onChange={(v) => set('character', v)} all="Every character" options={info.characters.map((c) => [c.value, c.value])} />}
+            {info.characters.length > 0 && <Select label="Character" value={typed.character} onChange={(v) => set('character', v)} all="Every character" options={info.characters.map((c) => [c.value, characterLabel(c.value)])} />}
             {info.classes.length > 1 && (
               <Select
                 label="Class"
@@ -338,7 +367,7 @@ function CatalogList({ info }: { info: CatalogKindInfo }) {
         <p className="py-10 text-center text-body text-fg-3">{data.total === 0 ? 'Nothing matches.' : 'No entries on this page.'}</p>
       ) : (
         <div className={cn('transition-opacity duration-150', result.isPlaceholderData && 'opacity-60')} aria-busy={result.isFetching || undefined}>
-          {info.rows === 'names' ? <NameRows items={data.items} /> : <Cards info={info} items={data.items as CatalogRow[]} />}
+          {info.rows === 'names' ? <NameRows info={info} items={data.items} /> : <Cards info={info} items={data.items as CatalogRow[]} />}
         </div>
       )}
       {data && data.pages > 1 && <Pagination page={shown} pages={pages} to={to} onGo={go} label="Pagination, at the end of the list" className="mt-6" />}
@@ -388,7 +417,7 @@ function Cards({ info, items }: { info: CatalogKindInfo; items: CatalogRow[] }) 
             <Thumb entry={e} info={info} className="aspect-[2/1] w-full" />
             <span className="min-w-0 px-0.5">
               <span className={cn('block truncate text-body text-fg group-hover:text-accent-fg', !e.display_name && 'font-mono text-[13px]')}>{title(e)}</span>
-              <span className="block truncate text-caption text-fg-3">{[e.display_name ? e.name : null, e.character, prettyClass(e.class)].filter(Boolean).join(' · ') || ' '}</span>
+              <span className="block truncate text-caption text-fg-3">{[e.display_name ? e.name : null, e.character && characterLabel(e.character), prettyClass(e.class)].filter(Boolean).join(' · ') || ' '}</span>
               <code className="block truncate font-mono text-[11px] text-fg-4">{e.hash}</code>
             </span>
           </Link>
@@ -398,13 +427,36 @@ function Cards({ info, items }: { info: CatalogKindInfo; items: CatalogRow[] }) 
   );
 }
 
-function NameRows({ items }: { items: (CatalogRow | string)[] }) {
+function NameRows({ info, items }: { info: CatalogKindInfo; items: (CatalogRow | string)[] }) {
   return (
     <ul className="divide-y divide-line rounded-lg border border-line">
       {items.map((item) =>
-        typeof item === 'string' ? <NameRow key={item} name={item} /> : <NameRow key={item.name ?? item.hash} name={item.name ?? ''} hash={item.hash} joaat={item.joaat} />,
+        typeof item === 'string' ? (
+          <NameRow key={item} name={item} />
+        ) : info.entries !== 'none' ? (
+          <EntryRow key={item.name ?? item.hash} info={info} entry={item} />
+        ) : (
+          <NameRow key={item.name ?? item.hash} name={item.name ?? ''} hash={item.hash} joaat={item.joaat} />
+        ),
       )}
     </ul>
+  );
+}
+
+/** A row of a kind of full entries: its name (or label), whose it is and its class, linked to its page; and its keys. */
+function EntryRow({ info, entry }: { info: CatalogKindInfo; entry: CatalogRow }) {
+  const about = [entry.character && characterLabel(entry.character), prettyClass(entry.class)].filter(Boolean).join(' · ');
+  return (
+    <li className="flex flex-col gap-1.5 px-3 py-2.5 sm:flex-row sm:items-center sm:gap-3">
+      <Link to={`/docs/catalog/${info.kind}/${catalogSlug(entry)}`} className="group min-w-0 flex-1">
+        <span className={cn('block truncate text-fg group-hover:text-accent-fg', entry.display_name ? 'text-body' : 'font-mono text-[13px]')}>{title(entry)}</span>
+        {about && <span className="block truncate text-caption text-fg-3">{about}</span>}
+      </Link>
+      <span className="flex flex-wrap gap-1.5">
+        <CopyValue value={entry.hash} label={info.note === 'model' ? 'Key' : 'Hash'} />
+        {entry.joaat && <CopyValue value={entry.joaat} label="JOAAT" />}
+      </span>
+    </li>
   );
 }
 
@@ -433,8 +485,13 @@ function flatten(value: unknown, prefix = ''): [string, string][] {
 }
 
 function usage(info: CatalogKindSpec, e: CatalogEntry): { code: string; note: ReactNode } | null {
-  if (!e.name || !info.use) return null;
+  if (!info.use) return null;
   const use = info.use;
+  if (!e.name) {
+    // Known by its key only: a kind used by hash still is.
+    if (use.kind !== 'hash') return null;
+    return { code: `local hash = ${e.hash} -- its name is not known`, note: 'The game holds no name for it, so scripts use its hash: the number Hash.Of would give for its name.' };
+  }
   if (use.kind === 'create') {
     return {
       code: `Command.Register('spawn', function(player)\n    if not player then return end\n    ${use.class}.Create('${e.name}', player:GetPosition())\nend)`,
@@ -484,7 +541,7 @@ export function CatalogEntryPage() {
       <Crumbs items={[{ to: '/docs', label: 'Docs' }, { to: '/docs/catalog', label: 'Game catalog' }, { to: `/docs/catalog/${kind}`, label: info.title }, { label: title(entry) }]} />
       <PageTitle title={title(entry)} mono={!entry.display_name}>
         {entry.class && <Badge>{prettyClass(entry.class)}</Badge>}
-        {entry.character && <Badge>{entry.character}</Badge>}
+        {entry.character && <Badge>{characterLabel(entry.character)}</Badge>}
         {!entry.name && <Badge tone="warn">Known by its key only</Badge>}
       </PageTitle>
       {entry.image && (

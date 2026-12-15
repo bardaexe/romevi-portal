@@ -48,7 +48,7 @@ are built from content copied into this repository, so neither build needs romev
 | --- | --- |
 | `web/content/site/**`, `web/content/nav.json` | romevi-server's `docs/site/` (the guides, `_nav.yml`) and the sidebar as JSON |
 | `web/content/romevi-api.json` | romevi-server's `docs/api/romevi-api.json`: the reference, natives included |
-| `web/content/catalog/` | The game catalog: `catalog.json` (a list per kind: vehicles, weapons, weapon specs, peds, clothing; each in the order the site lists it) and `objects.txt` (every object's name; keys are hashes of names) |
+| `web/content/catalog/` | The game catalog: `catalog.json` (a list per kind: vehicles, weapons, weapon specs, peds, clothing, the unnamed clothing items with a null name; each in the order the site lists it) and `objects.txt` (every object's name; keys are hashes of names) |
 | `web/public/catalog/` | The catalog's pictures (WebP), served as `/catalog/...` |
 | `web/content/SOURCE.json` | The romevi-server commit it came from, the catalog's counts, when it was copied |
 | `web/docs-pages/` | The portal's own docs pages (Use with AI); not touched by the sync |

@@ -240,12 +240,15 @@ describe('the synced content', () => {
       const first = pages[0]![0] as CatalogRow;
       expect(first).toEqual(catalogRow(entries[0]!));
       expect('stats' in first).toBe(false);
-      // Pictured first, then those with a display name, then by name (scripts/sync-docs.py's order).
-      const rank = (e: CatalogEntry) => (e.image ? 0 : 2) + (e.display_name ? 0 : 1);
+      // Pictured first, then those with a display name, then by name; clothing by name alone, those
+      // known by their key only last (scripts/sync-docs.py's order).
+      const byName = k.kind === 'clothing';
+      const rank = (e: CatalogEntry) => (byName ? 0 : (e.image ? 0 : 2) + (e.display_name ? 0 : 1));
       for (let i = 1; i < entries.length; i++) {
         const [a, b] = [entries[i - 1]!, entries[i]!];
         expect(rank(a) < rank(b) || (rank(a) === rank(b) && (a.name ?? '~') <= (b.name ?? '~')), `${k.kind}: ${a.name} before ${b.name}`).toBe(true);
       }
+      expect(k.named).toBe(entries.filter((e) => e.name).length);
     }
     const peds = catalog.kinds.find((k) => k.kind === 'peds');
     if (peds) {
@@ -295,7 +298,10 @@ describe('a catalog of any kind', () => {
   const dir = mkdtempSync(join(tmpdir(), 'romevi-catalog-'));
   const entry = (name: string, extra: Partial<CatalogEntry> = {}): CatalogEntry => ({ name, hash: joaat(name), ...extra });
   const blips = Array.from({ length: 130 }, (_, i) => entry(`blip_test_${String(i).padStart(3, '0')}`, { class: i % 3 ? 'ambient' : 'activity', image: `/catalog/blips/${i}.webp` }));
-  const clothing = Array.from({ length: 61 }, (_, i) => entry(`garment_s01_hat_${i % 2 ? 'mr1' : 'fr1'}_${String(i).padStart(3, '0')}_001`, { character: i % 2 ? 'Jason' : 'Lucia', class: 'Headwear' }));
+  const clothing = [
+    ...Array.from({ length: 101 }, (_, i) => entry(`garment_s01_hat_${i % 2 ? 'mr1' : 'fr1'}_${String(i).padStart(3, '0')}_001`, { character: i % 2 ? 'Jason' : 'Lucia', class: 'Headwear' })),
+    { name: null, hash: '0x05A365A9', display_name: 'Unnamed hats 0x05A365A9', character: 'Unknown', class: 'Headwear' },
+  ];
   const names = Array.from({ length: 250 }, (_, i) => `prop_test_${String(i).padStart(3, '0')}`);
   const write = (catalog: object) => {
     writeFileSync(join(dir, 'catalog.json'), JSON.stringify(catalog));
@@ -323,16 +329,19 @@ describe('a catalog of any kind', () => {
   it('pages them: full pages, then the rest', () => {
     const page = (kind: string, n: number) => (JSON.parse(groups.get(`catalog-${kind}`)!.get(`p/${n}.json`)!) as CatalogPageFile).items;
     expect([page('blips', 1).length, page('blips', 2).length, page('blips', 3).length]).toEqual([60, 60, 10]);
-    expect([page('clothing', 1).length, page('clothing', 2).length]).toEqual([60, 1]);
+    expect([page('clothing', 1).length, page('clothing', 2).length]).toEqual([100, 2]);
+    expect(page('clothing', 2).at(-1)).toMatchObject({ name: null, hash: '0x05A365A9' });
     expect([page('objects', 1).length, page('objects', 2).length, page('objects', 3).length]).toEqual([100, 100, 50]);
     expect(page('objects', 3).at(-1)).toBe('prop_test_249');
   });
 
-  it('counts the characters of clothing for its second filter, and leaves it out of search', () => {
+  it('lists clothing as rows, counts its characters for its second filter, and leaves it out of search', () => {
     const kind = catalog!.kinds.find((k) => k.kind === 'clothing')!;
+    expect(kind).toMatchObject({ rows: 'names', pageSize: 100, pages: 2, count: 102, named: 101, entries: 'all' });
     expect(kind.characters).toEqual([
-      { value: 'Lucia', count: 31 },
-      { value: 'Jason', count: 30 },
+      { value: 'Lucia', count: 51 },
+      { value: 'Jason', count: 50 },
+      { value: 'Unknown', count: 1 },
     ]);
     expect((JSON.parse(groups.get('catalog-clothing')!.get('p/1.json')!) as CatalogPageFile).items[0]).toMatchObject({ character: 'Lucia' });
     expect(search).toEqual([]);

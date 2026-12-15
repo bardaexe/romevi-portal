@@ -508,15 +508,19 @@ browses a kind from its static page files and asks this only for a query or a fi
 
 | Parameter | Meaning |
 | --- | --- |
-| `q` | At most 64 characters, no minimum. Found in the name, the display name, the class and both hashes; `0x` and 8 or 16 hex digits looks a key up exactly. Ranked: an exact name or display name, then names that start with it, then those that hold it, then entries that hold every word, each by name. Without it, the kind's own order (pictured first, then those with a display name, then by name; objects by name) |
+| `q` | At most 64 characters, no minimum. Found in the name, the display name, the class and both hashes; `0x` and 8 or 16 hex digits looks a key up exactly. Ranked: an exact name or display name, then names that start with it, then those that hold it, then entries that hold every word, each by name. Without it, the kind's own order (pictured first, then those with a display name, then by name; clothing and objects by name, clothing's entries known by their key only last) |
 | `class`, `character` | An exact value of the entries' `class` or `character` |
 | `pictures` | `1`: only entries with a picture |
 | `page` | From 1 (default 1). Past the end: no items, with the real `pages` |
-| `size` | 1 to 100; default 60, objects 100 |
+| `size` | 1 to 100; default 60, clothing and objects 100 |
 
 `items` are rows in the site's list form: `{name, hash, joaat?, display_name?, class?,
 character?, image?}` (`name` is null for an entry known by its key only); objects are names
-only (their keys are hashes of the names). Answers are cached for an hour (`Cache-Control:
+only (their keys are hashes of the names). Clothing holds 10,659 entries: 5,103 named garments
+and costumes, and 5,556 items of the game's clothing categories that the game holds no name
+for. Those have `name` null, a `display_name` that is a label (`Unnamed <category> 0x…`, not the
+game's), `character` `Unknown`, and the category's `class`; scripts use them by `hash`, and `q`
+finds them by it (`0x05A365A9`) or by the label (`unnamed shoes`). Answers are cached for an hour (`Cache-Control:
 public, max-age=3600`) and carry an `ETag` of the content's version; `If-None-Match` with it
 answers 304. 404 for an unknown kind, 400 `bad_parameter` for a parameter out of range.
 Limited by address (`limits.catalog`: a burst of 60, then 20 a second), on top of the general
@@ -541,7 +545,7 @@ binary at build time from `web/content` (`crates/api/build.rs`, see [deploy.md](
 | `search_natives` | `query`, `namespace?`, `documented_only?`, `limit?` | Name, hash, namespace, confidence, signature |
 | `get_native` | `name_or_hash` | Signature, how a script calls it, examples, then JSON |
 | `list_namespaces` | | Each namespace with its counts |
-| `get_catalog` | `kind` (vehicles, weapons, weapon_specs, peds, clothing, objects), `query?` (any length; `0x…` looks a key up), `limit?` (a page's size, default 20, at most 100), `page?` | `total`, `page`, `pages` and the page's entries with both hashes and their page addresses |
+| `get_catalog` | `kind` (vehicles, weapons, weapon_specs, peds, clothing, objects), `query?` (any length; `0x…` looks a key up), `limit?` (a page's size, default 20, at most 100), `page?` | `total`, `page`, `pages` and the page's entries with both hashes and their page addresses (clothing: the unnamed items too, `name` null) |
 
 Resources: every guide, as `romevi://docs/<path>` (Markdown). Prompts: `port_fivem_resource`
 (`resource`) and `write_resource` (`idea`).

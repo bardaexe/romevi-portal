@@ -104,6 +104,34 @@ class Build(unittest.TestCase):
         self.assertEqual(out[0]["stats"]["Elements"], [shades, "0xABCDEF01", "garment_x"])
         self.assertNotIn("Elements", out[1]["stats"])
 
+    def test_items_with_no_name_come_last_known_by_their_key(self):
+        shades = "garment_s01_shadessquare_mr1_004_029"
+        items = {
+            clothing.joaat(shades): clothing.joaat("shades"),
+            0xABCDEF01: clothing.joaat("tshirts"),
+            0x00000002: clothing.joaat("tshirts"),
+            0x00000003: clothing.joaat("bras"),
+            0x00000004: clothing.joaat("vehicles"),  # not a clothing category
+        }
+        out, report = clothing.build([{"name": shades}], items=items)
+        self.assertEqual([e["name"] for e in out], [shades, None, None, None])
+        self.assertEqual(report["unnamed"], 3)
+        # By category, then key.
+        self.assertEqual([e["hash"] for e in out[1:]], ["0x00000003", "0x00000002", "0xABCDEF01"])
+        self.assertEqual(out[2], {
+            "name": None,
+            "hash": "0x00000002",
+            "display_name": "Unnamed tshirts 0x00000002",
+            "class": "Tops",
+            "character": "Unknown",
+            "stats": {"Category": "tshirts"},
+            "source": "unnamed",
+        })
+        self.assertEqual(out[1]["class"], "Underwear and swimwear")
+        named_only, report = clothing.build([{"name": shades}], items=items, unnamed=False)
+        self.assertEqual(len(named_only), 1)
+        self.assertEqual(report["unnamed"], 0)
+
     def test_a_wrong_hash_or_name_is_reported(self):
         _, report = clothing.build([{"name": "garment_s01_a_mr1_001_001", "joaat": "0x00000001"}, {"name": "garment_s01_é"}])
         self.assertEqual(report["bad_hash"], ["garment_s01_a_mr1_001_001"])

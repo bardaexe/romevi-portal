@@ -1,6 +1,7 @@
 //! The game catalog, as `web/content/catalog` holds it: a list per kind in `catalog.json`
-//! (vehicles, weapons, weapon specs, peds, and any kind added later), each in the order the
-//! website lists it, and the objects' names in `objects.txt`. One search serves the API's
+//! (vehicles, weapons, weapon specs, peds, clothing, and any kind added later), each in the order
+//! the website lists it, and the objects' names in `objects.txt`. An entry known by its key only
+//! has a null name; its address is its key. One search serves the API's
 //! catalog endpoint (`GET /api/v1/catalog/{kind}`) and the MCP tool `get_catalog`.
 //!
 //! Search covers the whole kind, with no minimum length: the name, the display name, the class
@@ -17,6 +18,9 @@ use super::docs::{SITE, encode_name, joaat, model_key};
 
 /// The kind whose entries are names only (`objects.txt`).
 pub const OBJECTS: &str = "objects";
+/// The kinds the website lists as rows of names, 100 a page (`rows: 'names'` in
+/// `web/src/docs/catalog-kinds.ts`): the objects, and clothing, which has no pictures.
+const NAME_ROWS: [&str; 2] = [OBJECTS, "clothing"];
 /// Rows per page: 60 cards (2, 3 and 4 columns), 100 names.
 pub const CARDS_PAGE: usize = 60;
 pub const NAMES_PAGE: usize = 100;
@@ -279,7 +283,7 @@ impl Catalog {
 
     /// The rows a page of the kind holds when none are asked for.
     pub fn page_size(kind: &str) -> usize {
-        if kind == OBJECTS {
+        if NAME_ROWS.contains(&kind) {
             NAMES_PAGE
         } else {
             CARDS_PAGE
@@ -474,7 +478,8 @@ mod tests {
         ],
         "clothing": [
             {"name": "garment_s01_hatbucket_mr1_001_001", "hash": "0x11111111", "character": "Jason", "class": "Headwear"},
-            {"name": "garment_s01_hatbucket_fr1_001_001", "hash": "0x22222222", "character": "Lucia", "class": "Headwear"}
+            {"name": "garment_s01_hatbucket_fr1_001_001", "hash": "0x22222222", "character": "Lucia", "class": "Headwear"},
+            {"name": null, "hash": "0x05A365A9", "display_name": "Unnamed hats 0x05A365A9", "character": "Unknown", "class": "Headwear"}
         ]
     }"#;
     const NAMES: &str = "chair_a\nchair_b\nhighchair\nprop_table\ntable_chair_set\n";
@@ -609,6 +614,43 @@ mod tests {
             }),
             ["garment_s01_hatbucket_fr1_001_001"]
         );
+    }
+
+    #[test]
+    fn unnamed_clothing_is_found_by_its_hash_its_label_and_unknown() {
+        let c = catalog();
+        let find = |q: &'static str, character: Option<&'static str>| {
+            let found = c
+                .find(
+                    "clothing",
+                    &Filter {
+                        q,
+                        character,
+                        ..Filter::default()
+                    },
+                )
+                .expect("kind");
+            found
+                .entries(0, 10)
+                .iter()
+                .map(|e| e["url"].as_str().unwrap_or_default().to_owned())
+                .collect::<Vec<_>>()
+        };
+        let page = format!("{SITE}/docs/catalog/clothing/0x05A365A9");
+        for (q, character) in [
+            ("0x05a365a9", None),
+            ("0x05A3", None),
+            ("unnamed hats", None),
+            ("", Some("Unknown")),
+        ] {
+            assert_eq!(find(q, character), std::slice::from_ref(&page), "{q}");
+        }
+        // Named first, the key-only one last.
+        assert_eq!(find("hats", None).len(), 1);
+        assert_eq!(find("headwear", None).len(), 3);
+        assert!(find("headwear", None)[2].ends_with("/0x05A365A9"));
+        assert_eq!(Catalog::page_size("clothing"), NAMES_PAGE);
+        assert_eq!(Catalog::page_size("vehicles"), CARDS_PAGE);
     }
 
     #[test]

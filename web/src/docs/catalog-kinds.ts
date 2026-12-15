@@ -32,7 +32,10 @@ export interface CatalogKindSpec {
   title: string;
   /** One of them, in words: weapon spec. */
   singular: string;
-  /** `cards`: a grid of pictures with a page per entry; `names`: rows of names only. */
+  /**
+   * `cards`: a grid of pictures; `names`: rows of names (objects: their names alone; a kind of
+   * full entries, such as clothing, links each row to its entry's page).
+   */
   rows: 'cards' | 'names';
   /** Entries per page: 60 cards (2, 3 and 4 columns), 100 names. */
   pageSize: number;
@@ -62,7 +65,7 @@ export const CATALOG_KIND_SPECS: CatalogKindSpec[] = [
   { ...DEFAULTS, kind: 'weapons', title: 'Weapons', singular: 'weapon', note: 'weapon', use: { kind: 'hash', note: 'Weapon natives take this hash, or the name.' }, search: true },
   { ...DEFAULTS, kind: 'weapon_specs', title: 'Weapon specs', singular: 'weapon spec', note: 'weapon', use: { kind: 'give-weapon' }, search: true },
   { ...DEFAULTS, kind: 'peds', title: 'Peds', singular: 'ped', note: 'model', use: { kind: 'create', class: 'Ped' }, search: true },
-  { ...DEFAULTS, kind: 'clothing', title: 'Clothing', singular: 'garment' },
+  { ...DEFAULTS, kind: 'clothing', title: 'Clothing', singular: 'garment', rows: 'names', pageSize: CATALOG_NAMES_PAGE },
   { ...DEFAULTS, kind: 'blips', title: 'Blips', singular: 'blip', picture: 'glyph' },
   { ...DEFAULTS, kind: 'objects', title: 'Objects', singular: 'object', rows: 'names', pageSize: CATALOG_NAMES_PAGE, note: 'model', use: { kind: 'create', class: 'Object' } },
 ];

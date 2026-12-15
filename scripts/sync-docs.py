@@ -161,10 +161,13 @@ HASH_FIELDS = {
     "weapons": "weapons, weapon_specs: hash = the 32-bit JOAAT of the lowercase name; weapon "
     "natives take a 32-bit key (Hash32), e.g. SET_CURRENT_PED_WEAPON.",
     "clothing": "clothing (garments and costumes): hash = the 32-bit JOAAT of the lowercase name, "
-    "the key the game files a garment (an item) or a costume (an outfit) under.",
+    "the key the game files a garment (an item) or a costume (an outfit) under. An item whose name "
+    "is not known has name null and is used by this hash; its display_name is a label "
+    "(Unnamed <category> 0x...), not the game's.",
 }
-# Kinds listed by name alone; the others put those with a picture first, then those with a
-# display name, then the rest, each by name.
+# Kinds listed by name alone, the entries known by their key only last in the file's own order;
+# the others put those with a picture first, then those with a display name, then the rest, each
+# by name.
 CATALOG_BY_NAME = ("clothing",)
 
 

@@ -3,7 +3,7 @@
 
     python -I scripts/catalog-clothing.py <names.tsv> <catalog.json> [--items <items.tsv>]
         [--outfits <outfits.tsv>] [--item-keys <typed_item_census.jsonl>] [--known <items.tsv>]
-        [--dry-run]
+        [--named-only] [--dry-run]
 
 <names.tsv>: tab-separated with a header and a `name` column (lower or upper case), as read
 from the game's memory; a `joaat` column is checked against the name, and a `category` column
@@ -11,8 +11,10 @@ from the game's memory; a `joaat` column is checked against the name, and a `cat
 Only `garment_` and `costume_` names are taken.
 
 --items: the item database of the running game (a TSV with `key` and `category_hash`, read
-from the same memory). Its category is used where the names TSV has none. Prints how many garment names are its items, and how many of its items
-in the garments' categories have a name.
+from the same memory). Its category is used where the names TSV has none. Every item in a
+clothing category (one of the category words below) that has no name becomes an entry known by
+its key only (--named-only leaves them out). Prints how many garment names are its items, and
+how many of its items in the garments' categories have a name.
 --outfits: the outfit database (a TSV with `outfit_key`, `element_key`, `element_name`, one row
 an element). A costume is an outfit: its entry lists its elements (a garment's name, or the
 hash of an item with no known name) under Elements.
@@ -22,17 +24,23 @@ hash of an item with no known name) under Elements.
 those item keys, so --known needs --item-keys; each entry records where its name came from
 (`source`: `game-memory` or `known-names`).
 
-Every entry: `name`, `hash` (the 32-bit JOAAT of the lowercase name, the item's key), `class`
-(the catalog's filter: Tops, Footwear, Costumes…), `character` (Jason for `mr1`/`m`, Lucia for
-`fr1`/`f`, Both when the name has neither), `costume` (true for `costume_` names: outfits, not
+Every named entry: `name`, `hash` (the 32-bit JOAAT of the lowercase name, the item's key),
+`class` (the catalog's filter: Tops, Footwear, Costumes…), `character` (Jason for `mr1`/`m`, Lucia
+for `fr1`/`f`, Both when the name has neither), `costume` (true for `costume_` names: outfits, not
 items), `source`, and `stats` with what the name says: Category, Type (`jacketbomber`), Model
 (`004`) and Variant (`029`, or what follows the model: `036_555`, `short_423_001`), and a
 costume's Elements. No addresses.
 
+An item with no name: `name` null (its page's address is its hash), `hash` (its item key),
+`display_name` `Unnamed <category> 0x…` (a label, not the game's), `class` from its category,
+`character` Unknown (nothing says whose it is), `source` `unnamed`, and `stats` with its
+Category. The named entries come first, by name, then the unnamed, by category and key: the
+site and the API list the kind in this order.
+
 The class comes from the category, the category from the item record or else from the type
 (the longest known prefix). A type no rule knows is classed Other and printed, so the table
-below can grow. Writes catalog.json in place (keep a copy), with `sources.clothing` and
-`counts.clothing`. Standard library only.
+below can grow. Writes catalog.json in place (keep a copy), with `sources.clothing`,
+`counts.clothing` and `counts.clothing_named`. Standard library only.
 """
 
 import argparse
@@ -46,8 +54,10 @@ NAME = re.compile(r"^(garment|costume)_[a-z0-9_]+$")
 SEASON = re.compile(r"^s\d\d$")
 CHARACTERS = {"mr1": "Jason", "fr1": "Lucia", "m": "Jason", "f": "Lucia"}
 BOTH = "Both"
+UNKNOWN = "Unknown"
 COSTUMES = "Costumes"
 OTHER = "Other"
+UNNAMED = "unnamed"
 
 # (start of the type, category, class). The longest start that fits wins. The categories are
 # the words of the game's own item records where it has one (shoes, tshirts, pants…).
@@ -195,6 +205,26 @@ def entry(name, source, record_category=None, elements=None):
     return out
 
 
+def unnamed_entry(key, category):
+    """An item known by its key only: what its category says, and no more."""
+    return {
+        "name": None,
+        "hash": f"0x{key:08X}",
+        "display_name": f"Unnamed {category} 0x{key:08X}",
+        "class": CLASS_OF_CATEGORY[category],
+        "character": UNKNOWN,
+        "stats": {"Category": category},
+        "source": UNNAMED,
+    }
+
+
+def unnamed_entries(items, named):
+    """The items in a clothing category whose keys are not in `named`, by category and key."""
+    words = {joaat(word): word for word in CLASS_OF_CATEGORY}
+    found = sorted((words[category], key) for key, category in items.items() if category in words and key not in named)
+    return [unnamed_entry(key, category) for category, key in found]
+
+
 def read_tsv(path, column="name"):
     with open(path, encoding="utf-8") as handle:
         header = handle.readline().rstrip("\r\n").split("\t")
@@ -240,8 +270,9 @@ def wanted(name):
     return name.startswith(("garment_", "costume_"))
 
 
-def build(names_rows, keys=None, known_names=(), outfits=None, items=None):
-    """The clothing list (sorted by name) and a report of what was done."""
+def build(names_rows, keys=None, known_names=(), outfits=None, items=None, unnamed=True):
+    """The clothing list (the named entries by name, then the unnamed items) and a report of what
+    was done. `unnamed`: add the items of `items` in a clothing category that have no name."""
     outfits = outfits or {}
     items = items or {}
     words = {joaat(word): word for word in CLASS_OF_CATEGORY}
@@ -274,7 +305,9 @@ def build(names_rows, keys=None, known_names=(), outfits=None, items=None):
                 added += 1
     out = [entries[n] for n in sorted(entries)]
     other = collections.Counter(e["stats"].get("Type") for e in out if e["class"] == OTHER)
-    return out, {"refused": refused, "bad_hash": bad_hash, "known_added": added, "other_types": other}
+    nameless = unnamed_entries(items, {int(e["hash"], 16) for e in out}) if unnamed else []
+    report = {"refused": refused, "bad_hash": bad_hash, "known_added": added, "other_types": other, "unnamed": len(nameless)}
+    return out + nameless, report
 
 
 def main(argv):
@@ -285,6 +318,7 @@ def main(argv):
     parser.add_argument("--outfits")
     parser.add_argument("--item-keys")
     parser.add_argument("--known")
+    parser.add_argument("--named-only", action="store_true", help="leave out the items with no name")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     if args.known and not args.item_keys:
@@ -294,24 +328,27 @@ def main(argv):
     known = [row["name"] for row in read_tsv(args.known)] if args.known else ()
     outfits = read_outfits(args.outfits) if args.outfits else None
     items = read_items(args.items) if args.items else None
-    clothing, report = build(read_tsv(args.names), keys, known, outfits, items)
+    clothing, report = build(read_tsv(args.names), keys, known, outfits, items, not args.named_only)
     if report["refused"]:
         sys.exit(f"names that are not [a-z0-9_]: {report['refused'][:10]}")
     if report["bad_hash"]:
         sys.exit(f"names whose joaat column is not their hash: {report['bad_hash'][:10]}")
 
-    by_class = collections.Counter(e["class"] for e in clothing)
-    by_character = collections.Counter(e["character"] for e in clothing)
+    named_entries = [e for e in clothing if e["name"]]
     costumes = sum(1 for e in clothing if e.get("costume"))
-    print(f"clothing: {len(clothing)} ({len(clothing) - costumes} garments, {costumes} costumes); "
-          f"{report['known_added']} added from known names")
-    print("  by class: " + ", ".join(f"{k} {v}" for k, v in by_class.most_common()))
-    print("  by character: " + ", ".join(f"{k} {v}" for k, v in by_character.most_common()))
+    print(f"clothing: {len(clothing)}: {len(named_entries)} named ({len(named_entries) - costumes} garments, "
+          f"{costumes} costumes; {report['known_added']} added from known names), {report['unnamed']} unnamed")
+    for label, group in (("named", named_entries), ("unnamed", clothing[len(named_entries):])):
+        if group:
+            by_class = collections.Counter(e["class"] for e in group)
+            by_character = collections.Counter(e["character"] for e in group)
+            print(f"  {label} by class: " + ", ".join(f"{k} {v}" for k, v in by_class.most_common()))
+            print(f"  {label} by character: " + ", ".join(f"{k} {v}" for k, v in by_character.most_common()))
     if report["other_types"]:
         print(f"  types no rule knows (classed Other): {dict(report['other_types'])}")
     live = None
     if items is not None:
-        garments = [e for e in clothing if not e.get("costume")]
+        garments = [e for e in named_entries if not e.get("costume")]
         named = {int(e["hash"], 16) for e in garments} & set(items)
         categories = {items[k] for k in named}
         in_categories = [k for k, c in items.items() if c in categories]
@@ -326,7 +363,7 @@ def main(argv):
               "costume names are among them")
     coverage = None
     if keys is not None:
-        hashes = {int(e["hash"], 16) for e in clothing}
+        hashes = {int(e["hash"], 16) for e in named_entries}
         coverage = len(hashes & keys)
         print(f"  {coverage} of the names are among the game's {len(keys)} item keys; "
               f"{len(hashes - keys)} are not (the game has them in memory only)")
@@ -336,6 +373,7 @@ def main(argv):
     catalog = json.loads(args.catalog.read_text(encoding="utf-8"))
     catalog["clothing"] = clothing
     catalog.setdefault("counts", {})["clothing"] = len(clothing)
+    catalog["counts"]["clothing_named"] = len(named_entries)
     catalog.setdefault("sources", {})["clothing"] = (
         "names: the game's own name table, read from the memory of the running game: every "
         "garment_ and costume_ name it holds, hash = the "
@@ -345,12 +383,16 @@ def main(argv):
         + (f"The game's item database holds {live[0]} items: {live[1]} of the {live[2]} garment names are "
            f"items, and {live[3]} items share the garments' categories ({live[3] - live[1]} of them have "
            "no known name). " if live else "")
+        + (f"Those {report['unnamed']} items with no known name are entries too, known by their key only: "
+           "name null, display_name `Unnamed <category> 0x…` (a label, not the game's), class from the "
+           "category, character Unknown (nothing says whose they are), source unnamed; they come after "
+           "the named entries. " if report["unnamed"] else "")
         + "Costumes are outfits of the game's outfit database, not items; Elements lists the items "
         "each is made of (a hash where the item's name is not known). "
         + "category: the item's own record in memory where one was found, else from the type in the "
         "name; class, character, type, model, variant: from the name (mr1/m: Jason, fr1/f: Lucia). "
-        "source per entry: game-memory, or known-names (a name from earlier research whose hash is "
-        "one of the game's item keys)."
+        "source per entry: game-memory, known-names (a name from earlier research whose hash is "
+        "one of the game's item keys), or unnamed."
     )
     args.catalog.write_text(json.dumps(catalog, ensure_ascii=False, separators=(",", ":")), encoding="utf-8", newline="\n")
     print(f"wrote {args.catalog}")

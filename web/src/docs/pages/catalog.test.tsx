@@ -21,6 +21,7 @@ const kind = (over: Partial<CatalogKindInfo>): CatalogKindInfo => ({
   picture: 'photo',
   search: true,
   count: 2714,
+  named: 2495,
   pages: 46,
   images: 226,
   group: 'catalog-peds',
@@ -43,18 +44,28 @@ vi.mock('virtual:docs', () => ({
     natives: {},
     files: {},
     source: {},
-    groups: { 'catalog-peds': '/docs-data/catalog-peds.0123456789', 'catalog-objects': '/docs-data/catalog-objects.0123456789' },
+    groups: {
+      'catalog-peds': '/docs-data/catalog-peds.0123456789',
+      'catalog-objects': '/docs-data/catalog-objects.0123456789',
+      'catalog-clothing': '/docs-data/catalog-clothing.0123456789',
+    },
     catalog: {
       gameBuild: 'test',
       kinds: [
         {
           kind: 'peds', title: 'Peds', singular: 'ped', rows: 'cards', pageSize: 60, note: 'model', use: null, picture: 'photo', search: true,
-          count: 2714, pages: 46, images: 226, group: 'catalog-peds', entries: 'shards',
+          count: 2714, named: 2495, pages: 46, images: 226, group: 'catalog-peds', entries: 'shards',
           classes: [{ value: 'Gang members', count: 300 }, { value: 'Amphibians', count: 20 }], characters: [],
         },
         {
           kind: 'objects', title: 'Objects', singular: 'object', rows: 'names', pageSize: 100, note: 'model', use: null, picture: 'photo', search: false,
-          count: 240802, pages: 2409, images: 0, group: 'catalog-objects', entries: 'none', classes: [], characters: [],
+          count: 240802, named: 240802, pages: 2409, images: 0, group: 'catalog-objects', entries: 'none', classes: [], characters: [],
+        },
+        {
+          kind: 'clothing', title: 'Clothing', singular: 'garment', rows: 'names', pageSize: 100, note: 'hash', use: { kind: 'hash' }, picture: 'photo', search: false,
+          count: 150, named: 100, pages: 2, images: 0, group: 'catalog-clothing', entries: 'shards',
+          classes: [{ value: 'Tops', count: 100 }, { value: 'Headwear', count: 50 }],
+          characters: [{ value: 'Lucia', count: 60 }, { value: 'Unknown', count: 50 }, { value: 'Jason', count: 40 }],
         },
       ],
     },
@@ -189,6 +200,18 @@ function respond(url: string): Response {
   if (page) return json({ items: rows(Number(page[1])) });
   const objects = /\/docs-data\/catalog-objects\.\w+\/p\/(\d+)\.json$/.exec(url);
   if (objects) return json({ items: Array.from({ length: 100 }, (_, i) => `prop_${objects[1]}_${i}`) });
+  const clothing = /\/docs-data\/catalog-clothing\.\w+\/p\/(\d+)\.json$/.exec(url);
+  if (clothing) {
+    return json({
+      items: [
+        { name: 'garment_s01_tshirtcrewneck_fr1_015_001_001', hash: '0x11111111', class: 'Tops', character: 'Lucia' },
+        { name: null, hash: '0x05A365A9', display_name: 'Unnamed tshirts 0x05A365A9', class: 'Tops', character: 'Unknown' },
+      ],
+    });
+  }
+  if (url.startsWith('/api/v1/catalog/clothing?')) {
+    return json({ kind: 'clothing', total: 1, page: 1, pages: 1, size: 100, items: [{ name: null, hash: '0x05A365A9', display_name: 'Unnamed tshirts 0x05A365A9', class: 'Tops', character: 'Unknown' }] });
+  }
   const lookup = /\/docs-data\/catalog-objects\.\w+\/j\/(\w\w)\.json$/.exec(url);
   if (lookup) return json({ [joaat('prop_chair')]: 'prop_chair' });
   if (url.startsWith('/api/v1/catalog/peds?')) {
@@ -327,5 +350,24 @@ describe('a catalog list', () => {
     expect(await screen.findByText('prop_chair')).toBeTruthy();
     expect(requests).toContain(`/docs-data/catalog-objects.0123456789/j/${key.slice(2, 4).toLowerCase()}.json`);
     expect(requests.some((u) => u.startsWith('/api/'))).toBe(false);
+  });
+
+  it('lists clothing as rows linked to their pages, the unnamed by their label, and asks the API for a hash', async () => {
+    renderList('/docs/catalog/clothing');
+    const named = await screen.findByText('garment_s01_tshirtcrewneck_fr1_015_001_001');
+    expect(named.closest('a')!.getAttribute('href')).toBe('/docs/catalog/clothing/garment_s01_tshirtcrewneck_fr1_015_001_001');
+    const unnamed = screen.getByText('Unnamed tshirts 0x05A365A9');
+    expect(unnamed.closest('a')!.getAttribute('href')).toBe('/docs/catalog/clothing/0x05A365A9');
+    expect(screen.getByText('Character unknown · Tops')).toBeTruthy();
+    expect(screen.getByText(/100 have a name\. The other 50 are known by their key only/)).toBeTruthy();
+    // Both filters stay; Unknown says what it is.
+    expect(screen.getByRole('option', { name: 'Character unknown' })).toBeTruthy();
+    expect(screen.getByLabelText('Class')).toBeTruthy();
+    requests = [];
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Search clothing'), { target: { value: '0x05A365A9' } });
+    });
+    await waitFor(() => expect(requests).toContain('/api/v1/catalog/clothing?q=0x05A365A9&page=1&size=100'));
+    expect(requests.some((u) => /\/[kj]\/\w\w\.json$/.test(u))).toBe(false);
   });
 });

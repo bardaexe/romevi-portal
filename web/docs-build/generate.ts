@@ -738,7 +738,7 @@ export function generateCatalog(dir: string, urls: string[], searchDocs: SearchD
         put(`k/${prefix}.json`, byKey.get(prefix) ?? {});
         put(`j/${prefix}.json`, byJoaat.get(prefix) ?? {});
       }
-      info = { images: 0, entries: 'none', classes: [], characters: [] };
+      info = { named: list.length, images: 0, entries: 'none', classes: [], characters: [] };
     } else {
       const entries: CatalogEntry[] = data[kind];
       if (!entries.length) continue;
@@ -752,6 +752,7 @@ export function generateCatalog(dir: string, urls: string[], searchDocs: SearchD
       if (shards.has('all')) put('e/all.json', shards.get('all'));
       else for (const prefix of HEX_PREFIXES) put(`e/${prefix}.json`, shards.get(prefix) ?? []);
       info = {
+        named: entries.filter((e) => e.name).length,
         images: entries.filter((e) => e.image).length,
         entries: shards.has('all') ? 'all' : 'shards',
         classes: counts(entries.map((e) => e.class)),
