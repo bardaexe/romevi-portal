@@ -503,7 +503,7 @@ are made.
 
 `GET /catalog/{kind}?q=&class=&character=&pictures=&page=&size=` → `{kind, total, page, pages,
 size, items}`: one page of a catalog kind (`vehicles`, `weapons`, `weapon_specs`, `peds`,
-`objects`, and any kind the synced catalog adds), searched over the whole kind. The docs site
+`clothing`, `objects`, and any kind the synced catalog adds), searched over the whole kind. The docs site
 browses a kind from its static page files and asks this only for a query or a filter.
 
 | Parameter | Meaning |
@@ -541,7 +541,7 @@ binary at build time from `web/content` (`crates/api/build.rs`, see [deploy.md](
 | `search_natives` | `query`, `namespace?`, `documented_only?`, `limit?` | Name, hash, namespace, confidence, signature |
 | `get_native` | `name_or_hash` | Signature, how a script calls it, examples, then JSON |
 | `list_namespaces` | | Each namespace with its counts |
-| `get_catalog` | `kind` (vehicles, weapons, weapon_specs, peds, objects), `query?` (any length; `0x…` looks a key up), `limit?` (a page's size, default 20, at most 100), `page?` | `total`, `page`, `pages` and the page's entries with both hashes and their page addresses |
+| `get_catalog` | `kind` (vehicles, weapons, weapon_specs, peds, clothing, objects), `query?` (any length; `0x…` looks a key up), `limit?` (a page's size, default 20, at most 100), `page?` | `total`, `page`, `pages` and the page's entries with both hashes and their page addresses |
 
 Resources: every guide, as `romevi://docs/<path>` (Markdown). Prompts: `port_fivem_resource`
 (`resource`) and `write_resource` (`idea`).

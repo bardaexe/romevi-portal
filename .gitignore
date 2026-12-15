@@ -10,3 +10,4 @@
 .vercel
 .env*
 !.env.example
+__pycache__/

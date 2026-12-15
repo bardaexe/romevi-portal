@@ -9,8 +9,9 @@ What it copies, into web/content/ (read by the website's build and embedded in t
   nav.json            _nav.yml as JSON, so neither the website nor the API needs a YAML parser
   romevi-api.json     docs/api/romevi-api.json: the generated reference (natives included)
   catalog/            the game catalog, when --catalog is given: catalog.json (vehicles,
-                      weapons, weapon specs, peds, each in the order the site lists it, and
-                      where the data comes from; what the hashes are, in our words) and
+                      weapons, weapon specs, peds, clothing, each in the order the site
+                      lists it, and where the data comes from; what the hashes are, in our
+                      words) and
                       objects.txt (every object's name, one a line: an object's keys are
                       hashes of its name, which the website and the API compute)
   SOURCE.json         where it all came from: the server commit, whether its docs had
@@ -148,7 +149,7 @@ def joaat(name):
 
 # The kinds the website shows. Objects are names only (their keys follow from the names);
 # ui_renders are not published.
-CATALOG_LISTS = ("vehicles", "weapons", "weapon_specs", "peds")
+CATALOG_LISTS = ("vehicles", "weapons", "weapon_specs", "peds", "clothing")
 CATALOG_META = ("game_build", "generated", "sources", "counts")
 # What the hashes are, in the portal's words (the catalog's own notes are not copied).
 HASH_FIELDS = {
@@ -159,6 +160,8 @@ HASH_FIELDS = {
     "next to the key as the name hash, but model natives do not take it.",
     "weapons": "weapons, weapon_specs: hash = the 32-bit JOAAT of the lowercase name; weapon "
     "natives take a 32-bit key (Hash32), e.g. SET_CURRENT_PED_WEAPON.",
+    "clothing": "clothing (garments and costumes): hash = the 32-bit JOAAT of the lowercase name, "
+    "the key the game files a garment (an item) or a costume (an outfit) under.",
 }
 # Kinds listed by name alone; the others put those with a picture first, then those with a
 # display name, then the rest, each by name.

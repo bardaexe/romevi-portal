@@ -4,7 +4,7 @@
   "commit_date": "2026-12-15T03:13:31+02:00",
   "branch": "main",
   "docs_modified": false,
-  "synced_at": "2026-12-15T01:14:40+00:00",
+  "synced_at": "2026-12-15T02:22:08+00:00",
   "guides": 48,
   "reference": {
     "aces": 31,
@@ -29,6 +29,7 @@
       "weapons": 112,
       "weapon_specs": 103,
       "peds": 2714,
+      "clothing": 5103,
       "objects": 240802
     },
     "images": 600,

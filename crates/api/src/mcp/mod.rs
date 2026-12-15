@@ -103,7 +103,7 @@ pub struct GetNativeArgs {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct GetCatalogArgs {
-    /// vehicles, weapons, weapon_specs, peds or objects.
+    /// vehicles, weapons, weapon_specs, peds, clothing or objects.
     pub kind: String,
     /// A name, display name, class or hash. Objects: part of a name, or a key (0x…).
     pub query: Option<String>,
@@ -390,7 +390,7 @@ impl DocsServer {
     }
 
     #[tool(
-        description = "Look up the game catalog: vehicles, weapons, weapon_specs, peds or objects, by name, display name, class or hash (any length; `0x` and 8 or 16 hex digits looks a key up exactly), a page at a time. Models (vehicles, peds, objects): `hash` is the 64-bit model key model natives take (pass the name, or Hash.Model(name)); `joaat` is the 32-bit name hash Hash.Of gives, which model natives don't take. Weapons: `hash` is the 32-bit key weapon natives take.",
+        description = "Look up the game catalog: vehicles, weapons, weapon_specs, peds, clothing or objects, by name, display name, class or hash (any length; `0x` and 8 or 16 hex digits looks a key up exactly), a page at a time. Models (vehicles, peds, objects): `hash` is the 64-bit model key model natives take (pass the name, or Hash.Model(name)); `joaat` is the 32-bit name hash Hash.Of gives, which model natives don't take. Weapons: `hash` is the 32-bit key weapon natives take. Clothing (garments and costumes): `hash` is the 32-bit key, the JOAAT of the name (a garment's item key; a costume's outfit key, and its `stats.Elements` lists the garments it is made of); `character` says whose it is (Jason, Lucia, Both); `class` is Tops, Footwear, Costumes and the like.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     pub fn get_catalog(
@@ -498,7 +498,7 @@ function, `player.Native.<Domain>.<NAME>(...)` from the server (sent, returns no
 spelling and no call by hash.\n\
 - `fxmanifest.lua` becomes `manifest.lua` with only these keys: `scripts`, `files`, `dependencies`, `ui_page`, \
 `ui_sites`, `description`, `author`, `version`. Any other key stops the resource.\n\
-- Game names (models, weapons, animations, coordinates) are GTA VI's: look them up with get_catalog and never \
+- Game names (models, weapons, clothing, animations, coordinates) are GTA VI's: look them up with get_catalog and never \
 translate GTA V's.\n\n\
 Look every name up before you use it: get_reference for a class (`ref:class/Player` gives every member with its \
 example) or a member (`ref:method/Player:SetHealth`), get_native for a native (its domain, its arguments, its call \
@@ -537,7 +537,7 @@ is an `InGameFunction`, where natives are `Native.<Domain>.<NAME>(...)`. Anythin
 (`ui_page`, `Nui.Send`).\n\
 - Look up every class, member and native you use (search_docs, get_reference, get_native) instead of assuming: \
 get_reference of `ref:class/<Name>` gives every member with its example, and GTA VI's natives are not GTA V's. Game \
-names (models, weapons) are GTA VI's: look them up with get_catalog. A name that is not in the reference does not \
+names (models, weapons, clothing) are GTA VI's: look them up with get_catalog. A name that is not in the reference does not \
 exist. Cite reference ids.\n\
 - Four spaces, single quotes, `local` for every variable.\n\n\
 Give manifest.lua and the scripts in full, and how to install it: the folder in the server's `resources` folder \
