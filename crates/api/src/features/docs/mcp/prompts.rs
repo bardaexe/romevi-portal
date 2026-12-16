@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
 
 //! The prompts: port a resource, write a new one.
+//!
+//! The porting prompt was first called `port_fivem_resource`: that name still answers
+//! ([`ALIASES`]) but is not listed.
 
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{PromptMessage, Role};
@@ -11,9 +14,20 @@ use serde::Deserialize;
 use super::DocsServer;
 use crate::features::docs::links::SITE;
 
+/// Former prompt names that still answer, unlisted: (old, current).
+pub const ALIASES: &[(&str, &str)] = &[("port_fivem_resource", "port_resource")];
+
+/// The prompt a name asks for: the current name for a former one.
+pub fn current_name(name: &str) -> &str {
+    ALIASES
+        .iter()
+        .find(|(old, _)| *old == name)
+        .map_or(name, |(_, current)| current)
+}
+
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct PortArgs {
-    /// The FiveM resource: its fxmanifest.lua, client and server scripts and page pasted in, or what it does.
+    /// The resource written for another platform: its manifest, client and server scripts and page pasted in, or what it does.
     pub resource: String,
 }
 
@@ -37,18 +51,18 @@ impl DocsServer {
 #[prompt_router(vis = "pub(super)")]
 impl DocsServer {
     #[prompt(
-        name = "port_fivem_resource",
-        description = "Port a FiveM resource to ROME VI's API: what each part becomes, checked against the reference, with the porting guide at hand."
+        name = "port_resource",
+        description = "Port a resource written for another platform to ROME VI's API: what each part becomes, checked against the reference, with the porting guide at hand."
     )]
-    pub async fn port_fivem_resource(
+    pub async fn port_resource(
         &self,
         Parameters(args): Parameters<PortArgs>,
     ) -> Vec<PromptMessage> {
         let text = format!(
-            "Port this FiveM resource to ROME VI.\n\n\
-A FiveM resource does not run on ROME VI as it is: port it by writing it again against ROME VI's API, the same \
-behaviour in classes, groups and hooks. Never write a compatibility layer, a shim or wrappers that recreate FiveM's \
-names.\n\n\
+            "Port this resource, written for another platform, to ROME VI.\n\n\
+A resource written for another platform does not run on ROME VI as it is: port it by writing it again against \
+ROME VI's API, the same behaviour in classes, groups and hooks. Never write a compatibility layer, a shim or \
+wrappers that recreate the other platform's names.\n\n\
 - A ROME VI resource is one program on the server: there are no client scripts, no `source` and no named server \
 events. What a client script did goes to a class's method or hook (what the server keeps: health, armour, the \
 weapon, positions, seats, buckets, doors), to `player.Native.<Domain>.<NAME>(...)` (one native in that player's \
@@ -60,7 +74,7 @@ end)`), and every handler runs as a thread, so `Thread.Wait` and `:Await()` work
 function, `player.Native.<Domain>.<NAME>(...)` from the server (sent, returns nothing), \
 `player.Native.Await.<Domain>.<NAME>(...)` from the server in a thread (waits for the result). There is no other \
 spelling and no call by hash.\n\
-- `fxmanifest.lua` becomes `manifest.lua` with only these keys: `scripts`, `files`, `dependencies`, `ui_page`, \
+- Its manifest becomes `manifest.lua` with only these keys: `scripts`, `files`, `dependencies`, `ui_page`, \
 `ui_sites`, `description`, `author`, `version`. Any other key stops the resource.\n\
 - Game names (models, weapons, clothing, blips, markers, animations, coordinates) are GTA VI's: look them up with get_catalog and never \
 translate GTA V's.\n\n\

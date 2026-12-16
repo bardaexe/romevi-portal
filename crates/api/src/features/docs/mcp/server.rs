@@ -5,18 +5,20 @@
 
 use std::sync::Arc;
 
+use rmcp::handler::server::prompt::PromptContext;
 use rmcp::handler::server::router::prompt::PromptRouter;
 use rmcp::handler::server::tool::ToolRouter;
 use rmcp::model::{
-    Implementation, ListResourcesResult, PaginatedRequestParams, ReadResourceRequestParams,
+    CacheScope, GetPromptRequestParams, GetPromptResponse, Implementation, ListPromptsResult,
+    ListResourcesResult, PaginatedRequestParams, ProtocolVersion, ReadResourceRequestParams,
     ReadResourceResponse, ServerCapabilities, ServerConfig,
 };
 use rmcp::service::RequestContext;
 use rmcp::transport::streamable_http_server::session::never::NeverSessionManager;
 use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, StreamableHttpService};
-use rmcp::{ErrorData, RoleServer, ServerHandler, prompt_handler, tool_handler};
+use rmcp::{ErrorData, RoleServer, ServerHandler, tool_handler};
 
-use super::resources;
+use super::{prompts, resources};
 use crate::features::docs::Library;
 
 /// The most a request body may be: tool calls are small.
@@ -59,7 +61,6 @@ impl DocsServer {
 }
 
 #[tool_handler(router = self.tool_router)]
-#[prompt_handler(router = self.prompt_router)]
 impl ServerHandler for DocsServer {
     fn get_info(&self) -> ServerConfig {
         let mut info = ServerConfig::new(
@@ -89,6 +90,35 @@ impl ServerHandler for DocsServer {
         _context: RequestContext<RoleServer>,
     ) -> Result<ReadResourceResponse, ErrorData> {
         resources::read(&self.docs.current(), &request.uri)
+    }
+
+    // The prompts by hand rather than `prompt_handler`: a former name answers without being listed.
+    async fn list_prompts(
+        &self,
+        request: Option<PaginatedRequestParams>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<ListPromptsResult, ErrorData> {
+        rmcp::handler::server::common::reject_cursor(request.as_ref())?;
+        let mut list = ListPromptsResult::with_all_items(self.prompt_router.list_all());
+        // As `prompt_handler` answers: cache hints for the protocol versions that have them.
+        if context
+            .protocol_version()
+            .is_some_and(|version| version >= ProtocolVersion::V_2026_07_28)
+        {
+            list.ttl_ms = Some(0);
+            list.cache_scope = Some(CacheScope::Public);
+        }
+        Ok(list)
+    }
+
+    async fn get_prompt(
+        &self,
+        request: GetPromptRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<GetPromptResponse, ErrorData> {
+        let name = prompts::current_name(&request.name).to_owned();
+        let prompt = PromptContext::new(self, name, request.arguments, context);
+        self.prompt_router.get_prompt(prompt).await
     }
 }
 

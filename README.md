@@ -14,6 +14,23 @@ and assets. Accounts sign in with a password; there is no third-party sign-in.
 | `deploy` | Dockerfiles, `docker-compose.yml`, Caddyfile and `.env.example`. |
 | `docs` | [API](docs/api.md), [community benchmark](docs/bench.md), [player telemetry](docs/telemetry.md), [security design](docs/security.md), [deployment](docs/deploy.md). |
 
+## Code layout
+
+The API (`crates/api/src`) is in layers; a layer uses only those below it, and
+`scripts/check-layers.py` checks it (with the size limits: a file at most 600 lines, a function
+at most 60).
+
+| Folder | What it holds |
+| --- | --- |
+| `app` | The router (where each feature is mounted), serving, the CLI, the housekeeping and the middleware. The only part that knows every feature. |
+| `features/<name>` | One feature each: `mod.rs` (what others may use and its routes), `routes.rs` (the handlers), `store.rs` (its SQL; outside the features only `identity`, `app` and the signing key's store run SQL) and `model.rs` (what it reads and answers). |
+| `identity` | Who is asking: sessions, launcher and release tokens, license keys, the audit log. |
+| `platform` | What knows no feature: configuration, errors, rate limits, storage, mail, signing, pictures, HTTP plumbing. |
+| `state.rs` | `AppState`: everything a request can reach, built in one place. |
+
+A feature's housekeeping deletes (`CLEANUP`) and the paths it exempts from the CSRF check
+(`CSRF_EXEMPT`) are its own constants; `app` collects them.
+
 ## Design
 
 The website shares the launcher's look so the two feel like one product: the tokens, type, accent,
@@ -43,6 +60,8 @@ PORTAL_DATABASE_URL=postgres://postgres:dev@localhost:54329/portal cargo run -p 
 ```sh
 cargo test                          # unit tests and the API end to end (real PostgreSQL)
 cargo clippy --all-targets
+python scripts/check-layers.py      # the layers and size limits
+python scripts/check-licenses.py    # every file names its license
 cd web && npm test && npm run build
 ```
 

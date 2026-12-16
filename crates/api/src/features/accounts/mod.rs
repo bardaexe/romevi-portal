@@ -56,6 +56,8 @@ pub fn account_routes() -> Router<AppState> {
         .route("/sessions", get(security::sessions))
         .route("/sessions/{id}", delete(security::end_session))
         .route("/sessions/others", delete(security::end_other_sessions))
+        .route("/launchers", get(security::launcher_signins))
+        .route("/launchers/{id}", delete(security::end_launcher_signin))
         .route("/", delete(security::delete_account))
 }
 
@@ -64,8 +66,8 @@ pub fn public_routes() -> Router<AppState> {
     Router::new().route("/avatars/{user}/{tag}", get(public::avatar))
 }
 
-/// The account page's list of launcher sign-ins (browser session): `GET` and `DELETE /{id}`,
-/// mounted at `/launcher/signins`.
+/// The launcher sign-ins' first paths, `/launcher/signins` (`GET`, `DELETE /{id}`), kept as
+/// aliases of `/account/launchers`: the same handlers, with the browser session.
 pub fn launcher_signin_routes() -> Router<AppState> {
     Router::new()
         .route("/", get(security::launcher_signins))

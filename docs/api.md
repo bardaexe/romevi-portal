@@ -39,6 +39,10 @@ sent to clients); accounts made before the question have none and work as before
 `GET /sessions` · `DELETE /sessions/{id}` ·
 `DELETE /sessions/others` · `DELETE / {confirm: username, password?}` (deletes the account and everything in it).
 
+The launchers signed in to the account: `GET /launchers` → `[{id, device, created_at, last_seen_at}]`
+· `DELETE /launchers/{id}` (signs that launcher out). Also answered at their first paths,
+`/launcher/signins` (see [Launcher](#launcher--launcher)).
+
 The servers a player shares profile fields with: `GET /profile-shares` · `PUT
 /profile-shares/{server}` · `POST /profile-shares/{server}/ask-again` (see
 [Profile sharing](#profile-sharing)).
@@ -274,8 +278,9 @@ per client.
 ## Launcher — `/launcher`
 
 `GET /launcher/me` (launcher) → `{id, username, nickname, roles, trusted, avatar_url}` (a path on the portal) ·
-`GET /launcher/signins` · `DELETE /launcher/signins/{id}` (browser: the account page's list of
-signed-in launchers).
+`GET /launcher/signins` · `DELETE /launcher/signins/{id}` (browser session): the first paths of
+`GET /account/launchers` and `DELETE /account/launchers/{id}`, kept as aliases. New code uses
+`/account/launchers`.
 
 ### Problem reports
 
@@ -578,8 +583,9 @@ still finds it.
 | `list_namespaces` | | Each namespace with its counts |
 | `get_catalog` | `kind` (vehicles, weapons, weapon_specs, peds, clothing, objects, blip_icons, blip_styles, blip_modifiers, blip_colors, marker_types, marker_colors), `query?` (any length; `0x…` looks a key up), `limit?` (a page's size, default 20, at most 100), `page?` | `total`, `page`, `pages` and the page's entries in full with both hashes and their page addresses (clothing and blips: the entries known by their key only too, `name` null; clothing: `peds`/`peds_count`, the peds whose wardrobe kits hold an item; peds: `wardrobe`, the counts of its kit's items and its outfits and each outfit's name or name hash) |
 
-Resources: every guide, as `romevi://docs/<path>` (Markdown). Prompts: `port_fivem_resource`
-(`resource`) and `write_resource` (`idea`).
+Resources: every guide, as `romevi://docs/<path>` (Markdown). Prompts: `port_resource`
+(`resource`: a resource written for another platform, to port; the name the prompt had before
+still answers, unlisted) and `write_resource` (`idea`).
 
 ```sh
 claude mcp add --transport http romevi https://api.romevi.net/mcp

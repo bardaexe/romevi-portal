@@ -126,8 +126,11 @@ pub async fn launcher_and_bench(env: &Env) {
             .status,
         StatusCode::UNAUTHORIZED
     );
-    let signins = browser.get("/api/v1/launcher/signins").await;
+    let signins = browser.get("/api/v1/account/launchers").await;
     assert_eq!(signins.body[0]["device"], "Test PC");
+    // The first path stays, as an alias.
+    let alias = browser.get("/api/v1/launcher/signins").await;
+    assert_eq!(alias.body, signins.body);
 
     // The launcher reads the Downloads with its token, under the browser's rule: Dev is listed
     // and served only once the account has the developer role.
