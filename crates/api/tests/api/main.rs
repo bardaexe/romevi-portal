@@ -15,6 +15,7 @@ mod csrf;
 mod docs_mcp;
 mod downloads;
 mod friends;
+mod housekeeping;
 mod launcher_bench;
 mod messages;
 mod probe;
@@ -36,6 +37,7 @@ use csrf::*;
 use docs_mcp::*;
 use downloads::*;
 use friends::*;
+use housekeeping::*;
 use launcher_bench::*;
 use messages::*;
 use probe::*;
@@ -89,6 +91,7 @@ async fn api() {
     telemetry_unreachable(&env(&pg, "telemetry_down").await).await;
     telemetry_disabled(&env_adjusted(&pg, "telemetry_off", None, |c| c.telemetry = None).await)
         .await;
+    housekeeping(&env(&pg, "housekeeping").await).await;
     let quiet = env(&pg, "quiet").await;
     sessions_are_touched_once(&quiet).await;
     the_friends_list_reads_once(&quiet).await;
