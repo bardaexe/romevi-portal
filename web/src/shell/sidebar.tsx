@@ -4,13 +4,13 @@
 import type { ReactNode } from 'react';
 import { Link, NavLink } from 'react-router';
 import { Avatar } from '@/ui/avatar';
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 import type { User } from '@/features/session';
 import type { Area, Section } from './nav';
 
 /** The group-label style: 11/16, semibold, tracked, uppercase, faint. */
 export function GroupLabel({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn('text-[11px] leading-[16px] font-semibold tracking-[0.12em] text-fg-4 uppercase', className)}>{children}</div>;
+  return <div className={classNames('text-[11px] leading-[16px] font-semibold tracking-[0.12em] text-fg-4 uppercase', className)}>{children}</div>;
 }
 
 /**
@@ -24,7 +24,7 @@ export function SectionLink({ section, onNavigate, tall }: { section: Section; o
       end={section.end}
       onClick={onNavigate}
       className={({ isActive }) =>
-        cn(
+        classNames(
           'group relative flex items-center pl-4 text-body transition-colors duration-150',
           tall ? 'h-[44px] focus-visible:outline-none' : 'h-[40px]',
           isActive ? 'font-semibold text-fg' : 'text-fg/70 hover:text-fg',
@@ -35,14 +35,14 @@ export function SectionLink({ section, onNavigate, tall }: { section: Section; o
         <>
           <span
             aria-hidden
-            className={cn(
+            className={classNames(
               'absolute inset-y-[2px] right-[10px] left-[10px] -z-0 rounded-lg transition-colors duration-150',
               isActive ? 'bg-fill-2' : 'group-hover:bg-fill-1',
               // The phone menu draws keyboard focus on the tile, inside the sheet's edges.
               tall && 'group-focus-visible:outline-2 group-focus-visible:outline-offset-0 group-focus-visible:outline-focus',
             )}
           />
-          {isActive && <span aria-hidden className={cn('absolute left-0 w-[3px] rounded-r-full bg-accent', tall ? 'inset-y-[13px]' : 'inset-y-[11px]')} />}
+          {isActive && <span aria-hidden className={classNames('absolute left-0 w-[3px] rounded-r-full bg-accent', tall ? 'inset-y-[13px]' : 'inset-y-[11px]')} />}
           <span className="relative ml-[6px]">{section.label}</span>
         </>
       )}
@@ -58,7 +58,7 @@ export function UserLink({ user, onNavigate }: { user: User; onNavigate?: () => 
         <>
           <span
             aria-hidden
-            className={cn(
+            className={classNames(
               'absolute inset-y-[4px] right-[10px] left-[10px] rounded-lg transition-colors duration-150',
               isActive ? 'bg-fill-2' : 'group-hover:bg-fill-1',
             )}
@@ -80,8 +80,8 @@ export function Sidebar({ user, area }: { user: User; area: Area }) {
     <aside className="fixed top-16 bottom-0 left-0 hidden w-[clamp(232px,22vw,272px)] flex-col border-r border-line lg:flex">
       <nav aria-label={area.label} className="min-h-0 flex-1 overflow-y-auto pt-6">
         <GroupLabel className="pb-2 pl-[22px]">{area.label}</GroupLabel>
-        {area.sections.map((s) => (
-          <SectionLink key={s.to} section={s} />
+        {area.sections.map((section) => (
+          <SectionLink key={section.to} section={section} />
         ))}
       </nav>
       <div className="pt-[22px] pb-[14px]">

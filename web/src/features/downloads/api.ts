@@ -4,6 +4,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
+/** How long the list of downloads counts as fresh. */
+const DOWNLOADS_STALE_MS = 120_000;
+
 // Downloads: the launcher, game builds and the dedicated server, per channel and system.
 
 export interface Release {
@@ -24,7 +27,7 @@ export const downloadKeys = {
 };
 
 export function useDownloads() {
-  return useQuery({ queryKey: downloadKeys.downloads, queryFn: ({ signal }) => api.get<Release[]>('/downloads', signal), staleTime: 120_000 });
+  return useQuery({ queryKey: downloadKeys.downloads, queryFn: ({ signal }) => api.get<Release[]>('/downloads', signal), staleTime: DOWNLOADS_STALE_MS });
 }
 
 /** A short-lived address of the release's file. */

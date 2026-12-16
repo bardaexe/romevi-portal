@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { Button } from '@/ui/button';
 import { Dialog } from '@/ui/dialog';
 import { Field, Textarea } from '@/ui/input';
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 import { sendReport, type ReportKind } from '../api';
 import { REASONS } from '../reasons';
 
@@ -66,7 +66,7 @@ export function ReportDialog({ target, onClose }: Props) {
           {REASONS[kind].map(([code, label]) => (
             <label
               key={code}
-              className={cn(
+              className={classNames(
                 'flex h-9 cursor-pointer items-center gap-3 rounded-md px-2.5 text-body transition-colors duration-150',
                 reason === code ? 'bg-fill-3 text-fg' : 'text-fg-2 hover:bg-fill-1 hover:text-fg',
               )}
@@ -84,7 +84,7 @@ export function ReportDialog({ target, onClose }: Props) {
           ))}
         </fieldset>
         <Field label="What happened" hint="Optional. When, where, and anything that helps staff check." aside={<span className="tabular-nums text-caption text-fg-4">{details.length}/1000</span>}>
-          {(p) => <Textarea {...p} value={details} maxLength={1000} onChange={(e) => setDetails(e.target.value)} />}
+          {(props) => <Textarea {...props} value={details} maxLength={1000} onChange={(e) => setDetails(e.target.value)} />}
         </Field>
       </form>
     </Dialog>

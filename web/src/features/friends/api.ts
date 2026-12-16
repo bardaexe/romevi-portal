@@ -4,6 +4,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
+/** How often the friends list (who is online, who plays where) refreshes while shown. */
+const REFRESH_MS = 30_000;
+
 // Friends: who they are, whether they play and where, requests and blocks.
 
 export interface Person {
@@ -38,7 +41,7 @@ export function useFriends() {
   return useQuery({
     queryKey: friendKeys.friends,
     queryFn: ({ signal }) => api.get<Friends>('/friends', signal),
-    refetchInterval: 30_000,
+    refetchInterval: REFRESH_MS,
   });
 }
 

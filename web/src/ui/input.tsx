@@ -3,17 +3,17 @@
 
 import type { InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react';
 import { useId } from 'react';
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 
 const control =
   'w-full rounded-md border border-line bg-fill-1 px-3 text-body text-fg placeholder:text-fg-4 transition-colors duration-150 hover:border-line-2 focus-visible:border-accent/60 focus-visible:bg-fill-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/25 aria-invalid:border-bad/60 disabled:opacity-45';
 
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={cn(control, 'h-9 pointer-coarse:h-11', className)} {...props} />;
+  return <input className={classNames(control, 'h-9 pointer-coarse:h-11', className)} {...props} />;
 }
 
 export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea className={cn(control, 'min-h-24 resize-y py-2 leading-5', className)} {...props} />;
+  return <textarea className={classNames(control, 'min-h-24 resize-y py-2 leading-5', className)} {...props} />;
 }
 
 interface FieldProps {
@@ -40,7 +40,7 @@ export function Field({ label, hint, error, aside, children }: FieldProps) {
       </div>
       {children({ id, 'aria-invalid': error ? true : undefined, 'aria-describedby': note ? noteId : undefined })}
       {note && (
-        <p id={noteId} className={cn('text-caption leading-relaxed', error ? 'text-bad' : 'text-fg-3')}>
+        <p id={noteId} className={classNames('text-caption leading-relaxed', error ? 'text-bad' : 'text-fg-3')}>
           {note}
         </p>
       )}

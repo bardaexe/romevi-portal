@@ -20,8 +20,8 @@ export function LoginPage() {
 
   const submit = useMutation({
     mutationFn: () => signIn(login, password),
-    onSuccess: (r) => queryClient.setQueryData(sessionKeys.me, r.user),
-    onError: (e) => setError(e instanceof ApiError ? e.message : 'Sign-in failed.'),
+    onSuccess: (result) => queryClient.setQueryData(sessionKeys.me, result.user),
+    onError: (failure) => setError(failure instanceof ApiError ? failure.message : 'Sign-in failed.'),
   });
 
   return (
@@ -35,7 +35,7 @@ export function LoginPage() {
         }}
       >
         <Field label="Username or email">
-          {(p) => <Input {...p} autoComplete="username" value={login} onChange={(e) => setLogin(e.target.value)} required autoFocus />}
+          {(props) => <Input {...props} autoComplete="username" value={login} onChange={(e) => setLogin(e.target.value)} required autoFocus />}
         </Field>
         <Field
           label="Password"
@@ -46,7 +46,7 @@ export function LoginPage() {
             </Link>
           }
         >
-          {(p) => <Input {...p} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />}
+          {(props) => <Input {...props} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />}
         </Field>
         <Button type="submit" variant="primary" size="lg" loading={submit.isPending} className="mt-1 w-full">
           Sign in

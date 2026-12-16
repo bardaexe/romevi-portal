@@ -6,7 +6,7 @@
 //
 //   shared/        imports nothing of the website (api/forward.ts and the page both read it)
 //   api/           the Vercel Function: imports shared/ only
-//   src/ui/        building blocks without data: other ui/ files, lib/cn and lib/regions
+//   src/ui/        building blocks without data: other ui/ files, lib/class-names and lib/regions
 //   src/lib/       tools that know no feature: other lib/ files only
 //   src/shell/     the frame around every page: ui/, lib/, shell/, and a few features' facades
 //   src/features/  one folder per feature: ui/, lib/, shell/page-header, shell/auth-card, its
@@ -34,7 +34,7 @@ const SHELL_FEATURES = ['session', 'friends', 'chat'];
 const SHELL_FOR_FEATURES = ['shell/page-header', 'shell/auth-card'];
 
 /** lib/ files the ui/ layer may use. */
-const LIB_FOR_UI = ['lib/cn', 'lib/regions'];
+const LIB_FOR_UI = ['lib/class-names', 'lib/regions'];
 
 
 /** Size targets: lines in a .tsx file, and in one component (a top-level function). */
@@ -42,55 +42,55 @@ const MAX_TSX_LINES = 300;
 const MAX_COMPONENT_LINES = 150;
 const SIZE_CHECKS = true;
 
-function files(dir) {
-  const out = [];
-  for (const name of readdirSync(dir)) {
-    const path = join(dir, name);
-    if (statSync(path).isDirectory()) out.push(...files(path));
-    else if (EXTENSIONS.includes(extname(name)) && !name.endsWith('.d.ts')) out.push(path);
+function files(directory) {
+  const found = [];
+  for (const name of readdirSync(directory)) {
+    const path = join(directory, name);
+    if (statSync(path).isDirectory()) found.push(...files(path));
+    else if (EXTENSIONS.includes(extname(name)) && !name.endsWith('.d.ts')) found.push(path);
   }
-  return out;
+  return found;
 }
 
-const rel = (path) => relative(web, path).replaceAll('\\', '/');
+const relativeToWeb = (path) => relative(web, path).replaceAll('\\', '/');
 const stem = (path) => path.replace(/\.(tsx?|js)$/, '').replace(/\/index$/, '');
 
 /** The file an import names, relative to web/ without extension, or null for a package. */
-function target(from, spec) {
+function target(from, specifier) {
   let base;
-  if (spec.startsWith('@/')) base = join(web, 'src', spec.slice(2));
-  else if (spec.startsWith('.')) base = resolve(dirname(from), spec);
+  if (specifier.startsWith('@/')) base = join(web, 'src', specifier.slice('@/'.length));
+  else if (specifier.startsWith('.')) base = resolve(dirname(from), specifier);
   else return null;
   base = base.replace(/\?.*$/, '').replace(/\.js$/, '');
-  for (const candidate of [base, ...EXTENSIONS.map((e) => base + e), ...EXTENSIONS.map((e) => join(base, 'index' + e))]) {
-    if (existsSync(candidate) && statSync(candidate).isFile()) return rel(candidate);
+  for (const candidate of [base, ...EXTENSIONS.map((extension) => base + extension), ...EXTENSIONS.map((extension) => join(base, 'index' + extension))]) {
+    if (existsSync(candidate) && statSync(candidate).isFile()) return relativeToWeb(candidate);
   }
   // Not a source file (a stylesheet, ../LICENSES/*.md?raw): outside the layers.
-  return rel(base);
+  return relativeToWeb(base);
 }
 
 const IMPORT = /(?:^|[\s;])(?:import|export)\s[^'"`;]*?from\s*['"]([^'"]+)['"]|(?:^|[\s;])import\s*['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)/gm;
 
 function imports(path, text) {
-  const out = [];
-  for (const m of text.matchAll(IMPORT)) {
-    const spec = m[1] ?? m[2] ?? m[3];
-    const dynamic = m[3] !== undefined;
-    const to = target(path, spec);
-    const at = m.index + m[0].search(/\S/);
-    if (to) out.push({ spec, to, dynamic, line: text.slice(0, at).split('\n').length });
+  const found = [];
+  for (const match of text.matchAll(IMPORT)) {
+    const specifier = match[1] ?? match[2] ?? match[3];
+    const dynamic = match[3] !== undefined;
+    const to = target(path, specifier);
+    const at = match.index + match[0].search(/\S/);
+    if (to) found.push({ specifier, to, dynamic, line: text.slice(0, at).split('\n').length });
   }
-  return out;
+  return found;
 }
 
 /** Which layer a file is in: [layer, feature name]. */
 function layer(file) {
   if (file.startsWith('shared/')) return ['shared'];
   if (file.startsWith('api/')) return ['api'];
-  const m = /^src\/([^/]+)(?:\/([^/]+))?/.exec(file);
-  if (!m) return ['outside'];
-  if (m[1] === 'features') return ['feature', m[2]];
-  if (['app', 'ui', 'lib', 'shell'].includes(m[1])) return [m[1]];
+  const match = /^src\/([^/]+)(?:\/([^/]+))?/.exec(file);
+  if (!match) return ['outside'];
+  if (match[1] === 'features') return ['feature', match[2]];
+  if (['app', 'ui', 'lib', 'shell'].includes(match[1])) return [match[1]];
   return ['outside'];
 }
 
@@ -111,14 +111,14 @@ function allowed(file, to) {
     case 'api':
       return into === 'shared' || into === 'api';
     case 'ui':
-      return into === 'ui' || LIB_FOR_UI.includes(stem(to).slice(4));
+      return into === 'ui' || LIB_FOR_UI.includes(stem(to).slice('src/'.length));
     case 'lib':
       return into === 'lib';
     case 'shell':
       return ['ui', 'lib', 'shell'].includes(into) || (into === 'feature' && SHELL_FEATURES.includes(intoFeature) && facade(to, intoFeature));
     case 'feature':
       if (into === 'ui' || into === 'lib') return true;
-      if (into === 'shell') return SHELL_FOR_FEATURES.includes(stem(to).slice(4));
+      if (into === 'shell') return SHELL_FOR_FEATURES.includes(stem(to).slice('src/'.length));
       if (into === 'feature') return intoFeature === feature || facade(to, intoFeature) || uiFacade(to, intoFeature);
       return false;
     default:
@@ -135,35 +135,35 @@ function requestsAllowed(file) {
 /** Top-level functions whose name starts with a capital (components) and their length. */
 function components(text) {
   const lines = text.split('\n');
-  const out = [];
+  const found = [];
   for (let i = 0; i < lines.length; i++) {
-    const m = /^(?:export\s+)?function\s+([A-Z]\w*)/.exec(lines[i]);
-    if (!m) continue;
+    const match = /^(?:export\s+)?function\s+([A-Z]\w*)/.exec(lines[i]);
+    if (!match) continue;
     let end = i;
     while (end < lines.length && lines[end] !== '}') end++;
-    out.push({ name: m[1], line: i + 1, length: end - i + 1 });
+    found.push({ name: match[1], line: i + 1, length: end - i + 1 });
   }
-  return out;
+  return found;
 }
 
 const problems = [];
 for (const root of ROOTS) {
   for (const path of files(join(web, root))) {
-    const file = rel(path);
+    const file = relativeToWeb(path);
     const text = readFileSync(path, 'utf8');
-    for (const imp of imports(path, text)) {
-      if (!allowed(file, imp.to)) problems.push(`${file}:${imp.line}: ${layer(file)[0]} may not import ${imp.spec}`);
+    for (const imported of imports(path, text)) {
+      if (!allowed(file, imported.to)) problems.push(`${file}:${imported.line}: ${layer(file)[0]} may not import ${imported.specifier}`);
     }
     if (!requestsAllowed(file)) {
-      text.split('\n').forEach((l, i) => {
-        if (REQUEST.test(l) && !/^\s*(\/\/|\*)/.test(l)) problems.push(`${file}:${i + 1}: requests to the API belong in the feature's api.ts`);
+      text.split('\n').forEach((line, i) => {
+        if (REQUEST.test(line) && !/^\s*(\/\/|\*)/.test(line)) problems.push(`${file}:${i + 1}: requests to the API belong in the feature's api.ts`);
       });
     }
     if (SIZE_CHECKS && file.endsWith('.tsx') && !file.endsWith('.test.tsx')) {
       const count = text.split('\n').length;
       if (count > MAX_TSX_LINES) problems.push(`${file}: ${count} lines (at most ${MAX_TSX_LINES})`);
-      for (const c of components(text)) {
-        if (c.length > MAX_COMPONENT_LINES) problems.push(`${file}:${c.line}: ${c.name} is ${c.length} lines (at most ${MAX_COMPONENT_LINES})`);
+      for (const component of components(text)) {
+        if (component.length > MAX_COMPONENT_LINES) problems.push(`${file}:${component.line}: ${component.name} is ${component.length} lines (at most ${MAX_COMPONENT_LINES})`);
       }
     }
   }

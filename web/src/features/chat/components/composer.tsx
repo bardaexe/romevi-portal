@@ -5,6 +5,10 @@ import { SendHorizontal } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@/ui/button';
 
+/** The tallest the message box grows as you type; past it, it scrolls. */
+const MAX_HEIGHT_PX = 180;
+
+/** The longest message the chat sends, in characters. */
 const MAX_MESSAGE = 2000;
 
 /** The box a message is written in: Enter sends, Shift+Enter starts a new line. */
@@ -12,15 +16,15 @@ export function Composer({ onSend, sending, disabled, placeholder }: { onSend: (
   const [text, setText] = useState('');
   const box = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
+    const element = box.current;
+    if (!element) return;
+    element.style.height = 'auto';
+    element.style.height = `${Math.min(element.scrollHeight, MAX_HEIGHT_PX)}px`;
   }, [text]);
   const submit = async () => {
-    const t = text.trim();
-    if (!t || sending || t.length > MAX_MESSAGE) return;
-    if (await onSend(t)) setText('');
+    const trimmed = text.trim();
+    if (!trimmed || sending || trimmed.length > MAX_MESSAGE) return;
+    if (await onSend(trimmed)) setText('');
     box.current?.focus();
   };
   return (

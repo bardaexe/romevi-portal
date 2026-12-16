@@ -5,6 +5,9 @@ import { useQuery } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 import type { Person } from '@/features/friends';
 
+/** Times a failed conversation load is tried again (not when the conversation is gone). */
+const RETRIES = 2;
+
 // Messages: the portal's API decides who talks to whom and sends every message; Stream
 // carries them live (context.tsx).
 
@@ -36,7 +39,7 @@ export function useConversation(id: string) {
   return useQuery({
     queryKey: chatKeys.conversation(id),
     queryFn: ({ signal }) => api.get<ConversationView>(`/chat/conversations/${id}`, signal),
-    retry: (n, e) => !(e instanceof ApiError && e.status === 404) && n < 2,
+    retry: (failureCount, error) => !(error instanceof ApiError && error.status === 404) && failureCount < RETRIES,
   });
 }
 

@@ -21,12 +21,12 @@ export function Email({ user }: { user: User }) {
   const [error, setError] = useState<string | null>(null);
   const change = useMutation({
     mutationFn: () => changeEmail(email, password || null),
-    onSuccess: (u) => {
-      queryClient.setQueryData(sessionKeys.me, u);
+    onSuccess: (updated) => {
+      queryClient.setQueryData(sessionKeys.me, updated);
       setPassword('');
-      toast.success(`We sent a confirmation link to ${u.email}.`);
+      toast.success(`We sent a confirmation link to ${updated.email}.`);
     },
-    onError: (e) => setError(e instanceof ApiError ? e.message : 'That did not work.'),
+    onError: (failure) => setError(failure instanceof ApiError ? failure.message : 'That did not work.'),
   });
   const resend = useMutation({ mutationFn: resendConfirmation, onSuccess: () => toast.success('Link sent.') });
   const changed = email.trim().toLowerCase() !== (user.email ?? '');
@@ -50,10 +50,10 @@ export function Email({ user }: { user: User }) {
           }}
         >
           <Field label="Email address" error={emailError(email) ?? error}>
-            {(p) => <Input {...p} type="email" value={email} onChange={(e) => setEmail(e.target.value)} />}
+            {(props) => <Input {...props} type="email" value={email} onChange={(e) => setEmail(e.target.value)} />}
           </Field>
           {changed && user.has_password && (
-            <Field label="Current password">{(p) => <Input {...p} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
+            <Field label="Current password">{(props) => <Input {...props} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
           )}
           <div className="flex justify-end gap-2">
             {user.email && !user.email_verified_at && !changed && (

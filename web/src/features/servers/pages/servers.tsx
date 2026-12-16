@@ -29,12 +29,12 @@ export function ServersPage() {
 
   const create = useMutation({
     mutationFn: () => createServer(fields),
-    onSuccess: (r) => {
-      queryClient.setQueryData<Server[]>(serverKeys.servers, (list) => [...(list ?? []), r.server]);
+    onSuccess: (result) => {
+      queryClient.setQueryData<Server[]>(serverKeys.servers, (list) => [...(list ?? []), result.server]);
       queryClient.invalidateQueries({ queryKey: planKeys.subscription });
       setOpen(false);
       setFields({ name: '', listed: true });
-      setKey(r.license_key);
+      setKey(result.license_key);
     },
   });
 
@@ -52,8 +52,8 @@ export function ServersPage() {
         <SkeletonRows />
       ) : servers.data?.length ? (
         <Card className="divide-y divide-line overflow-hidden">
-          {servers.data.map((s) => (
-            <ServerRow key={s.id} server={s} />
+          {servers.data.map((server) => (
+            <ServerRow key={server.id} server={server} />
           ))}
         </Card>
       ) : (

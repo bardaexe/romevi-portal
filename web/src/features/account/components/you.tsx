@@ -21,8 +21,8 @@ export function YouGroup({ user }: { user: User }) {
   const [nickname, setNickname] = useState(user.nickname);
   const save = useMutation({
     mutationFn: () => saveProfile({ nickname }),
-    onSuccess: (u) => {
-      queryClient.setQueryData(sessionKeys.me, u);
+    onSuccess: (updated) => {
+      queryClient.setQueryData(sessionKeys.me, updated);
       toast.success('Nickname saved.');
     },
   });
@@ -57,12 +57,12 @@ function About({ user }: { user: User }) {
   const [about, setAbout] = useState(user.about);
   const save = useMutation({
     mutationFn: () => saveProfile({ about }),
-    onSuccess: (u) => {
-      queryClient.setQueryData(sessionKeys.me, u);
+    onSuccess: (updated) => {
+      queryClient.setQueryData(sessionKeys.me, updated);
       void queryClient.invalidateQueries({ queryKey: profileKeys.all });
       toast.success('Saved.');
     },
-    onError: (e) => toastError(e, 'That did not work. Try again.'),
+    onError: (error) => toastError(error, 'That did not work. Try again.'),
   });
   return (
     <Row

@@ -17,10 +17,10 @@ export function BenchSessions() {
   const [open, setOpen] = useState(false);
   const remove = useMutation({
     mutationFn: removeBenchSessions,
-    onSuccess: (r) => {
+    onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: accountKeys.bench });
       setOpen(false);
-      toast.success(`Removed ${r.removed} shared ${r.removed === 1 ? 'session' : 'sessions'}.`);
+      toast.success(`Removed ${result.removed} shared ${result.removed === 1 ? 'session' : 'sessions'}.`);
     },
   });
   const count = sessions.data?.length ?? 0;

@@ -3,6 +3,6 @@
 
 import { clsx, type ClassValue } from 'clsx';
 
-export function cn(...inputs: ClassValue[]) {
+export function classNames(...inputs: ClassValue[]) {
   return clsx(inputs);
 }

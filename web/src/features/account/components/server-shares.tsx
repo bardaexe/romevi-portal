@@ -33,10 +33,10 @@ export function ServerShares({ user }: { user: User }) {
   const set = useMutation({
     mutationFn: ({ server, field, on }: ShareChange) => setProfileShare(server.server_id, field, on ? 'shared' : 'refused'),
     onSuccess: (saved) => {
-      queryClient.setQueryData<ProfileShares[]>(accountKeys.profileShares, (list) => list?.map((s) => (s.server_id === saved.server_id ? saved : s)));
+      queryClient.setQueryData<ProfileShares[]>(accountKeys.profileShares, (list) => list?.map((share) => (share.server_id === saved.server_id ? saved : share)));
       setEmail(null);
     },
-    onError: (e) => toastError(e, 'That did not work. Try again.'),
+    onError: (error) => toastError(error, 'That did not work. Try again.'),
   });
   const askAgain = useMutation({
     mutationFn: (server: ProfileShares) => letAskAgain(server.server_id),
@@ -44,7 +44,7 @@ export function ServerShares({ user }: { user: User }) {
       void queryClient.invalidateQueries({ queryKey: accountKeys.profileShares });
       toast.success(`${server.name} may ask again the next time you play there.`);
     },
-    onError: (e) => toastError(e, 'That did not work. Try again.'),
+    onError: (error) => toastError(error, 'That did not work. Try again.'),
   });
   const flip = (change: ShareChange) => (change.field === 'email' && change.on ? setEmail(change) : set.mutate(change));
   const confirmed = !!user.email_verified_at;
@@ -56,7 +56,7 @@ export function ServerShares({ user }: { user: User }) {
     >
       {list?.length === 0 && <Row label="None yet" hint="When a server asks for your profile in the game, your answer shows here." />}
       {list?.map((server) => {
-        const never = PROFILE_FIELDS.some(([f]) => server.fields[f] === 'never');
+        const never = PROFILE_FIELDS.some(([field]) => server.fields[field] === 'never');
         return (
           <Row
             key={server.server_id}
@@ -80,7 +80,7 @@ export function ServerShares({ user }: { user: User }) {
                       checked={on}
                       disabled={pending || locked}
                       label={`Share your ${label.toLowerCase()} with ${server.name}`}
-                      onCheckedChange={(v) => flip({ server, field, on: v })}
+                      onCheckedChange={(checked) => flip({ server, field, on: checked })}
                     />
                     {label}
                     {server.fields[field] === 'never' && <Badge>Won't ask</Badge>}

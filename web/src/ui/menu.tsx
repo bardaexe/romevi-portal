@@ -3,7 +3,7 @@
 
 import { Menu as BaseMenu } from '@base-ui/react/menu';
 import type { ReactElement, ReactNode } from 'react';
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 
 export function Menu({ trigger, children, align = 'end' }: { trigger: ReactElement; children: ReactNode; align?: 'start' | 'end' | 'center' }) {
   return (
@@ -24,7 +24,7 @@ export function MenuItem({ children, onClick, danger }: { children: ReactNode; o
   return (
     <BaseMenu.Item
       onClick={onClick}
-      className={cn(
+      className={classNames(
         'flex h-8 cursor-default items-center gap-2 rounded-md px-2.5 text-body outline-none select-none data-highlighted:bg-fill-2 pointer-coarse:h-11',
         danger ? 'text-bad' : 'text-fg',
       )}

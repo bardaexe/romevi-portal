@@ -58,7 +58,7 @@ export function ProfilePage() {
 }
 
 function View({ profile }: { profile: Profile }) {
-  const r = profile.relation;
+  const relation = profile.relation;
   const { remove, block } = useProfileActions(profile);
   const [confirm, setConfirm] = useState<'remove' | 'block' | null>(null);
   const [reporting, setReporting] = useState(false);
@@ -80,9 +80,9 @@ function View({ profile }: { profile: Profile }) {
             </div>
           </div>
         </div>
-        {r && !r.me && (
+        {relation && !relation.me && (
           <div className="flex shrink-0 items-center gap-2">
-            {r.blocked ? (
+            {relation.blocked ? (
               <Button variant="secondary" loading={block.isPending} onClick={() => block.mutate(false)}>
                 Unblock
               </Button>
@@ -97,17 +97,17 @@ function View({ profile }: { profile: Profile }) {
                 </Button>
               }
             >
-              {r.friend === 'friends' && (
+              {relation.friend === 'friends' && (
                 <MenuItem onClick={() => setConfirm('remove')}>
                   <UserMinus className="size-4 text-fg-3" /> Remove friend
                 </MenuItem>
               )}
-              {r.friend === 'outgoing' && (
+              {relation.friend === 'outgoing' && (
                 <MenuItem onClick={() => remove.mutate()}>
                   <UserMinus className="size-4 text-fg-3" /> Cancel request
                 </MenuItem>
               )}
-              {!r.blocked && (
+              {!relation.blocked && (
                 <MenuItem onClick={() => setConfirm('block')}>
                   <ShieldBan className="size-4 text-fg-3" /> Block
                 </MenuItem>
@@ -119,7 +119,7 @@ function View({ profile }: { profile: Profile }) {
             </Menu>
           </div>
         )}
-        {r?.me && (
+        {relation?.me && (
           <Link to="/account" className="pressable inline-flex h-9 pointer-coarse:h-11 items-center rounded-md px-4 text-body font-medium text-fg-2 glass-thin hover:text-fg">
             Edit profile and privacy
           </Link>
@@ -133,7 +133,7 @@ function View({ profile }: { profile: Profile }) {
           ) : profile.about ? (
             <p className="max-w-[75ch] text-body whitespace-pre-line break-words text-fg-2">{profile.about}</p>
           ) : (
-            <p className="text-body text-fg-4">{r?.me ? 'You have not written anything about yourself yet.' : 'Nothing written yet.'}</p>
+            <p className="text-body text-fg-4">{relation?.me ? 'You have not written anything about yourself yet.' : 'Nothing written yet.'}</p>
           )}
         </Section>
 
@@ -148,7 +148,7 @@ function View({ profile }: { profile: Profile }) {
 
       <Confirm
         open={confirm === 'remove'}
-        onOpenChange={(o) => !o && setConfirm(null)}
+        onOpenChange={(isOpen) => !isOpen && setConfirm(null)}
         title={`Remove ${profile.nickname}?`}
         description="You stop seeing where each other plays and can no longer message each other. Either of you can send a new request later."
         confirmLabel="Remove friend"
@@ -157,7 +157,7 @@ function View({ profile }: { profile: Profile }) {
       />
       <Confirm
         open={confirm === 'block'}
-        onOpenChange={(o) => !o && setConfirm(null)}
+        onOpenChange={(isOpen) => !isOpen && setConfirm(null)}
         title={`Block ${profile.nickname}?`}
         description="You stop being friends; neither of you can send the other a request or a message, and they see nothing on your profile. They are not told."
         confirmLabel="Block"
@@ -198,20 +198,20 @@ function ProfileServers({ profile }: { profile: Profile }) {
     <p className="text-body text-fg-4">No listed servers.</p>
   ) : (
     <ul className="-mx-2 flex flex-col">
-      {profile.servers.map((s) => (
-        <li key={s.id}>
-          <Link to={`/browse/${s.id}`} className="flex items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-fill-1">
-            <ServerIcon name={s.name} url={s.icon_url} />
+      {profile.servers.map((server) => (
+        <li key={server.id}>
+          <Link to={`/browse/${server.id}`} className="flex items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-fill-1">
+            <ServerIcon name={server.name} url={server.icon_url} />
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-2">
-                <span className="truncate font-medium text-fg">{s.name}</span>
-                {s.region && <Country code={s.region} nameless className="shrink-0" />}
+                <span className="truncate font-medium text-fg">{server.name}</span>
+                {server.region && <Country code={server.region} nameless className="shrink-0" />}
               </span>
-              {s.description && <span className="block truncate text-secondary text-fg-3">{s.description}</span>}
+              {server.description && <span className="block truncate text-secondary text-fg-3">{server.description}</span>}
             </span>
             <span className="tabular-nums inline-flex shrink-0 items-center gap-1.5 text-secondary text-fg-3">
-              <LiveDot live={s.online} />
-              {s.online ? `${s.players ?? 0} / ${s.max_players ?? 0}` : 'Offline'}
+              <LiveDot live={server.online} />
+              {server.online ? `${server.players ?? 0} / ${server.max_players ?? 0}` : 'Offline'}
             </span>
           </Link>
         </li>
@@ -228,16 +228,16 @@ function ProfileAssets({ profile }: { profile: Profile }) {
     <p className="text-body text-fg-4">No assets yet.</p>
   ) : (
     <ul className="flex flex-col divide-y divide-line">
-      {profile.assets.map((a) => (
-        <li key={a.id} className="flex items-center gap-3 py-2.5">
+      {profile.assets.map((asset) => (
+        <li key={asset.id} className="flex items-center gap-3 py-2.5">
           <span className="grid size-9 shrink-0 place-items-center rounded-md bg-fill-2 text-fg-3">
             <Box className="size-4" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate font-mono text-secondary text-fg">{a.name}</span>
-            {a.description && <span className="block truncate text-secondary text-fg-3">{a.description}</span>}
+            <span className="block truncate font-mono text-secondary text-fg">{asset.name}</span>
+            {asset.description && <span className="block truncate text-secondary text-fg-3">{asset.description}</span>}
           </span>
-          <span className="shrink-0 text-caption text-fg-4">Updated {date(a.updated_at)}</span>
+          <span className="shrink-0 text-caption text-fg-4">Updated {date(asset.updated_at)}</span>
         </li>
       ))}
     </ul>

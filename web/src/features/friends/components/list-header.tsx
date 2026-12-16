@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 import { MessageSquarePlus, Search, UserPlus, X } from 'lucide-react';
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 import { iconButton } from './rows';
 
 /** The list's title row (new group, add a friend, close) and, once there is anyone, the search. */
@@ -23,7 +23,7 @@ export function ListHeader({
   onClose?: () => void;
   search: boolean;
   query: string;
-  onQuery: (q: string) => void;
+  onQuery: (text: string) => void;
 }) {
   return (
     <>
@@ -31,12 +31,12 @@ export function ListHeader({
         <h2 className="text-[11px] leading-[16px] font-semibold tracking-[0.12em] text-fg-4 uppercase">Friends</h2>
         <span className="flex-1" />
         {canGroup && (
-          <button className={cn(iconButton, 'size-8 [&_svg]:size-4')} aria-label="New group" title="New group" onClick={onGroup}>
+          <button className={classNames(iconButton, 'size-8 [&_svg]:size-4')} aria-label="New group" title="New group" onClick={onGroup}>
             <MessageSquarePlus />
           </button>
         )}
         <button
-          className={cn(iconButton, 'size-8 [&_svg]:size-4', adding && 'bg-fill-2 text-fg')}
+          className={classNames(iconButton, 'size-8 [&_svg]:size-4', adding && 'bg-fill-2 text-fg')}
           aria-label="Add a friend"
           aria-expanded={adding}
           onClick={onAdding}
@@ -44,7 +44,7 @@ export function ListHeader({
           <UserPlus />
         </button>
         {onClose && (
-          <button className={cn(iconButton, 'size-8 [&_svg]:size-4')} aria-label="Close friends" onClick={onClose}>
+          <button className={classNames(iconButton, 'size-8 [&_svg]:size-4')} aria-label="Close friends" onClick={onClose}>
             <X />
           </button>
         )}

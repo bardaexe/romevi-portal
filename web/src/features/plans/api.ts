@@ -4,6 +4,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
+/** How long the list of plans counts as fresh: it changes rarely. */
+const PLANS_STALE_MS = 300_000;
+
 // Plans: how many servers, slots and assets an account may have, and what it uses now.
 
 export interface Plan {
@@ -32,5 +35,5 @@ export function useSubscription() {
 }
 
 export function usePlans() {
-  return useQuery({ queryKey: planKeys.plans, queryFn: ({ signal }) => api.get<Plan[]>('/plans', signal), staleTime: 300_000 });
+  return useQuery({ queryKey: planKeys.plans, queryFn: ({ signal }) => api.get<Plan[]>('/plans', signal), staleTime: PLANS_STALE_MS });
 }

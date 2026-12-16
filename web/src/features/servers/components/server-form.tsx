@@ -16,11 +16,11 @@ export function useServerFields(initial?: Partial<ServerFields>) {
   return useState<ServerFields>({ name: '', listed: true, ...initial });
 }
 
-export function ServerForm({ value, onChange }: { value: ServerFields; onChange: (v: ServerFields) => void }) {
+export function ServerForm({ value, onChange }: { value: ServerFields; onChange: (fields: ServerFields) => void }) {
   return (
     <div className="flex flex-col gap-4">
       <Field label="Name" hint="Shown in the server list and on its page.">
-        {(p) => <Input {...p} value={value.name} maxLength={64} required onChange={(e) => onChange({ ...value, name: e.target.value })} />}
+        {(props) => <Input {...props} value={value.name} maxLength={64} required onChange={(e) => onChange({ ...value, name: e.target.value })} />}
       </Field>
       <label className="flex items-center justify-between gap-4 rounded-lg border border-line bg-page/40 px-3 py-2.5">
         <span>

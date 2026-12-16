@@ -61,18 +61,18 @@ function ServerView({ server }: { server: Server }) {
 
   const save = useMutation({
     mutationFn: () => saveServer(server.id, { ...fields, ...pagePatch(page) }),
-    onSuccess: (s) => {
-      queryClient.setQueryData(serverKeys.server(s.id), s);
+    onSuccess: (updated) => {
+      queryClient.setQueryData(serverKeys.server(updated.id), updated);
       queryClient.invalidateQueries({ queryKey: serverKeys.servers });
       toast.success('Saved.');
     },
   });
   const rotate = useMutation({
     mutationFn: () => rotateLicense(server.id),
-    onSuccess: (r) => {
-      queryClient.setQueryData(serverKeys.server(server.id), r.server);
+    onSuccess: (result) => {
+      queryClient.setQueryData(serverKeys.server(server.id), result.server);
       setRotating(false);
-      setKey(r.license_key);
+      setKey(result.license_key);
     },
   });
   const remove = useMutation({
@@ -141,8 +141,8 @@ function ServerView({ server }: { server: Server }) {
       />
       <Confirm
         open={deleting}
-        onOpenChange={(o) => {
-          setDeleting(o);
+        onOpenChange={(isOpen) => {
+          setDeleting(isOpen);
           setConfirmName('');
         }}
         title={`Delete ${server.name}?`}
@@ -152,7 +152,7 @@ function ServerView({ server }: { server: Server }) {
         confirmDisabled={confirmName !== server.name}
         onConfirm={() => remove.mutate()}
       >
-        <Field label={`Type ${server.name} to confirm`}>{(p) => <Input {...p} value={confirmName} onChange={(e) => setConfirmName(e.target.value)} autoComplete="off" />}</Field>
+        <Field label={`Type ${server.name} to confirm`}>{(props) => <Input {...props} value={confirmName} onChange={(e) => setConfirmName(e.target.value)} autoComplete="off" />}</Field>
       </Confirm>
       <LicenseDialog licenseKey={key} onClose={() => setKey(null)} />
     </>

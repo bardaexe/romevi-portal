@@ -6,7 +6,7 @@ import { Menu as MenuIcon, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
 import { Wordmark } from '@/ui/brand';
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 import type { User } from '@/features/session';
 import { FriendsButton } from './friends';
 import type { Area } from './nav';
@@ -66,13 +66,13 @@ export function MobileBar({ user, list, area }: { user: User; list: Area[]; area
                   </Dialog.Close>
                 </div>
                 <nav className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4" aria-label="Portal">
-                  {list.map((a) => (
-                    <section key={a.label} aria-labelledby={`menu-${a.label}`}>
-                      <GroupLabel className={cn('pt-5 pb-2 pl-[22px]', a === area && 'text-fg-3')}>
-                        <h2 id={`menu-${a.label}`}>{a.label}</h2>
+                  {list.map((navigationArea) => (
+                    <section key={navigationArea.label} aria-labelledby={`menu-${navigationArea.label}`}>
+                      <GroupLabel className={classNames('pt-5 pb-2 pl-[22px]', navigationArea === area && 'text-fg-3')}>
+                        <h2 id={`menu-${navigationArea.label}`}>{navigationArea.label}</h2>
                       </GroupLabel>
-                      {a.sections.map((s) => (
-                        <SectionLink key={s.to} section={s} tall />
+                      {navigationArea.sections.map((section) => (
+                        <SectionLink key={section.to} section={section} tall />
                       ))}
                     </section>
                   ))}

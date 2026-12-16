@@ -9,35 +9,38 @@ import { Dialog } from '@/ui/dialog';
 import { Field, Input } from '@/ui/input';
 import { Spinner } from '@/ui/spinner';
 import { Checkbox } from '@/ui/switch';
-import { toastFailure as failed } from '@/lib/feedback';
+import { toastFailure } from '@/lib/feedback';
 import { useFriends, type Person } from '@/features/friends';
 import { createGroup } from '../api';
 import { useChat } from '../context';
 
+/** Friends one new group can start with. */
+const MAX_PICKED = 24;
+
 /** Friends to pick from, searchable. */
-export function FriendPicker({ picked, onToggle, exclude = [], single }: { picked: string[]; onToggle: (p: Person) => void; exclude?: string[]; single?: boolean }) {
+export function FriendPicker({ picked, onToggle, exclude = [], single }: { picked: string[]; onToggle: (person: Person) => void; exclude?: string[]; single?: boolean }) {
   const friends = useFriends();
-  const [q, setQ] = useState('');
-  const list = (friends.data?.friends ?? []).filter((f) => !exclude.includes(f.id) && (!q || f.nickname.toLowerCase().includes(q.toLowerCase()) || f.username.includes(q.toLowerCase().replace(/^@/, ''))));
+  const [query, setQuery] = useState('');
+  const list = (friends.data?.friends ?? []).filter((friend) => !exclude.includes(friend.id) && (!query || friend.nickname.toLowerCase().includes(query.toLowerCase()) || friend.username.includes(query.toLowerCase().replace(/^@/, ''))));
   return (
     <div className="flex flex-col gap-2">
-      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search friends" aria-label="Search friends" />
+      <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search friends" aria-label="Search friends" />
       <ul className="-mx-2 max-h-72 overflow-y-auto">
         {friends.isPending && (
           <li className="grid h-16 place-items-center text-accent">
             <Spinner className="size-4" />
           </li>
         )}
-        {!friends.isPending && list.length === 0 && <li className="px-2 py-3 text-secondary text-fg-3">{q ? 'No friend matches.' : 'No friends to add.'}</li>}
-        {list.map((f) => (
-          <li key={f.id}>
-            <button type="button" className="flex w-full cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 text-left hover:bg-fill-2" onClick={() => onToggle(f)}>
-              <Avatar name={f.nickname} url={f.avatar_url} />
+        {!friends.isPending && list.length === 0 && <li className="px-2 py-3 text-secondary text-fg-3">{query ? 'No friend matches.' : 'No friends to add.'}</li>}
+        {list.map((friend) => (
+          <li key={friend.id}>
+            <button type="button" className="flex w-full cursor-pointer items-center gap-3 rounded-md px-2 py-1.5 text-left hover:bg-fill-2" onClick={() => onToggle(friend)}>
+              <Avatar name={friend.nickname} url={friend.avatar_url} />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-body font-medium text-fg">{f.nickname}</span>
-                <span className="block truncate text-caption text-fg-3">@{f.username}</span>
+                <span className="block truncate text-body font-medium text-fg">{friend.nickname}</span>
+                <span className="block truncate text-caption text-fg-3">@{friend.username}</span>
               </span>
-              {!single && <Checkbox checked={picked.includes(f.id)} onCheckedChange={() => onToggle(f)} label={`Add ${f.nickname}`} />}
+              {!single && <Checkbox checked={picked.includes(friend.id)} onCheckedChange={() => onToggle(friend)} label={`Add ${friend.nickname}`} />}
             </button>
           </li>
         ))}
@@ -59,17 +62,17 @@ export function NewGroup({ open, onClose }: { open: boolean; onClose: () => void
   }, [open]);
   const create = useMutation({
     mutationFn: () => createGroup(name.trim(), picked),
-    onSuccess: (r) => {
+    onSuccess: (group) => {
       onClose();
       chat.reload();
-      chat.show(r.id);
+      chat.show(group.id);
     },
-    onError: failed,
+    onError: toastFailure,
   });
   return (
     <Dialog
       open={open}
-      onOpenChange={(o) => !o && onClose()}
+      onOpenChange={(isOpen) => !isOpen && onClose()}
       title="New group"
       description="Up to 25 people. You can add more friends later."
       footer={
@@ -84,8 +87,8 @@ export function NewGroup({ open, onClose }: { open: boolean; onClose: () => void
       }
     >
       <div className="flex flex-col gap-4">
-        <Field label="Name">{(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} maxLength={48} placeholder="Weekend crew" autoFocus />}</Field>
-        <FriendPicker picked={picked} onToggle={(p) => setPicked((l) => (l.includes(p.id) ? l.filter((x) => x !== p.id) : l.length < 24 ? [...l, p.id] : l))} />
+        <Field label="Name">{(props) => <Input {...props} value={name} onChange={(e) => setName(e.target.value)} maxLength={48} placeholder="Weekend crew" autoFocus />}</Field>
+        <FriendPicker picked={picked} onToggle={(person) => setPicked((previous) => (previous.includes(person.id) ? previous.filter((id) => id !== person.id) : previous.length < MAX_PICKED ? [...previous, person.id] : previous))} />
       </div>
     </Dialog>
   );

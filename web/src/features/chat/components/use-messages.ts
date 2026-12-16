@@ -7,11 +7,12 @@ import { chatKeys } from '../api';
 import { useChat } from '../context';
 import { chatMessage, type ChatMessage, type Raw } from '../stream';
 
+/** Messages loaded at a time: the latest ones, then older ones on scrolling up. */
 const PAGE = 50;
 
 /** Stream's messages as the thread shows them: no system notes, nothing deleted. */
-function shown(res: Raw): ChatMessage[] {
-  return (res.messages ?? []).filter((m: Raw) => m.type !== 'system' && !m.deleted_at).map(chatMessage);
+function shown(response: Raw): ChatMessage[] {
+  return (response.messages ?? []).filter((message: Raw) => message.type !== 'system' && !message.deleted_at).map(chatMessage);
 }
 
 /**
@@ -42,16 +43,16 @@ export function useMessages(id: string) {
     const channel = chat.client.channel(chat.channelType, id);
     channel
       .query({ messages: { limit: PAGE }, state: true, watch: true })
-      .then((res) => {
+      .then((response) => {
         if (cancelled) return;
-        setMessages(shown(res));
-        setMore(((res as { messages?: unknown[] }).messages?.length ?? 0) >= PAGE);
+        setMessages(shown(response));
+        setMore(((response as { messages?: unknown[] }).messages?.length ?? 0) >= PAGE);
       })
       .catch(() => !cancelled && setMessages([]));
     const off = chat.subscribe((event) => {
       if (event.type !== 'message.new' || String(event.channel_id ?? '') !== id || !event.message || event.message.type === 'system') return;
-      const m = chatMessage(event.message);
-      setMessages((list) => (list && !list.some((x) => x.id === m.id) ? [...list, m] : list));
+      const message = chatMessage(event.message);
+      setMessages((list) => (list && !list.some((existing) => existing.id === message.id) ? [...list, message] : list));
       if (document.visibilityState === 'visible') chat.markRead(id);
     });
     const offChange = chat.subscribe((event) => {
@@ -71,10 +72,10 @@ export function useMessages(id: string) {
     if (!chat.client || !messages?.length) return;
     setLoadingOlder(true);
     try {
-      const res = await chat.client.channel(chat.channelType, id).query({ messages: { limit: PAGE, id_lt: messages[0]!.id } });
-      const list = shown(res);
+      const response = await chat.client.channel(chat.channelType, id).query({ messages: { limit: PAGE, id_lt: messages[0]!.id } });
+      const list = shown(response);
       keepFrom.current = scroller.current ? scroller.current.scrollHeight - scroller.current.scrollTop : null;
-      setMessages((cur) => [...list.filter((m: ChatMessage) => !cur?.some((x) => x.id === m.id)), ...(cur ?? [])]);
+      setMessages((current) => [...list.filter((message: ChatMessage) => !current?.some((existing) => existing.id === message.id)), ...(current ?? [])]);
       setMore(list.length >= PAGE);
     } finally {
       setLoadingOlder(false);
@@ -83,20 +84,20 @@ export function useMessages(id: string) {
 
   // Stay at the bottom as messages come in, unless reading further up; keep the place when older ones load.
   useLayoutEffect(() => {
-    const el = scroller.current;
-    if (!el) return;
+    const element = scroller.current;
+    if (!element) return;
     if (keepFrom.current !== null) {
-      el.scrollTop = el.scrollHeight - keepFrom.current;
+      element.scrollTop = element.scrollHeight - keepFrom.current;
       keepFrom.current = null;
     } else if (pinned.current) {
-      el.scrollTop = el.scrollHeight;
+      element.scrollTop = element.scrollHeight;
     }
   }, [messages]);
 
   /** A message you sent, shown at once (Stream's own copy is then skipped). */
-  const add = (m: ChatMessage) => {
+  const add = (message: ChatMessage) => {
     pinned.current = true;
-    setMessages((list) => (list && !list.some((x) => x.id === m.id) ? [...list, m] : list));
+    setMessages((list) => (list && !list.some((existing) => existing.id === message.id) ? [...list, message] : list));
   };
 
   return { messages, more, loadingOlder, older, add, scroller, pinned };

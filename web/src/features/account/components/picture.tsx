@@ -17,19 +17,19 @@ export function Picture({ user }: { user: User }) {
   const queryClient = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<number | null>(null);
-  const saved = (u: User, message: string) => {
-    queryClient.setQueryData(sessionKeys.me, u);
+  const saved = (updated: User, message: string) => {
+    queryClient.setQueryData(sessionKeys.me, updated);
     toast.success(message);
   };
   const change = useMutation({
     mutationFn: (file: File) => uploadAvatar(file, setProgress),
-    onSuccess: (u) => saved(u, 'Profile picture saved.'),
-    onError: (e) => toastError(e, 'The picture could not be saved.'),
+    onSuccess: (updated) => saved(updated, 'Profile picture saved.'),
+    onError: (error) => toastError(error, 'The picture could not be saved.'),
     onSettled: () => setProgress(null),
   });
   const remove = useMutation({
     mutationFn: removeAvatar,
-    onSuccess: (u) => saved(u, 'Profile picture removed.'),
+    onSuccess: (updated) => saved(updated, 'Profile picture removed.'),
   });
   const choose = (file: File | undefined) => {
     if (!file) return;

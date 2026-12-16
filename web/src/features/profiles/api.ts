@@ -4,6 +4,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
+/** How long a fetched profile counts as fresh. */
+const PROFILE_STALE_MS = 30_000;
+
 // Someone's profile, as you may see it.
 
 export interface ProfileServer {
@@ -60,6 +63,6 @@ export function useProfile(key: string | undefined, enabled = true) {
     queryKey: profileKeys.profile(key ?? ''),
     queryFn: ({ signal }) => api.get<Profile>(`/users/${encodeURIComponent(key!)}`, signal),
     enabled: !!key && enabled,
-    staleTime: 30_000,
+    staleTime: PROFILE_STALE_MS,
   });
 }

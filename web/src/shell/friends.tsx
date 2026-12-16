@@ -6,10 +6,13 @@ import { Users } from 'lucide-react';
 import { Suspense, useEffect, useState, type ComponentProps } from 'react';
 import { useLocation } from 'react-router';
 import { Spinner } from '@/ui/spinner';
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 import { useMedia } from '@/lib/use-media';
 import { useChat, useUnreadMessages } from '@/features/chat';
 import { FriendsPanel, loadFriendsPanel, useIncomingCount } from '@/features/friends';
+
+/** Without requestIdleCallback (Safari): how long after the page settles the friends panel loads. */
+const PRELOAD_DELAY_MS = 2000;
 
 /** The width at which the friends list sits down the right edge (Tailwind `xl`). */
 const RAIL = '(min-width: 1280px)';
@@ -43,7 +46,7 @@ export function FriendsRail() {
       const id = idle(() => void loadFriendsPanel());
       return () => window.cancelIdleCallback(id);
     }
-    const id = window.setTimeout(() => void loadFriendsPanel(), 2000);
+    const id = window.setTimeout(() => void loadFriendsPanel(), PRELOAD_DELAY_MS);
     return () => window.clearTimeout(id);
   }, []);
   return (
@@ -68,11 +71,11 @@ export function FriendsButton({ className, touch }: { className?: string; touch?
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger
-        className={cn('pressable relative grid cursor-pointer place-items-center rounded-md text-fg-2 hover:bg-fill-2 hover:text-fg', touch ? 'size-11' : 'size-9', className)}
+        className={classNames('pressable relative grid cursor-pointer place-items-center rounded-md text-fg-2 hover:bg-fill-2 hover:text-fg', touch ? 'size-11' : 'size-9', className)}
         aria-label={incoming ? `Friends, ${incoming} ${incoming === 1 ? 'request' : 'requests'}` : unread ? `Friends, ${unread} unread ${unread === 1 ? 'message' : 'messages'}` : 'Friends'}
       >
         <Users className="size-5" strokeWidth={1.75} />
-        {incoming + unread > 0 && <span aria-hidden className={cn('absolute size-2 rounded-full bg-accent ring-2 ring-page', touch ? 'top-2.5 right-2.5' : 'top-1.5 right-1.5')} />}
+        {incoming + unread > 0 && <span aria-hidden className={classNames('absolute size-2 rounded-full bg-accent ring-2 ring-page', touch ? 'top-2.5 right-2.5' : 'top-1.5 right-1.5')} />}
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Backdrop className="backdrop-motion fixed inset-0 z-40 bg-black/45" />

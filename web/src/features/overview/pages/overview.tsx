@@ -16,6 +16,9 @@ import { useSubscription } from '@/features/plans';
 import { ServerRow, useServers } from '@/features/servers';
 import { useMe } from '@/features/session';
 
+/** Servers the overview lists; the servers page has them all. */
+const SERVERS_SHOWN = 5;
+
 /**
  * One figure of the stats row, as the launcher's hero stats: a number over a small label. Phones
  * set the four in a two-by-two grid without the dividers, which would land mid-row once wrapped.
@@ -49,12 +52,12 @@ export function OverviewPage() {
   const { data: me } = useMe();
   const servers = useServers();
   const assets = useAssets();
-  const sub = useSubscription();
+  const subscription = useSubscription();
   const network = usePublicStats();
-  const online = servers.data?.filter((s) => s.online) ?? [];
-  const players = online.reduce((n, s) => n + (s.players ?? 0), 0);
-  const maxServers = sub.data?.plan.max_servers;
-  const maxAssets = sub.data?.plan.max_assets;
+  const online = servers.data?.filter((server) => server.online) ?? [];
+  const players = online.reduce((total, server) => total + (server.players ?? 0), 0);
+  const maxServers = subscription.data?.plan.max_servers;
+  const maxAssets = subscription.data?.plan.max_assets;
 
   return (
     <>
@@ -79,7 +82,7 @@ export function OverviewPage() {
               <Skeleton className="h-12 w-full" />
             </div>
           ) : servers.data?.length ? (
-            servers.data.slice(0, 5).map((s) => <ServerRow key={s.id} server={s} />)
+            servers.data.slice(0, SERVERS_SHOWN).map((server) => <ServerRow key={server.id} server={server} />)
           ) : (
             <p className="px-4 py-5 text-body text-fg-3">
               No servers yet.{' '}

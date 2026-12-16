@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 import { useState, type ImgHTMLAttributes } from 'react';
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 
 /**
  * A large picture (a server's banner) that fades in once it has loaded, so it never
@@ -18,9 +18,9 @@ export function Picture({ className, onLoad, onError, ...props }: ImgHTMLAttribu
       decoding="async"
       draggable={false}
       {...props}
-      ref={(img) => {
+      ref={(image) => {
         // Cached: complete before React attached onLoad.
-        if (img?.complete && img.naturalWidth > 0 && state === 'loading') setState('shown');
+        if (image?.complete && image.naturalWidth > 0 && state === 'loading') setState('shown');
       }}
       onLoad={(e) => {
         setState('shown');
@@ -30,7 +30,7 @@ export function Picture({ className, onLoad, onError, ...props }: ImgHTMLAttribu
         setState('failed');
         onError?.(e);
       }}
-      className={cn('transition-opacity duration-300 ease-out motion-reduce:transition-none', state === 'shown' ? 'opacity-100' : 'opacity-0', className)}
+      className={classNames('transition-opacity duration-300 ease-out motion-reduce:transition-none', state === 'shown' ? 'opacity-100' : 'opacity-0', className)}
     />
   );
 }
@@ -53,7 +53,7 @@ export function ServerIcon({ name, url, size = 'md', className }: { name: string
   const shown = url && broken !== url;
   return (
     <span
-      className={cn(
+      className={classNames(
         'grid shrink-0 place-items-center overflow-hidden bg-fill-3 font-display font-bold text-fg-2 outline -outline-offset-1 outline-white/8',
         ICON_SIZES[size],
         className,

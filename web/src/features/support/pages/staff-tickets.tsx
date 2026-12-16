@@ -7,7 +7,7 @@ import { Card } from '@/ui/card';
 import { Empty } from '@/ui/empty';
 import { SkeletonRows } from '@/ui/skeleton';
 import { PageHeader } from '@/shell/page-header';
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 import { useTitle } from '@/lib/use-title';
 import { useStaffTickets } from '../api';
 import { TicketList } from '../components/ticket-list';
@@ -32,7 +32,7 @@ export function StaffTicketsPage() {
           <button
             key={label}
             onClick={() => setStatus(value)}
-            className={cn('pressable h-8 cursor-pointer rounded-md px-3 text-secondary pointer-coarse:h-10', status === value ? 'bg-fill-4 font-medium text-fg' : 'text-fg-3 hover:text-fg')}
+            className={classNames('pressable h-8 cursor-pointer rounded-md px-3 text-secondary pointer-coarse:h-10', status === value ? 'bg-fill-4 font-medium text-fg' : 'text-fg-3 hover:text-fg')}
           >
             {label}
           </button>

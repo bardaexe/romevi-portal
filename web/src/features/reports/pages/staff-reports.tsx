@@ -12,7 +12,7 @@ import { Card } from '@/ui/card';
 import { Empty } from '@/ui/empty';
 import { SkeletonRows } from '@/ui/skeleton';
 import { PageHeader } from '@/shell/page-header';
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 import { ago, dateTime } from '@/lib/format';
 import { useTitle } from '@/lib/use-title';
 import { closeReport, reportKeys, useStaffReports, type StaffReport } from '../api';
@@ -34,7 +34,7 @@ export function StaffReportsPage() {
           <button
             key={label}
             onClick={() => setClosed(value)}
-            className={cn('pressable h-8 cursor-pointer rounded-md px-3 text-secondary pointer-coarse:h-10', closed === value ? 'bg-fill-4 font-medium text-fg' : 'text-fg-3 hover:text-fg')}
+            className={classNames('pressable h-8 cursor-pointer rounded-md px-3 text-secondary pointer-coarse:h-10', closed === value ? 'bg-fill-4 font-medium text-fg' : 'text-fg-3 hover:text-fg')}
           >
             {label}
           </button>
@@ -44,8 +44,8 @@ export function StaffReportsPage() {
         <SkeletonRows />
       ) : reports.data?.length ? (
         <Card className="divide-y divide-line overflow-hidden">
-          {reports.data.map((r) => (
-            <ReportRow key={r.id} report={r} />
+          {reports.data.map((report) => (
+            <ReportRow key={report.id} report={report} />
           ))}
         </Card>
       ) : (

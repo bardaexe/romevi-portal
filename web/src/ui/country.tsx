@@ -1,7 +1,7 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 import { countryName, flagUrl } from '@/lib/regions';
 
 /**
@@ -13,7 +13,7 @@ export function Country({ code, className, nameless }: { code: string; className
   if (!name) return null;
   const flag = flagUrl(code);
   return (
-    <span className={cn('inline-flex min-w-0 items-center gap-1.5', className)} title={nameless ? name : undefined}>
+    <span className={classNames('inline-flex min-w-0 items-center gap-1.5', className)} title={nameless ? name : undefined}>
       {flag && (
         <img
           src={flag}

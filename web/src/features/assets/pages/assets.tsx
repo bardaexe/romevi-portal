@@ -32,10 +32,10 @@ export function AssetsPage() {
 
   const create = useMutation({
     mutationFn: () => createAsset(name, description),
-    onSuccess: (a) => {
+    onSuccess: (asset) => {
       queryClient.invalidateQueries({ queryKey: assetKeys.assets });
       queryClient.invalidateQueries({ queryKey: planKeys.subscription });
-      navigate(`/assets/${a.id}`);
+      navigate(`/assets/${asset.id}`);
     },
   });
 
@@ -57,18 +57,18 @@ export function AssetsPage() {
         <SkeletonRows />
       ) : assets.data?.length ? (
         <Card className="divide-y divide-line overflow-hidden">
-          {assets.data.map((a) => (
-            <Link key={a.id} to={`/assets/${a.id}`} className="group flex items-center gap-4 px-5 py-4 transition-colors duration-150 hover:bg-fill-1">
+          {assets.data.map((asset) => (
+            <Link key={asset.id} to={`/assets/${asset.id}`} className="group flex items-center gap-4 px-5 py-4 transition-colors duration-150 hover:bg-fill-1">
               <div className="grid size-9 place-items-center rounded-lg border border-line bg-fill-2 text-fg-3">
                 <Package className="size-4" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <span className="truncate font-mono text-[14px] font-medium">{a.name}</span>
-                  {a.latest_version ? <Badge tone="accent">v{a.latest_version}</Badge> : <Badge>No upload yet</Badge>}
+                  <span className="truncate font-mono text-[14px] font-medium">{asset.name}</span>
+                  {asset.latest_version ? <Badge tone="accent">v{asset.latest_version}</Badge> : <Badge>No upload yet</Badge>}
                 </div>
                 <div className="mt-0.5 truncate text-secondary text-fg-3">
-                  {a.server_ids.length} server{a.server_ids.length === 1 ? '' : 's'} · updated {ago(a.updated_at)}
+                  {asset.server_ids.length} server{asset.server_ids.length === 1 ? '' : 's'} · updated {ago(asset.updated_at)}
                 </div>
               </div>
               <ChevronRight className="size-4 text-fg-4 transition-colors group-hover:text-fg-3" />
@@ -106,9 +106,9 @@ export function AssetsPage() {
           }}
         >
           <Field label="Resource name" error={nameError} hint="For example bank-heist.">
-            {(p) => <Input {...p} className="font-mono" value={name} onChange={(e) => setName(e.target.value.toLowerCase())} maxLength={48} spellCheck={false} autoFocus />}
+            {(props) => <Input {...props} className="font-mono" value={name} onChange={(e) => setName(e.target.value.toLowerCase())} maxLength={48} spellCheck={false} autoFocus />}
           </Field>
-          <Field label="Description">{(p) => <Textarea {...p} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={500} />}</Field>
+          <Field label="Description">{(props) => <Textarea {...props} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={500} />}</Field>
         </form>
       </Dialog>
     </>

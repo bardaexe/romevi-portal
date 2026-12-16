@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, Clock, MessageSquare, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/ui/button';
-import { toastFailure as failed } from '@/lib/feedback';
+import { toastFailure } from '@/lib/feedback';
 import { startDirect, useChat } from '@/features/chat';
 import { acceptFriend, block as blockPerson, friendKeys, removeFriend, requestFriend, unblock } from '@/features/friends';
 import { profileKeys, type Profile } from '../api';
@@ -26,16 +26,16 @@ export function useProfileActions(profile: Profile | undefined) {
       profile!.relation?.friend === 'incoming'
         ? acceptFriend(profile!.id).then(() => ({ status: 'friends' as const }))
         : requestFriend(profile!.username),
-    onSuccess: (r) => {
-      toast.success(r.status === 'friends' ? `You and ${profile!.nickname} are friends now.` : `Friend request sent to ${profile!.nickname}.`);
+    onSuccess: (result) => {
+      toast.success(result.status === 'friends' ? `You and ${profile!.nickname} are friends now.` : `Friend request sent to ${profile!.nickname}.`);
       refresh();
     },
-    onError: failed,
+    onError: toastFailure,
   });
   const remove = useMutation({
     mutationFn: () => removeFriend(profile!.id),
     onSuccess: refresh,
-    onError: failed,
+    onError: toastFailure,
   });
   const block = useMutation({
     mutationFn: (on: boolean) => (on ? blockPerson(profile!.id) : unblock(profile!.id)),
@@ -43,12 +43,12 @@ export function useProfileActions(profile: Profile | undefined) {
       toast.success(on ? `${profile!.nickname} is blocked.` : `${profile!.nickname} is unblocked.`);
       refresh();
     },
-    onError: failed,
+    onError: toastFailure,
   });
   const message = useMutation({
     mutationFn: () => startDirect(profile!.id),
-    onSuccess: (r) => chat.show(r.id),
-    onError: failed,
+    onSuccess: (conversation) => chat.show(conversation.id),
+    onError: toastFailure,
   });
   return { request, remove, block, message };
 }
@@ -56,27 +56,27 @@ export function useProfileActions(profile: Profile | undefined) {
 /** The friend and message buttons, as the profile and its card show them. */
 export function ProfileButtons({ profile, size = 'md' }: { profile: Profile; size?: 'sm' | 'md' }) {
   const { request, message } = useProfileActions(profile);
-  const r = profile.relation;
-  if (!r || r.me) return null;
+  const relation = profile.relation;
+  if (!relation || relation.me) return null;
   return (
     <>
-      {r.friend === 'friends' ? (
+      {relation.friend === 'friends' ? (
         <Button size={size} variant="ghost" disabled className="disabled:opacity-100">
           <Check /> Friends
         </Button>
-      ) : r.friend === 'outgoing' ? (
+      ) : relation.friend === 'outgoing' ? (
         <Button size={size} variant="ghost" disabled className="disabled:opacity-100">
           <Clock /> Request sent
         </Button>
       ) : (
-        r.can_request && (
-          <Button size={size} variant={r.can_message ? 'secondary' : 'primary'} loading={request.isPending} onClick={() => request.mutate()}>
-            {r.friend === 'incoming' ? <Check /> : <UserPlus />}
-            {r.friend === 'incoming' ? 'Accept request' : 'Add friend'}
+        relation.can_request && (
+          <Button size={size} variant={relation.can_message ? 'secondary' : 'primary'} loading={request.isPending} onClick={() => request.mutate()}>
+            {relation.friend === 'incoming' ? <Check /> : <UserPlus />}
+            {relation.friend === 'incoming' ? 'Accept request' : 'Add friend'}
           </Button>
         )
       )}
-      {r.can_message && (
+      {relation.can_message && (
         <Button size={size} variant="primary" loading={message.isPending} onClick={() => message.mutate()}>
           <MessageSquare /> Message
         </Button>

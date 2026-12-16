@@ -6,11 +6,11 @@ import { Switch as BaseSwitch } from '@base-ui/react/switch';
 import { Check } from 'lucide-react';
 
 /** The launcher's switch: grey off, accent on. */
-export function Switch({ checked, onCheckedChange, disabled, label }: { checked: boolean; onCheckedChange: (v: boolean) => void; disabled?: boolean; label: string }) {
+export function Switch({ checked, onCheckedChange, disabled, label }: { checked: boolean; onCheckedChange: (nextChecked: boolean) => void; disabled?: boolean; label: string }) {
   return (
     <BaseSwitch.Root
       checked={checked}
-      onCheckedChange={(v) => onCheckedChange(v)}
+      onCheckedChange={(nextChecked) => onCheckedChange(nextChecked)}
       disabled={disabled}
       aria-label={label}
       className="relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full bg-fill-4 transition-colors duration-200 ease-out data-checked:bg-accent data-disabled:cursor-not-allowed data-disabled:opacity-45"
@@ -28,7 +28,7 @@ export function Checkbox({
   describedBy,
 }: {
   checked: boolean;
-  onCheckedChange: (v: boolean) => void;
+  onCheckedChange: (nextChecked: boolean) => void;
   label: string;
   /** Marks it for screen readers when a form refuses it unchecked. */
   invalid?: boolean;
@@ -38,7 +38,7 @@ export function Checkbox({
   return (
     <BaseCheckbox.Root
       checked={checked}
-      onCheckedChange={(v) => onCheckedChange(v)}
+      onCheckedChange={(nextChecked) => onCheckedChange(nextChecked)}
       aria-label={label}
       aria-invalid={invalid || undefined}
       aria-describedby={describedBy}

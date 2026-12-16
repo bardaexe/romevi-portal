@@ -5,14 +5,18 @@ import { Check, Link2, Play } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/ui/button';
-import { cn } from '@/lib/cn';
-import type { ServerPage as Page } from '../api';
+import { COPIED_MS } from '@/ui/copy';
+import { classNames } from '@/lib/class-names';
+import type { ServerPage } from '../api';
+
+/** How long the page waits for the launcher to take over before it offers the download. */
+const LAUNCHER_WAIT_MS = 1500;
 
 /**
  * Opens the server in the ROME VI launcher (`romevi://connect/<server id>`). If nothing takes the
  * link (no launcher installed), the page is still in front a moment later: say where to get it.
  */
-export function ConnectButton({ server }: { server: Page }) {
+export function ConnectButton({ server }: { server: ServerPage }) {
   return (
     <Button
       variant="primary"
@@ -34,7 +38,7 @@ export function ConnectButton({ server }: { server: Page }) {
               action: { label: 'Get it', onClick: () => window.location.assign('/downloads') },
             });
           }
-        }, 1500);
+        }, LAUNCHER_WAIT_MS);
       }}
     >
       <Play className="size-[18px] fill-current" /> {server.online ? 'Connect' : 'Offline'}
@@ -46,8 +50,8 @@ export function CopyLink({ id }: { id: string }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 1600);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setCopied(false), COPIED_MS);
+    return () => clearTimeout(timer);
   }, [copied]);
   return (
     <Button
@@ -62,8 +66,8 @@ export function CopyLink({ id }: { id: string }) {
     >
       {/* Cross-fade with a slight blur, like the portal's other copy buttons. */}
       <span className="relative size-4">
-        <Link2 className={cn('absolute inset-0 size-4 transition-[opacity,filter,scale] duration-200 ease-out', copied && 'scale-75 opacity-0 blur-[2px]')} />
-        <Check className={cn('absolute inset-0 size-4 text-ok transition-[opacity,filter,scale] duration-200 ease-out', !copied && 'scale-75 opacity-0 blur-[2px]')} />
+        <Link2 className={classNames('absolute inset-0 size-4 transition-[opacity,filter,scale] duration-200 ease-out', copied && 'scale-75 opacity-0 blur-[2px]')} />
+        <Check className={classNames('absolute inset-0 size-4 text-ok transition-[opacity,filter,scale] duration-200 ease-out', !copied && 'scale-75 opacity-0 blur-[2px]')} />
       </span>
       {copied ? 'Copied' : 'Copy URL'}
     </Button>

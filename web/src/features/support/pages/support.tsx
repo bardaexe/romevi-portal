@@ -16,6 +16,9 @@ import { useTitle } from '@/lib/use-title';
 import { createTicket, supportKeys, useTickets } from '../api';
 import { categories, TicketList } from '../components/ticket-list';
 
+/** The shortest subject a ticket takes. */
+const MIN_SUBJECT_LENGTH = 3;
+
 export function SupportPage() {
   useTitle('Support');
   const queryClient = useQueryClient();
@@ -28,9 +31,9 @@ export function SupportPage() {
 
   const create = useMutation({
     mutationFn: () => createTicket(subject, category, body),
-    onSuccess: (t) => {
+    onSuccess: (ticket) => {
       queryClient.invalidateQueries({ queryKey: supportKeys.tickets });
-      navigate(`/support/${t.id}`);
+      navigate(`/support/${ticket.id}`);
     },
   });
 
@@ -61,7 +64,7 @@ export function SupportPage() {
         footer={
           <>
             <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button variant="primary" type="submit" form="new-ticket" loading={create.isPending} disabled={subject.trim().length < 3 || !body.trim()}>
+            <Button variant="primary" type="submit" form="new-ticket" loading={create.isPending} disabled={subject.trim().length < MIN_SUBJECT_LENGTH || !body.trim()}>
               Send
             </Button>
           </>
@@ -89,9 +92,9 @@ export function SupportPage() {
               </button>
             ))}
           </div>
-          <Field label="Subject">{(p) => <Input {...p} value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={120} autoFocus />}</Field>
+          <Field label="Subject">{(props) => <Input {...props} value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={120} autoFocus />}</Field>
           <Field label="What happened?" hint="Server names, times and error messages help us answer faster.">
-            {(p) => <Textarea {...p} value={body} onChange={(e) => setBody(e.target.value)} maxLength={10000} className="min-h-36" />}
+            {(props) => <Textarea {...props} value={body} onChange={(e) => setBody(e.target.value)} maxLength={10000} className="min-h-36" />}
           </Field>
         </form>
       </Dialog>

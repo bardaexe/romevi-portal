@@ -73,10 +73,10 @@ export function areas(user: User): Area[] {
 
 export function matches(section: Section, pathname: string) {
   if (section.end) return pathname === section.to;
-  if (section.also?.some((p) => pathname.startsWith(p))) return true;
+  if (section.also?.some((prefix) => pathname.startsWith(prefix))) return true;
   return pathname === section.to || pathname.startsWith(`${section.to}/`);
 }
 
 export function currentArea(list: Area[], pathname: string): Area {
-  return list.find((a) => a.sections.some((s) => matches(s, pathname))) ?? list[0]!;
+  return list.find((area) => area.sections.some((section) => matches(section, pathname))) ?? list[0]!;
 }

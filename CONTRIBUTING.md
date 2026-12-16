@@ -33,6 +33,15 @@ in its first lines.
 7. **Security problems** are reported privately, not in a public issue: through "Report a
    vulnerability" on the repository's Security tab, or the support page of the ROME VI portal.
 8. Run `npm run typecheck` and `npm test` in `web/` before opening the pull request.
+9. **No magic numbers.** A number whose meaning isn't obvious gets a named constant with a
+   short doc comment saying what it is (`REFRESH_MS`, `MAX_TAGS`, `DEFAULT_GAME_PORT`).
+   Obvious ones stay as they are: 0, 1, clear indexes, loop steps, HTTP status codes.
+   Tailwind classes and other design values are not in scope.
+10. **No shortened names.** Don't bind a long path or value to a short name to save typing:
+    names say what the thing is (`server`, `error`, `props`, `classNames`, not `s`, `e`, `p`,
+    `cn`). Imports are fine, cryptic aliases are not. Plain loop counters (`i`), coordinates
+    (`x`, `y`), `e` for an event in a handler, `a` and `b` in a sort comparator and `_` are
+    the exceptions.
 
 ## Sign-off
 

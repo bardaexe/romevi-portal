@@ -3,7 +3,7 @@
 
 import { cva, type VariantProps } from 'class-variance-authority';
 import type { ButtonHTMLAttributes } from 'react';
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 import { Spinner } from './spinner';
 
 /**
@@ -40,7 +40,7 @@ export function Button({ className, variant, size, loading, disabled, children, 
   return (
     <button
       type={type}
-      className={cn(buttonClass({ variant, size }), className)}
+      className={classNames(buttonClass({ variant, size }), className)}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       {...props}

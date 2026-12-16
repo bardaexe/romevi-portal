@@ -3,26 +3,35 @@
 
 // The same rules the API enforces, for instant feedback. The API stays the authority.
 
-export function usernameError(v: string): string | null {
-  const s = v.trim().toLowerCase();
-  if (!s) return null;
-  if (s.length < 3 || s.length > 20) return 'Use 3 to 20 characters.';
-  if (!/^[a-z0-9_]+$/.test(s)) return 'Letters, digits and underscores only.';
+/** The length a username takes, in characters. */
+export const USERNAME_MIN = 3;
+export const USERNAME_MAX = 20;
+/** The longest email address there can be (RFC 5321). */
+const EMAIL_MAX = 254;
+/** The length a password takes, in characters. */
+const PASSWORD_MIN = 10;
+const PASSWORD_MAX = 128;
+
+export function usernameError(value: string): string | null {
+  const name = value.trim().toLowerCase();
+  if (!name) return null;
+  if (name.length < USERNAME_MIN || name.length > USERNAME_MAX) return `Use ${USERNAME_MIN} to ${USERNAME_MAX} characters.`;
+  if (!/^[a-z0-9_]+$/.test(name)) return 'Letters, digits and underscores only.';
   return null;
 }
 
-export function emailError(v: string): string | null {
-  const s = v.trim();
-  if (!s) return null;
-  if (s.length > 254 || !/^[^\s@<>(),;:\\"[\]]+@[^\s@<>(),;:\\"[\]]+\.[^\s@<>(),;:\\"[\]]+$/.test(s)) return 'That is not an email address.';
+export function emailError(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (trimmed.length > EMAIL_MAX || !/^[^\s@<>(),;:\\"[\]]+@[^\s@<>(),;:\\"[\]]+\.[^\s@<>(),;:\\"[\]]+$/.test(trimmed)) return 'That is not an email address.';
   return null;
 }
 
-export function passwordError(v: string, username: string): string | null {
-  if (!v) return null;
-  const n = [...v].length;
-  if (n < 10) return `${10 - n} more character${10 - n === 1 ? '' : 's'} needed.`;
-  if (n > 128) return 'At most 128 characters.';
-  if (username && v.toLowerCase().includes(username.toLowerCase())) return 'It cannot contain your username.';
+export function passwordError(value: string, username: string): string | null {
+  if (!value) return null;
+  const characters = [...value].length;
+  if (characters < PASSWORD_MIN) return `${PASSWORD_MIN - characters} more character${PASSWORD_MIN - characters === 1 ? '' : 's'} needed.`;
+  if (characters > PASSWORD_MAX) return `At most ${PASSWORD_MAX} characters.`;
+  if (username && value.toLowerCase().includes(username.toLowerCase())) return 'It cannot contain your username.';
   return null;
 }

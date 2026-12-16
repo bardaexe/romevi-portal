@@ -4,6 +4,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
+/** How long the signed-in account counts as fresh. */
+const ME_STALE_MS = 60_000;
+
 // Who is signed in: the account as the API sends it, signing in, signing up and the links
 // sent by email.
 
@@ -44,8 +47,8 @@ export const sessionKeys = {
 export function useMe() {
   return useQuery({
     queryKey: sessionKeys.me,
-    queryFn: ({ signal }) => api.get<{ user: User | null }>('/auth/me', signal).then((r) => r.user),
-    staleTime: 60_000,
+    queryFn: ({ signal }) => api.get<{ user: User | null }>('/auth/me', signal).then((body) => body.user),
+    staleTime: ME_STALE_MS,
   });
 }
 

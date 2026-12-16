@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 import { useState } from 'react';
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 
 /** Everyone without a picture of their own (assets/colorful_bg.jpeg). */
 export const DEFAULT_AVATAR = '/default-avatar.jpg';
@@ -13,7 +13,7 @@ export function Avatar({ name, url, className }: { name: string; url: string | n
   const shown = url && broken !== url ? url : DEFAULT_AVATAR;
   return (
     <span
-      className={cn(
+      className={classNames(
         'grid size-8 shrink-0 place-items-center overflow-hidden rounded-md bg-fill-3 font-display text-body font-bold text-fg',
         className,
       )}

@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Users } from 'lucide-react';
 import { useState } from 'react';
 import { Confirm } from '@/ui/dialog';
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 import { title, useChat } from '@/features/chat';
 import { NewGroup, Thread } from '@/features/chat/ui';
 import { ReportDialog, type ReportKind } from '@/features/reports';
@@ -28,9 +28,9 @@ type Pending = { kind: 'remove' | 'block'; person: Person } | null;
 
 /** Whether a person matches the search: their nickname or username contains it. */
 function matching<T extends Person>(people: T[], query: string): T[] {
-  const q = query.trim().replace(/^@/, '').toLowerCase();
-  if (!q) return people;
-  return people.filter((p) => p.nickname.toLowerCase().includes(q) || p.username.toLowerCase().includes(q));
+  const searchText = query.trim().replace(/^@/, '').toLowerCase();
+  if (!searchText) return people;
+  return people.filter((person) => person.nickname.toLowerCase().includes(searchText) || person.username.toLowerCase().includes(searchText));
 }
 
 /** The friends list. In a sheet, `onClose` adds a close button beside the title. */
@@ -38,7 +38,7 @@ export function FriendsPanel({ className, onClose }: { className?: string; onClo
   const chat = useChat();
   if (chat.shown) {
     return (
-      <div className={cn('flex min-h-0 flex-col', className)}>
+      <div className={classNames('flex min-h-0 flex-col', className)}>
         <Thread key={chat.shown} id={chat.shown} onBack={() => chat.show(null)} />
       </div>
     );
@@ -77,23 +77,23 @@ function FriendsList({ className, onClose }: { className?: string; onClose?: () 
   };
   const everyone = all ? all.friends.length + all.incoming.length + all.outgoing.length + all.blocked.length : 0;
   const found = data ? data.friends.length + data.incoming.length + data.outgoing.length + data.blocked.length : 0;
-  const playing = data?.friends.filter((f) => f.playing) ?? [];
+  const playing = data?.friends.filter((friend) => friend.playing) ?? [];
   // Online first; the list keeps its order (by name) within each.
-  const resting = (data?.friends.filter((f) => !f.playing) ?? []).sort((a, b) => Number(b.online) - Number(a.online));
+  const resting = (data?.friends.filter((friend) => !friend.playing) ?? []).sort((a, b) => Number(b.online) - Number(a.online));
 
-  const groups = chat.conversations.filter((c) => c.kind === 'group' && (!searching || title(c, chat.me).toLowerCase().includes(query.trim().toLowerCase())));
+  const groups = chat.conversations.filter((group) => group.kind === 'group' && (!searching || title(group, chat.me).toLowerCase().includes(query.trim().toLowerCase())));
 
-  const actions = (f: Friend) => (
-    <FriendActions friend={f} onRemove={() => setPending({ kind: 'remove', person: f })} onBlock={() => setPending({ kind: 'block', person: f })} onReport={() => setReporting({ kind: 'player', id: f.id, name: f.nickname })} />
+  const actions = (friend: Friend) => (
+    <FriendActions friend={friend} onRemove={() => setPending({ kind: 'remove', person: friend })} onBlock={() => setPending({ kind: 'block', person: friend })} onReport={() => setReporting({ kind: 'player', id: friend.id, name: friend.nickname })} />
   );
 
   return (
-    <div className={cn('flex min-h-0 flex-col', className)}>
+    <div className={classNames('flex min-h-0 flex-col', className)}>
       <ListHeader
         canGroup={chat.status === 'ready'}
         onGroup={() => setGrouping(true)}
         adding={adding}
-        onAdding={() => setAdding((a) => !a)}
+        onAdding={() => setAdding((previous) => !previous)}
         onClose={onClose}
         search={everyone > 0}
         query={query}
@@ -121,8 +121,8 @@ function FriendsList({ className, onClose }: { className?: string; onClose?: () 
               <section aria-label="Groups">
                 <Label count={groups.length}>Groups</Label>
                 <ul>
-                  {groups.map((c) => (
-                    <GroupRow key={c.id} c={c} me={chat.me} onOpen={() => chat.show(c.id)} />
+                  {groups.map((group) => (
+                    <GroupRow key={group.id} group={group} me={chat.me} onOpen={() => chat.show(group.id)} />
                   ))}
                 </ul>
               </section>
@@ -132,8 +132,8 @@ function FriendsList({ className, onClose }: { className?: string; onClose?: () 
               <section aria-label="Playing now">
                 <Label count={playing.length}>Playing</Label>
                 <ul>
-                  {playing.map((f) => (
-                    <Row key={f.id} person={f} online below={<Where friend={f} />} actions={actions(f)} />
+                  {playing.map((friend) => (
+                    <Row key={friend.id} person={friend} online below={<Where friend={friend} />} actions={actions(friend)} />
                   ))}
                 </ul>
               </section>
@@ -143,8 +143,8 @@ function FriendsList({ className, onClose }: { className?: string; onClose?: () 
               <section aria-label="Friends">
                 <Label count={resting.length}>{playing.length ? 'Not playing' : 'Friends'}</Label>
                 <ul>
-                  {resting.map((f) => (
-                    <Row key={f.id} person={f} online={f.online} dim={!f.online} below={f.online ? 'Online' : undefined} actions={actions(f)} />
+                  {resting.map((friend) => (
+                    <Row key={friend.id} person={friend} online={friend.online} dim={!friend.online} below={friend.online ? 'Online' : undefined} actions={actions(friend)} />
                   ))}
                 </ul>
               </section>
@@ -168,7 +168,7 @@ function FriendsList({ className, onClose }: { className?: string; onClose?: () 
 
       <Confirm
         open={pending?.kind === 'remove'}
-        onOpenChange={(o) => !o && setPending(null)}
+        onOpenChange={(isOpen) => !isOpen && setPending(null)}
         title={`Remove ${pending?.person.nickname ?? ''}?`}
         description="You stop seeing where each other plays. Either of you can send a new request later."
         confirmLabel="Remove friend"
@@ -177,7 +177,7 @@ function FriendsList({ className, onClose }: { className?: string; onClose?: () 
       />
       <Confirm
         open={pending?.kind === 'block'}
-        onOpenChange={(o) => !o && setPending(null)}
+        onOpenChange={(isOpen) => !isOpen && setPending(null)}
         title={`Block ${pending?.person.nickname ?? ''}?`}
         description="You stop being friends, and neither of you can send the other a request. They are not told. You can unblock them from the bottom of this list."
         confirmLabel="Block"

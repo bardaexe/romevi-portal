@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { Button } from '@/ui/button';
 import { Card, CardBody, CardHeader } from '@/ui/card';
 import { Field, Input, Textarea } from '@/ui/input';
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 import { bytes } from '@/lib/format';
 import { planKeys } from '@/features/plans';
 import { assetKeys, uploadVersion } from '../api';
@@ -25,8 +25,8 @@ export function Dropzone({ assetId, maxBytes }: { assetId: string; maxBytes: num
 
   const send = useMutation({
     mutationFn: (file: File) => uploadVersion(assetId, file, setProgress, { version: label.trim(), notes: notes.trim() }),
-    onSuccess: (r) => {
-      toast.success(`${label.trim() || `Version ${r.version}`} is live. Your servers get it on their next start.`);
+    onSuccess: (result) => {
+      toast.success(`${label.trim() || `Version ${result.version}`} is live. Your servers get it on their next start.`);
       setLabel('');
       setNotes('');
       queryClient.invalidateQueries({ queryKey: assetKeys.asset(assetId) });
@@ -51,10 +51,10 @@ export function Dropzone({ assetId, maxBytes }: { assetId: string; maxBytes: num
       <CardBody className="flex flex-col gap-4">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-[12rem_1fr]">
           <Field label="Version" hint="Optional, like 1.2.0." error={labelError}>
-            {(p) => <Input {...p} value={label} maxLength={32} placeholder="1.2.0" disabled={busy} onChange={(e) => setLabel(e.target.value)} />}
+            {(props) => <Input {...props} value={label} maxLength={32} placeholder="1.2.0" disabled={busy} onChange={(e) => setLabel(e.target.value)} />}
           </Field>
           <Field label="What changed" hint="Optional. Shown with the version.">
-            {(p) => <Textarea {...p} value={notes} maxLength={5000} className="min-h-9" rows={2} disabled={busy} onChange={(e) => setNotes(e.target.value)} />}
+            {(props) => <Textarea {...props} value={notes} maxLength={5000} className="min-h-9" rows={2} disabled={busy} onChange={(e) => setNotes(e.target.value)} />}
           </Field>
         </div>
     <div
@@ -68,7 +68,7 @@ export function Dropzone({ assetId, maxBytes }: { assetId: string; maxBytes: num
         setOver(false);
         if (!busy) pick(e.dataTransfer.files[0]);
       }}
-      className={cn(
+      className={classNames(
         'relative flex flex-col items-center rounded-lg border border-dashed px-6 py-10 text-center transition-[border-color,background-color] duration-150',
         over ? 'border-accent bg-accent-soft' : 'border-line-2 bg-page/40',
       )}

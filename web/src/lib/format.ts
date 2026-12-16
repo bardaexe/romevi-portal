@@ -2,13 +2,15 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+/** Bytes in a KB, KB in an MB, and so on. */
+const UNIT_STEP = 1024;
 
-export function bytes(n: number): string {
-  if (!Number.isFinite(n) || n < 0) return '—';
-  let value = n;
+export function bytes(size: number): string {
+  if (!Number.isFinite(size) || size < 0) return '—';
+  let value = size;
   let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
+  while (value >= UNIT_STEP && unit < units.length - 1) {
+    value /= UNIT_STEP;
     unit += 1;
   }
   const digits = unit === 0 || value >= 100 ? 0 : value >= 10 ? 1 : 2;
@@ -25,13 +27,16 @@ const steps: [Intl.RelativeTimeFormatUnit, number][] = [
   ['minute', 60],
 ];
 
+/** Closer than this, a time reads "just now". */
+const JUST_NOW_SECONDS = 10;
+
 export function ago(iso: string | null | undefined, now: number = Date.now()): string {
   if (!iso) return '—';
   const seconds = Math.round((new Date(iso).getTime() - now) / 1000);
   for (const [unit, size] of steps) {
     if (Math.abs(seconds) >= size) return relative.format(Math.round(seconds / size), unit);
   }
-  return Math.abs(seconds) < 10 ? 'just now' : relative.format(seconds, 'second');
+  return Math.abs(seconds) < JUST_NOW_SECONDS ? 'just now' : relative.format(seconds, 'second');
 }
 
 const dateFormat = new Intl.DateTimeFormat('en', { dateStyle: 'medium' });
@@ -45,9 +50,11 @@ export function dateTime(iso: string): string {
   return dateTimeFormat.format(new Date(iso));
 }
 
+const CENTS_PER_DOLLAR = 100;
+
 export function price(cents: number): string {
   if (cents === 0) return 'Free';
-  return new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' }).format(cents / 100);
+  return new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' }).format(cents / CENTS_PER_DOLLAR);
 }
 
 /** `what` is plural; one drops the trailing "s" ("1 server"). */
@@ -57,28 +64,28 @@ export function limit(value: number | null, what: string): string {
 }
 
 /** A browser and system from a user-agent string, roughly: for the sessions list. */
-export function device(ua: string | null): string {
-  if (!ua) return 'Unknown device';
-  const browser = /Edg\//.test(ua)
+export function device(userAgent: string | null): string {
+  if (!userAgent) return 'Unknown device';
+  const browser = /Edg\//.test(userAgent)
     ? 'Edge'
-    : /OPR\//.test(ua)
+    : /OPR\//.test(userAgent)
       ? 'Opera'
-      : /Firefox\//.test(ua)
+      : /Firefox\//.test(userAgent)
         ? 'Firefox'
-        : /Chrome\//.test(ua)
+        : /Chrome\//.test(userAgent)
           ? 'Chrome'
-          : /Safari\//.test(ua)
+          : /Safari\//.test(userAgent)
             ? 'Safari'
             : 'Browser';
-  const os = /Windows/.test(ua)
+  const os = /Windows/.test(userAgent)
     ? 'Windows'
-    : /Android/.test(ua)
+    : /Android/.test(userAgent)
       ? 'Android'
-      : /iPhone|iPad/.test(ua)
+      : /iPhone|iPad/.test(userAgent)
         ? 'iOS'
-        : /Mac OS X/.test(ua)
+        : /Mac OS X/.test(userAgent)
           ? 'macOS'
-          : /Linux/.test(ua)
+          : /Linux/.test(userAgent)
             ? 'Linux'
             : '';
   return os ? `${browser} on ${os}` : browser;

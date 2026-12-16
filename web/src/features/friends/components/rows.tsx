@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Avatar } from '@/ui/avatar';
 import { ServerIcon } from '@/ui/picture';
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 import { title, type Conversation } from '@/features/chat';
 import { UserName } from '@/features/profiles';
 import type { Friend, Person } from '../api';
@@ -31,11 +31,11 @@ export function Row({ person, below, actions, dim, online }: { person: Person; b
     <li className="group/row relative flex h-[52px] items-center gap-3 pr-[14px] pl-4">
       <span aria-hidden className="absolute inset-y-[4px] right-[10px] left-[10px] rounded-lg transition-colors duration-150 group-hover/row:bg-fill-1 group-focus-within/row:bg-fill-1" />
       <span className="relative ml-[2px] shrink-0">
-        <Avatar name={person.nickname} url={person.avatar_url} className={cn(dim && 'opacity-60')} />
+        <Avatar name={person.nickname} url={person.avatar_url} className={classNames(dim && 'opacity-60')} />
         {online && <span role="img" aria-label="Online" className="absolute -right-[3px] -bottom-[3px] size-[11px] rounded-full bg-ok ring-[2.5px] ring-page" />}
       </span>
       <span className="relative min-w-0 flex-1">
-        <UserName user={person.id} className={cn('block truncate text-body font-semibold', dim ? 'text-fg-2' : 'text-fg')}>
+        <UserName user={person.id} className={classNames('block truncate text-body font-semibold', dim ? 'text-fg-2' : 'text-fg')}>
           {person.nickname}
         </UserName>
         <span className="block truncate text-[12px] leading-[16px] text-fg-3">{below ?? `@${person.username}`}</span>
@@ -55,8 +55,8 @@ export function Unread({ count }: { count: number }) {
 }
 
 /** A group conversation: its name, what was said last, how much waits unread. */
-export function GroupRow({ c, me, onOpen }: { c: Conversation; me: string | null; onOpen: () => void }) {
-  const last = c.last ? `${c.last.user.id === me ? 'You' : c.last.user.name}: ${c.last.text}` : `${c.members.length} ${c.members.length === 1 ? 'person' : 'people'}`;
+export function GroupRow({ group, me, onOpen }: { group: Conversation; me: string | null; onOpen: () => void }) {
+  const last = group.last ? `${group.last.user.id === me ? 'You' : group.last.user.name}: ${group.last.text}` : `${group.members.length} ${group.members.length === 1 ? 'person' : 'people'}`;
   return (
     <li className="group/row relative flex h-[52px] items-center gap-3 pr-[14px] pl-4">
       <span aria-hidden className="absolute inset-y-[4px] right-[10px] left-[10px] rounded-lg transition-colors duration-150 group-hover/row:bg-fill-1 group-focus-within/row:bg-fill-1" />
@@ -64,11 +64,11 @@ export function GroupRow({ c, me, onOpen }: { c: Conversation; me: string | null
         <Users className="size-4" />
       </span>
       <button className="relative min-w-0 flex-1 cursor-pointer text-left after:absolute after:inset-[-10px] focus-visible:outline-none" onClick={onOpen}>
-        <span className={cn('block truncate text-body font-semibold', c.unread ? 'text-fg' : 'text-fg-2')}>{title(c, me)}</span>
+        <span className={classNames('block truncate text-body font-semibold', group.unread ? 'text-fg' : 'text-fg-2')}>{title(group, me)}</span>
         <span className="block truncate text-[12px] leading-[16px] text-fg-3">{last}</span>
       </button>
       <span className="relative shrink-0">
-        <Unread count={c.unread} />
+        <Unread count={group.unread} />
       </span>
     </li>
   );

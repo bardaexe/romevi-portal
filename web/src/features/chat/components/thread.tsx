@@ -8,7 +8,7 @@ import { Avatar } from '@/ui/avatar';
 import { Button } from '@/ui/button';
 import { Empty } from '@/ui/empty';
 import { Spinner } from '@/ui/spinner';
-import { toastFailure as failed } from '@/lib/feedback';
+import { toastFailure } from '@/lib/feedback';
 import type { Person } from '@/features/friends';
 import { UserName } from '@/features/profiles';
 import { sendMessage, useConversation, type ConversationView } from '../api';
@@ -18,6 +18,9 @@ import { Composer } from './composer';
 import { GroupSettings } from './group-settings';
 import { Messages } from './messages';
 import { useMessages } from './use-messages';
+
+/** Scrolled this close to the bottom, the thread stays at the bottom as messages come in. */
+const PINNED_WITHIN_PX = 80;
 
 /*
  * A conversation, inside the friends list: opened from a friend's message button or a group in
@@ -30,44 +33,44 @@ export function Thread({ id, onBack }: { id: string; onBack: () => void }) {
   const view = useConversation(id);
   const { messages, more, loadingOlder, older, add, scroller, pinned } = useMessages(id);
   const [settings, setSettings] = useState(false);
-  const conversation = chat.conversations.find((c) => c.id === id);
+  const conversation = chat.conversations.find((candidate) => candidate.id === id);
 
   // The people in it, as the portal knows them: their names and pictures win over Stream's.
   const people = useMemo(() => {
     const map = new Map<string, Person>();
-    for (const p of view.data?.members ?? []) map.set(p.id, p);
+    for (const person of view.data?.members ?? []) map.set(person.id, person);
     return map;
   }, [view.data]);
-  const nameOf = (u: ChatUser) => people.get(u.id)?.nickname ?? u.name;
-  const pictureOf = (u: ChatUser) => (people.has(u.id) ? people.get(u.id)!.avatar_url : u.image);
+  const nameOf = (user: ChatUser) => people.get(user.id)?.nickname ?? user.name;
+  const pictureOf = (user: ChatUser) => (people.has(user.id) ? people.get(user.id)!.avatar_url : user.image);
 
   const send = useMutation({
     mutationFn: (text: string) => sendMessage(id, text),
-    onSuccess: (r, text) => {
+    onSuccess: (sent, text) => {
       if (!chat.me) return;
       const mine = people.get(chat.me);
-      add({ id: r.id, text: text.trim(), user: { id: chat.me, name: mine?.nickname ?? 'You', image: mine?.avatar_url ?? null }, created_at: new Date().toISOString(), type: 'regular' });
+      add({ id: sent.id, text: text.trim(), user: { id: chat.me, name: mine?.nickname ?? 'You', image: mine?.avatar_url ?? null }, created_at: new Date().toISOString(), type: 'regular' });
     },
-    onError: (e) => {
-      failed(e);
+    onError: (error) => {
+      toastFailure(error);
       void view.refetch();
     },
   });
 
   if (view.isError) return <NotFound onBack={onBack} />;
 
-  const v = view.data;
-  const heading = v ? (v.kind === 'group' ? v.name ?? 'Group' : v.members.find((m) => m.id !== chat.me)?.nickname ?? 'Conversation') : conversation ? title(conversation, chat.me) : '';
+  const loaded = view.data;
+  const heading = loaded ? (loaded.kind === 'group' ? loaded.name ?? 'Group' : loaded.members.find((member) => member.id !== chat.me)?.nickname ?? 'Conversation') : conversation ? title(conversation, chat.me) : '';
 
   return (
     <>
-      <ThreadHeader view={v} me={chat.me} heading={heading} onBack={onBack} onSettings={() => setSettings(true)} />
+      <ThreadHeader view={loaded} me={chat.me} heading={heading} onBack={onBack} onSettings={() => setSettings(true)} />
 
       <div
         ref={scroller}
         onScroll={(e) => {
-          const el = e.currentTarget;
-          pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          const element = e.currentTarget;
+          pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < PINNED_WITHIN_PX;
         }}
         className="min-h-0 flex-1 overflow-y-auto px-1.5 py-3"
         aria-live="polite"
@@ -81,22 +84,22 @@ export function Thread({ id, onBack }: { id: string; onBack: () => void }) {
         )}
       </div>
 
-      {v && !v.can_send ? (
+      {loaded && !loaded.can_send ? (
         <p className="shrink-0 border-t border-line px-4 py-3 text-secondary text-fg-3">
-          {v.reason === 'not_friends' ? `You and ${heading} are not friends any more, so you can't write here. What was said stays.` : `You can't message ${heading}.`}
+          {loaded.reason === 'not_friends' ? `You and ${heading} are not friends any more, so you can't write here. What was said stays.` : `You can't message ${heading}.`}
         </p>
       ) : (
-        <Composer disabled={!v} sending={send.isPending} onSend={(text) => send.mutateAsync(text).then(() => true, () => false)} placeholder={`Message ${heading}`} />
+        <Composer disabled={!loaded} sending={send.isPending} onSend={(text) => send.mutateAsync(text).then(() => true, () => false)} placeholder={`Message ${heading}`} />
       )}
 
-      {v?.kind === 'group' && <GroupSettings view={v} open={settings} onClose={() => setSettings(false)} />}
+      {loaded?.kind === 'group' && <GroupSettings view={loaded} open={settings} onClose={() => setSettings(false)} />}
     </>
   );
 }
 
 /** The thread's top: back, who it is with (or the group), and the group's settings. */
-function ThreadHeader({ view: v, me, heading, onBack, onSettings }: { view: ConversationView | undefined; me: string | null; heading: string; onBack: () => void; onSettings: () => void }) {
-  const other = v?.kind === 'direct' ? v.members.find((m) => m.id !== me) : undefined;
+function ThreadHeader({ view, me, heading, onBack, onSettings }: { view: ConversationView | undefined; me: string | null; heading: string; onBack: () => void; onSettings: () => void }) {
+  const other = view?.kind === 'direct' ? view.members.find((member) => member.id !== me) : undefined;
   return (
     <header className="flex h-[56px] shrink-0 items-center gap-2 border-b border-line pr-2 pl-1.5">
       <Button size="icon-sm" variant="ghost" aria-label="Back to friends" onClick={onBack}>
@@ -111,9 +114,9 @@ function ThreadHeader({ view: v, me, heading, onBack, onSettings }: { view: Conv
       )}
       <div className="min-w-0 flex-1">
         <div className="truncate text-body font-semibold text-fg">{other ? <UserName user={other.id}>{other.nickname}</UserName> : heading}</div>
-        <div className="truncate text-caption text-fg-3">{other ? `@${other.username}` : v ? `${v.members.length} ${v.members.length === 1 ? 'person' : 'people'}` : ''}</div>
+        <div className="truncate text-caption text-fg-3">{other ? `@${other.username}` : view ? `${view.members.length} ${view.members.length === 1 ? 'person' : 'people'}` : ''}</div>
       </div>
-      {v?.kind === 'group' && (
+      {view?.kind === 'group' && (
         <Button size="icon-sm" variant="ghost" aria-label="Group settings" onClick={onSettings}>
           <Settings2 />
         </Button>

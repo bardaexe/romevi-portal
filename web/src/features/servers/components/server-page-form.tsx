@@ -22,68 +22,71 @@ export interface PageFields {
   details: Detail[];
 }
 
+/** Details (a label and a value each) a server page takes. */
 export const MAX_DETAILS = 12;
+/** Tags a server page takes. */
+export const MAX_TAGS = 8;
 
-export function pageFields(s: Server): PageFields {
-  return { description: s.description, tags: s.tags.join(', '), region: s.region, details: s.details };
+export function pageFields(server: Server): PageFields {
+  return { description: server.description, tags: server.tags.join(', '), region: server.region, details: server.details };
 }
 
 export function parseTags(text: string): string[] {
-  return [...new Set(text.split(/[,\s]+/).map((t) => t.trim().toLowerCase()).filter(Boolean))];
+  return [...new Set(text.split(/[,\s]+/).map((tag) => tag.trim().toLowerCase()).filter(Boolean))];
 }
 
 /** The fields as the API takes them. */
-export function pagePatch(f: PageFields) {
+export function pagePatch(fields: PageFields) {
   return {
-    description: f.description.trim(),
-    tags: parseTags(f.tags),
-    region: f.region,
-    details: f.details.map((d) => ({ label: d.label.trim(), value: d.value.trim() })).filter((d) => d.label || d.value),
+    description: fields.description.trim(),
+    tags: parseTags(fields.tags),
+    region: fields.region,
+    details: fields.details.map((detail) => ({ label: detail.label.trim(), value: detail.value.trim() })).filter((detail) => detail.label || detail.value),
   };
 }
 
-export function samePage(a: PageFields, b: PageFields) {
-  return JSON.stringify(pagePatch(a)) === JSON.stringify(pagePatch(b));
+export function samePage(first: PageFields, second: PageFields) {
+  return JSON.stringify(pagePatch(first)) === JSON.stringify(pagePatch(second));
 }
 
-export function pageError(f: PageFields): string | null {
-  const tags = parseTags(f.tags);
-  if (tags.length > 8) return 'At most 8 tags.';
-  if (tags.some((t) => !/^[a-z0-9-]{1,24}$/.test(t))) return 'Tags use letters, digits and dashes.';
-  if (pagePatch(f).details.some((d) => !d.label || !d.value)) return 'Each detail needs a label and a value.';
+export function pageError(fields: PageFields): string | null {
+  const tags = parseTags(fields.tags);
+  if (tags.length > MAX_TAGS) return `At most ${MAX_TAGS} tags.`;
+  if (tags.some((tag) => !/^[a-z0-9-]{1,24}$/.test(tag))) return 'Tags use letters, digits and dashes.';
+  if (pagePatch(fields).details.some((detail) => !detail.label || !detail.value)) return 'Each detail needs a label and a value.';
   return null;
 }
 
-export function PageForm({ value, onChange }: { value: PageFields; onChange: (v: PageFields) => void }) {
+export function PageForm({ value, onChange }: { value: PageFields; onChange: (fields: PageFields) => void }) {
   const countries = useMemo(countriesByName, []);
   const tags = parseTags(value.tags);
-  const tagError = tags.length > 8 ? 'At most 8 tags.' : tags.some((t) => !/^[a-z0-9-]{1,24}$/.test(t)) ? 'Tags use letters, digits and dashes.' : null;
+  const tagError = tags.length > MAX_TAGS ? `At most ${MAX_TAGS} tags.` : tags.some((tag) => !/^[a-z0-9-]{1,24}$/.test(tag)) ? 'Tags use letters, digits and dashes.' : null;
   const flag = value.region ? flagUrl(value.region) : null;
-  const setDetail = (i: number, d: Partial<Detail>) => onChange({ ...value, details: value.details.map((x, j) => (j === i ? { ...x, ...d } : x)) });
+  const setDetail = (i: number, change: Partial<Detail>) => onChange({ ...value, details: value.details.map((detail, at) => (at === i ? { ...detail, ...change } : detail)) });
   return (
     <div className="flex flex-col gap-4">
       <Field label="Description" aside={<span className="tabular-nums text-caption text-fg-4">{value.description.length}/500</span>}>
-        {(p) => <Textarea {...p} value={value.description} maxLength={500} placeholder="What players do on your server." onChange={(e) => onChange({ ...value, description: e.target.value })} />}
+        {(props) => <Textarea {...props} value={value.description} maxLength={500} placeholder="What players do on your server." onChange={(e) => onChange({ ...value, description: e.target.value })} />}
       </Field>
       <Field label="Tags" hint="Separated by commas, up to 8: freeroam, racing, roleplay." error={tagError}>
-        {(p) => <Input {...p} value={value.tags} onChange={(e) => onChange({ ...value, tags: e.target.value })} spellCheck={false} />}
+        {(props) => <Input {...props} value={value.tags} onChange={(e) => onChange({ ...value, tags: e.target.value })} spellCheck={false} />}
       </Field>
       <Field label="Country" hint="Where the server runs. Players see its name and flag.">
-        {(p) => (
+        {(props) => (
           <div className="relative">
             {flag && (
               <img src={flag} alt="" width={16} height={11} className="pointer-events-none absolute top-1/2 left-3 h-[11px] w-4 -translate-y-1/2 rounded-[2px] object-cover outline -outline-offset-1 outline-white/12" />
             )}
             <select
-              {...p}
+              {...props}
               value={value.region}
               onChange={(e) => onChange({ ...value, region: e.target.value })}
               className={`h-9 w-full appearance-none rounded-md pointer-coarse:h-11 border border-line bg-fill-1 pr-3 text-body text-fg transition-colors duration-150 hover:border-line-2 focus-visible:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/25 ${flag ? 'pl-9' : 'pl-3'}`}
             >
               <option value="">Not shown</option>
-              {countries.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.name}
+              {countries.map((country) => (
+                <option key={country.code} value={country.code}>
+                  {country.name}
                 </option>
               ))}
             </select>
@@ -98,10 +101,10 @@ export function PageForm({ value, onChange }: { value: PageFields; onChange: (v:
           </span>
         </div>
         <p className="text-caption text-fg-3">Shown on the page as label and value, such as Discord and its invite. A web address shows as a link.</p>
-        {value.details.map((d, i) => (
+        {value.details.map((detail, i) => (
           <div key={i} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] items-center gap-2 sm:grid-cols-[9rem_minmax(0,1fr)_auto]">
-            <Input aria-label={`Detail ${i + 1} label`} placeholder="Discord" value={d.label} maxLength={32} onChange={(e) => setDetail(i, { label: e.target.value })} />
-            <Input aria-label={`Detail ${i + 1} value`} placeholder="https://discord.gg/…" value={d.value} maxLength={200} onChange={(e) => setDetail(i, { value: e.target.value })} />
+            <Input aria-label={`Detail ${i + 1} label`} placeholder="Discord" value={detail.label} maxLength={32} onChange={(e) => setDetail(i, { label: e.target.value })} />
+            <Input aria-label={`Detail ${i + 1} value`} placeholder="https://discord.gg/…" value={detail.value} maxLength={200} onChange={(e) => setDetail(i, { value: e.target.value })} />
             <Button variant="ghost" size="icon" aria-label={`Remove detail ${i + 1}`} onClick={() => onChange({ ...value, details: value.details.filter((_, j) => j !== i) })}>
               <X />
             </Button>
@@ -134,20 +137,20 @@ function PictureRow({ server, kind, label, hint }: { server: Server; kind: 'icon
   const input = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const url = kind === 'icon' ? server.icon_url : server.banner_url;
-  const saved = (s: Server, message: string) => {
-    queryClient.setQueryData(serverKeys.server(s.id), s);
+  const saved = (updated: Server, message: string) => {
+    queryClient.setQueryData(serverKeys.server(updated.id), updated);
     queryClient.invalidateQueries({ queryKey: serverKeys.servers });
     toast.success(message);
   };
   const change = useMutation({
     mutationFn: (file: File) => uploadPicture(server.id, kind, file, setProgress),
-    onSuccess: (s) => saved(s, `${label} saved.`),
-    onError: (e) => toast.error(e instanceof ApiError ? e.message : `The ${label.toLowerCase()} could not be saved.`),
+    onSuccess: (updated) => saved(updated, `${label} saved.`),
+    onError: (error) => toast.error(error instanceof ApiError ? error.message : `The ${label.toLowerCase()} could not be saved.`),
     onSettled: () => setProgress(null),
   });
   const remove = useMutation({
     mutationFn: () => removePicture(server.id, kind),
-    onSuccess: (s) => saved(s, `${label} removed.`),
+    onSuccess: (updated) => saved(updated, `${label} removed.`),
   });
   const choose = (file: File | undefined) => {
     if (!file) return;

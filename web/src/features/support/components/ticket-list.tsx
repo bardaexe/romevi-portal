@@ -21,17 +21,17 @@ export const categories = [
 export function TicketList({ tickets, showUser }: { tickets: Ticket[]; showUser?: boolean }) {
   return (
     <Card className="divide-y divide-line overflow-hidden">
-      {tickets.map((t) => (
-        <Link key={t.id} to={`/support/${t.id}`} className="group flex items-center gap-3 px-4 py-4 transition-colors duration-150 hover:bg-fill-1 sm:gap-4 sm:px-5">
-          <span className="tabular-nums w-9 shrink-0 font-mono text-caption text-fg-4 sm:w-12">#{t.number}</span>
+      {tickets.map((ticket) => (
+        <Link key={ticket.id} to={`/support/${ticket.id}`} className="group flex items-center gap-3 px-4 py-4 transition-colors duration-150 hover:bg-fill-1 sm:gap-4 sm:px-5">
+          <span className="tabular-nums w-9 shrink-0 font-mono text-caption text-fg-4 sm:w-12">#{ticket.number}</span>
           <div className="min-w-0 flex-1">
-            <div className="truncate font-medium">{t.subject}</div>
+            <div className="truncate font-medium">{ticket.subject}</div>
             <div className="mt-0.5 text-secondary text-fg-3">
-              {showUser && <>@{t.username} · </>}
-              {categories.find(([c]) => c === t.category)?.[1] ?? t.category} · updated {ago(t.updated_at)}
+              {showUser && <>@{ticket.username} · </>}
+              {categories.find(([category]) => category === ticket.category)?.[1] ?? ticket.category} · updated {ago(ticket.updated_at)}
             </div>
           </div>
-          <TicketStatus status={t.status} />
+          <TicketStatus status={ticket.status} />
           <ChevronRight className="size-4 text-fg-4 group-hover:text-fg-3" />
         </Link>
       ))}

@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 import type { HTMLAttributes, ReactNode } from 'react';
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 
 /** A card as in the launcher: hairline, faint fill, no shadow, no gradient. */
 export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('rounded-lg border border-line bg-fill-1', className)} {...props} />;
+  return <div className={classNames('rounded-lg border border-line bg-fill-1', className)} {...props} />;
 }
 
 export function CardHeader({ title, description, action }: { title: ReactNode; description?: ReactNode; action?: ReactNode }) {
@@ -22,5 +22,5 @@ export function CardHeader({ title, description, action }: { title: ReactNode; d
 }
 
 export function CardBody({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('px-5 py-4', className)} {...props} />;
+  return <div className={classNames('px-5 py-4', className)} {...props} />;
 }

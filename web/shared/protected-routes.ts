@@ -14,5 +14,5 @@ export const PROTECTED_ROUTES: { path: string; method: string }[] = [
 ];
 
 export function isProtected(method: string, path: string): boolean {
-  return PROTECTED_ROUTES.some((r) => r.method === method.toUpperCase() && r.path === path);
+  return PROTECTED_ROUTES.some((route) => route.method === method.toUpperCase() && route.path === path);
 }

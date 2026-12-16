@@ -12,13 +12,13 @@ import { Country } from '@/ui/country';
 import { Empty } from '@/ui/empty';
 import { Picture, ServerIcon } from '@/ui/picture';
 import { Skeleton } from '@/ui/skeleton';
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 import { ago } from '@/lib/format';
 import { countryName } from '@/lib/regions';
 import { useTitle } from '@/lib/use-title';
 import { UserName } from '@/features/profiles';
 import { ReportDialog } from '@/features/reports';
-import { useServerPage, type ServerPage as Page } from '../api';
+import { useServerPage, type ServerPage } from '../api';
 import { ConnectButton, CopyLink } from '../components/connect';
 import { DetailValue, Stat } from '../components/stats';
 
@@ -64,7 +64,7 @@ function Back() {
   );
 }
 
-function View({ server }: { server: Page }) {
+function View({ server }: { server: ServerPage }) {
   const [reporting, setReporting] = useState(false);
   const country = countryName(server.region);
   const full = server.online && server.max_players ? (server.players ?? 0) / server.max_players : 0;
@@ -73,7 +73,7 @@ function View({ server }: { server: Page }) {
     <div>
       <Back />
 
-      <div className={cn('relative overflow-hidden rounded-xl border border-line bg-fill-1', server.banner_url ? 'aspect-[5/1] max-h-[300px] w-full' : 'h-24 sm:h-28')}>
+      <div className={classNames('relative overflow-hidden rounded-xl border border-line bg-fill-1', server.banner_url ? 'aspect-[5/1] max-h-[300px] w-full' : 'h-24 sm:h-28')}>
         {server.banner_url ? (
           <Picture src={server.banner_url} width={1500} height={300} fetchPriority="high" className="size-full object-cover" />
         ) : (
@@ -93,8 +93,8 @@ function View({ server }: { server: Page }) {
               by <UserName user={server.owner_id}>{server.owner}</UserName>
             </span>
             {country && <Country code={server.region} />}
-            {server.tags.map((t) => (
-              <Badge key={t}>{t}</Badge>
+            {server.tags.map((tag) => (
+              <Badge key={tag}>{tag}</Badge>
             ))}
           </div>
         </div>
@@ -115,11 +115,11 @@ function View({ server }: { server: Page }) {
             <Card className="overflow-hidden">
               <h2 className="border-b border-line px-5 py-4 text-lead font-semibold text-fg">Details</h2>
               <dl className="divide-y divide-line">
-                {server.details.map((d, i) => (
-                  <div key={`${d.label}-${i}`} className="grid gap-1 px-5 py-3 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-4">
-                    <dt className="truncate text-secondary text-fg-3">{d.label}</dt>
+                {server.details.map((detail, i) => (
+                  <div key={`${detail.label}-${i}`} className="grid gap-1 px-5 py-3 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-4">
+                    <dt className="truncate text-secondary text-fg-3">{detail.label}</dt>
                     <dd className="min-w-0 text-body break-words text-fg">
-                      <DetailValue value={d.value} />
+                      <DetailValue value={detail.value} />
                     </dd>
                   </div>
                 ))}
@@ -151,7 +151,7 @@ function View({ server }: { server: Page }) {
                     </div>
                     <div className="mt-2 h-1 overflow-hidden rounded-full bg-fill-2">
                       <div
-                        className={cn('h-full origin-left rounded-full transition-transform duration-300 ease-out', full >= 0.9 ? 'bg-warn' : 'bg-ok')}
+                        className={classNames('h-full origin-left rounded-full transition-transform duration-300 ease-out', full >= 0.9 ? 'bg-warn' : 'bg-ok')}
                         style={{ transform: `scaleX(${full})` }}
                       />
                     </div>

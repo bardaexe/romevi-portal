@@ -19,8 +19,8 @@ let names: Intl.DisplayNames | null | undefined;
 
 /** The country's English name (Germany for DE), or null when there is none to show. */
 export function countryName(code: string): string | null {
-  const c = code.trim().toUpperCase();
-  if (!/^[A-Z]{2}$/.test(c)) return null;
+  const upper = code.trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(upper)) return null;
   if (names === undefined) {
     try {
       names = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' });
@@ -28,7 +28,7 @@ export function countryName(code: string): string | null {
       names = null;
     }
   }
-  return names?.of(c) ?? (c === 'XK' ? 'Kosovo' : c);
+  return names?.of(upper) ?? (upper === 'XK' ? 'Kosovo' : upper);
 }
 
 /** The address of the country's flag (3:2), or null when there is no flag for it. */

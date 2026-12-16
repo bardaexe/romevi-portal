@@ -7,7 +7,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Avatar } from '@/ui/avatar';
 import { Spinner } from '@/ui/spinner';
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 import { date } from '@/lib/format';
 import { useProfile } from '../api';
 import { ProfileButtons } from './profile-actions';
@@ -28,9 +28,9 @@ export function UserName({ user, children, className }: { user: string; children
   const point = useRef<{ x: number; y: number } | null>(null);
   const trigger = useRef<HTMLAnchorElement>(null);
   const anchor = () => {
-    const p = point.current;
-    if (!p) return trigger.current;
-    return { getBoundingClientRect: () => DOMRect.fromRect({ x: p.x, y: p.y, width: 0, height: 0 }) };
+    const start = point.current;
+    if (!start) return trigger.current;
+    return { getBoundingClientRect: () => DOMRect.fromRect({ x: start.x, y: start.y, width: 0, height: 0 }) };
   };
   return (
     <PreviewCard.Root open={open} onOpenChange={setOpen}>
@@ -48,7 +48,7 @@ export function UserName({ user, children, className }: { user: string; children
         onFocus={() => {
           point.current = null;
         }}
-        className={cn('rounded-[3px] font-medium text-inherit hover:text-fg hover:underline hover:underline-offset-2', className)}
+        className={classNames('rounded-[3px] font-medium text-inherit hover:text-fg hover:underline hover:underline-offset-2', className)}
       >
         {children}
       </PreviewCard.Trigger>

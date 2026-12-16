@@ -3,17 +3,22 @@
 
 import { MutationCache, QueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ApiError } from '@/lib/api';
+import { isClientError } from '@/lib/api';
+
+/** How long fetched data counts as fresh before a page that shows it fetches it again. */
+const STALE_MS = 15_000;
+/** Times a failed query is tried again. */
+const RETRIES = 2;
 
 /** A client error (4xx) is the answer: asking again would get the same one. */
 function retry(count: number, error: unknown): boolean {
-  return !(error instanceof ApiError && error.status >= 400 && error.status < 500) && count < 2;
+  return !isClientError(error) && count < RETRIES;
 }
 
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 15_000,
+      staleTime: STALE_MS,
       refetchOnWindowFocus: true,
       // Polls (refetchInterval) run only while a page that shows the data is open, and stop in a
       // hidden tab; coming back to the tab fetches once (refetchOnWindowFocus).

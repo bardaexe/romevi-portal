@@ -4,7 +4,7 @@
 import { useEffect } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { Spinner } from '@/ui/spinner';
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 import { PAGE_COLUMN } from '@/lib/layout';
 import { ChatProvider } from '@/features/chat';
 import { PENDING_AUTHORIZE, useMe, type User } from '@/features/session';
@@ -70,7 +70,7 @@ function Shell({ user, pending: isPending = false }: { user: User | null; pendin
       <MobileBar user={user} list={list} area={area} />
       <div>
         <VerifyBanner user={user} />
-        <main className={cn(PAGE_COLUMN, 'pb-[calc(4rem+env(safe-area-inset-bottom))]')}>
+        <main className={classNames(PAGE_COLUMN, 'pb-[calc(4rem+env(safe-area-inset-bottom))]')}>
           <div key={location.pathname} className="page-enter">
             <Outlet />
           </div>

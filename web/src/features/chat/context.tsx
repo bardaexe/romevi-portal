@@ -9,6 +9,11 @@ import { ticketsChanged } from '@/features/support';
 import { chatToken, markRead as markReadOnServer, type ChatToken } from './api';
 import { byRecent, chatMessage, conversation, withMessage, type Conversation, type Raw } from './stream';
 
+/** Conversations the list loads: the most recent ones. */
+const CONVERSATIONS_LOADED = 30;
+/** How long the list waits for more changes before it loads again. */
+const RELOAD_DELAY_MS = 250;
+
 /*
  * Messages and live updates. The portal's API decides who talks to whom and sends every message;
  * Stream Chat holds the open connection the portal's hosting cannot (see the API's chat.rs). This
@@ -48,31 +53,31 @@ const ChatContext = createContext<ChatContextValue | null>(null);
  * Signs in to Stream with a token from the portal, and asks the portal for a new one whenever
  * Stream wants it. 'off' when the portal has no Stream keys; null when the page went away first.
  */
-async function connect(cancelled: () => boolean, made: (c: StreamChat) => void): Promise<{ client: StreamChat; first: ChatToken } | 'off' | 'error' | null> {
+async function connect(cancelled: () => boolean, made: (client: StreamChat) => void): Promise<{ client: StreamChat; first: ChatToken } | 'off' | 'error' | null> {
   let first: ChatToken;
   try {
     first = await chatToken();
-  } catch (e) {
-    return e instanceof ApiError && e.status === 503 ? 'off' : 'error';
+  } catch (error) {
+    return error instanceof ApiError && error.status === 503 ? 'off' : 'error';
   }
   const { StreamChat } = await import('stream-chat');
   if (cancelled()) return null;
-  const c = new StreamChat(first.api_key);
-  made(c);
+  const client = new StreamChat(first.api_key);
+  made(client);
   let initial: string | null = first.token;
   try {
-    await c.connectUser({ id: first.user_id }, async () => {
+    await client.connectUser({ id: first.user_id }, async () => {
       if (initial) {
-        const t = initial;
+        const token = initial;
         initial = null;
-        return t;
+        return token;
       }
       return (await chatToken()).token;
     });
   } catch {
     return 'error';
   }
-  return { client: c, first };
+  return { client, first };
 }
 
 export function ChatProvider({ userId, children }: { userId: string; children: ReactNode }) {
@@ -88,21 +93,21 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
   const reloadTimer = useRef<number | undefined>(undefined);
 
   const load = useCallback(
-    async (c: StreamChat, type: string) => {
+    async (chatClient: StreamChat, type: string) => {
       try {
-        const res: Raw = await c.queryChannels({
+        const response: Raw = await chatClient.queryChannels({
           filter_conditions: { type, members: { $in: [userId] } },
           sort: [{ field: 'last_message_at', direction: -1 }],
-          limit: 30,
+          limit: CONVERSATIONS_LOADED,
           message_limit: 1,
           state: true,
           watch: true,
           presence: false,
         } as Raw);
-        const list: Conversation[] = (res?.channels ?? []).map((e: Raw) => conversation(e, userId));
+        const list: Conversation[] = (response?.channels ?? []).map((entry: Raw) => conversation(entry, userId));
         setConversations(
           list
-            .map((x) => (x.id === open.current ? { ...x, unread: 0 } : x))
+            .map((entry) => (entry.id === open.current ? { ...entry, unread: 0 } : entry))
             .sort(byRecent),
         );
       } finally {
@@ -118,7 +123,7 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
     let unsubscribe: (() => void) | undefined;
     setStatus('connecting');
     (async () => {
-      const done = await connect(() => cancelled, (c) => (made = c));
+      const done = await connect(() => cancelled, (chatClient) => (made = chatClient));
       if (done === null) return;
       if (typeof done === 'string') {
         if (!cancelled) setStatus(done);
@@ -128,9 +133,9 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
         void done.client.disconnectUser();
         return;
       }
-      const { client: c, first } = done;
-      unsubscribe = c.on((event: Raw) => {
-        for (const l of listeners.current) l(event);
+      const { client: chatClient, first } = done;
+      unsubscribe = chatClient.on((event: Raw) => {
+        for (const listener of listeners.current) listener(event);
         switch (event.type) {
           case 'ticket_updated':
             ticketsChanged(queryClient);
@@ -138,11 +143,11 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
           case 'message.new': {
             const id = String(event.channel_id ?? event.cid?.split(':')[1] ?? '');
             if (!event.message || event.message.type === 'system') break;
-            const m = chatMessage(event.message);
+            const message = chatMessage(event.message);
             let known = false;
             setConversations((list) => {
-              known = list.some((x) => x.id === id);
-              return withMessage(list, id, m, userId, open.current);
+              known = list.some((entry) => entry.id === id);
+              return withMessage(list, id, message, userId, open.current);
             });
             if (!known) scheduleReload();
             break;
@@ -161,12 +166,12 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
       }).unsubscribe;
       function scheduleReload() {
         window.clearTimeout(reloadTimer.current);
-        reloadTimer.current = window.setTimeout(() => void load(c, first.channel_type), 250);
+        reloadTimer.current = window.setTimeout(() => void load(chatClient, first.channel_type), RELOAD_DELAY_MS);
       }
       setChannelType(first.channel_type);
-      setClient(c);
+      setClient(chatClient);
       setStatus('ready');
-      await load(c, first.channel_type);
+      await load(chatClient, first.channel_type);
     })();
     return () => {
       cancelled = true;
@@ -180,7 +185,7 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
   }, [userId, load, queryClient]);
 
   const markRead = useCallback((id: string) => {
-    setConversations((list) => list.map((x) => (x.id === id && x.unread ? { ...x, unread: 0 } : x)));
+    setConversations((list) => list.map((entry) => (entry.id === id && entry.unread ? { ...entry, unread: 0 } : entry)));
     void markReadOnServer(id).catch(() => undefined);
   }, []);
 
@@ -192,7 +197,7 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
       channelType,
       conversations,
       loaded,
-      unread: conversations.reduce((n, c) => n + c.unread, 0),
+      unread: conversations.reduce((total, chatConversation) => total + chatConversation.unread, 0),
       setOpen: (id) => {
         open.current = id;
       },
@@ -200,9 +205,9 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
       reload: () => {
         if (client) void load(client, channelType);
       },
-      subscribe: (l) => {
-        listeners.current.add(l);
-        return () => listeners.current.delete(l);
+      subscribe: (listener) => {
+        listeners.current.add(listener);
+        return () => listeners.current.delete(listener);
       },
       shown,
       show: setShown,
@@ -214,9 +219,9 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
 }
 
 export function useChat(): ChatContextValue {
-  const v = useContext(ChatContext);
-  if (!v) throw new Error('useChat outside ChatProvider');
-  return v;
+  const chat = useContext(ChatContext);
+  if (!chat) throw new Error('useChat outside ChatProvider');
+  return chat;
 }
 
 /** How many messages wait unread, across conversations: for the friends button's dot. */

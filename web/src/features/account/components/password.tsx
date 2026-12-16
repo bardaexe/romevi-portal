@@ -27,7 +27,7 @@ export function Password({ user }: { user: User }) {
       queryClient.invalidateQueries({ queryKey: accountKeys.sessions });
       toast.success('Password saved. Your other sessions were signed out.');
     },
-    onError: (e) => setError(e instanceof ApiError ? e.message : 'That did not work.'),
+    onError: (failure) => setError(failure instanceof ApiError ? failure.message : 'That did not work.'),
   });
   const local = passwordError(next, user.username);
   return (
@@ -42,10 +42,10 @@ export function Password({ user }: { user: User }) {
           }}
         >
           {user.has_password && (
-            <Field label="Current password">{(p) => <Input {...p} type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required />}</Field>
+            <Field label="Current password">{(props) => <Input {...props} type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required />}</Field>
           )}
           <Field label="New password" hint="At least 10 characters." error={local ?? error}>
-            {(p) => <Input {...p} type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} required />}
+            {(props) => <Input {...props} type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} required />}
           </Field>
           <div className="flex justify-end">
             <Button type="submit" loading={save.isPending} disabled={!next || !!local}>

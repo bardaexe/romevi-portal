@@ -16,6 +16,11 @@ export class ApiError extends Error {
   }
 }
 
+/** A client error (4xx): the request itself was refused, so asking again gets the same answer. */
+export function isClientError(error: unknown): boolean {
+  return error instanceof ApiError && error.status >= 400 && error.status < 500;
+}
+
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 const BASE = '/api/v1';
@@ -44,8 +49,8 @@ export async function request<T>(method: Method, path: string, body?: unknown, s
   let response: Response;
   try {
     response = await fetch(BASE + path, init);
-  } catch (e) {
-    if (e instanceof DOMException && e.name === 'AbortError') throw e;
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new ApiError(0, 'offline', 'Could not reach the portal. Check your connection.');
   }
   if (!response.ok) throw await failure(response);

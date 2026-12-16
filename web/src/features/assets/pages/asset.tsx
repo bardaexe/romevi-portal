@@ -81,8 +81,8 @@ function AssetView({ asset }: { asset: AssetDetail }) {
               <CardHeader title="Versions" description="Servers get the newest version that isn't withdrawn. Withdraw a bad one to send them back to the one before. The last 10 are kept." />
               {asset.versions.length ? (
                 <ul>
-                  {asset.versions.map((v) => (
-                    <VersionRow key={v.id} assetId={asset.id} v={v} live={v.version === asset.latest_version} />
+                  {asset.versions.map((version) => (
+                    <VersionRow key={version.id} assetId={asset.id} version={version} live={version.version === asset.latest_version} />
                   ))}
                 </ul>
               ) : (
@@ -98,15 +98,15 @@ function AssetView({ asset }: { asset: AssetDetail }) {
               <CardHeader title="Servers" description="Only these can download it." />
               <CardBody className="flex flex-col gap-1">
                 {servers.data?.length ? (
-                  servers.data.map((s) => (
-                    <label key={s.id} className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 hover:bg-fill-1 pointer-coarse:min-h-11">
+                  servers.data.map((server) => (
+                    <label key={server.id} className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 hover:bg-fill-1 pointer-coarse:min-h-11">
                       <Checkbox
-                        label={s.name}
-                        checked={selected.includes(s.id)}
-                        onCheckedChange={(on) => setSelected((list) => (on ? [...list, s.id] : list.filter((x) => x !== s.id)))}
+                        label={server.name}
+                        checked={selected.includes(server.id)}
+                        onCheckedChange={(on) => setSelected((list) => (on ? [...list, server.id] : list.filter((serverId) => serverId !== server.id)))}
                       />
-                      <span className="min-w-0 flex-1 truncate text-body">{s.name}</span>
-                      <LiveDot live={s.online} />
+                      <span className="min-w-0 flex-1 truncate text-body">{server.name}</span>
+                      <LiveDot live={server.online} />
                     </label>
                   ))
                 ) : (

@@ -10,26 +10,26 @@ import { Skeleton } from '@/ui/skeleton';
 import { PageHeader } from '@/shell/page-header';
 import { bytes, limit, price } from '@/lib/format';
 import { useTitle } from '@/lib/use-title';
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 import { usePlans, useSubscription, type Plan } from '../api';
 
-function features(p: Plan): string[] {
+function features(plan: Plan): string[] {
   return [
-    limit(p.max_servers, 'servers'),
-    p.max_slots === null ? 'Unlimited player slots' : `${p.max_slots} player slots per server`,
-    limit(p.max_assets, 'protected assets'),
-    p.max_asset_bytes === null ? 'Any upload size' : `Uploads up to ${bytes(p.max_asset_bytes)}`,
-    p.monthly_upvotes ? `${p.monthly_upvotes} server list boosts a month` : 'Listed in the server list',
+    limit(plan.max_servers, 'servers'),
+    plan.max_slots === null ? 'Unlimited player slots' : `${plan.max_slots} player slots per server`,
+    limit(plan.max_assets, 'protected assets'),
+    plan.max_asset_bytes === null ? 'Any upload size' : `Uploads up to ${bytes(plan.max_asset_bytes)}`,
+    plan.monthly_upvotes ? `${plan.monthly_upvotes} server list boosts a month` : 'Listed in the server list',
   ];
 }
 
 export function SubscriptionPage() {
   useTitle('Subscription');
-  const sub = useSubscription();
+  const subscription = useSubscription();
   const plans = usePlans();
-  if (sub.isPending) return <Skeleton className="h-80 w-full" />;
-  if (!sub.data) return null;
-  const { plan, usage } = sub.data;
+  if (subscription.isPending) return <Skeleton className="h-80 w-full" />;
+  if (!subscription.data) return null;
+  const { plan, usage } = subscription.data;
   return (
     <>
       <PageHeader title="Subscription" description="Your plan sets how many servers, slots and assets you can run." />
@@ -50,22 +50,22 @@ export function SubscriptionPage() {
 
       <h2 className="mb-4 text-lead font-semibold">Plans</h2>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {(plans.data ?? []).map((p) => {
-          const current = p.id === plan.id;
+        {(plans.data ?? []).map((offer) => {
+          const current = offer.id === plan.id;
           return (
-            <Card key={p.id} className={cn('flex flex-col p-5', current && 'border-accent/40')}>
+            <Card key={offer.id} className={classNames('flex flex-col p-5', current && 'border-accent/40')}>
               <div className="flex items-center justify-between">
-                <h3 className="font-semibold">{p.name}</h3>
+                <h3 className="font-semibold">{offer.name}</h3>
                 {current && <Badge tone="accent">Current</Badge>}
               </div>
               <div className="mt-3 text-2xl font-semibold tracking-tight">
-                {price(p.price_cents)}
-                {p.price_cents > 0 && <span className="text-body font-normal text-fg-3"> / month</span>}
+                {price(offer.price_cents)}
+                {offer.price_cents > 0 && <span className="text-body font-normal text-fg-3"> / month</span>}
               </div>
               <ul className="mt-5 flex flex-1 flex-col gap-2.5">
-                {features(p).map((f) => (
-                  <li key={f} className="flex gap-2 text-secondary text-fg/85">
-                    <Check className="mt-0.5 size-3.5 shrink-0 text-ok" /> {f}
+                {features(offer).map((feature) => (
+                  <li key={feature} className="flex gap-2 text-secondary text-fg/85">
+                    <Check className="mt-0.5 size-3.5 shrink-0 text-ok" /> {feature}
                   </li>
                 ))}
               </ul>

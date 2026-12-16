@@ -3,7 +3,7 @@
 
 import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 import { PAGE_COLUMN } from '@/lib/layout';
 import { resendConfirmation, type User } from '@/features/session';
 
@@ -16,7 +16,7 @@ export function VerifyBanner({ user }: { user: User }) {
   if (user.email_verified_at) return null;
   return (
     <div className="border-b border-line">
-      <div className={cn(PAGE_COLUMN, 'flex items-center gap-2.5 py-3 text-secondary text-fg-2')}>
+      <div className={classNames(PAGE_COLUMN, 'flex items-center gap-2.5 py-3 text-secondary text-fg-2')}>
         <span aria-hidden className="size-2 shrink-0 rounded-full bg-warn" />
         {user.email ? (
           <span>

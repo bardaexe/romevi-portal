@@ -4,6 +4,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { api, upload } from '@/lib/api';
 
+/** How often your server list refreshes while shown. */
+const SERVERS_REFRESH_MS = 20_000;
+/** How often one server's page refreshes while shown (its status and players). */
+const SERVER_REFRESH_MS = 15_000;
+
 // The servers you own: their license keys, their pages, and how they are doing.
 
 /** A label and value on a server's page, such as Discord and its invite. */
@@ -78,7 +83,7 @@ export function useServers() {
     queryKey: serverKeys.servers,
     queryFn: ({ signal }) => api.get<Server[]>('/servers', signal),
     // Status comes from heartbeats: keep it fresh while the page is open.
-    refetchInterval: 20_000,
+    refetchInterval: SERVERS_REFRESH_MS,
   });
 }
 
@@ -87,7 +92,7 @@ export function useServer(id: string) {
     queryKey: serverKeys.server(id),
     queryFn: ({ signal }) => api.get<Server>(`/servers/${id}`, signal),
     enabled: id !== '',
-    refetchInterval: 15_000,
+    refetchInterval: SERVER_REFRESH_MS,
   });
 }
 

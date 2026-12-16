@@ -7,20 +7,20 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { Badge } from '@/ui/badge';
 import { Button } from '@/ui/button';
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 import { ago, bytes } from '@/lib/format';
 import { assetKeys, setWithdrawn, type AssetVersion } from '../api';
 
 /** One version of the asset: its label, files and size, and withdrawing or restoring it. */
-export function VersionRow({ assetId, v, live }: { assetId: string; v: AssetVersion; live: boolean }) {
+export function VersionRow({ assetId, version, live }: { assetId: string; version: AssetVersion; live: boolean }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(live);
   const lua = (path: string) => path.toLowerCase().endsWith('.lua');
-  const scripts = v.files.filter((f) => lua(f.path)).length;
-  const name = v.label ?? `v${v.version}`;
-  const withdrawn = v.withdrawn_at !== null;
+  const scripts = version.files.filter((file) => lua(file.path)).length;
+  const name = version.label ?? `v${version.version}`;
+  const withdrawn = version.withdrawn_at !== null;
   const toggle = useMutation({
-    mutationFn: () => setWithdrawn(assetId, v.id, !withdrawn),
+    mutationFn: () => setWithdrawn(assetId, version.id, !withdrawn),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: assetKeys.asset(assetId) });
       queryClient.invalidateQueries({ queryKey: assetKeys.assets });
@@ -31,26 +31,26 @@ export function VersionRow({ assetId, v, live }: { assetId: string; v: AssetVers
     <li className="border-b border-line last:border-0">
       <div className="flex items-center gap-2 pr-3 transition-colors duration-150 hover:bg-fill-1">
         <button className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5 py-3 pl-5 text-left sm:flex-nowrap" onClick={() => setOpen(!open)} aria-expanded={open}>
-          <span className={cn('font-mono text-body font-medium', withdrawn && 'text-fg-4 line-through')}>{name}</span>
-          {v.label && <span className="font-mono text-caption text-fg-4">#{v.version}</span>}
+          <span className={classNames('font-mono text-body font-medium', withdrawn && 'text-fg-4 line-through')}>{name}</span>
+          {version.label && <span className="font-mono text-caption text-fg-4">#{version.version}</span>}
           {live && <Badge tone="ok">Live</Badge>}
           {withdrawn && <Badge tone="warn">Withdrawn</Badge>}
           <span className="tabular-nums min-w-0 basis-full text-secondary text-fg-3 sm:flex-1 sm:basis-auto sm:truncate">
-            {v.files.length} files · {scripts} Lua · {bytes(v.size)} · {ago(v.created_at)}
+            {version.files.length} files · {scripts} Lua · {bytes(version.size)} · {ago(version.created_at)}
           </span>
         </button>
         <Button size="sm" variant="ghost" loading={toggle.isPending} onClick={() => toggle.mutate()} title={withdrawn ? 'Send this version to servers again' : 'Stop sending this version to servers'}>
           {withdrawn ? <RotateCcw className="size-3.5" /> : <Undo2 className="size-3.5" />} {withdrawn ? 'Restore' : 'Withdraw'}
         </Button>
       </div>
-      {open && v.notes && <p className="whitespace-pre-line px-5 pb-2 text-secondary text-fg/80">{v.notes}</p>}
+      {open && version.notes && <p className="whitespace-pre-line px-5 pb-2 text-secondary text-fg/80">{version.notes}</p>}
       {open && (
         <ul className="max-h-72 overflow-y-auto px-5 pb-3">
-          {v.files.map((f) => (
-            <li key={f.path} className="flex items-center gap-2 py-1 text-secondary">
-              {lua(f.path) ? <FileCode2 className="size-3.5 text-accent-fg" /> : <FileText className="size-3.5 text-fg-4" />}
-              <span className="min-w-0 flex-1 truncate font-mono text-fg/85">{f.path}</span>
-              <span className="tabular-nums text-fg-4">{bytes(f.size)}</span>
+          {version.files.map((file) => (
+            <li key={file.path} className="flex items-center gap-2 py-1 text-secondary">
+              {lua(file.path) ? <FileCode2 className="size-3.5 text-accent-fg" /> : <FileText className="size-3.5 text-fg-4" />}
+              <span className="min-w-0 flex-1 truncate font-mono text-fg/85">{file.path}</span>
+              <span className="tabular-nums text-fg-4">{bytes(file.size)}</span>
             </li>
           ))}
         </ul>

@@ -19,7 +19,7 @@ function list(items: string[]): string {
 
 /** One line on what a server gets from you, and what it may not ask for again. */
 export function shareSummary(fields: ProfileShares['fields']): string {
-  const named = (decision: string) => PROFILE_FIELDS.filter(([f]) => fields[f] === decision).map(([, , word]) => word);
+  const named = (decision: string) => PROFILE_FIELDS.filter(([field]) => fields[field] === decision).map(([, , word]) => word);
   const shared = named('shared');
   const never = named('never');
   const gets = shared.length ? `Gets your ${list(shared)}.` : 'Gets nothing from your profile.';

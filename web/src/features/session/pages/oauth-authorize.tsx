@@ -35,7 +35,7 @@ export function OAuthAuthorizePage() {
   });
   const answer = useMutation({
     mutationFn: (approve: boolean) => answerAuthorize(Object.fromEntries(params), approve),
-    onSuccess: (r) => window.location.assign(r.redirect),
+    onSuccess: (result) => window.location.assign(result.redirect),
     onError: () => {},
   });
 
@@ -86,8 +86,8 @@ export function OAuthAuthorizePage() {
         The {request.client_name} on this computer asked to sign in to your account.
       </p>
       <ul className="mt-4 list-disc space-y-1 ps-11 text-body text-fg-2">
-        {request.scope.map((s) => (
-          <li key={s}>{SCOPES[s] ?? s}</li>
+        {request.scope.map((scope) => (
+          <li key={scope}>{SCOPES[scope] ?? scope}</li>
         ))}
         <li>It cannot change your password, email or account.</li>
       </ul>

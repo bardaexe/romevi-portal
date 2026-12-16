@@ -26,13 +26,13 @@ export type AdminUserPatch = Partial<{ roles: Role[]; plan_id: string; disabled:
 export const adminKeys = {
   /** Every search of the list. */
   usersAll: ['admin-users'] as const,
-  users: (q: string) => ['admin-users', q] as const,
+  users: (query: string) => ['admin-users', query] as const,
 };
 
-export function useAdminUsers(q: string) {
+export function useAdminUsers(query: string) {
   return useQuery({
-    queryKey: adminKeys.users(q),
-    queryFn: ({ signal }) => api.get<AdminUser[]>(`/admin/users${q ? `?q=${encodeURIComponent(q)}` : ''}`, signal),
+    queryKey: adminKeys.users(query),
+    queryFn: ({ signal }) => api.get<AdminUser[]>(`/admin/users${query ? `?q=${encodeURIComponent(query)}` : ''}`, signal),
     placeholderData: keepPreviousData,
   });
 }

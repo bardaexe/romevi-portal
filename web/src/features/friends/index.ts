@@ -11,4 +11,4 @@ export type { Friend, Friends, Person } from './api';
 export const loadFriendsPanel = () => import('./components/friends-panel');
 
 /** The friends list, with messages in its place when a conversation is open. Its code loads on first use. */
-export const FriendsPanel = lazy(() => loadFriendsPanel().then((m) => ({ default: m.FriendsPanel })));
+export const FriendsPanel = lazy(() => loadFriendsPanel().then((routeModule) => ({ default: routeModule.FriendsPanel })));

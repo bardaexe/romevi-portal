@@ -29,29 +29,29 @@ function versionLabel(version: string) {
   return /^\d+$/.test(version) ? `Build ${version}` : version;
 }
 
-function ReleaseCard({ r }: { r: Release }) {
+function ReleaseCard({ release }: { release: Release }) {
   const get = useMutation({
-    mutationFn: () => downloadLink(r.id),
+    mutationFn: () => downloadLink(release.id),
     onSuccess: ({ url }) => window.location.assign(url),
   });
   return (
     <Card className="flex flex-col p-5">
       <div className="flex items-center justify-between">
         <span className="flex items-center gap-1.5">
-          <Badge tone={tone[r.channel]} className="capitalize">{r.channel}</Badge>
-          {systems[r.platform] && <Badge>{systems[r.platform]}</Badge>}
+          <Badge tone={tone[release.channel]} className="capitalize">{release.channel}</Badge>
+          {systems[release.platform] && <Badge>{systems[release.platform]}</Badge>}
         </span>
-        <span className="text-caption text-fg-3">{date(r.published_at)}</span>
+        <span className="text-caption text-fg-3">{date(release.published_at)}</span>
       </div>
-      <div className="mt-4 font-mono text-lg font-semibold">{versionLabel(r.version)}</div>
-      <p className="mt-1 text-secondary text-fg-3">{blurb[r.channel]}</p>
-      {r.notes && <p className="mt-3 text-secondary whitespace-pre-line text-fg/80">{r.notes}</p>}
+      <div className="mt-4 font-mono text-lg font-semibold">{versionLabel(release.version)}</div>
+      <p className="mt-1 text-secondary text-fg-3">{blurb[release.channel]}</p>
+      {release.notes && <p className="mt-3 text-secondary whitespace-pre-line text-fg/80">{release.notes}</p>}
       <div className="mt-4 flex items-center gap-1 text-caption text-fg-4">
-        <span className="min-w-0 flex-1 truncate font-mono">SHA-256 {r.sha256.slice(0, 16)}…</span>
-        <CopyButton value={r.sha256} label="Copy SHA-256" />
+        <span className="min-w-0 flex-1 truncate font-mono">SHA-256 {release.sha256.slice(0, 16)}…</span>
+        <CopyButton value={release.sha256} label="Copy SHA-256" />
       </div>
-      <Button variant={r.channel === 'release' ? 'primary' : 'secondary'} className="mt-4" loading={get.isPending} onClick={() => get.mutate()}>
-        <Download className="size-4" /> {r.file_name} · {bytes(r.size)}
+      <Button variant={release.channel === 'release' ? 'primary' : 'secondary'} className="mt-4" loading={get.isPending} onClick={() => get.mutate()}>
+        <Download className="size-4" /> {release.file_name} · {bytes(release.size)}
       </Button>
     </Card>
   );
@@ -69,8 +69,8 @@ function Section({ title, icon: Icon, releases }: { title: string; icon: typeof 
         <Icon className="size-4 text-fg-3" /> {title}
       </h2>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {sorted.map((r) => (
-          <ReleaseCard key={r.id} r={r} />
+        {sorted.map((release) => (
+          <ReleaseCard key={release.id} release={release} />
         ))}
       </div>
     </section>
@@ -88,10 +88,10 @@ export function DownloadsPage() {
         <SkeletonRows />
       ) : list.length ? (
         <>
-          <Section title="Launcher" icon={MonitorDown} releases={list.filter((r) => r.product === 'launcher')} />
-          <Section title="Game builds" icon={Hammer} releases={list.filter((r) => r.product === 'build')} />
-          <Section title="Game client" icon={Gamepad2} releases={list.filter((r) => r.product === 'client')} />
-          <Section title="Dedicated server" icon={Server} releases={list.filter((r) => r.product === 'server')} />
+          <Section title="Launcher" icon={MonitorDown} releases={list.filter((release) => release.product === 'launcher')} />
+          <Section title="Game builds" icon={Hammer} releases={list.filter((release) => release.product === 'build')} />
+          <Section title="Game client" icon={Gamepad2} releases={list.filter((release) => release.product === 'client')} />
+          <Section title="Dedicated server" icon={Server} releases={list.filter((release) => release.product === 'server')} />
         </>
       ) : (
         <Card>

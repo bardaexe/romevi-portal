@@ -9,7 +9,7 @@ import { Avatar } from '@/ui/avatar';
 import { Button } from '@/ui/button';
 import { Confirm, Dialog } from '@/ui/dialog';
 import { Field, Input } from '@/ui/input';
-import { toastFailure as failed } from '@/lib/feedback';
+import { toastFailure } from '@/lib/feedback';
 import { UserName } from '@/features/profiles';
 import { addMembers, chatKeys, deleteGroup, removeMember, renameGroup, type ConversationView } from '../api';
 import { useChat } from '../context';
@@ -24,26 +24,26 @@ export function GroupSettings({ view, open, onClose }: { view: ConversationView;
   const [adding, setAdding] = useState<string[] | null>(null);
   const [confirm, setConfirm] = useState<'leave' | 'delete' | null>(null);
   useEffect(() => setName(view.name ?? ''), [view.name]);
-  const fresh = (v?: ConversationView) => {
-    if (v) queryClient.setQueryData(chatKeys.conversation(view.id), v);
+  const fresh = (updated?: ConversationView) => {
+    if (updated) queryClient.setQueryData(chatKeys.conversation(view.id), updated);
     else void queryClient.invalidateQueries({ queryKey: chatKeys.conversation(view.id) });
     chat.reload();
   };
   const rename = useMutation({
     mutationFn: () => renameGroup(view.id, name.trim()),
-    onSuccess: (v) => {
-      fresh(v);
+    onSuccess: (updated) => {
+      fresh(updated);
       toast.success('Renamed.');
     },
-    onError: failed,
+    onError: toastFailure,
   });
   const add = useMutation({
     mutationFn: (members: string[]) => addMembers(view.id, members),
-    onSuccess: (v) => {
-      fresh(v);
+    onSuccess: (updated) => {
+      fresh(updated);
       setAdding(null);
     },
-    onError: failed,
+    onError: toastFailure,
   });
   const remove = useMutation({
     mutationFn: (user: string) => removeMember(view.id, user),
@@ -54,7 +54,7 @@ export function GroupSettings({ view, open, onClose }: { view: ConversationView;
         chat.show(null);
       } else fresh();
     },
-    onError: failed,
+    onError: toastFailure,
   });
   const destroy = useMutation({
     mutationFn: () => deleteGroup(view.id),
@@ -63,11 +63,11 @@ export function GroupSettings({ view, open, onClose }: { view: ConversationView;
       chat.reload();
       chat.show(null);
     },
-    onError: failed,
+    onError: toastFailure,
   });
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()} title={view.name ?? 'Group'} description={owner ? 'You own this group.' : 'Only the owner can rename it or change who is in it.'}>
+    <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()} title={view.name ?? 'Group'} description={owner ? 'You own this group.' : 'Only the owner can rename it or change who is in it.'}>
       <div className="flex flex-col gap-5 pb-4">
         {owner && (
           <form
@@ -78,7 +78,7 @@ export function GroupSettings({ view, open, onClose }: { view: ConversationView;
             }}
           >
             <div className="min-w-0 flex-1">
-              <Field label="Name">{(p) => <Input {...p} value={name} onChange={(e) => setName(e.target.value)} maxLength={48} />}</Field>
+              <Field label="Name">{(props) => <Input {...props} value={name} onChange={(e) => setName(e.target.value)} maxLength={48} />}</Field>
             </div>
             <Button type="submit" loading={rename.isPending} disabled={!name.trim() || name.trim() === view.name}>
               <Pencil /> Rename
@@ -99,7 +99,7 @@ export function GroupSettings({ view, open, onClose }: { view: ConversationView;
           </div>
           {adding !== null ? (
             <div className="flex flex-col gap-3">
-              <FriendPicker picked={adding} exclude={view.members.map((m) => m.id)} onToggle={(p) => setAdding((l) => (l!.includes(p.id) ? l!.filter((x) => x !== p.id) : [...l!, p.id]))} />
+              <FriendPicker picked={adding} exclude={view.members.map((member) => member.id)} onToggle={(person) => setAdding((previous) => (previous!.includes(person.id) ? previous!.filter((id) => id !== person.id) : [...previous!, person.id]))} />
               <div className="flex justify-end gap-2">
                 <Button variant="ghost" onClick={() => setAdding(null)}>
                   Cancel
@@ -111,17 +111,17 @@ export function GroupSettings({ view, open, onClose }: { view: ConversationView;
             </div>
           ) : (
             <ul className="-mx-2">
-              {view.members.map((m) => (
-                <li key={m.id} className="flex items-center gap-3 rounded-md px-2 py-1.5 hover:bg-fill-1">
-                  <Avatar name={m.nickname} url={m.avatar_url} />
+              {view.members.map((member) => (
+                <li key={member.id} className="flex items-center gap-3 rounded-md px-2 py-1.5 hover:bg-fill-1">
+                  <Avatar name={member.nickname} url={member.avatar_url} />
                   <span className="min-w-0 flex-1">
-                    <UserName user={m.id} className="block truncate text-body font-medium text-fg">
-                      {m.nickname}
+                    <UserName user={member.id} className="block truncate text-body font-medium text-fg">
+                      {member.nickname}
                     </UserName>
-                    <span className="block truncate text-caption text-fg-3">{m.id === view.owner_id ? 'Owner' : `@${m.username}`}</span>
+                    <span className="block truncate text-caption text-fg-3">{member.id === view.owner_id ? 'Owner' : `@${member.username}`}</span>
                   </span>
-                  {owner && m.id !== chat.me && (
-                    <Button size="icon-sm" variant="ghost" aria-label={`Remove ${m.nickname}`} loading={remove.isPending && remove.variables === m.id} onClick={() => remove.mutate(m.id)}>
+                  {owner && member.id !== chat.me && (
+                    <Button size="icon-sm" variant="ghost" aria-label={`Remove ${member.nickname}`} loading={remove.isPending && remove.variables === member.id} onClick={() => remove.mutate(member.id)}>
                       <UserMinus />
                     </Button>
                   )}
@@ -144,7 +144,7 @@ export function GroupSettings({ view, open, onClose }: { view: ConversationView;
       </div>
       <Confirm
         open={confirm === 'leave'}
-        onOpenChange={(o) => !o && setConfirm(null)}
+        onOpenChange={(isOpen) => !isOpen && setConfirm(null)}
         title="Leave this group?"
         description={owner ? 'Whoever joined first after you becomes its owner. If you are the last one, the group is deleted.' : 'You stop seeing its messages. Its owner can add you back.'}
         confirmLabel="Leave group"
@@ -153,7 +153,7 @@ export function GroupSettings({ view, open, onClose }: { view: ConversationView;
       />
       <Confirm
         open={confirm === 'delete'}
-        onOpenChange={(o) => !o && setConfirm(null)}
+        onOpenChange={(isOpen) => !isOpen && setConfirm(null)}
         title="Delete this group?"
         description="Its messages are deleted for everyone. This cannot be undone."
         confirmLabel="Delete group"

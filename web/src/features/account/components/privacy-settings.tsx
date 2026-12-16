@@ -21,16 +21,16 @@ export function PrivacySettings({ user }: { user: User }) {
   const queryClient = useQueryClient();
   const save = useMutation({
     mutationFn: savePrivacy,
-    onSuccess: (u) => {
-      queryClient.setQueryData(sessionKeys.me, u);
+    onSuccess: (updated) => {
+      queryClient.setQueryData(sessionKeys.me, updated);
       void queryClient.invalidateQueries({ queryKey: profileKeys.all });
       toast.success('Privacy saved.');
     },
-    onError: (e) => toastError(e, 'That did not work. Try again.'),
+    onError: (error) => toastError(error, 'That did not work. Try again.'),
   });
-  const p = save.isPending && save.variables ? save.variables : user.privacy;
+  const privacy = save.isPending && save.variables ? save.variables : user.privacy;
   const set = (change: Partial<Privacy>) => save.mutate({ ...user.privacy, ...change });
-  const choose = (value: string, options: [string, string][], onChange: (v: string) => void, label: string) => (
+  const choose = (value: string, options: [string, string][], onChange: (next: string) => void, label: string) => (
     <select
       aria-label={label}
       value={value}
@@ -38,9 +38,9 @@ export function PrivacySettings({ user }: { user: User }) {
       onChange={(e) => onChange(e.target.value)}
       className="h-9 w-44 cursor-pointer rounded-md pointer-coarse:h-11 border border-line bg-fill-1 px-3 text-body text-fg hover:bg-fill-2 focus-visible:border-accent/60 focus-visible:ring-2 focus-visible:ring-accent/25 focus-visible:outline-none disabled:opacity-60"
     >
-      {options.map(([v, l]) => (
-        <option key={v} value={v}>
-          {l}
+      {options.map(([optionValue, optionLabel]) => (
+        <option key={optionValue} value={optionValue}>
+          {optionLabel}
         </option>
       ))}
     </select>
@@ -48,33 +48,33 @@ export function PrivacySettings({ user }: { user: User }) {
   return (
     <Group title="Privacy" description="Your nickname and picture show wherever you do. People you block see none of this and can't reach you.">
       <Row label="About you" hint="What you wrote about yourself.">
-        {choose(p.show_about, AUDIENCES, (v) => set({ show_about: v as Audience }), 'Who sees your about text')}
+        {choose(privacy.show_about, AUDIENCES, (value) => set({ show_about: value as Audience }), 'Who sees your about text')}
       </Row>
       <Row label="Servers" hint="The listed servers you run.">
-        {choose(p.show_servers, AUDIENCES, (v) => set({ show_servers: v as Audience }), 'Who sees your servers')}
+        {choose(privacy.show_servers, AUDIENCES, (value) => set({ show_servers: value as Audience }), 'Who sees your servers')}
       </Row>
       <Row label="Assets" hint="The names of the assets you made. Their files are never shown.">
-        {choose(p.show_assets, AUDIENCES, (v) => set({ show_assets: v as Audience }), 'Who sees your assets')}
+        {choose(privacy.show_assets, AUDIENCES, (value) => set({ show_assets: value as Audience }), 'Who sees your assets')}
       </Row>
       <Row label="Friend requests" hint="Who can ask to be your friend.">
         {choose(
-          p.friend_requests,
+          privacy.friend_requests,
           [
             ['everyone', 'Everyone'],
             ['nobody', 'No one'],
           ],
-          (v) => set({ friend_requests: v as Privacy['friend_requests'] }),
+          (value) => set({ friend_requests: value as Privacy['friend_requests'] }),
           'Who can send you friend requests',
         )}
       </Row>
       <Row label="Messages" hint="Who can message you and add you to groups.">
         {choose(
-          p.messages,
+          privacy.messages,
           [
             ['friends', 'Friends'],
             ['nobody', 'No one'],
           ],
-          (v) => set({ messages: v as Privacy['messages'] }),
+          (value) => set({ messages: value as Privacy['messages'] }),
           'Who can message you',
         )}
       </Row>

@@ -4,6 +4,9 @@
 import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
+/** How often an open ticket looks for new replies. */
+const TICKET_REFRESH_MS = 30_000;
+
 // Support tickets: yours, and the queue staff answer.
 
 export interface Ticket {
@@ -46,7 +49,7 @@ export function useTicket(id: string) {
     queryKey: supportKeys.ticket(id),
     queryFn: ({ signal }) => api.get<TicketDetail>(`/support/tickets/${id}`, signal),
     enabled: id !== '',
-    refetchInterval: 30_000,
+    refetchInterval: TICKET_REFRESH_MS,
   });
 }
 

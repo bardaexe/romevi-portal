@@ -19,9 +19,9 @@ export function Launchers() {
   return (
     <Group title="Launchers" description="ROME VI launchers signed in to your account. Changing your password signs them all out.">
       {list.length === 0 && <Row label="None" hint="Sign in from the launcher's Account settings." />}
-      {list.map((l) => (
-        <Row key={l.id} label={l.device ?? 'Launcher'} hint={<span className="tabular-nums">signed in {date(l.created_at)} · active {ago(l.last_seen_at)}</span>}>
-          <Button size="sm" variant="ghost" loading={end.isPending && end.variables === l.id} onClick={() => end.mutate(l.id)}>
+      {list.map((launcher) => (
+        <Row key={launcher.id} label={launcher.device ?? 'Launcher'} hint={<span className="tabular-nums">signed in {date(launcher.created_at)} · active {ago(launcher.last_seen_at)}</span>}>
+          <Button size="sm" variant="ghost" loading={end.isPending && end.variables === launcher.id} onClick={() => end.mutate(launcher.id)}>
             Sign out
           </Button>
         </Row>

@@ -6,7 +6,7 @@ import { PROFILE_FIELDS, shareSummary } from './sharing';
 
 describe('profile sharing', () => {
   it('says what a server gets and may not ask for again', () => {
-    expect(PROFILE_FIELDS.map(([f]) => f)).toEqual(['avatar', 'username', 'nickname', 'email', 'about']);
+    expect(PROFILE_FIELDS.map(([field]) => field)).toEqual(['avatar', 'username', 'nickname', 'email', 'about']);
     expect(shareSummary({})).toBe('Gets nothing from your profile.');
     expect(shareSummary({ nickname: 'shared' })).toBe('Gets your nickname.');
     expect(shareSummary({ email: 'shared', avatar: 'shared', about: 'refused' })).toBe('Gets your picture and email address.');

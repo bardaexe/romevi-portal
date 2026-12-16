@@ -3,7 +3,7 @@
 
 import { Check, ChevronDown, X } from 'lucide-react';
 import { useState } from 'react';
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 import { acceptFriend, block, removeFriend, unblock, type Person } from '../api';
 import { iconButton, Label, Row } from './rows';
 
@@ -15,7 +15,7 @@ export type Act = { action: keyof typeof ACTIONS; id: string };
 
 interface Acting {
   people: Person[];
-  act: (a: Act) => void;
+  act: (action: Act) => void;
   busy: (action: Act['action'], id: string) => boolean;
 }
 
@@ -25,17 +25,17 @@ export function Requests({ people, act, busy }: Acting) {
     <section aria-label="Friend requests">
       <Label count={people.length}>Requests</Label>
       <ul>
-        {people.map((p) => (
+        {people.map((person) => (
           <Row
-            key={p.id}
-            person={p}
+            key={person.id}
+            person={person}
             below="Wants to be friends"
             actions={
               <>
-                <button className={cn(iconButton, 'text-ok hover:text-ok')} aria-label={`Accept ${p.nickname}`} disabled={busy('accept', p.id)} onClick={() => act({ action: 'accept', id: p.id })}>
+                <button className={classNames(iconButton, 'text-ok hover:text-ok')} aria-label={`Accept ${person.nickname}`} disabled={busy('accept', person.id)} onClick={() => act({ action: 'accept', id: person.id })}>
                   <Check />
                 </button>
-                <button className={iconButton} aria-label={`Decline ${p.nickname}`} disabled={busy('remove', p.id)} onClick={() => act({ action: 'remove', id: p.id })}>
+                <button className={iconButton} aria-label={`Decline ${person.nickname}`} disabled={busy('remove', person.id)} onClick={() => act({ action: 'remove', id: person.id })}>
                   <X />
                 </button>
               </>
@@ -53,14 +53,14 @@ export function Sent({ people, act, busy }: Acting) {
     <section aria-label="Requests you sent">
       <Label count={people.length}>Sent</Label>
       <ul>
-        {people.map((p) => (
+        {people.map((person) => (
           <Row
-            key={p.id}
-            person={p}
+            key={person.id}
+            person={person}
             dim
             below="Request sent"
             actions={
-              <button className={iconButton} aria-label={`Cancel the request to ${p.nickname}`} disabled={busy('remove', p.id)} onClick={() => act({ action: 'remove', id: p.id })}>
+              <button className={iconButton} aria-label={`Cancel the request to ${person.nickname}`} disabled={busy('remove', person.id)} onClick={() => act({ action: 'remove', id: person.id })}>
                 <X />
               </button>
             }
@@ -80,23 +80,23 @@ export function Blocked({ people, act, busy, searching }: Acting & { searching: 
       <button
         className="flex w-full cursor-pointer items-center gap-1.5 pt-5 pb-1.5 pl-[22px] text-[11px] leading-[16px] font-semibold tracking-[0.12em] text-fg-4 uppercase hover:text-fg-3"
         aria-expanded={showBlocked || searching}
-        onClick={() => setShowBlocked((s) => !s)}
+        onClick={() => setShowBlocked((previous) => !previous)}
       >
         Blocked <span className="tabular-nums tracking-normal">{people.length}</span>
-        <ChevronDown className={cn('size-3 transition-transform duration-200 ease-out', (showBlocked || searching) && 'rotate-180')} />
+        <ChevronDown className={classNames('size-3 transition-transform duration-200 ease-out', (showBlocked || searching) && 'rotate-180')} />
       </button>
       {(showBlocked || searching) && (
         <ul>
-          {people.map((p) => (
+          {people.map((person) => (
             <Row
-              key={p.id}
-              person={p}
+              key={person.id}
+              person={person}
               dim
               actions={
                 <button
                   className="pressable h-7 cursor-pointer rounded-md px-2 text-caption text-fg-3 hover:bg-fill-3 hover:text-fg"
-                  disabled={busy('unblock', p.id)}
-                  onClick={() => act({ action: 'unblock', id: p.id })}
+                  disabled={busy('unblock', person.id)}
+                  onClick={() => act({ action: 'unblock', id: person.id })}
                 >
                   Unblock
                 </button>

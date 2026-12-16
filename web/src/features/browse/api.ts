@@ -5,6 +5,9 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import type { Detail } from '@/features/servers';
 
+/** How often the public server list, the network's numbers and a server's page refresh while shown. */
+const REFRESH_MS = 15_000;
+
 // The public server list and each listed server's page, as players see them.
 
 export interface Listing {
@@ -71,7 +74,7 @@ export function usePublicServers() {
   return useQuery({
     queryKey: browseKeys.publicServers,
     queryFn: ({ signal }) => api.get<ListingPage>('/public/servers?limit=500', signal),
-    refetchInterval: 15_000,
+    refetchInterval: REFRESH_MS,
   });
 }
 
@@ -79,7 +82,7 @@ export function usePublicStats() {
   return useQuery({
     queryKey: browseKeys.publicStats,
     queryFn: ({ signal }) => api.get<{ servers: number; players: number }>('/public/stats', signal),
-    refetchInterval: 15_000,
+    refetchInterval: REFRESH_MS,
   });
 }
 
@@ -88,6 +91,6 @@ export function useServerPage(id: string) {
     queryKey: browseKeys.serverPage(id),
     queryFn: ({ signal }) => api.get<ServerPage>(`/public/servers/${id}/page`, signal),
     enabled: id !== '',
-    refetchInterval: 15_000,
+    refetchInterval: REFRESH_MS,
   });
 }

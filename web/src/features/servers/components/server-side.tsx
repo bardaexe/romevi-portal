@@ -14,7 +14,7 @@ import { PagePictures } from './server-page-form';
 /** The server page's side column: pictures, license key, assets on it, how to run it, and deleting it. */
 export function ServerSide({ server, onRotate, onDelete }: { server: Server; onRotate: () => void; onDelete: () => void }) {
   const assets = useAssets();
-  const assigned = assets.data?.filter((a) => a.server_ids.includes(server.id)) ?? [];
+  const assigned = assets.data?.filter((asset) => asset.server_ids.includes(server.id)) ?? [];
   return (
     <div className="flex flex-col gap-6">
       <Card>
@@ -54,11 +54,11 @@ export function ServerSide({ server, onRotate, onDelete }: { server: Server; onR
         <CardBody>
           {assigned.length ? (
             <ul className="flex flex-col gap-2">
-              {assigned.map((a) => (
-                <li key={a.id}>
-                  <Link to={`/assets/${a.id}`} className="flex min-w-0 items-center gap-2 text-body hover:text-accent-fg">
-                    <Package className="size-4 shrink-0 text-fg-3" /> <span className="truncate">{a.name}</span>
-                    {a.latest_version && <span className="shrink-0 text-caption text-fg-4">v{a.latest_version}</span>}
+              {assigned.map((asset) => (
+                <li key={asset.id}>
+                  <Link to={`/assets/${asset.id}`} className="flex min-w-0 items-center gap-2 text-body hover:text-accent-fg">
+                    <Package className="size-4 shrink-0 text-fg-3" /> <span className="truncate">{asset.name}</span>
+                    {asset.latest_version && <span className="shrink-0 text-caption text-fg-4">v{asset.latest_version}</span>}
                   </Link>
                 </li>
               ))}

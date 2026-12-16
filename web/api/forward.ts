@@ -61,10 +61,10 @@ async function handle(request: Request): Promise<Response> {
   } catch {
     return problem(502, 'unavailable', 'The portal could not be reached. Try again in a moment.');
   }
-  const out = new Headers(upstream.headers);
+  const responseHeaders = new Headers(upstream.headers);
   // fetch already decoded the body; Vercel compresses the answer again.
-  for (const name of ['content-encoding', 'content-length', 'transfer-encoding', 'connection']) out.delete(name);
-  return new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers: out });
+  for (const name of ['content-encoding', 'content-length', 'transfer-encoding', 'connection']) responseHeaders.delete(name);
+  return new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers: responseHeaders });
 }
 
 export const GET = handle;

@@ -42,7 +42,7 @@ export function ForgotPasswordPage() {
           send.mutate();
         }}
       >
-        <Field label="Email">{(p) => <Input {...p} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />}</Field>
+        <Field label="Email">{(props) => <Input {...props} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />}</Field>
         <Button type="submit" variant="primary" size="lg" loading={send.isPending} className="w-full">
           Send reset link
         </Button>
@@ -75,7 +75,7 @@ export function ResetPasswordPage() {
       toast.success('Password changed. Sign in with the new one.');
       navigate('/login', { replace: true });
     },
-    onError: (e) => setError(e instanceof ApiError ? e.message : 'The reset failed.'),
+    onError: (failure) => setError(failure instanceof ApiError ? failure.message : 'The reset failed.'),
   });
   if (!token) {
     return (
@@ -98,7 +98,7 @@ export function ResetPasswordPage() {
         }}
       >
         <Field label="New password" hint="At least 10 characters." error={local ?? error}>
-          {(p) => <Input {...p} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} required autoFocus />}
+          {(props) => <Input {...props} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} required autoFocus />}
         </Field>
         <Button type="submit" variant="primary" size="lg" loading={reset.isPending} disabled={!!local} className="w-full">
           Set password

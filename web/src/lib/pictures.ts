@@ -4,6 +4,7 @@
 // Pictures people upload (profile pictures, server logos and banners): what the API takes.
 
 export const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+/** The largest picture the API takes (4 MB). */
 const PICTURE_MAX = 4 * 1024 * 1024;
 
 /** Why the API would refuse this file, or null when it is a picture it takes. */

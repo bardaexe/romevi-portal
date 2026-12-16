@@ -9,9 +9,9 @@ const person = (roles: User['roles']) => ({ roles }) as User;
 
 describe('navigation', () => {
   it('shows staff areas by role', () => {
-    expect(areas(person([])).map((a) => a.label)).toEqual(['Play', 'Manage', 'Account', 'Docs']);
-    expect(areas(person(['support'])).at(-1)?.sections.map((s) => s.label)).toEqual(['Support queue', 'Reports']);
-    expect(areas(person(['admin'])).at(-1)?.sections.map((s) => s.label)).toEqual(['Support queue', 'Reports', 'Users']);
+    expect(areas(person([])).map((area) => area.label)).toEqual(['Play', 'Manage', 'Account', 'Docs']);
+    expect(areas(person(['support'])).at(-1)?.sections.map((section) => section.label)).toEqual(['Support queue', 'Reports']);
+    expect(areas(person(['admin'])).at(-1)?.sections.map((section) => section.label)).toEqual(['Support queue', 'Reports', 'Users']);
   });
   it('matches sections and their pages', () => {
     const list = areas(person([]));

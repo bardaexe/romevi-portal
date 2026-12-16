@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Spinner } from '@/ui/spinner';
 import { ApiError } from '@/lib/api';
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 import { sentence } from '@/lib/feedback';
 import { friendKeys, requestFriend } from '../api';
 import { iconButton } from './rows';
@@ -25,13 +25,13 @@ export function AddFriend({ open, onClose }: { open: boolean; onClose: () => voi
   }, [open]);
   const add = useMutation({
     mutationFn: requestFriend,
-    onSuccess: (r, name) => {
-      toast.success(r.status === 'friends' ? `You and @${name.replace(/^@/, '')} are friends now.` : `Friend request sent to @${name.replace(/^@/, '')}.`);
+    onSuccess: (result, name) => {
+      toast.success(result.status === 'friends' ? `You and @${name.replace(/^@/, '')} are friends now.` : `Friend request sent to @${name.replace(/^@/, '')}.`);
       setUsername('');
       onClose();
       void queryClient.invalidateQueries({ queryKey: friendKeys.friends });
     },
-    onError: (e) => setAddError(e instanceof ApiError ? sentence(e.message) : 'That did not work. Try again.'),
+    onError: (error) => setAddError(error instanceof ApiError ? sentence(error.message) : 'That did not work. Try again.'),
   });
   if (!open) return null;
   return (
@@ -63,11 +63,11 @@ export function AddFriend({ open, onClose }: { open: boolean; onClose: () => voi
             spellCheck={false}
             className="h-8 min-w-0 flex-1 bg-transparent text-body text-fg placeholder:text-fg-4 focus:outline-none"
           />
-          <button type="submit" className={cn(iconButton, 'text-accent-fg')} disabled={!username.trim() || add.isPending} aria-label="Send friend request">
+          <button type="submit" className={classNames(iconButton, 'text-accent-fg')} disabled={!username.trim() || add.isPending} aria-label="Send friend request">
             {add.isPending ? <Spinner className="size-3.5" /> : <UserPlus />}
           </button>
         </div>
-        <p className={cn('pt-1.5 pl-0.5 text-caption', addError ? 'text-bad' : 'text-fg-4')}>{addError ?? 'Their username, as on their profile.'}</p>
+        <p className={classNames('pt-1.5 pl-0.5 text-caption', addError ? 'text-bad' : 'text-fg-4')}>{addError ?? 'Their username, as on their profile.'}</p>
       </form>
   );
 }

@@ -1,10 +1,10 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn('animate-pulse rounded-md bg-fill-2 motion-reduce:animate-none', className)} aria-hidden />;
+  return <div className={classNames('animate-pulse rounded-md bg-fill-2 motion-reduce:animate-none', className)} aria-hidden />;
 }
 
 export function SkeletonRows({ rows = 3 }: { rows?: number }) {

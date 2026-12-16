@@ -5,7 +5,7 @@ import { AlertDialog } from '@base-ui/react/alert-dialog';
 import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 import { Button } from './button';
 
 const backdrop = 'backdrop-motion fixed inset-0 z-40 bg-black/45 backdrop-blur-[2px]';
@@ -27,7 +27,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
     <BaseDialog.Root open={open} onOpenChange={onOpenChange}>
       <BaseDialog.Portal>
         <BaseDialog.Backdrop className={backdrop} />
-        <BaseDialog.Popup className={cn(popup, className)}>
+        <BaseDialog.Popup className={classNames(popup, className)}>
           <div className="flex items-start justify-between gap-4 px-6 pt-6">
             <div className="min-w-0">
               <BaseDialog.Title className="font-display text-section font-semibold tracking-[-0.01em] text-fg">{title}</BaseDialog.Title>
@@ -64,7 +64,7 @@ export function Confirm({ open, onOpenChange, title, description, confirmLabel, 
     <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className={backdrop} />
-        <AlertDialog.Popup className={cn(popup, 'w-[min(440px,calc(100vw-32px))]')}>
+        <AlertDialog.Popup className={classNames(popup, 'w-[min(440px,calc(100vw-32px))]')}>
           <div className="px-6 pt-6">
             <AlertDialog.Title className="font-display text-section font-semibold tracking-[-0.01em] text-fg">{title}</AlertDialog.Title>
             <AlertDialog.Description className="mt-1.5 text-body text-fg-2">{description}</AlertDialog.Description>

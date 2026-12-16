@@ -10,7 +10,7 @@ import { Button } from '@/ui/button';
 import { Card } from '@/ui/card';
 import { Textarea } from '@/ui/input';
 import { Skeleton } from '@/ui/skeleton';
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 import { dateTime } from '@/lib/format';
 import { useTitle } from '@/lib/use-title';
 import { hasRole, useMe } from '@/features/session';
@@ -25,24 +25,24 @@ export function TicketPage() {
   const [body, setBody] = useState('');
   useTitle(ticket.data ? `#${ticket.data.number}` : 'Ticket');
 
-  const done = (t: TicketDetail) => {
-    queryClient.setQueryData(supportKeys.ticket(id), t);
+  const done = (updated: TicketDetail) => {
+    queryClient.setQueryData(supportKeys.ticket(id), updated);
     ticketsChanged(queryClient);
   };
   const reply = useMutation({
     mutationFn: () => replyToTicket(id, body),
-    onSuccess: (t) => {
+    onSuccess: (updated) => {
       setBody('');
-      done(t);
+      done(updated);
     },
   });
   const close = useMutation({ mutationFn: () => closeTicket(id), onSuccess: done });
 
   if (ticket.isPending) return <Skeleton className="h-96 w-full" />;
   if (!ticket.data) return <p className="text-fg-3">This ticket does not exist.</p>;
-  const t = ticket.data;
+  const loaded = ticket.data;
   const staff = hasRole(me, 'support');
-  const mine = me?.username === t.username;
+  const mine = me?.username === loaded.username;
 
   return (
     <div>
@@ -50,25 +50,25 @@ export function TicketPage() {
         <ArrowLeft className="size-4" /> {staff && !mine ? 'Support queue' : 'Support'}
       </Link>
       <div className="mb-6 flex flex-wrap items-center gap-3">
-        <span className="font-mono text-body text-fg-4">#{t.number}</span>
-        <h1 className="min-w-0 text-xl font-semibold tracking-tight break-words">{t.subject}</h1>
-        <TicketStatus status={t.status} />
+        <span className="font-mono text-body text-fg-4">#{loaded.number}</span>
+        <h1 className="min-w-0 text-xl font-semibold tracking-tight break-words">{loaded.subject}</h1>
+        <TicketStatus status={loaded.status} />
       </div>
       <ol className="flex flex-col gap-3">
-        {t.messages.map((m) => (
-          <li key={m.id}>
-            <Card className={cn('p-4', m.staff && 'border-accent/25 bg-accent/[0.04]')}>
+        {loaded.messages.map((message) => (
+          <li key={message.id}>
+            <Card className={classNames('p-4', message.staff && 'border-accent/25 bg-accent/[0.04]')}>
               <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-secondary">
-                {m.staff ? <Logo className="h-4 w-auto" /> : null}
-                <span className="font-medium">{m.staff ? (m.author ? `${m.author} (staff)` : 'ROME VI Support') : `@${m.author ?? t.username}`}</span>
-                <span className="text-fg-4">{dateTime(m.created_at)}</span>
+                {message.staff ? <Logo className="h-4 w-auto" /> : null}
+                <span className="font-medium">{message.staff ? (message.author ? `${message.author} (staff)` : 'ROME VI Support') : `@${message.author ?? loaded.username}`}</span>
+                <span className="text-fg-4">{dateTime(message.created_at)}</span>
               </div>
-              <p className="text-body leading-relaxed whitespace-pre-wrap break-words text-fg/90">{m.body}</p>
+              <p className="text-body leading-relaxed whitespace-pre-wrap break-words text-fg/90">{message.body}</p>
             </Card>
           </li>
         ))}
       </ol>
-      {(t.status !== 'closed' || staff) && (
+      {(loaded.status !== 'closed' || staff) && (
         <form
           className="mt-6"
           onSubmit={(e) => {
@@ -78,7 +78,7 @@ export function TicketPage() {
         >
           <Textarea aria-label="Reply" placeholder="Write a reply" value={body} onChange={(e) => setBody(e.target.value)} maxLength={10000} />
           <div className="mt-3 flex justify-between gap-2">
-            {t.status !== 'closed' ? (
+            {loaded.status !== 'closed' ? (
               <Button variant="ghost" onClick={() => close.mutate()} loading={close.isPending}>
                 Close ticket
               </Button>

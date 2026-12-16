@@ -31,18 +31,18 @@ export function Sessions() {
       description="Where your account is signed in."
       action={list.length > 1 && <Button size="sm" variant="ghost" loading={others.isPending} onClick={() => others.mutate()}>Sign out others</Button>}
     >
-      {list.map((s) => (
+      {list.map((session) => (
         <Row
-          key={s.id}
+          key={session.id}
           label={
             <span className="flex items-center gap-2">
-              {device(s.user_agent)} {s.current && <Badge tone="ok">This device</Badge>}
+              {device(session.user_agent)} {session.current && <Badge tone="ok">This device</Badge>}
             </span>
           }
-          hint={<span className="tabular-nums">{s.ip ? `${s.ip} · ` : ''}active {ago(s.last_seen_at)}</span>}
+          hint={<span className="tabular-nums">{session.ip ? `${session.ip} · ` : ''}active {ago(session.last_seen_at)}</span>}
         >
-          {!s.current && (
-            <Button size="sm" variant="ghost" loading={end.isPending && end.variables === s.id} onClick={() => end.mutate(s.id)}>
+          {!session.current && (
+            <Button size="sm" variant="ghost" loading={end.isPending && end.variables === session.id} onClick={() => end.mutate(session.id)}>
               Sign out
             </Button>
           )}

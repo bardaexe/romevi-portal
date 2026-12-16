@@ -10,7 +10,7 @@ import { Checkbox } from '@/ui/switch';
 import { AuthCard } from '@/shell/auth-card';
 import { ApiError } from '@/lib/api';
 import { useTitle } from '@/lib/use-title';
-import { emailError, passwordError, usernameError } from '@/lib/validate';
+import { emailError, passwordError, USERNAME_MAX, usernameError } from '@/lib/validate';
 import { register, sessionKeys } from '../api';
 import { AvailabilityMark, useAvailability } from '../components/availability';
 
@@ -33,11 +33,11 @@ export function RegisterPage() {
 
   const submit = useMutation({
     mutationFn: () => register({ username, email, nickname: nickname || username, password, adult }),
-    onSuccess: (r) => queryClient.setQueryData(sessionKeys.me, r.user),
-    onError: (e) => {
-      if (!(e instanceof ApiError)) return setServerError({ field: 'form', message: 'Sign-up failed.' });
-      const field = e.code === 'age_not_confirmed' ? 'adult' : e.code.startsWith('username') || e.code === 'invalid_username' ? 'username' : e.code.startsWith('email') || e.code === 'invalid_email' ? 'email' : e.code === 'weak_password' ? 'password' : 'form';
-      setServerError({ field, message: e.message });
+    onSuccess: (result) => queryClient.setQueryData(sessionKeys.me, result.user),
+    onError: (error) => {
+      if (!(error instanceof ApiError)) return setServerError({ field: 'form', message: 'Sign-up failed.' });
+      const field = error.code === 'age_not_confirmed' ? 'adult' : error.code.startsWith('username') || error.code === 'invalid_username' ? 'username' : error.code.startsWith('email') || error.code === 'invalid_email' ? 'email' : error.code === 'weak_password' ? 'password' : 'form';
+      setServerError({ field, message: error.message });
     },
   });
 
@@ -61,20 +61,20 @@ export function RegisterPage() {
           error={uError ?? errorFor('username') ?? (uFree.data === false ? 'That username is taken.' : null)}
           aside={<AvailabilityMark state={uFree.isFetching ? 'loading' : uFree.data} />}
         >
-          {(p) => <Input {...p} autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} maxLength={20} required autoFocus spellCheck={false} autoCapitalize="none" />}
+          {(props) => <Input {...props} autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} maxLength={USERNAME_MAX} required autoFocus spellCheck={false} autoCapitalize="none" />}
         </Field>
         <Field
           label="Email"
           error={eError ?? errorFor('email') ?? (eFree.data === false ? 'An account already uses that email.' : null)}
           aside={<AvailabilityMark state={eFree.isFetching ? 'loading' : eFree.data} />}
         >
-          {(p) => <Input {...p} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required spellCheck={false} />}
+          {(props) => <Input {...props} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required spellCheck={false} />}
         </Field>
         <Field label="Nickname" hint="What other players see. You can change it later.">
-          {(p) => <Input {...p} autoComplete="nickname" value={nickname} placeholder={username || undefined} onChange={(e) => setNickname(e.target.value)} maxLength={32} />}
+          {(props) => <Input {...props} autoComplete="nickname" value={nickname} placeholder={username || undefined} onChange={(e) => setNickname(e.target.value)} maxLength={32} />}
         </Field>
         <Field label="Password" hint="At least 10 characters. A few words make a strong one." error={pError ?? errorFor('password')}>
-          {(p) => <Input {...p} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} required />}
+          {(props) => <Input {...props} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} required />}
         </Field>
         <div className="flex flex-col gap-1.5">
           <label className="flex cursor-pointer items-center gap-3 text-body text-fg pointer-coarse:min-h-11">

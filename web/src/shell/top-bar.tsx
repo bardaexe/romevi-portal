@@ -3,7 +3,7 @@
 
 import { NavLink } from 'react-router';
 import { Wordmark } from '@/ui/brand';
-import { cn } from '@/lib/cn';
+import { classNames } from '@/lib/class-names';
 import { FriendsButton } from './friends';
 import type { Area } from './nav';
 
@@ -11,19 +11,19 @@ import type { Area } from './nav';
 function TopNav({ list, area }: { list: Area[]; area: Area }) {
   return (
     <nav aria-label="Areas" className="flex items-center gap-[42px]">
-      {list.map((a) => {
-        const current = a === area;
+      {list.map((navigationArea) => {
+        const current = navigationArea === area;
         return (
           <NavLink
-            key={a.label}
-            to={a.sections[0]!.to}
+            key={navigationArea.label}
+            to={navigationArea.sections[0]!.to}
             aria-current={current ? 'page' : undefined}
-            className={cn(
+            className={classNames(
               '-me-[0.1em] rounded-[2px] font-display text-[16px] leading-[28px] font-bold tracking-[0.1em] uppercase transition-colors duration-150',
               current ? 'text-fg' : 'text-fg-3 hover:text-fg-2',
             )}
           >
-            {a.label}
+            {navigationArea.label}
           </NavLink>
         );
       })}

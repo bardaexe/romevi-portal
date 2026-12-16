@@ -45,8 +45,8 @@ export function DeleteAccount({ user }: { user: User }) {
         onConfirm={() => remove.mutate()}
       >
         <div className="flex flex-col gap-3">
-          <Field label={`Type ${user.username} to confirm`}>{(p) => <Input {...p} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" />}</Field>
-          {user.has_password && <Field label="Password">{(p) => <Input {...p} type="password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>}
+          <Field label={`Type ${user.username} to confirm`}>{(props) => <Input {...props} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" />}</Field>
+          {user.has_password && <Field label="Password">{(props) => <Input {...props} type="password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>}
         </div>
       </Confirm>
     </Group>

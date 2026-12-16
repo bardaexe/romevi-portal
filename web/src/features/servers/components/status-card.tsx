@@ -8,6 +8,9 @@ import { ago } from '@/lib/format';
 import type { Server } from '../api';
 import { reach } from '../reach';
 
+/** The game port a server listens on when it names none. */
+const DEFAULT_GAME_PORT = 46060;
+
 /** Why an online server is not in the list, and how to fix it. Nothing while it is offline or reachable. */
 function Reachability({ server }: { server: Server }) {
   const state = reach(server);
@@ -15,7 +18,7 @@ function Reachability({ server }: { server: Server }) {
     return <p className="mt-5 text-secondary text-fg-3">Checking that players can reach it from the internet…</p>;
   }
   if (state !== 'unreachable') return null;
-  const port = server.port ?? 46060;
+  const port = server.port ?? DEFAULT_GAME_PORT;
   return (
     <div role="status" className="mt-5 flex gap-2.5 rounded-lg border border-warn/20 bg-warn/8 px-3 py-2.5 text-secondary leading-relaxed text-warn">
       <TriangleAlert className="mt-0.5 size-4 shrink-0" />
