@@ -6,7 +6,7 @@
 //! The docs site (https://docs.romevi.net) browses a kind from static page files; a query or a
 //! filter comes here, from the visitor's browser across origins, and is answered over the whole
 //! kind, a page at a time, in the same row form as those files. The data is the docs the API
-//! reads from the docs site (`mcp::content`), refreshed within minutes of the site publishing
+//! reads from the docs site (`content`), refreshed within minutes of the site publishing
 //! new ones: an answer is cached for an hour and carries an `ETag` made from the docs' version,
 //! commit and copy time. Every answer, errors included, may be read by any origin
 //! (`Access-Control-Allow-Origin: *`; nothing is signed in, and a plain GET needs no preflight).
@@ -23,8 +23,8 @@ use axum::{Json, Router};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-use crate::mcp::catalog::{Catalog, Filter, LONGEST, MOST_PAGE};
-use crate::mcp::docs::{self, Docs};
+use super::catalog::{Catalog, Filter, LONGEST, MOST_PAGE};
+use super::model::Docs;
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::http::ClientIp;
 use crate::platform::limits;
@@ -171,7 +171,7 @@ async fn search(
     headers: HeaderMap,
 ) -> ApiResult<Response> {
     limits::check(&state.limits.catalog, &ip)?;
-    let docs = docs::docs();
+    let docs = state.docs.current();
     let catalog = docs.catalog.as_ref().ok_or(ApiError::NotFound)?;
     let params = parse(query.as_deref())?;
     let etag = etag(&docs);
@@ -199,7 +199,7 @@ mod tests {
 
     #[test]
     fn the_etag_follows_the_docs() {
-        use crate::mcp::docs::Content;
+        use crate::features::docs::Content;
         let empty = Docs::from_content(&Content::default());
         let a = Docs::from_content(&Content {
             version: Some("0123456789abcdef".to_owned()),

@@ -59,10 +59,13 @@ async fn api() {
     // The docs the MCP server and the catalog search answer from, read from the checkout
     // (served, they come from the docs site).
     let dir = docs_checkout();
-    tokio::task::spawn_blocking(move || romevi_portal_api::mcp::docs::load_dir(&dir))
-        .await
-        .unwrap()
-        .expect("romevi-docs checked out beside romevi-portal, or PORTAL_DOCS_DIR");
+    let docs = tokio::task::spawn_blocking(move || {
+        romevi_portal_api::features::docs::Docs::read_dir(&dir)
+    })
+    .await
+    .unwrap()
+    .expect("romevi-docs checked out beside romevi-portal, or PORTAL_DOCS_DIR");
+    let _ = DOCS.set(Arc::new(docs));
 
     accounts(&env(&pg, "accounts").await).await;
     email_and_password_reset(&env(&pg, "reset").await).await;

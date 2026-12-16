@@ -3,6 +3,10 @@
 
 use super::*;
 
+/// The docs every scenario's API answers from: read once, by `api`.
+pub static DOCS: std::sync::OnceLock<Arc<romevi_portal_api::features::docs::Docs>> =
+    std::sync::OnceLock::new();
+
 pub struct Env {
     pub app: Router,
     pub state: AppState,
@@ -40,6 +44,9 @@ pub async fn env_adjusted(
     let state = AppState::with(config, db, Mailer::Memory(mail.clone()))
         .await
         .unwrap();
+    if let Some(docs) = DOCS.get() {
+        state.docs.set(docs.clone());
+    }
     Env {
         app: romevi_portal_api::router(state.clone()),
         state,

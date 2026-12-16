@@ -157,10 +157,13 @@ pub async fn catalog_search(env: &Env) {
         );
         let part = o.get("/api/v1/catalog/objects?q=chair").await;
         assert!(part.body["total"].as_u64().unwrap() > 0);
-        let key = format!("0x{:016X}", romevi_portal_api::mcp::docs::model_key(&name));
+        let key = format!(
+            "0x{:016X}",
+            romevi_portal_api::features::docs::model_key(&name)
+        );
         let by_key = o.get(&format!("/api/v1/catalog/objects?q={key}")).await;
         assert_eq!(by_key.body["items"], json!([name]));
-        let hash = format!("0x{:08x}", romevi_portal_api::mcp::docs::joaat(&name));
+        let hash = format!("0x{:08x}", romevi_portal_api::features::docs::joaat(&name));
         let by_hash = o.get(&format!("/api/v1/catalog/objects?q={hash}")).await;
         assert!(
             by_hash.body["items"]

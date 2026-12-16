@@ -10,7 +10,6 @@ pub mod app;
 pub mod features;
 pub mod identity;
 pub mod jobs;
-pub mod mcp;
 pub mod platform;
 pub mod routes;
 pub mod state;
@@ -35,7 +34,6 @@ use crate::features::{
 };
 use crate::platform::error::ApiError;
 use crate::platform::http::api_headers;
-use crate::routes::*;
 use crate::state::AppState;
 
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../migrations");
@@ -60,7 +58,7 @@ pub fn router(state: AppState) -> Router {
             "/public",
             listing::routes().merge(accounts::public_routes()),
         )
-        .nest("/catalog", catalog::routes())
+        .nest("/catalog", features::docs::routes())
         .nest("/support", features::support::routes())
         .nest("/friends", features::friends::routes())
         .nest("/chat", features::chat::routes())
@@ -74,7 +72,7 @@ pub fn router(state: AppState) -> Router {
 
     // The docs' MCP server: public, read-only, rate-limited on its own too.
     let mcp = Router::new()
-        .route_service("/mcp", mcp::service())
+        .route_service("/mcp", features::docs::mcp_service(state.docs.clone()))
         .layer(from_fn_with_state(state.clone(), middleware::mcp_limit));
 
     let request_id = header::HeaderName::from_static("x-request-id");
@@ -130,7 +128,7 @@ pub async fn serve(config: platform::config::Config) -> anyhow::Result<()> {
     let state = AppState::start(config).await?;
     // The docs the MCP server and the catalog search answer from: the first load is waited for
     // (briefly), then they are kept current in the background.
-    mcp::content::start(docs).await;
+    features::docs::start(docs, state.docs.clone()).await;
     let app = router(state.clone());
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!(%bind, "portal API listening");

@@ -63,7 +63,6 @@ EDGES: dict[str, set[str]] = {
 LEGACY: set[str] = {
     "root",
     "jobs",
-    "mcp",
     "routes",
 }
 

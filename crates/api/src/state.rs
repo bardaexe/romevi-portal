@@ -37,6 +37,8 @@ pub struct Inner {
     pub signer: crate::platform::signing::Signer,
     /// Messages and live updates; None when Stream is not configured.
     pub chat: Option<crate::features::chat::Chat>,
+    /// The documentation in use, for the MCP server and the catalog search.
+    pub docs: crate::features::docs::Library,
     /// Player telemetry's buffer and bucket; None when it is not configured.
     pub telemetry: Option<crate::features::telemetry::Telemetry>,
 }
@@ -109,6 +111,7 @@ impl AppState {
             probes: tokio::sync::Semaphore::new(crate::features::reachability::IN_FLIGHT),
             quic: Default::default(),
             bench: Default::default(),
+            docs: Default::default(),
             config,
             db: db.clone(),
         });

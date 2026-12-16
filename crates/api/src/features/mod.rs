@@ -8,6 +8,7 @@ pub mod admin;
 pub mod assets;
 pub mod bench;
 pub mod chat;
+pub mod docs;
 pub mod friends;
 pub mod hosted_assets;
 pub mod hosting;

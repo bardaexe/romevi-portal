@@ -45,7 +45,7 @@ pub enum TelemetryConfig {
 }
 
 /// Where the documentation the MCP server and the catalog search answer from comes from
-/// (`crate::mcp::content`).
+/// (`features::docs::content`).
 #[derive(Clone, Debug)]
 pub enum DocsConfig {
     /// The docs site (`PORTAL_DOCS_URL`, `https://docs.romevi.net`): its `content/version.json`
