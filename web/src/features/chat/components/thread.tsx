@@ -1,0 +1,141 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
+import { useMutation } from '@tanstack/react-query';
+import { ArrowLeft, MessageSquare, Settings2, Users } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Avatar } from '@/ui/avatar';
+import { Button } from '@/ui/button';
+import { Empty } from '@/ui/empty';
+import { Spinner } from '@/ui/spinner';
+import { toastFailure as failed } from '@/lib/feedback';
+import type { Person } from '@/features/friends';
+import { UserName } from '@/features/profiles';
+import { sendMessage, useConversation, type ConversationView } from '../api';
+import { useChat } from '../context';
+import { title, type ChatUser } from '../stream';
+import { Composer } from './composer';
+import { GroupSettings } from './group-settings';
+import { Messages } from './messages';
+import { useMessages } from './use-messages';
+
+/*
+ * A conversation, inside the friends list: opened from a friend's message button or a group in
+ * the list, closed with the back arrow. Direct messages are with friends; a group's owner adds
+ * friends to it.
+ */
+
+export function Thread({ id, onBack }: { id: string; onBack: () => void }) {
+  const chat = useChat();
+  const view = useConversation(id);
+  const { messages, more, loadingOlder, older, add, scroller, pinned } = useMessages(id);
+  const [settings, setSettings] = useState(false);
+  const conversation = chat.conversations.find((c) => c.id === id);
+
+  // The people in it, as the portal knows them: their names and pictures win over Stream's.
+  const people = useMemo(() => {
+    const map = new Map<string, Person>();
+    for (const p of view.data?.members ?? []) map.set(p.id, p);
+    return map;
+  }, [view.data]);
+  const nameOf = (u: ChatUser) => people.get(u.id)?.nickname ?? u.name;
+  const pictureOf = (u: ChatUser) => (people.has(u.id) ? people.get(u.id)!.avatar_url : u.image);
+
+  const send = useMutation({
+    mutationFn: (text: string) => sendMessage(id, text),
+    onSuccess: (r, text) => {
+      if (!chat.me) return;
+      const mine = people.get(chat.me);
+      add({ id: r.id, text: text.trim(), user: { id: chat.me, name: mine?.nickname ?? 'You', image: mine?.avatar_url ?? null }, created_at: new Date().toISOString(), type: 'regular' });
+    },
+    onError: (e) => {
+      failed(e);
+      void view.refetch();
+    },
+  });
+
+  if (view.isError) return <NotFound onBack={onBack} />;
+
+  const v = view.data;
+  const heading = v ? (v.kind === 'group' ? v.name ?? 'Group' : v.members.find((m) => m.id !== chat.me)?.nickname ?? 'Conversation') : conversation ? title(conversation, chat.me) : '';
+
+  return (
+    <>
+      <ThreadHeader view={v} me={chat.me} heading={heading} onBack={onBack} onSettings={() => setSettings(true)} />
+
+      <div
+        ref={scroller}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        }}
+        className="min-h-0 flex-1 overflow-y-auto px-1.5 py-3"
+        aria-live="polite"
+      >
+        {messages === null ? (
+          <div className="grid h-full place-items-center text-accent">
+            <Spinner className="size-4" />
+          </div>
+        ) : (
+          <Messages messages={messages} more={more} loadingOlder={loadingOlder} onOlder={() => void older()} nameOf={nameOf} pictureOf={pictureOf} />
+        )}
+      </div>
+
+      {v && !v.can_send ? (
+        <p className="shrink-0 border-t border-line px-4 py-3 text-secondary text-fg-3">
+          {v.reason === 'not_friends' ? `You and ${heading} are not friends any more, so you can't write here. What was said stays.` : `You can't message ${heading}.`}
+        </p>
+      ) : (
+        <Composer disabled={!v} sending={send.isPending} onSend={(text) => send.mutateAsync(text).then(() => true, () => false)} placeholder={`Message ${heading}`} />
+      )}
+
+      {v?.kind === 'group' && <GroupSettings view={v} open={settings} onClose={() => setSettings(false)} />}
+    </>
+  );
+}
+
+/** The thread's top: back, who it is with (or the group), and the group's settings. */
+function ThreadHeader({ view: v, me, heading, onBack, onSettings }: { view: ConversationView | undefined; me: string | null; heading: string; onBack: () => void; onSettings: () => void }) {
+  const other = v?.kind === 'direct' ? v.members.find((m) => m.id !== me) : undefined;
+  return (
+    <header className="flex h-[56px] shrink-0 items-center gap-2 border-b border-line pr-2 pl-1.5">
+      <Button size="icon-sm" variant="ghost" aria-label="Back to friends" onClick={onBack}>
+        <ArrowLeft />
+      </Button>
+      {other ? (
+        <Avatar name={other.nickname} url={other.avatar_url} className="size-8" />
+      ) : (
+        <span className="grid size-8 shrink-0 place-items-center rounded-md bg-accent-soft text-accent-fg">
+          <Users className="size-4" />
+        </span>
+      )}
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-body font-semibold text-fg">{other ? <UserName user={other.id}>{other.nickname}</UserName> : heading}</div>
+        <div className="truncate text-caption text-fg-3">{other ? `@${other.username}` : v ? `${v.members.length} ${v.members.length === 1 ? 'person' : 'people'}` : ''}</div>
+      </div>
+      {v?.kind === 'group' && (
+        <Button size="icon-sm" variant="ghost" aria-label="Group settings" onClick={onSettings}>
+          <Settings2 />
+        </Button>
+      )}
+    </header>
+  );
+}
+
+/** A conversation that is gone, or that you are no longer in. */
+function NotFound({ onBack }: { onBack: () => void }) {
+  return (
+    <div className="flex flex-1 flex-col">
+      <header className="flex h-[52px] shrink-0 items-center px-2">
+        <Button size="icon-sm" variant="ghost" aria-label="Back to friends" onClick={onBack}>
+          <ArrowLeft />
+        </Button>
+      </header>
+      <div className="grid flex-1 place-items-center p-6">
+        <Empty icon={MessageSquare} title="Not found">
+          This conversation does not exist, or you are no longer in it.
+        </Empty>
+      </div>
+    </div>
+  );
+}

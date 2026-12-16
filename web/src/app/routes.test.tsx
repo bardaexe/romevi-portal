@@ -1,0 +1,215 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
+// Every page renders from the routes against a stand-in API: a page that fails to load,
+// throws, or asks the API for something it no longer answers shows up here.
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { routes } from './router';
+
+// The animated numbers are a custom element jsdom cannot run: plain numbers stand in.
+vi.mock('@number-flow/react', () => ({ default: ({ value }: { value: number }) => <span>{value}</span> }));
+
+const user = {
+  id: 'u1',
+  username: 'dorb',
+  email: 'dorb@example.com',
+  email_verified_at: '2026-01-01T00:00:00Z',
+  nickname: 'Dor',
+  roles: ['admin'],
+  plan_id: 'free',
+  has_password: true,
+  created_at: '2026-01-01T00:00:00Z',
+  avatar_url: null,
+  about: 'Hello there.',
+  privacy: { show_about: 'everyone', show_servers: 'everyone', show_assets: 'friends', friend_requests: 'everyone', messages: 'friends' },
+};
+const server = {
+  id: 's1',
+  name: 'Vice Nights',
+  description: 'Roleplay by the beach.',
+  tags: ['roleplay'],
+  region: 'DE',
+  details: [{ label: 'Discord', value: 'https://discord.gg/abc' }],
+  icon_url: null,
+  banner_url: null,
+  listed: true,
+  license_prefix: 'romevi_lk_abc…',
+  license_rotated_at: '2026-01-01T00:00:00Z',
+  upvotes: 3,
+  created_at: '2026-01-01T00:00:00Z',
+  online: true,
+  address: '203.0.113.5',
+  port: 46060,
+  players: 4,
+  max_players: 32,
+  hostname: 'Vice Nights',
+  game_mode: 'roleplay',
+  version: '12',
+  started_at: '2026-01-01T00:00:00Z',
+  heartbeat_at: '2026-01-01T00:00:00Z',
+  reachable: true,
+  reachable_at: '2026-01-01T00:00:00Z',
+  probe_error: null,
+  key: null,
+};
+const listing = { ...server, owner: 'Dor', owner_id: 'u1', online_since: '2026-01-01T00:00:00Z', key: null };
+const asset = { id: 'a1', name: 'bank-heist', description: 'Heists.', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', latest_version: 2, server_ids: ['s1'] };
+const version = { id: 'v2', version: 2, label: '1.2.0', notes: 'Faster.', withdrawn_at: null, size: 2048, sha256: 'ab'.repeat(32), files: [{ path: 'manifest.lua', size: 100 }], created_at: '2026-01-01T00:00:00Z' };
+const plan = { id: 'free', name: 'Free', max_servers: 1, max_assets: 3, max_asset_bytes: 26_214_400, max_slots: 32, monthly_upvotes: 0, price_cents: 0 };
+const ticket = { id: 't1', number: 7, subject: 'Server will not start', category: 'server', status: 'open', username: 'dorb', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' };
+const friend = { id: 'u2', username: 'mara', nickname: 'Mara', avatar_url: null, online: true, playing: true, server: { id: 's1', name: 'Vice Nights', icon_url: null } };
+
+/** What the stand-in API answers, by method and path (with its query). */
+const ANSWERS: Record<string, unknown> = {
+  'GET /auth/me': { user },
+  'GET /friends': { friends: [friend], incoming: [{ id: 'u3', username: 'kai', nickname: 'Kai', avatar_url: null }], outgoing: [], blocked: [] },
+  'GET /servers': [server],
+  'GET /servers/s1': server,
+  'GET /assets': [asset],
+  'GET /assets/a1': { ...asset, versions: [version] },
+  'GET /subscription': { plan, usage: { servers: 1, assets: 1, asset_bytes: 2048, online_servers: 1 } },
+  'GET /plans': [plan],
+  'GET /public/stats': { servers: 1, players: 4 },
+  'GET /public/servers?limit=500': { total: 1, servers: [listing] },
+  'GET /public/servers/s1/page': { ...listing, peak_24h: 9, banner_url: null },
+  'GET /downloads': [{ id: 'r1', product: 'launcher', channel: 'release', platform: 'windows', version: '1.4.0', file_name: 'ROMEVI-Setup.exe', size: 1_048_576, sha256: 'cd'.repeat(32), notes: '', published_at: '2026-01-01T00:00:00Z' }],
+  'GET /support/tickets': [ticket],
+  'GET /support/tickets/t1': { ...ticket, messages: [{ id: 'm1', staff: false, author: 'dorb', body: 'It stops at start.', created_at: '2026-01-01T00:00:00Z' }] },
+  'GET /support/staff/tickets?status=open': [ticket],
+  'GET /reports/staff': [{ id: 'p1', reason: 'cheating', details: 'Flies.', reporter: 'kai', kind: 'player', target_id: 'u2', target_name: 'mara', created_at: '2026-01-01T00:00:00Z', closed_at: null }],
+  'GET /admin/users': [{ id: 'u2', username: 'mara', email: null, nickname: 'Mara', roles: [], plan_id: 'free', disabled: false, servers: 0, avatar_url: null, created_at: '2026-01-01T00:00:00Z' }],
+  'GET /account/sessions': [{ id: 'x1', created_at: '2026-01-01T00:00:00Z', last_seen_at: '2026-01-01T00:00:00Z', ip: '198.51.100.2', user_agent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/140', current: true }],
+  'GET /launcher/signins': [{ id: 'l1', device: 'DESKTOP-1', created_at: '2026-01-01T00:00:00Z', last_seen_at: '2026-01-01T00:00:00Z' }],
+  'GET /bench/mine': [],
+  'GET /account/profile-shares': [{ server_id: 's1', name: 'Vice Nights', fields: { nickname: 'shared', email: 'never' }, updated_at: '2026-01-01T00:00:00Z' }],
+  'GET /users/mara': {
+    id: 'u2',
+    username: 'mara',
+    nickname: 'Mara',
+    avatar_url: null,
+    joined: '2026-01-01T00:00:00Z',
+    staff: false,
+    about: 'Racing most nights.',
+    servers: [],
+    assets: null,
+    relation: { me: false, friend: 'friends', blocked: false, can_request: false, can_message: true },
+  },
+};
+
+/** Whether the window counts as wide (every min-width query matches). */
+let wide = true;
+
+/** Paths asked for that the stand-in does not know: each page test expects none. */
+let unknown: string[] = [];
+
+function respond(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const path = String(input).replace(/^\/api\/v1/, '');
+  const key = `${init?.method ?? 'GET'} ${path}`;
+  // Messages are off in the stand-in (as when the portal has no Stream keys).
+  if (key === 'GET /chat/token') return Promise.resolve(Response.json({ error: { code: 'unavailable', message: 'off' } }, { status: 503 }));
+  if (!(key in ANSWERS)) {
+    unknown.push(key);
+    return Promise.resolve(Response.json({ error: { code: 'not_found', message: 'not found' } }, { status: 404 }));
+  }
+  return Promise.resolve(Response.json(ANSWERS[key]));
+}
+
+beforeAll(() => {
+  vi.stubGlobal('fetch', vi.fn(respond));
+  // jsdom has neither; the shell and the server list ask for them.
+  // Wide unless a test says otherwise: the friends list sits beside the page from 1280 px.
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: wide && query.includes('min-width'), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  window.scrollTo = () => {};
+});
+
+afterEach(() => {
+  cleanup();
+  unknown = [];
+  wide = true;
+});
+
+function open(path: string) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+}
+
+const PAGES: [string, string | RegExp, number?][] = [
+  ['/', 'Hey, Dor'],
+  ['/servers', 'Servers'],
+  ['/servers/s1', 'Vice Nights'],
+  ['/assets', 'Assets'],
+  ['/assets/a1', 'bank-heist'],
+  ['/browse', 'Server list'],
+  ['/browse/s1', 'Vice Nights'],
+  ['/downloads', 'Downloads'],
+  ['/subscription', 'Subscription'],
+  ['/support', 'Support'],
+  ['/support/t1', 'Server will not start'],
+  ['/profile', 'Profile'],
+  ['/account', 'Account'],
+  ['/u/mara', /Mara/],
+  ['/staff/tickets', 'Support queue'],
+  ['/staff/reports', 'Reports'],
+  ['/admin/users', 'Users'],
+  ['/privacy', 'Privacy'],
+  ['/licenses', 'Licenses and credits'],
+  ['/nowhere', 'Nothing here', 3],
+];
+
+describe('every page renders', () => {
+  for (const [path, heading, level = 1] of PAGES) {
+    it(path, async () => {
+      open(path);
+      expect(await screen.findByRole('heading', { level, name: heading }, { timeout: 5000 })).toBeTruthy();
+      expect(unknown).toEqual([]);
+    });
+  }
+});
+
+describe('the shell', () => {
+  it('lists friends and their requests beside the page', async () => {
+    open('/browse');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Server list' })).toBeTruthy();
+    // The rail lists who plays, and the request waiting for an answer.
+    expect(await screen.findByRole('region', { name: 'Playing now' }, { timeout: 5000 })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Accept Kai' })).toBeTruthy();
+  });
+
+  it('opens the friends list from its button on narrower screens', async () => {
+    wide = false;
+    open('/browse');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Server list' })).toBeTruthy();
+    // No rail: the list is not made until it is opened.
+    expect(screen.queryByRole('region', { name: 'Playing now' })).toBeNull();
+    const button = (await screen.findAllByRole('button', { name: 'Friends, 1 request' }))[0]!;
+    fireEvent.click(button);
+    expect(await screen.findByRole('region', { name: 'Playing now' }, { timeout: 5000 })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Accept Kai' })).toBeTruthy();
+  });
+
+  it('signs out people with no session', async () => {
+    ANSWERS['GET /auth/me'] = { user: null };
+    try {
+      open('/servers');
+      expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeTruthy();
+    } finally {
+      ANSWERS['GET /auth/me'] = { user };
+    }
+  });
+});
