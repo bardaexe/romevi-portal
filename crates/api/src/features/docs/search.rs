@@ -295,3 +295,32 @@ mod tests {
         assert!(docs.search("", None, None, 10).is_empty());
     }
 }
+
+#[cfg(test)]
+mod cost {
+    use std::time::Instant;
+
+    /// What one search costs on the real content: run by hand (`--ignored --nocapture`), it
+    /// prints and checks nothing.
+    #[test]
+    #[ignore = "a measurement, run by hand"]
+    fn search_cost() {
+        let docs = crate::features::docs::for_tests();
+        let queries = [
+            "player",
+            "set health",
+            "vehicle door lock",
+            "zzzz nothing",
+            "0x1234",
+        ];
+        for q in queries {
+            let start = Instant::now();
+            let runs = 20;
+            for _ in 0..runs {
+                std::hint::black_box(docs.search(q, None, None, 20));
+            }
+            let each = start.elapsed() / runs;
+            println!("search {q:?}: {each:?} each");
+        }
+    }
+}
