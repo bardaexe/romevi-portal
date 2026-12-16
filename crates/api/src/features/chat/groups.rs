@@ -1,0 +1,131 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
+//! What a group's owner does to it (rename, delete, add people, remove someone), and leaving.
+
+use axum::Json;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use serde_json::json;
+use uuid::Uuid;
+
+use super::events::chat_users;
+use super::model::{Conversation, NewMembers, Rename, View};
+use super::routes::{MAX_GROUP, addable, chat, member_of, others, too_big, view};
+use super::store;
+use crate::identity::Auth;
+use crate::platform::error::{ApiError, ApiResult};
+use crate::platform::limits::check;
+use crate::platform::validate;
+use crate::state::AppState;
+
+fn not_owner() -> ApiError {
+    ApiError::refused("not_owner", "only the group's owner can do that")
+}
+
+/// A group `me` owns.
+async fn owned(state: &AppState, me: Uuid, id: Uuid) -> ApiResult<Conversation> {
+    let c = member_of(state, me, id).await?;
+    if c.kind != "group" {
+        return Err(ApiError::NotFound);
+    }
+    if c.owner_id != Some(me) {
+        return Err(not_owner());
+    }
+    Ok(c)
+}
+
+async fn current_view(state: &AppState, me: Uuid, id: Uuid) -> ApiResult<Json<View>> {
+    let c = member_of(state, me, id).await?;
+    Ok(Json(view(state, me, c).await?))
+}
+
+pub async fn rename(
+    State(state): State<AppState>,
+    Auth(me): Auth,
+    Path(id): Path<Uuid>,
+    Json(body): Json<Rename>,
+) -> ApiResult<Json<View>> {
+    let chat = chat(&state)?;
+    check(&state.limits.conversations, &me.id)?;
+    owned(&state, me.id, id).await?;
+    let name = validate::shown(&body.name, "invalid_name", 1, 48)?;
+    chat.set_fields(id, json!({ "name": name })).await?;
+    store::rename(&state.db, id, &name).await?;
+    current_view(&state, me.id, id).await
+}
+
+pub async fn delete_group(
+    State(state): State<AppState>,
+    Auth(me): Auth,
+    Path(id): Path<Uuid>,
+) -> ApiResult<StatusCode> {
+    let chat = chat(&state)?;
+    owned(&state, me.id, id).await?;
+    chat.delete_channel(id).await?;
+    store::delete(&state.db, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn add_members(
+    State(state): State<AppState>,
+    Auth(me): Auth,
+    Path(id): Path<Uuid>,
+    Json(body): Json<NewMembers>,
+) -> ApiResult<Json<View>> {
+    let chat = chat(&state)?;
+    check(&state.limits.conversations, &me.id)?;
+    owned(&state, me.id, id).await?;
+    let current = store::members(&state.db, id).await?;
+    let new: Vec<Uuid> = others(me.id, &body.members)
+        .into_iter()
+        .filter(|m| !current.contains(m))
+        .collect();
+    if new.is_empty() {
+        return current_view(&state, me.id, id).await;
+    }
+    if current.len() + new.len() > MAX_GROUP {
+        return Err(too_big());
+    }
+    addable(&state, me.id, &new).await?;
+    let mut tx = state.db.begin().await?;
+    store::add_members(&mut tx, id, &new).await?;
+    chat.upsert_users(chat_users(&state, &new).await?).await?;
+    chat.add_members(id, &new).await?;
+    tx.commit().await?;
+    current_view(&state, me.id, id).await
+}
+
+/// The owner removes someone, or anyone leaves (their own id).
+pub async fn remove_member(
+    State(state): State<AppState>,
+    Auth(me): Auth,
+    Path((id, user)): Path<(Uuid, Uuid)>,
+) -> ApiResult<StatusCode> {
+    let chat = chat(&state)?;
+    let c = member_of(&state, me.id, id).await?;
+    if c.kind != "group" {
+        return Err(ApiError::NotFound);
+    }
+    if user != me.id && c.owner_id != Some(me.id) {
+        return Err(not_owner());
+    }
+    let current = store::members(&state.db, id).await?;
+    if !current.contains(&user) {
+        return Err(ApiError::NotFound);
+    }
+    let heir = current.into_iter().find(|m| *m != user);
+    let Some(heir) = heir else {
+        // The last one out: the group goes.
+        chat.delete_channel(id).await?;
+        store::delete(&state.db, id).await?;
+        return Ok(StatusCode::NO_CONTENT);
+    };
+    let leaving_owner = c.owner_id == Some(user);
+    chat.remove_members(id, &[user]).await?;
+    if leaving_owner {
+        chat.set_fields(id, json!({ "owner": heir })).await?;
+    }
+    store::leave(&state.db, id, user, leaving_owner.then_some(heir)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}

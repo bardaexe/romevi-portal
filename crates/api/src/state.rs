@@ -36,7 +36,7 @@ pub struct Inner {
     /// Signs server join tickets.
     pub signer: crate::platform::signing::Signer,
     /// Messages and live updates; None when Stream is not configured.
-    pub chat: Option<crate::chat::Chat>,
+    pub chat: Option<crate::features::chat::Chat>,
     /// Player telemetry's buffer and bucket; None when it is not configured.
     pub telemetry: Option<crate::telemetry::Telemetry>,
 }
@@ -80,7 +80,7 @@ impl AppState {
         let chat = config
             .stream
             .as_ref()
-            .map(crate::chat::Chat::new)
+            .map(crate::features::chat::Chat::new)
             .transpose()?;
         if let Some(chat) = chat.clone() {
             tokio::spawn(async move {

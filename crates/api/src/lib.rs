@@ -8,7 +8,6 @@
 
 pub mod app;
 pub mod bench;
-pub mod chat;
 pub mod features;
 pub mod identity;
 pub mod jobs;
@@ -63,11 +62,11 @@ pub fn router(state: AppState) -> Router {
             listing::routes().merge(accounts::public_routes()),
         )
         .nest("/catalog", catalog::routes())
-        .nest("/support", support::routes())
-        .nest("/friends", friends::routes())
-        .nest("/chat", messages::routes())
-        .nest("/users", users::routes())
-        .nest("/reports", reports::routes())
+        .nest("/support", features::support::routes())
+        .nest("/friends", features::friends::routes())
+        .nest("/chat", features::chat::routes())
+        .nest("/users", features::profiles::routes())
+        .nest("/reports", features::reports::routes())
         .nest("/admin", admin::routes())
         .nest("/telemetry", routes::telemetry::routes())
         .merge(plans::routes())
@@ -120,7 +119,7 @@ fn game_routes() -> Router<AppState> {
 fn launcher_routes() -> Router<AppState> {
     launcher::routes()
         .nest("/signins", accounts::launcher_signin_routes())
-        .nest("/friends", friends::routes())
+        .nest("/friends", features::friends::routes())
         .merge(routes::telemetry::launcher_routes())
         .merge(profiles::launcher_routes())
 }

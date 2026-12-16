@@ -10,7 +10,7 @@ use uuid::Uuid;
 use super::avatar;
 use super::model::ProfileChange;
 use super::store;
-use crate::chat;
+use crate::features::chat;
 use crate::identity::{Auth, Privacy, User, user};
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::limits::check;

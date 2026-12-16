@@ -89,7 +89,7 @@ pub struct Config {
     pub api_url: Option<Url>,
     /// Release tooling registers launcher builds and channel packages with this bearer token.
     pub release_token: Option<Zeroizing<String>>,
-    /// Stream Chat ([`crate::chat`]). None: messages and live updates are off.
+    /// Stream Chat (`features::chat`). None: messages and live updates are off.
     pub stream: Option<StreamConfig>,
     /// Where the documentation comes from.
     pub docs: DocsConfig,

@@ -4,10 +4,15 @@
 //! The features: one folder each, reached by others only through its `mod.rs`.
 
 pub mod accounts;
+pub mod chat;
+pub mod friends;
 pub mod hosted_assets;
 pub mod hosting;
 pub mod launcher;
 pub mod listing;
 pub mod oauth;
+pub mod profiles;
 pub mod reachability;
+pub mod reports;
 pub mod servers;
+pub mod support;

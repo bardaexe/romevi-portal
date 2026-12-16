@@ -91,7 +91,7 @@ pub async fn report(
     LauncherAuth(user): LauncherAuth,
     Json(body): Json<ProblemReport>,
 ) -> ApiResult<(StatusCode, Json<ReportSent>)> {
-    let id = crate::routes::support::open_ticket(&state, &user, &body.subject, "bug", &body.body)
+    let id = crate::features::support::open_ticket(&state, &user, &body.subject, "bug", &body.body)
         .await?;
     let number = store::ticket_number(&state.db, id).await?;
     let url = state.config.link(&format!("/support/{id}"));

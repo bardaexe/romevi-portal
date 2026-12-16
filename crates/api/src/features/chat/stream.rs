@@ -1,20 +1,10 @@
 // Copyright (c) 2026 ROME VI. All rights reserved.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
 
-//! Messages and live updates through Stream Chat (getstream.io). The portal runs where no
-//! connection stays open, so Stream holds the browsers' sockets; the portal stays in charge.
-//!
-//! - Conversations, their members and every message are made here, server-side, after the
-//!   portal's own checks (friends, blocks, privacy). Server-side calls skip Stream's permission
-//!   checks.
-//! - A browser gets a token for its own user only ([`Chat::user_token`], one hour) and can only
-//!   read: the channel type's grants let a member read a channel and see its members, and nobody
-//!   create a channel, change members, or write from a browser ([`Chat::setup`]).
-//! - Support tickets stay in the portal's database. When one changes, its owner and the support
-//!   staff get a `ticket_updated` event naming it, with no content, and their pages fetch it again
-//!   through the API ([`ticket_changed`]).
+//! The Stream Chat (getstream.io) client: the server-side calls the portal makes, and the
+//! browsers' read-only tokens.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -26,13 +16,10 @@ use reqwest::Method;
 use serde::Serialize;
 use serde_json::{Value, json};
 use sha2::Sha256;
-use sqlx::PgPool;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-use crate::identity::user;
 use crate::platform::config::StreamConfig;
-use crate::state::AppState;
 
 /// Every conversation is a channel of this type.
 pub const CHANNEL_TYPE: &str = "romevi";
@@ -342,69 +329,6 @@ impl Chat {
         .await?;
         Ok(())
     }
-}
-
-/// These people as Stream should show them, from the portal's database.
-pub async fn chat_users(state: &AppState, ids: &[Uuid]) -> anyhow::Result<Vec<ChatUser>> {
-    let rows: Vec<(Uuid, String, Option<String>)> =
-        sqlx::query_as("SELECT id, nickname, avatar FROM users WHERE id = ANY($1)")
-            .bind(ids)
-            .fetch_all(&state.db)
-            .await?;
-    Ok(rows
-        .into_iter()
-        .map(|(id, name, avatar)| ChatUser {
-            id: id.to_string(),
-            name,
-            image: avatar.map(|tag| state.config.link(&user::avatar_path(id, &tag))),
-            role: "user",
-        })
-        .collect())
-}
-
-/// Shows a new nickname or picture in conversations, in the background.
-pub fn profile_changed(state: &AppState, user: Uuid) {
-    let Some(chat) = state.chat.clone() else {
-        return;
-    };
-    let state = state.clone();
-    tokio::spawn(async move {
-        let result = async { chat.upsert_users(chat_users(&state, &[user]).await?).await }.await;
-        if let Err(error) = result {
-            tracing::warn!(error = ?error, "could not update a person in Stream");
-        }
-    });
-}
-
-async fn staff(db: &PgPool) -> Vec<Uuid> {
-    sqlx::query_scalar(
-        "SELECT id FROM users WHERE roles && ARRAY['support', 'admin']::text[] AND disabled_at IS NULL LIMIT 200",
-    )
-    .fetch_all(db)
-    .await
-    .unwrap_or_default()
-}
-
-/// Tells the ticket's owner and the support staff that it changed, in the background.
-pub fn ticket_changed(state: &AppState, ticket: Uuid, owner: Uuid) {
-    let Some(chat) = state.chat.clone() else {
-        return;
-    };
-    let db = state.db.clone();
-    tokio::spawn(async move {
-        let mut people: BTreeSet<Uuid> = staff(&db).await.into_iter().collect();
-        people.insert(owner);
-        for person in people {
-            // Someone who never opened the portal since messages arrived is not in Stream yet;
-            // they have no page to update either.
-            if let Err(error) = chat
-                .user_event(person, "ticket_updated", json!({ "ticket": ticket }))
-                .await
-            {
-                tracing::debug!(error = ?error, "ticket event not delivered");
-            }
-        }
-    });
 }
 
 #[cfg(test)]

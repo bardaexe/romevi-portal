@@ -171,7 +171,7 @@ pub async fn delete_account(
 async fn remove_account(state: &AppState, user: &User) -> ApiResult<()> {
     let files = store::asset_files(&state.db, user.id).await?;
     // Its direct conversations go with it (groups it owns go with their owner).
-    let conversations = crate::routes::messages::conversations_of(state, user.id).await?;
+    let conversations = crate::features::chat::conversations_of(state, user.id).await?;
     let direct: Vec<Uuid> = conversations
         .iter()
         .filter(|(_, gone)| *gone)
@@ -180,7 +180,7 @@ async fn remove_account(state: &AppState, user: &User) -> ApiResult<()> {
     store::delete_direct_conversations(&state.db, &direct).await?;
     store::delete_user(&state.db, user.id).await?;
     forget_avatar(state, user.id, user.avatar.clone());
-    crate::routes::messages::account_deleted(state, user.id, conversations);
+    crate::features::chat::account_deleted(state, user.id, conversations);
     crate::routes::telemetry::account_deleted(state, user.id);
     delete_files_later(state, files);
     Ok(())
