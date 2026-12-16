@@ -19,6 +19,7 @@ mod launcher_bench;
 mod messages;
 mod probe;
 mod profile_sharing;
+mod quiet_writes;
 mod reset;
 mod server_keys;
 mod server_pages;
@@ -39,6 +40,7 @@ use launcher_bench::*;
 use messages::*;
 use probe::*;
 use profile_sharing::*;
+use quiet_writes::*;
 use reset::*;
 use server_keys::*;
 use server_pages::*;
@@ -87,6 +89,8 @@ async fn api() {
     telemetry_unreachable(&env(&pg, "telemetry_down").await).await;
     telemetry_disabled(&env_adjusted(&pg, "telemetry_off", None, |c| c.telemetry = None).await)
         .await;
+    let quiet = env(&pg, "quiet").await;
+    sessions_are_touched_once(&quiet).await;
     let (stream, calls) = fake_stream().await;
     profiles_and_messages(&env_with(&pg, "messages", Some(stream)).await, &calls).await;
 

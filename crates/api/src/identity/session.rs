@@ -5,6 +5,8 @@
 //! its SHA-256. Signing out, a password change or an admin can end a session at once, which a
 //! self-contained token (a JWT) could not do.
 
+use std::time::Duration;
+
 use axum::extract::FromRequestParts;
 use axum::http::header::{self, HeaderMap, HeaderValue};
 use axum::http::request::Parts;
@@ -15,6 +17,7 @@ use crate::identity::user::{USER_COLUMNS, User};
 use crate::platform::crypto;
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::http::{ClientIp, cookie, set_cookie, user_agent};
+use crate::platform::recent::Recent;
 use crate::state::AppState;
 
 /// Housekeeping (`app::jobs`): expired sessions.
@@ -46,22 +49,35 @@ pub(crate) async fn load(parts: &Parts, state: &AppState) -> ApiResult<Option<Us
     .fetch_optional(&state.db)
     .await?;
     if let Some(user) = &user {
-        touch(state, user.session_id);
+        touch(state, user.session_id).await;
     }
     Ok(user)
 }
 
-/// Records that a session is in use: at most one write per session per five minutes.
-fn touch(state: &AppState, id: Uuid) {
-    let db = state.db.clone();
-    tokio::spawn(async move {
-        let _ = sqlx::query(
-            "UPDATE sessions SET last_seen_at = now() WHERE id = $1 AND last_seen_at < now() - interval '5 minutes'",
-        )
-        .bind(id)
-        .execute(&db)
-        .await;
-    });
+/// How often a session's use is recorded.
+const TOUCH_EVERY: Duration = Duration::from_secs(5 * 60);
+
+/// The sessions touched lately, for `AppState`: one entry per signed-in browser.
+pub fn touched() -> Recent<Uuid> {
+    Recent::new(TOUCH_EVERY, 100_000)
+}
+
+/// Records that a session is in use: at most one write per session per five minutes, and no
+/// query at all inside that time on this instance. A failed write is not the request's failure.
+async fn touch(state: &AppState, id: Uuid) {
+    if !state.sessions_touched.due(id, ()) {
+        return;
+    }
+    let touched = sqlx::query(
+        "UPDATE sessions SET last_seen_at = now() WHERE id = $1 AND last_seen_at < now() - interval '5 minutes'",
+    )
+    .bind(id)
+    .execute(&state.db)
+    .await;
+    if let Err(error) = touched {
+        tracing::warn!(%error, "could not record a session's use");
+        state.sessions_touched.forget(&id);
+    }
 }
 
 impl FromRequestParts<AppState> for Auth {

@@ -10,6 +10,7 @@ use std::time::Duration;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tokio::sync::Semaphore;
+use uuid::Uuid;
 
 use crate::features::accounts::{self, NameFilter};
 use crate::features::bench;
@@ -18,9 +19,11 @@ use crate::features::docs::Library;
 use crate::features::listing::ListCache;
 use crate::features::reachability::{self, Endpoints};
 use crate::features::telemetry::Telemetry;
+use crate::identity::session;
 use crate::platform::config::Config;
 use crate::platform::limits::Limits;
 use crate::platform::mail::Mailer;
+use crate::platform::recent::Recent;
 use crate::platform::signing::Signer;
 use crate::platform::storage::Storage;
 
@@ -51,6 +54,8 @@ pub struct Inner {
     pub docs: Library,
     /// Player telemetry's buffer and bucket; None when it is not configured.
     pub telemetry: Option<Telemetry>,
+    /// Sessions whose use was recorded lately (`identity::session`).
+    pub sessions_touched: Recent<Uuid>,
 }
 
 impl Deref for AppState {
@@ -92,6 +97,7 @@ impl AppState {
             quic: Default::default(),
             bench: Default::default(),
             docs: Default::default(),
+            sessions_touched: session::touched(),
             config,
             db,
         });

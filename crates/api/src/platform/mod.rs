@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
 
 //! Tools that know no feature, no user and no route: configuration, errors, cryptography,
-//! checks, rate limits, storage, mail, signing, pictures and request plumbing.
+//! checks, rate limits, skipped writes, storage, mail, signing, pictures and request plumbing.
 
 pub mod config;
 pub mod crypto;
@@ -11,6 +11,7 @@ pub mod http;
 pub mod limits;
 pub mod mail;
 pub mod picture;
+pub mod recent;
 pub mod signing;
 pub mod storage;
 pub mod upload;

@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
 
 //! Housekeeping, once a minute on every instance: every feature's `CLEANUP` steps, then the rate
-//! limits' shrink. Each step is an idempotent delete, so instances running it at the same time
-//! do no harm. The steps are the features'; this only collects and runs them.
+//! limits' and the skipped writes' shrink. Each step is an idempotent delete, so instances
+//! running it at the same time do no harm. The steps are the features'; this only collects and
+//! runs them.
 
 use std::time::Duration;
 
@@ -35,6 +36,7 @@ pub async fn run(state: AppState) {
             }
         }
         state.limits.shrink();
+        state.sessions_touched.shrink();
     }
 }
 
