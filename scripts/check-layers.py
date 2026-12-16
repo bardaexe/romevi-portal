@@ -65,7 +65,6 @@ LEGACY: set[str] = {
     "bench",
     "jobs",
     "mcp",
-    "package",
     "routes",
     "telemetry",
 }

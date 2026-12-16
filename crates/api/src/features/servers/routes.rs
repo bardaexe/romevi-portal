@@ -12,11 +12,11 @@ use uuid::Uuid;
 use super::model::{Changes, NewServer, Server, ServerPatch, WithLicense};
 use super::{page, store};
 use crate::features::listing;
+use crate::features::plans::{plan_for_update, within};
 use crate::identity::{Auth, audit, license};
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::http::ClientIp;
 use crate::platform::validate;
-use crate::routes::plans::{plan_for_update, within};
 use crate::state::AppState;
 
 /// The owner's server, with its picture addresses; 404 when it is not theirs.

@@ -12,7 +12,6 @@ pub mod features;
 pub mod identity;
 pub mod jobs;
 pub mod mcp;
-pub mod package;
 pub mod platform;
 pub mod routes;
 pub mod state;
@@ -53,7 +52,7 @@ pub fn router(state: AppState) -> Router {
             accounts::account_routes().merge(profiles::account_routes()),
         )
         .nest("/servers", features::servers::routes())
-        .nest("/assets", assets::routes())
+        .nest("/assets", features::assets::routes())
         .nest("/game", game_routes())
         .nest("/launcher", launcher_routes())
         .nest("/bench", routes::bench::routes())
@@ -67,10 +66,10 @@ pub fn router(state: AppState) -> Router {
         .nest("/chat", features::chat::routes())
         .nest("/users", features::profiles::routes())
         .nest("/reports", features::reports::routes())
-        .nest("/admin", admin::routes())
+        .nest("/admin", features::admin::routes())
         .nest("/telemetry", routes::telemetry::routes())
-        .merge(plans::routes())
-        .merge(downloads::routes())
+        .merge(features::plans::routes())
+        .merge(features::releases::routes())
         .fallback(|| async { ApiError::NotFound });
 
     // The docs' MCP server: public, read-only, rate-limited on its own too.

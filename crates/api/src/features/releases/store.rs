@@ -1,0 +1,130 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
+//! The releases' SQL.
+
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use super::model::{Build, NewRelease, Release};
+use crate::platform::error::{ApiError, ApiResult, is_unique};
+
+const SELECT: &str = "SELECT id, product, channel, platform, version, file_name, size, encode(sha256, 'hex') AS sha256, notes, published_at FROM releases";
+
+/// The newest release of each product on each channel and system, on these channels.
+pub async fn latest(db: &PgPool, channels: &[&str]) -> sqlx::Result<Vec<Release>> {
+    sqlx::query_as::<_, Release>(&format!(
+        "SELECT DISTINCT ON (product, channel, platform) * FROM ({SELECT}) r WHERE channel = ANY($1) \
+         ORDER BY product, channel, platform, published_at DESC"
+    ))
+    .bind(channels)
+    .fetch_all(db)
+    .await
+}
+
+/// The newest 50 releases of a product on a channel (on one system, when given).
+pub async fn history(
+    db: &PgPool,
+    product: &str,
+    channel: &str,
+    platform: Option<&str>,
+) -> sqlx::Result<Vec<Release>> {
+    sqlx::query_as::<_, Release>(&format!(
+        "{SELECT} WHERE product = $1 AND channel = $2 AND ($3::text IS NULL OR platform = $3) \
+         ORDER BY published_at DESC LIMIT 50"
+    ))
+    .bind(product)
+    .bind(channel)
+    .bind(platform)
+    .fetch_all(db)
+    .await
+}
+
+/// A release's storage key and file name, when it is on one of these channels.
+pub async fn file_of(
+    db: &PgPool,
+    id: Uuid,
+    channels: &[&str],
+) -> sqlx::Result<Option<(String, String)>> {
+    sqlx::query_as::<_, (String, String)>(
+        "SELECT storage_key, file_name FROM releases WHERE id = $1 AND channel = ANY($2)",
+    )
+    .bind(id)
+    .bind(channels)
+    .fetch_optional(db)
+    .await
+}
+
+pub async fn one(db: &PgPool, id: Uuid) -> sqlx::Result<Release> {
+    sqlx::query_as::<_, Release>(&format!("{SELECT} WHERE id = $1"))
+        .bind(id)
+        .fetch_one(db)
+        .await
+}
+
+/// 409 `release_exists` when that version is registered on the channel for the system.
+pub async fn insert(
+    db: &PgPool,
+    id: Uuid,
+    body: &NewRelease,
+    sha256: &[u8],
+    source: Option<&str>,
+) -> ApiResult<()> {
+    sqlx::query(
+        "INSERT INTO releases (id, product, channel, platform, version, file_name, storage_key, size, sha256, notes, source) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+    )
+    .bind(id)
+    .bind(&body.product)
+    .bind(&body.channel)
+    .bind(&body.platform)
+    .bind(body.version.trim())
+    .bind(body.file_name.trim())
+    .bind(&body.storage_key)
+    .bind(body.size)
+    .bind(sha256)
+    .bind(&body.notes)
+    .bind(source)
+    .execute(db)
+    .await
+    .map_err(|e| {
+        if is_unique(&e, "releases_product_channel_platform_version_key") {
+            ApiError::conflict("release_exists", "that version is already registered on this channel for this system")
+        } else {
+            e.into()
+        }
+    })?;
+    Ok(())
+}
+
+/// Every release of a product, newest first.
+pub async fn builds(db: &PgPool, product: &str) -> sqlx::Result<Vec<Build>> {
+    sqlx::query_as::<_, Build>(
+        "SELECT channel, platform, version, source, published_at FROM releases \
+         WHERE product = $1 ORDER BY published_at DESC",
+    )
+    .bind(product)
+    .fetch_all(db)
+    .await
+}
+
+/// Whether the release exists.
+pub async fn set_notes(db: &PgPool, id: Uuid, notes: &str) -> sqlx::Result<bool> {
+    let changed = sqlx::query("UPDATE releases SET notes = $2 WHERE id = $1")
+        .bind(id)
+        .bind(notes)
+        .execute(db)
+        .await?
+        .rows_affected();
+    Ok(changed > 0)
+}
+
+/// Whether the release existed.
+pub async fn delete(db: &PgPool, id: Uuid) -> sqlx::Result<bool> {
+    let gone = sqlx::query("DELETE FROM releases WHERE id = $1")
+        .bind(id)
+        .execute(db)
+        .await?
+        .rows_affected();
+    Ok(gone > 0)
+}

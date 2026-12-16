@@ -1,0 +1,95 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
+//! What the download and release endpoints read and answer.
+
+use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct Release {
+    id: Uuid,
+    product: String,
+    channel: String,
+    platform: String,
+    version: String,
+    file_name: String,
+    size: i64,
+    sha256: String,
+    notes: String,
+    #[serde(with = "time::serde::rfc3339")]
+    published_at: OffsetDateTime,
+}
+
+#[derive(Deserialize)]
+pub struct HistoryQuery {
+    pub product: String,
+    pub channel: String,
+    pub platform: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct Link {
+    pub url: String,
+}
+
+#[derive(Deserialize)]
+pub struct NewUpload {
+    pub product: String,
+    pub channel: String,
+    #[serde(default = "any_platform")]
+    pub platform: String,
+    pub version: String,
+    pub file_name: String,
+}
+
+#[derive(Serialize)]
+pub struct UploadLink {
+    pub storage_key: String,
+    /// PUT the file here within the hour.
+    pub url: String,
+}
+
+#[derive(Deserialize)]
+pub struct NewRelease {
+    pub product: String,
+    pub channel: String,
+    /// windows, linux, macos, or any (the default) when one file fits every system.
+    #[serde(default = "any_platform")]
+    pub platform: String,
+    pub version: String,
+    pub file_name: String,
+    pub storage_key: String,
+    pub size: i64,
+    pub sha256: String,
+    #[serde(default)]
+    pub notes: String,
+    /// What it was built from (the release CI's commits), up to 200 of `A-Z a-z 0-9 . _ - + : @ /`.
+    #[serde(default)]
+    pub source: Option<String>,
+}
+
+fn any_platform() -> String {
+    "any".into()
+}
+
+#[derive(Deserialize)]
+pub struct BuildsQuery {
+    pub product: String,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct Build {
+    channel: String,
+    platform: String,
+    version: String,
+    source: Option<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    published_at: OffsetDateTime,
+}
+
+#[derive(Deserialize)]
+pub struct EditRelease {
+    pub notes: String,
+}
