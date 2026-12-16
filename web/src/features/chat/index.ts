@@ -6,5 +6,3 @@ export { startDirect } from './api';
 export { ChatProvider, useChat, useUnreadMessages } from './context';
 export { title } from './stream';
 export type { ChatMessage, ChatUser, Conversation } from './stream';
-export { NewGroup } from './components/new-group';
-export { Thread } from './components/thread';

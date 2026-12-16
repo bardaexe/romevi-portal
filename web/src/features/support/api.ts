@@ -45,6 +45,7 @@ export function useTicket(id: string) {
   return useQuery({
     queryKey: supportKeys.ticket(id),
     queryFn: ({ signal }) => api.get<TicketDetail>(`/support/tickets/${id}`, signal),
+    enabled: id !== '',
     refetchInterval: 30_000,
   });
 }

@@ -3,17 +3,52 @@
 
 import { Dialog } from '@base-ui/react/dialog';
 import { Users } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState, type ComponentProps } from 'react';
 import { useLocation } from 'react-router';
+import { Spinner } from '@/ui/spinner';
 import { cn } from '@/lib/cn';
+import { useMedia } from '@/lib/use-media';
 import { useChat, useUnreadMessages } from '@/features/chat';
-import { FriendsPanel, useIncomingCount } from '@/features/friends';
+import { FriendsPanel, loadFriendsPanel, useIncomingCount } from '@/features/friends';
 
-/** Wide screens: the friends list down the right edge, the sidebar's mirror. */
+/** The width at which the friends list sits down the right edge (Tailwind `xl`). */
+const RAIL = '(min-width: 1280px)';
+
+/** The friends list once its code is in; a spinner until then. */
+function Panel(props: ComponentProps<typeof FriendsPanel>) {
+  return (
+    <Suspense
+      fallback={
+        <div className="grid h-full place-items-center text-accent">
+          <Spinner className="size-4" />
+        </div>
+      }
+    >
+      <FriendsPanel {...props} />
+    </Suspense>
+  );
+}
+
+/**
+ * Wide screens: the friends list down the right edge, the sidebar's mirror. Narrower, the rail is
+ * hidden and its list not made at all; its code loads when the page is idle, so the friends
+ * button opens it at once.
+ */
 export function FriendsRail() {
+  const wide = useMedia(RAIL);
+  useEffect(() => {
+    // Safari has no requestIdleCallback: a moment after the page settles does as well.
+    const idle = window.requestIdleCallback as typeof window.requestIdleCallback | undefined;
+    if (idle) {
+      const id = idle(() => void loadFriendsPanel());
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(() => void loadFriendsPanel(), 2000);
+    return () => window.clearTimeout(id);
+  }, []);
   return (
     <aside aria-label="Friends" className="fixed top-16 right-0 bottom-0 hidden w-[clamp(248px,20vw,288px)] flex-col border-l border-line xl:flex">
-      <FriendsPanel className="h-full" />
+      {wide && <Panel className="h-full" />}
     </aside>
   );
 }
@@ -28,7 +63,7 @@ export function FriendsButton({ className, touch }: { className?: string; touch?
   useEffect(() => setOpen(false), [location.pathname]);
   // A conversation opened from elsewhere (a profile's Message button) shows here when there is no rail.
   useEffect(() => {
-    if (shown && !window.matchMedia('(min-width: 1280px)').matches) setOpen(true);
+    if (shown && !window.matchMedia(RAIL).matches) setOpen(true);
   }, [shown]);
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
@@ -43,7 +78,7 @@ export function FriendsButton({ className, touch }: { className?: string; touch?
         <Dialog.Backdrop className="backdrop-motion fixed inset-0 z-40 bg-black/45" />
         <Dialog.Popup className="sheet-motion-right fixed inset-y-0 right-0 z-50 flex w-[min(300px,88vw)] flex-col border-l border-line bg-ground pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] focus:outline-none">
           <Dialog.Title className="sr-only">Friends</Dialog.Title>
-          <FriendsPanel className="h-full" onClose={() => setOpen(false)} />
+          <Panel className="h-full" onClose={() => setOpen(false)} />
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>

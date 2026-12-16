@@ -87,6 +87,7 @@ export function useServerPage(id: string) {
   return useQuery({
     queryKey: browseKeys.serverPage(id),
     queryFn: ({ signal }) => api.get<ServerPage>(`/public/servers/${id}/page`, signal),
+    enabled: id !== '',
     refetchInterval: 15_000,
   });
 }

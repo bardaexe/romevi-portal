@@ -86,6 +86,7 @@ export function useServer(id: string) {
   return useQuery({
     queryKey: serverKeys.server(id),
     queryFn: ({ signal }) => api.get<Server>(`/servers/${id}`, signal),
+    enabled: id !== '',
     refetchInterval: 15_000,
   });
 }

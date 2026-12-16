@@ -10,7 +10,9 @@
 //   src/lib/       tools that know no feature: other lib/ files only
 //   src/shell/     the frame around every page: ui/, lib/, shell/, and a few features' facades
 //   src/features/  one folder per feature: ui/, lib/, shell/page-header, shell/auth-card, its
-//                  own files, and another feature only through its index.ts
+//                  own files, and another feature only through its index.ts, or its ui.ts:
+//                  components only code that is itself loaded later uses, kept out of the
+//                  shell's first load
 //   src/app/       start-up and the router: anything
 //
 // It also fails on a request to the API (api.get, api.post, ..., upload) outside a feature's
@@ -94,6 +96,8 @@ function layer(file) {
 
 /** A feature's facade: `src/features/<name>` (its index.ts). */
 const facade = (to, name) => stem(to) === `src/features/${name}`;
+/** A feature's second facade, for components only lazily loaded code uses: its ui.ts. */
+const uiFacade = (to, name) => stem(to) === `src/features/${name}/ui`;
 
 function allowed(file, to) {
   const [from, feature] = layer(file);
@@ -115,7 +119,7 @@ function allowed(file, to) {
     case 'feature':
       if (into === 'ui' || into === 'lib') return true;
       if (into === 'shell') return SHELL_FOR_FEATURES.includes(stem(to).slice(4));
-      if (into === 'feature') return intoFeature === feature || facade(to, intoFeature);
+      if (into === 'feature') return intoFeature === feature || facade(to, intoFeature) || uiFacade(to, intoFeature);
       return false;
     default:
       return false;

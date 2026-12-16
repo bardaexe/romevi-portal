@@ -4,7 +4,7 @@
 // Every page renders from the routes against a stand-in API: a page that fails to load,
 // throws, or asks the API for something it no longer answers shows up here.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { routes } from './router';
@@ -99,6 +99,9 @@ const ANSWERS: Record<string, unknown> = {
   },
 };
 
+/** Whether the window counts as wide (every min-width query matches). */
+let wide = true;
+
 /** Paths asked for that the stand-in does not know: each page test expects none. */
 let unknown: string[] = [];
 
@@ -117,7 +120,8 @@ function respond(input: RequestInfo | URL, init?: RequestInit): Promise<Response
 beforeAll(() => {
   vi.stubGlobal('fetch', vi.fn(respond));
   // jsdom has neither; the shell and the server list ask for them.
-  vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
+  // Wide unless a test says otherwise: the friends list sits beside the page from 1280 px.
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: wide && query.includes('min-width'), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -132,6 +136,7 @@ beforeAll(() => {
 afterEach(() => {
   cleanup();
   unknown = [];
+  wide = true;
 });
 
 function open(path: string) {
@@ -182,6 +187,18 @@ describe('the shell', () => {
     open('/browse');
     expect(await screen.findByRole('heading', { level: 1, name: 'Server list' })).toBeTruthy();
     // The rail lists who plays, and the request waiting for an answer.
+    expect(await screen.findByRole('region', { name: 'Playing now' }, { timeout: 5000 })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Accept Kai' })).toBeTruthy();
+  });
+
+  it('opens the friends list from its button on narrower screens', async () => {
+    wide = false;
+    open('/browse');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Server list' })).toBeTruthy();
+    // No rail: the list is not made until it is opened.
+    expect(screen.queryByRole('region', { name: 'Playing now' })).toBeNull();
+    const button = (await screen.findAllByRole('button', { name: 'Friends, 1 request' }))[0]!;
+    fireEvent.click(button);
     expect(await screen.findByRole('region', { name: 'Playing now' }, { timeout: 5000 })).toBeTruthy();
     expect(await screen.findByRole('button', { name: 'Accept Kai' })).toBeTruthy();
   });

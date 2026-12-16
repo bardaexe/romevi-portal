@@ -15,6 +15,9 @@ export const queryClient = new QueryClient({
     queries: {
       staleTime: 15_000,
       refetchOnWindowFocus: true,
+      // Polls (refetchInterval) run only while a page that shows the data is open, and stop in a
+      // hidden tab; coming back to the tab fetches once (refetchOnWindowFocus).
+      refetchIntervalInBackground: false,
       retry,
     },
   },
