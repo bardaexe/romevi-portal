@@ -16,6 +16,13 @@ use crate::platform::limits::check;
 use crate::platform::validate;
 use crate::state::AppState;
 
+/// A ticket subject's fewest characters.
+const SUBJECT_MIN: usize = 3;
+/// A ticket subject's most characters.
+const SUBJECT_MAX: usize = 120;
+/// The most characters in one message of a ticket.
+const BODY_MAX: usize = 10_000;
+
 const OPEN_LIMIT: i64 = 5;
 const CATEGORIES: [&str; 6] = ["account", "billing", "server", "asset", "bug", "other"];
 
@@ -42,8 +49,8 @@ pub async fn open_ticket(
     body: &str,
 ) -> ApiResult<Uuid> {
     check(&state.limits.support, &user.id)?;
-    let subject = validate::text(subject, "invalid_subject", 3, 120)?;
-    let text = validate::text(body, "invalid_body", 1, 10_000)?;
+    let subject = validate::text(subject, "invalid_subject", SUBJECT_MIN, SUBJECT_MAX)?;
+    let text = validate::text(body, "invalid_body", 1, BODY_MAX)?;
     if !CATEGORIES.contains(&category) {
         return Err(ApiError::bad("invalid_category", "pick a category"));
     }
@@ -90,7 +97,7 @@ pub async fn reply(
     Json(body): Json<Reply>,
 ) -> ApiResult<Json<TicketDetail>> {
     check(&state.limits.support, &user.id)?;
-    let text = validate::text(&body.body, "invalid_body", 1, 10_000)?;
+    let text = validate::text(&body.body, "invalid_body", 1, BODY_MAX)?;
     let ticket = detail(&state, &user, id).await?.ticket;
     let owner = store::owner(&state.db, id).await?;
     // Staff answering someone else's ticket answers as staff.
@@ -126,10 +133,10 @@ pub async fn close(
 pub async fn staff_list(
     State(state): State<AppState>,
     Auth(user): Auth,
-    Query(q): Query<StaffQuery>,
+    Query(query): Query<StaffQuery>,
 ) -> ApiResult<Json<Vec<Ticket>>> {
     user.require_role(role::SUPPORT)?;
     Ok(Json(
-        store::queue(&state.db, q.status, q.offset.max(0)).await?,
+        store::queue(&state.db, query.status, query.offset.max(0)).await?,
     ))
 }

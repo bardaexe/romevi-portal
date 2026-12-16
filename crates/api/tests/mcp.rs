@@ -13,12 +13,12 @@ use serde_json::{Value, json};
 /// Serves the MCP server with the docs of the romevi-docs checkout: `PORTAL_DOCS_DIR`, else
 /// the one beside romevi-portal.
 async fn serve() -> String {
-    let dir = std::env::var_os("PORTAL_DOCS_DIR")
+    let directory = std::env::var_os("PORTAL_DOCS_DIR")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/../../../romevi-docs").into());
     let docs = romevi_portal_api::features::docs::Library::default();
     let loading = docs.clone();
-    tokio::task::spawn_blocking(move || loading.load_dir(&dir))
+    tokio::task::spawn_blocking(move || loading.load_dir(&directory))
         .await
         .unwrap()
         .expect("romevi-docs checked out beside romevi-portal, or PORTAL_DOCS_DIR");
@@ -47,8 +47,8 @@ impl Client {
             .json(
                 &json!({ "jsonrpc": "2.0", "id": self.next, "method": method, "params": params }),
             );
-        if let Some(v) = &self.version {
-            request = request.header("mcp-protocol-version", v);
+        if let Some(version) = &self.version {
+            request = request.header("mcp-protocol-version", version);
         }
         let response = request.send().await.unwrap();
         let status = response.status();
@@ -79,14 +79,14 @@ impl Client {
 #[tokio::test]
 async fn mcp_over_http() {
     let url = serve().await;
-    let mut c = Client {
+    let mut client = Client {
         url,
         http: reqwest::Client::new(),
         version: None,
         next: 0,
     };
 
-    let init = c
+    let init = client
         .rpc(
             "initialize",
             json!({
@@ -101,14 +101,14 @@ async fn mcp_over_http() {
     assert!(init["capabilities"]["resources"].is_object());
     assert!(init["capabilities"]["prompts"].is_object());
     assert!(init["instructions"].as_str().unwrap().contains("ROME VI"));
-    c.version = init["protocolVersion"].as_str().map(str::to_owned);
+    client.version = init["protocolVersion"].as_str().map(str::to_owned);
 
-    let tools = c.rpc("tools/list", json!({})).await;
+    let tools = client.rpc("tools/list", json!({})).await;
     let mut names: Vec<&str> = tools["tools"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|t| t["name"].as_str().unwrap())
+        .map(|tool| tool["name"].as_str().unwrap())
         .collect();
     names.sort_unstable();
     assert_eq!(
@@ -128,30 +128,32 @@ async fn mcp_over_http() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|t| t["name"] == "search_docs")
+        .find(|tool| tool["name"] == "search_docs")
         .unwrap();
     assert_eq!(search["inputSchema"]["required"], json!(["query"]));
     assert_eq!(search["annotations"]["readOnlyHint"], true);
 
-    let (text, error) = c
+    let (text, error) = client
         .tool("search_docs", json!({ "query": "Player.Get" }))
         .await;
     assert!(!error, "{text}");
     let hits: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(hits["results"][0]["id"], "ref:function/Player.Get");
 
-    let (text, error) = c
+    let (text, error) = client
         .tool("get_reference", json!({ "id": "ref:class/Player" }))
         .await;
     assert!(!error, "{text}");
     assert!(text.starts_with("# Player (class)"), "{text}");
     assert!(text.contains("`ref:method/Player:SetHealth`"), "{text}");
 
-    let (text, error) = c.tool("list_reference", json!({ "kind": "hook" })).await;
+    let (text, error) = client
+        .tool("list_reference", json!({ "kind": "hook" }))
+        .await;
     assert!(!error, "{text}");
     assert!(text.contains("ref:hook/Player.OnDied"), "{text}");
 
-    let (text, error) = c
+    let (text, error) = client
         .tool("get_native", json!({ "name_or_hash": "SET_ENTITY_HEALTH" }))
         .await;
     assert!(!error, "{text}");
@@ -161,7 +163,7 @@ async fn mcp_over_http() {
         "{text}"
     );
 
-    let (text, error) = c
+    let (text, error) = client
         .tool(
             "search_natives",
             json!({ "query": "SET_ENTITY_HEALTH", "limit": 1 }),
@@ -177,34 +179,34 @@ async fn mcp_over_http() {
             .starts_with("player.Native.Entity.SET_ENTITY_HEALTH(")
     );
 
-    let (text, error) = c
+    let (text, error) = client
         .tool("get_reference", json!({ "id": "ref:function/NotAThing" }))
         .await;
     assert!(error, "a missing entry is a tool error: {text}");
 
-    let resources = c.rpc("resources/list", json!({})).await;
+    let resources = client.rpc("resources/list", json!({})).await;
     let uri = resources["resources"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|r| r["uri"].as_str().unwrap())
-        .find(|u| *u == "romevi://docs/owners/install")
+        .map(|resource| resource["uri"].as_str().unwrap())
+        .find(|uri| *uri == "romevi://docs/owners/install")
         .expect("the install guide as a resource")
         .to_owned();
-    let read = c.rpc("resources/read", json!({ "uri": uri })).await;
+    let read = client.rpc("resources/read", json!({ "uri": uri })).await;
     assert_eq!(read["contents"][0]["mimeType"], "text/markdown");
     assert!(read["contents"][0]["text"].as_str().unwrap().len() > 200);
 
-    let prompts = c.rpc("prompts/list", json!({})).await;
+    let prompts = client.rpc("prompts/list", json!({})).await;
     let mut names: Vec<&str> = prompts["prompts"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|p| p["name"].as_str().unwrap())
+        .map(|prompt| prompt["name"].as_str().unwrap())
         .collect();
     names.sort_unstable();
     assert_eq!(names, ["port_resource", "write_resource"]);
-    let prompt = c
+    let prompt = client
         .rpc(
             "prompts/get",
             json!({ "name": "port_resource", "arguments": { "resource": "fx_version 'cerulean'" } }),
@@ -217,14 +219,14 @@ async fn mcp_over_http() {
     let own = text.split("The porting guide (").next().unwrap();
     assert!(!own.contains("FiveM"), "{own}");
     // The first name still answers, unlisted.
-    let old = c
+    let old = client
         .rpc(
             "prompts/get",
             json!({ "name": "port_fivem_resource", "arguments": { "resource": "fx_version 'cerulean'" } }),
         )
         .await;
     assert_eq!(old["messages"], prompt["messages"]);
-    let prompt = c
+    let prompt = client
         .rpc(
             "prompts/get",
             json!({ "name": "write_resource", "arguments": { "idea": "heal on a key" } }),
@@ -239,7 +241,7 @@ async fn mcp_over_http() {
 
     // Stateless: a call needs no initialize first (what a bare `curl` does).
     let mut bare = Client {
-        url: c.url.clone(),
+        url: client.url.clone(),
         http: reqwest::Client::new(),
         version: None,
         next: 0,

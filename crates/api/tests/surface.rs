@@ -180,9 +180,9 @@ const MADE_UP: &[(&str, &str)] = &[
 ];
 
 /// The router as served, with a marker on every routed answer (fallbacks get none).
-async fn app(pg: &PostgreSQL) -> axum::Router {
-    pg.create_database("surface").await.unwrap();
-    let mut config = Config::for_tests(pg.settings().url("surface"));
+async fn app(postgres: &PostgreSQL) -> axum::Router {
+    postgres.create_database("surface").await.unwrap();
+    let mut config = Config::for_tests(postgres.settings().url("surface"));
     config.client_ip_header = Some("x-real-ip".into());
     let db = sqlx::PgPool::connect(&config.database_url).await.unwrap();
     romevi_portal_api::MIGRATOR.run(&db).await.unwrap();
@@ -201,11 +201,14 @@ async fn app(pg: &PostgreSQL) -> axum::Router {
 
 /// Status and whether a route took the request. Each request has its own address, so the
 /// per-address limit never answers first.
-async fn send(app: &axum::Router, n: usize, method: &str, path: &str) -> (StatusCode, bool) {
+async fn send(app: &axum::Router, number: usize, method: &str, path: &str) -> (StatusCode, bool) {
     let request = Request::builder()
         .method(Method::from_bytes(method.as_bytes()).unwrap())
         .uri(path.replace("{id}", ID))
-        .header("x-real-ip", format!("10.9.{}.{}", n / 250, n % 250 + 1))
+        .header(
+            "x-real-ip",
+            format!("10.9.{}.{}", number / 250, number % 250 + 1),
+        )
         .header("x-romevi-csrf", "1")
         .body(Body::empty())
         .unwrap();
@@ -219,27 +222,27 @@ async fn every_endpoint_is_routed() {
         timeout: Some(std::time::Duration::from_secs(300)),
         ..Default::default()
     };
-    let mut pg = PostgreSQL::new(settings);
-    pg.setup().await.unwrap();
-    pg.start().await.unwrap();
-    let app = app(&pg).await;
+    let mut postgres = PostgreSQL::new(settings);
+    postgres.setup().await.unwrap();
+    postgres.start().await.unwrap();
+    let app = app(&postgres).await;
 
     let mut lost = Vec::new();
-    for (n, (method, path)) in SURFACE.iter().enumerate() {
-        let (status, routed) = send(&app, n, method, path).await;
+    for (number, (method, path)) in SURFACE.iter().enumerate() {
+        let (status, routed) = send(&app, number, method, path).await;
         if !routed || status == StatusCode::METHOD_NOT_ALLOWED {
             lost.push(format!("{method} {path}: {status}, routed: {routed}"));
         }
     }
-    for (n, (method, path)) in MADE_UP.iter().enumerate() {
-        let (status, routed) = send(&app, SURFACE.len() + n, method, path).await;
+    for (number, (method, path)) in MADE_UP.iter().enumerate() {
+        let (status, routed) = send(&app, SURFACE.len() + number, method, path).await;
         if routed || status != StatusCode::NOT_FOUND {
             lost.push(format!(
                 "{method} {path} (made up): {status}, routed: {routed}"
             ));
         }
     }
-    pg.stop().await.unwrap();
+    postgres.stop().await.unwrap();
     assert!(
         lost.is_empty(),
         "endpoints not as expected:\n{}",

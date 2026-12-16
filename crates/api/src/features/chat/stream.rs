@@ -27,6 +27,14 @@ pub const CHANNEL_TYPE: &str = "romevi";
 pub const MAX_MESSAGE: usize = 2000;
 /// How long a browser's token lasts; the page asks for a new one before then.
 pub const TOKEN_LIFETIME: Duration = Duration::from_secs(3600);
+/// How long one call to Stream may take.
+const HTTP_TIMEOUT: Duration = Duration::from_secs(10);
+/// The most people remembered as already sent to Stream; past it the list starts again.
+const KNOWN_MAX: usize = 100_000;
+/// The most characters of Stream's error text kept in our error.
+const ERROR_TEXT_KEPT: usize = 500;
+/// People sent to Stream in one call (Stream takes at most 100).
+const USERS_PER_CALL: usize = 100;
 
 #[derive(Clone)]
 pub struct Chat {
@@ -52,9 +60,7 @@ pub struct ChatUser {
 impl Chat {
     pub fn new(config: &StreamConfig) -> anyhow::Result<Self> {
         Ok(Self {
-            http: reqwest::Client::builder()
-                .timeout(Duration::from_secs(10))
-                .build()?,
+            http: reqwest::Client::builder().timeout(HTTP_TIMEOUT).build()?,
             base: config.base_url.clone(),
             key: config.api_key.clone(),
             secret: config.api_secret.clone(),
@@ -67,7 +73,7 @@ impl Chat {
         self.known
             .lock()
             .map(|mut known| {
-                if known.len() > 100_000 {
+                if known.len() > KNOWN_MAX {
                     known.clear();
                 }
                 known.insert(user)
@@ -125,7 +131,7 @@ impl Chat {
         if !status.is_success() {
             bail!(
                 "Stream {method} {path}: {status}: {}",
-                text.chars().take(500).collect::<String>()
+                text.chars().take(ERROR_TEXT_KEPT).collect::<String>()
             );
         }
         Ok(serde_json::from_str(&text).unwrap_or(Value::Null))
@@ -188,10 +194,15 @@ impl Chat {
 
     /// Creates or replaces these people as Stream shows them.
     pub async fn upsert_users(&self, users: Vec<ChatUser>) -> anyhow::Result<()> {
-        for chunk in users.chunks(100) {
+        for chunk in users.chunks(USERS_PER_CALL) {
             let map: serde_json::Map<String, Value> = chunk
                 .iter()
-                .map(|u| (u.id.clone(), serde_json::to_value(u).unwrap_or(Value::Null)))
+                .map(|user| {
+                    (
+                        user.id.clone(),
+                        serde_json::to_value(user).unwrap_or(Value::Null),
+                    )
+                })
                 .collect();
             self.call(
                 Method::POST,
@@ -213,7 +224,7 @@ impl Chat {
     ) -> anyhow::Result<()> {
         let members: Vec<Value> = members
             .iter()
-            .map(|m| json!({ "user_id": m.to_string() }))
+            .map(|member| json!({ "user_id": member.to_string() }))
             .collect();
         self.call(
             Method::POST,
@@ -231,7 +242,7 @@ impl Chat {
     pub async fn add_members(&self, id: Uuid, members: &[Uuid]) -> anyhow::Result<()> {
         let members: Vec<Value> = members
             .iter()
-            .map(|m| json!({ "user_id": m.to_string() }))
+            .map(|member| json!({ "user_id": member.to_string() }))
             .collect();
         self.call(
             Method::POST,
@@ -367,14 +378,14 @@ mod tests {
 
     #[test]
     fn people_are_plain_users() {
-        let u = ChatUser {
+        let user = ChatUser {
             id: "a".into(),
             name: "Ana".into(),
             image: None,
             role: "user",
         };
         assert_eq!(
-            serde_json::to_value(&u).unwrap(),
+            serde_json::to_value(&user).unwrap(),
             json!({ "id": "a", "name": "Ana", "role": "user" })
         );
     }

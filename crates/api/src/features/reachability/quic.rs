@@ -166,7 +166,7 @@ impl rustls::KeyLog for KeyLogFile {
 fn key_log() -> Option<Arc<dyn rustls::KeyLog>> {
     static KEY_LOG: OnceLock<Option<Arc<KeyLogFile>>> = OnceLock::new();
     let log = KEY_LOG.get_or_init(|| {
-        let path = std::env::var_os("ROMEVI_KEYLOGFILE").filter(|p| !p.is_empty())?;
+        let path = std::env::var_os("ROMEVI_KEYLOGFILE").filter(|path| !path.is_empty())?;
         let shown = std::path::Path::new(&path).display().to_string();
         match OpenOptions::new().create(true).append(true).open(&path) {
             Ok(file) => {
@@ -271,7 +271,7 @@ pub async fn exchange(
         let (mut send, mut recv) = connection
             .open_bi()
             .await
-            .map_err(|e| connection_reason(&e))?;
+            .map_err(|error| connection_reason(&error))?;
         ask(&mut recv, &mut send).await
     })
     .await

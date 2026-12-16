@@ -87,11 +87,11 @@ pub async fn insert(
     .bind(source)
     .execute(db)
     .await
-    .map_err(|e| {
-        if is_unique(&e, "releases_product_channel_platform_version_key") {
+    .map_err(|error| {
+        if is_unique(&error, "releases_product_channel_platform_version_key") {
             ApiError::conflict("release_exists", "that version is already registered on this channel for this system")
         } else {
-            e.into()
+            error.into()
         }
     })?;
     Ok(())

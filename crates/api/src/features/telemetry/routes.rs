@@ -30,6 +30,14 @@ use crate::state::AppState;
 /// How early a batch's clock may say it was made, and how late.
 const PAST_MS: i64 = 2 * 86_400_000;
 const FUTURE_MS: i64 = 86_400_000;
+/// Milliseconds in a second.
+const MS_PER_SECOND: i64 = 1000;
+/// When a deleted player's telemetry is deleted again, for batches still in flight.
+const DELETE_AGAIN_AFTER: Duration = Duration::from_secs(600);
+/// Tries after the first when deleting a player's telemetry fails.
+const DELETE_RETRIES: u64 = 3;
+/// The wait before a retry, times the retry's number.
+const RETRY_STEP_SECONDS: u64 = 5;
 
 fn enabled(state: &AppState) -> ApiResult<&Telemetry> {
     state.telemetry.as_ref().ok_or_else(|| {
@@ -76,13 +84,13 @@ fn holder(state: &AppState, headers: &HeaderMap) -> ApiResult<(Uuid, Uuid)> {
     let invalid = || ApiError::denied("invalid_token", "a live telemetry token is required");
     let token = headers
         .get(header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "))
+        .and_then(|header| header.to_str().ok())
+        .and_then(|header| header.strip_prefix("Bearer "))
         .map(str::trim)
         .ok_or_else(invalid)?;
     let claims = state.signer.verify(token, TOKEN_TYPE).ok_or_else(invalid)?;
     let now = OffsetDateTime::now_utc().unix_timestamp();
-    let uuid = |v: &Value| v.as_str().and_then(|s| s.parse::<Uuid>().ok());
+    let uuid = |value: &Value| value.as_str().and_then(|text| text.parse::<Uuid>().ok());
     if claims["aud"] != TOKEN_AUDIENCE
         || claims["iss"].as_str() != Some(state.config.link("").as_str())
         || claims["exp"].as_i64().is_none_or(|exp| exp <= now)
@@ -104,8 +112,8 @@ pub async fn ingest(
     let telemetry = enabled(&state)?;
     let (account, server) = holder(&state, &headers)?;
     check(&state.limits.telemetry, &account)?;
-    let body = body.map_err(|e| {
-        if e.status() == StatusCode::PAYLOAD_TOO_LARGE {
+    let body = body.map_err(|error| {
+        if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
             ApiError::TooLarge
         } else {
             ApiError::bad("bad_batch", "the body could not be read")
@@ -116,7 +124,7 @@ pub async fn ingest(
     }
     let content_type = headers
         .get(header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
+        .and_then(|header| header.to_str().ok())
         .unwrap_or("");
     if content_type != CONTENT_TYPE {
         return Err(ApiError::bad(
@@ -128,10 +136,10 @@ pub async fn ingest(
         wire::decompress(&body, MAX_PAYLOAD).and_then(|bytes| wire::parse(&bytes))
     })
     .await
-    .map_err(|e| ApiError::Internal(e.into()))?
-    .map_err(|e| match e.code {
+    .map_err(|error| ApiError::Internal(error.into()))?
+    .map_err(|error| match error.code {
         "too_large" => ApiError::TooLarge,
-        code => ApiError::BadRequest(code, e.message),
+        code => ApiError::BadRequest(code, error.message),
     })?;
     if batch.header.server != server {
         return Err(ApiError::refused(
@@ -139,7 +147,7 @@ pub async fn ingest(
             "the batch names another server than its token",
         ));
     }
-    let now = OffsetDateTime::now_utc().unix_timestamp() * 1000;
+    let now = OffsetDateTime::now_utc().unix_timestamp() * MS_PER_SECOND;
     let base = i64::try_from(batch.header.base_unix_ms).unwrap_or(i64::MAX);
     if base < now - PAST_MS || base > now + FUTURE_MS {
         return Err(ApiError::bad(
@@ -163,7 +171,7 @@ pub fn account_deleted(state: &AppState, account: Uuid) {
         return;
     };
     tokio::spawn(async move {
-        for wait in [Duration::ZERO, Duration::from_secs(600)] {
+        for wait in [Duration::ZERO, DELETE_AGAIN_AFTER] {
             tokio::time::sleep(wait).await;
             if let Err(error) = forget(&telemetry, account).await {
                 tracing::warn!(error = %error, %account, "could not delete a player's telemetry");
@@ -182,10 +190,10 @@ async fn forget(telemetry: &Telemetry, account: Uuid) -> anyhow::Result<()> {
                 }
                 return Ok(());
             }
-            Err(error) if tries < 3 => {
+            Err(error) if tries < DELETE_RETRIES => {
                 tries += 1;
                 tracing::warn!(error = %error, "deleting a player's telemetry failed; trying again");
-                tokio::time::sleep(Duration::from_secs(5 * tries)).await;
+                tokio::time::sleep(Duration::from_secs(RETRY_STEP_SECONDS * tries)).await;
             }
             Err(error) => return Err(error),
         }

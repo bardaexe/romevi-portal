@@ -16,6 +16,9 @@ use crate::identity::License;
 use crate::platform::error::{ApiError, ApiResult};
 use crate::state::AppState;
 
+/// How long a download link works.
+const LINK_LIFETIME: std::time::Duration = std::time::Duration::from_secs(300);
+
 pub async fn assets(
     State(state): State<AppState>,
     license: License,
@@ -38,7 +41,7 @@ pub async fn asset_package(
         .ok_or(ApiError::NotFound)?;
     let link = state
         .storage
-        .signed_get(&storage_key, std::time::Duration::from_secs(300))
+        .signed_get(&storage_key, LINK_LIFETIME)
         .await?;
     if let Some(url) = link {
         let mut response = StatusCode::FOUND.into_response();

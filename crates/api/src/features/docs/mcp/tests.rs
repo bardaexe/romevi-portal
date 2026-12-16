@@ -31,24 +31,25 @@ fn natives_have_one_spelling() {
     let found = docs.search_natives("GET_ENTITY_HEALTH", Some("Entity"), false, 5);
     assert_eq!(docs.natives[found[0].0].name, "GET_ENTITY_HEALTH");
     // An older name is found, and the answer says which name to call.
-    let n = docs
+    let native = docs
         .natives
         .iter()
-        .find(|n| {
-            n.refused.is_none()
-                && n.aliases
-                    .iter()
-                    .any(|a| docs.native(a).is_some_and(|m| m.name == n.name))
+        .find(|native| {
+            native.refused.is_none()
+                && native.aliases.iter().any(|alias| {
+                    docs.native(alias)
+                        .is_some_and(|found| found.name == native.name)
+                })
         })
         .expect("a native with an older name");
-    let alias = n.aliases[0].clone();
+    let alias = native.aliases[0].clone();
     let text = server()
         .get_native(Parameters(GetNativeArgs {
             name_or_hash: alias.clone(),
         }))
         .expect("by an older name");
     assert!(
-        text.starts_with(&format!("{alias} is an older name of {}", n.name)),
+        text.starts_with(&format!("{alias} is an older name of {}", native.name)),
         "{text}"
     );
 }
@@ -56,8 +57,8 @@ fn natives_have_one_spelling() {
 #[test]
 fn a_native_gives_its_domain_call_forms_and_examples() {
     let docs = for_tests();
-    let s = server();
-    let text = s
+    let server = server();
+    let text = server
         .get_native(Parameters(GetNativeArgs {
             name_or_hash: "GET_ENTITY_HEALTH".to_owned(),
         }))
@@ -84,10 +85,10 @@ fn a_native_gives_its_domain_call_forms_and_examples() {
     );
 
     // A native that writes into a parameter: Native.Out, its value after the result.
-    let out = docs
+    let result = docs
         .native("GET_CLOSEST_FIRE_POS")
         .expect("GET_CLOSEST_FIRE_POS");
-    let [ingame, server_send, server_await] = native_calls(out);
+    let [ingame, server_send, server_await] = native_calls(result);
     assert_eq!(
         ingame,
         "local result, outPosition = Native.Fire.GET_CLOSEST_FIRE_POS(Native.Out('vector3'), coords)"
@@ -102,12 +103,13 @@ fn a_native_gives_its_domain_call_forms_and_examples() {
     let void = docs
         .natives
         .iter()
-        .find(|n| {
-            n.refused.is_none()
-                && n.value["returns"] == "void"
-                && n.value["params"].as_array().is_some_and(|p| {
-                    p.iter()
-                        .all(|p| !p["type"].as_str().unwrap_or("").ends_with('*'))
+        .find(|native| {
+            native.refused.is_none()
+                && native.value["returns"] == "void"
+                && native.value["params"].as_array().is_some_and(|params| {
+                    params
+                        .iter()
+                        .all(|param| !param["type"].as_str().unwrap_or("").ends_with('*'))
                 })
         })
         .expect("a void native");
@@ -122,7 +124,7 @@ fn a_native_gives_its_domain_call_forms_and_examples() {
     );
 
     // search_natives gives the same: domain, call forms, examples.
-    let found = s
+    let found = server
         .search_natives(Parameters(SearchNativesArgs {
             query: "GET_ENTITY_HEALTH".to_owned(),
             namespace: None,
@@ -151,7 +153,7 @@ fn a_native_gives_its_domain_call_forms_and_examples() {
     let refused = docs
         .natives
         .iter()
-        .find(|n| n.refused.is_some())
+        .find(|native| native.refused.is_some())
         .expect("refused");
     assert!(native_calls_json(refused).is_null());
     assert!(native_summary(&docs, refused).contains("It cannot be called"));
@@ -160,8 +162,8 @@ fn a_native_gives_its_domain_call_forms_and_examples() {
 #[test]
 fn a_class_comes_with_all_its_members() {
     let docs = for_tests();
-    let s = server();
-    let text = s
+    let server = server();
+    let text = server
         .get_reference(Parameters(GetReferenceArgs {
             id: "ref:class/Player".to_owned(),
         }))
@@ -169,11 +171,11 @@ fn a_class_comes_with_all_its_members() {
     assert!(text.starts_with("# Player (class)"), "{text}");
     let class = docs.class("Player").expect("Player");
     for key in ["properties", "functions", "methods", "hooks"] {
-        for m in class.value[key].as_array().expect("members") {
-            let id = m["id"].as_str().expect("id");
+        for member in class.value[key].as_array().expect("members") {
+            let id = member["id"].as_str().expect("id");
             assert!(text.contains(&format!("`{id}`")), "{id} missing");
-            for x in m["examples"].as_array().into_iter().flatten() {
-                let lua = x["lua"].as_str().expect("lua");
+            for example in member["examples"].as_array().into_iter().flatten() {
+                let lua = example["lua"].as_str().expect("lua");
                 assert!(text.contains(lua.trim_end()), "{id}'s example missing");
             }
         }
@@ -189,7 +191,7 @@ fn a_class_comes_with_all_its_members() {
     );
 
     // A class built on another lists what it gets from it.
-    let vehicle = s
+    let vehicle = server
         .get_reference(Parameters(GetReferenceArgs {
             id: "Vehicle".to_owned(),
         }))
@@ -198,13 +200,13 @@ fn a_class_comes_with_all_its_members() {
     assert!(vehicle.contains("vehicle:GetPosition("), "{vehicle}");
 
     // A group and a value type.
-    let thread = s
+    let thread = server
         .get_reference(Parameters(GetReferenceArgs {
             id: "ref:class/Thread".to_owned(),
         }))
         .expect("Thread");
     assert!(thread.starts_with("# Thread (group)"), "{thread}");
-    let vector = s
+    let vector = server
         .get_reference(Parameters(GetReferenceArgs {
             id: "ref:class/Vector3".to_owned(),
         }))
@@ -218,8 +220,8 @@ fn a_class_comes_with_all_its_members() {
 
 #[test]
 fn a_member_comes_with_its_examples() {
-    let s = server();
-    let entry = s
+    let server = server();
+    let entry = server
         .get_reference(Parameters(GetReferenceArgs {
             id: "ref:method/Player:SetHealth".to_owned(),
         }))
@@ -235,22 +237,23 @@ fn a_member_comes_with_its_examples() {
 
     // Bare names, a colon or a dot either way, and an id of the wrong kind.
     for id in ["Player.Get", "player.get", "ref:method/Player.Get"] {
-        let text = s
+        let text = server
             .get_reference(Parameters(GetReferenceArgs { id: id.to_owned() }))
-            .unwrap_or_else(|e| panic!("{id}: {e}"));
+            .unwrap_or_else(|error| panic!("{id}: {error}"));
         assert!(
             text.starts_with("# Player.Get (function of Player)"),
             "{id}: {text}"
         );
     }
     assert!(
-        s.get_reference(Parameters(GetReferenceArgs {
-            id: "Player.SetHealth".to_owned()
-        }))
-        .is_ok()
+        server
+            .get_reference(Parameters(GetReferenceArgs {
+                id: "Player.SetHealth".to_owned()
+            }))
+            .is_ok()
     );
     // A short name of several members asks which.
-    let many = s
+    let many = server
         .get_reference(Parameters(GetReferenceArgs {
             id: "SetHealth".to_owned(),
         }))
@@ -261,14 +264,14 @@ fn a_member_comes_with_its_examples() {
     );
 
     // The in-game one of a name that differs by side.
-    let ingame = s
+    let ingame = server
         .get_reference(Parameters(GetReferenceArgs {
             id: "ref:function/Nui.Send@ingame".to_owned(),
         }))
         .expect("Nui.Send@ingame");
     assert!(ingame.contains("inside an in-game function"), "{ingame}");
     // A hook says whether it asks.
-    let asks = s
+    let asks = server
         .get_reference(Parameters(GetReferenceArgs {
             id: "ref:hook/Vehicle.OnEntering".to_owned(),
         }))
@@ -283,40 +286,42 @@ fn a_member_comes_with_its_examples() {
         "ref:native/GET_ENTITY_HEALTH",
     ] {
         assert!(
-            s.get_reference(Parameters(GetReferenceArgs { id: id.to_owned() }))
+            server
+                .get_reference(Parameters(GetReferenceArgs { id: id.to_owned() }))
                 .is_ok(),
             "{id}"
         );
     }
     // The old API is gone.
     assert!(
-        s.get_reference(Parameters(GetReferenceArgs {
-            id: "ref:function/SpawnPlayer".to_owned()
-        }))
-        .is_err()
+        server
+            .get_reference(Parameters(GetReferenceArgs {
+                id: "ref:function/SpawnPlayer".to_owned()
+            }))
+            .is_err()
     );
 }
 
 #[test]
 fn list_reference_takes_the_new_kinds() {
-    let s = server();
+    let server = server();
     let list = |kind: &str| {
-        s.list_reference(Parameters(ListReferenceArgs {
+        server.list_reference(Parameters(ListReferenceArgs {
             kind: kind.to_owned(),
         }))
     };
     for kind in KINDS {
-        let out = list(kind).unwrap_or_else(|e| panic!("{kind}: {e}"));
-        let out: Value = serde_json::from_str(&out).expect("json");
-        assert_eq!(out["kind"], kind);
-        assert!(out["count"].as_u64().unwrap_or(0) > 0, "{kind}");
+        let result = list(kind).unwrap_or_else(|error| panic!("{kind}: {error}"));
+        let result: Value = serde_json::from_str(&result).expect("json");
+        assert_eq!(result["kind"], kind);
+        assert!(result["count"].as_u64().unwrap_or(0) > 0, "{kind}");
     }
     let methods: Value = serde_json::from_str(&list("methods").expect("methods")).expect("json");
     let set = methods["entries"]
         .as_array()
         .expect("entries")
         .iter()
-        .find(|e| e["id"] == "ref:method/Player:SetHealth")
+        .find(|entry| entry["id"] == "ref:method/Player:SetHealth")
         .expect("Player:SetHealth");
     assert!(
         set["signature"]
@@ -330,7 +335,7 @@ fn list_reference_takes_the_new_kinds() {
             .as_array()
             .expect("entries")
             .iter()
-            .any(|e| e["id"] == "ref:class/Thread" && e["kind"] == "group")
+            .any(|entry| entry["id"] == "ref:class/Thread" && entry["kind"] == "group")
     );
     for old in ["legacy", "ingame", "native"] {
         assert!(list(old).is_err(), "{old}");
@@ -340,24 +345,26 @@ fn list_reference_takes_the_new_kinds() {
 #[test]
 fn tools_answer() {
     let docs = for_tests();
-    let s = server();
-    let page = s
+    let server = server();
+    let page = server
         .get_page(Parameters(GetPageArgs {
             path: "/docs/owners/install#anything".to_owned(),
         }))
         .expect("the install guide");
     assert!(page.starts_with("---\ntitle: "));
     assert!(
-        s.get_page(Parameters(GetPageArgs {
-            path: "index".to_owned()
-        }))
-        .is_ok()
+        server
+            .get_page(Parameters(GetPageArgs {
+                path: "index".to_owned()
+            }))
+            .is_ok()
     );
     assert!(
-        s.get_page(Parameters(GetPageArgs {
-            path: "nope".to_owned()
-        }))
-        .is_err()
+        server
+            .get_page(Parameters(GetPageArgs {
+                path: "nope".to_owned()
+            }))
+            .is_err()
     );
     let hash = docs
         .native("GET_ENTITY_HEALTH")
@@ -366,13 +373,14 @@ fn tools_answer() {
         .clone();
     assert!(docs.native(&hash.to_lowercase()).is_some(), "by hash");
     assert!(
-        s.get_native(Parameters(GetNativeArgs {
-            name_or_hash: "NOT_A_NATIVE".to_owned()
-        }))
-        .is_err()
+        server
+            .get_native(Parameters(GetNativeArgs {
+                name_or_hash: "NOT_A_NATIVE".to_owned()
+            }))
+            .is_err()
     );
 
-    let found = s
+    let found = server
         .search_natives(Parameters(SearchNativesArgs {
             query: String::new(),
             namespace: Some("ENTITY".to_owned()),
@@ -383,12 +391,10 @@ fn tools_answer() {
     let found: Value = serde_json::from_str(&found).expect("json");
     let results = found["results"].as_array().expect("results");
     assert_eq!(results.len(), 5);
-    assert!(
-        results.iter().all(|r| r["namespace"] == "ENTITY"
-            && r["domain"] == "Entity"
-            && r["documented"] == true)
-    );
-    let namespaces = s.list_namespaces();
+    assert!(results.iter().all(|result| result["namespace"] == "ENTITY"
+        && result["domain"] == "Entity"
+        && result["documented"] == true));
+    let namespaces = server.list_namespaces();
     assert!(namespaces.contains("\"ENTITY\"") && namespaces.contains("\"Entity\""));
 }
 
@@ -411,12 +417,12 @@ fn the_instructions_and_prompts_are_the_new_api() {
 #[test]
 fn the_catalog_answers_when_present() {
     let docs = for_tests();
-    let s = server();
+    let server = server();
     let Some(catalog) = docs.catalog.as_ref() else {
         return;
     };
     if catalog.kind("weapons").is_some() {
-        let out = s
+        let result = server
             .get_catalog(Parameters(GetCatalogArgs {
                 kind: "weapons".to_owned(),
                 query: Some("pistol".to_owned()),
@@ -424,17 +430,17 @@ fn the_catalog_answers_when_present() {
                 page: None,
             }))
             .expect("weapons");
-        assert!(out.contains("\"results\""));
+        assert!(result.contains("\"results\""));
     }
     // A ped with a wardrobe answers with its outfits' names.
-    let ped = catalog.kind("peds").and_then(|k| {
-        k.items
+    let ped = catalog.kind("peds").and_then(|kind| {
+        kind.items
             .iter()
             .find(|i| i.value.get("wardrobe").is_some() && i.value["name"].is_string())
     });
     if let Some(ped) = ped {
         let name = ped.value["name"].as_str().unwrap_or_default();
-        let out = s
+        let result = server
             .get_catalog(Parameters(GetCatalogArgs {
                 kind: "peds".to_owned(),
                 query: Some(name.to_owned()),
@@ -442,11 +448,11 @@ fn the_catalog_answers_when_present() {
                 page: None,
             }))
             .expect("peds");
-        let v: Value = serde_json::from_str(&out).expect("json");
-        let wardrobe = &v["results"][0]["wardrobe"];
+        let value: Value = serde_json::from_str(&result).expect("json");
+        let wardrobe = &value["results"][0]["wardrobe"];
         assert_eq!(
             wardrobe["names"].as_array().map(Vec::len),
-            wardrobe["outfits"].as_u64().map(|n| n as usize)
+            wardrobe["outfits"].as_u64().map(|count| count as usize)
         );
     }
     if let Some(name) = catalog.objects.names().next() {
@@ -455,10 +461,10 @@ fn the_catalog_answers_when_present() {
             q: &key,
             ..Filter::default()
         };
-        let out = catalog.find("objects", &filter).expect("objects");
-        assert_eq!(out.entries(0, 5)[0]["name"], *name);
+        let result = catalog.find("objects", &filter).expect("objects");
+        assert_eq!(result.entries(0, 5)[0]["name"], *name);
         // Pages of a one-letter search.
-        let out = s
+        let result = server
             .get_catalog(Parameters(GetCatalogArgs {
                 kind: "objects".to_owned(),
                 query: Some("a".to_owned()),
@@ -466,18 +472,19 @@ fn the_catalog_answers_when_present() {
                 page: Some(2),
             }))
             .expect("objects");
-        let v: Value = serde_json::from_str(&out).expect("json");
-        assert_eq!(v["page"], 2);
-        assert_eq!(v["results"].as_array().map(Vec::len), Some(10));
-        assert!(v["total"].as_u64().unwrap_or_default() > 1000);
+        let value: Value = serde_json::from_str(&result).expect("json");
+        assert_eq!(value["page"], 2);
+        assert_eq!(value["results"].as_array().map(Vec::len), Some(10));
+        assert!(value["total"].as_u64().unwrap_or_default() > 1000);
     }
     assert!(
-        s.get_catalog(Parameters(GetCatalogArgs {
-            kind: "boats".to_owned(),
-            query: None,
-            limit: None,
-            page: None,
-        }))
-        .is_err()
+        server
+            .get_catalog(Parameters(GetCatalogArgs {
+                kind: "boats".to_owned(),
+                query: None,
+                limit: None,
+                page: None,
+            }))
+            .is_err()
     );
 }

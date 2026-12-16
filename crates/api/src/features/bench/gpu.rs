@@ -38,12 +38,14 @@ pub fn model(name: &str) -> String {
     let text = group.replace_all(&text, " ");
     let cleaned: Vec<&str> = text.split_whitespace().collect();
     let mut laptop = false;
-    let mut out: Vec<String> = Vec::new();
+    let mut result: Vec<String> = Vec::new();
     for token in &cleaned {
         let lower = token.to_ascii_lowercase();
         let memory = lower.len() > 2
             && lower.ends_with("gb")
-            && lower[..lower.len() - 2].bytes().all(|b| b.is_ascii_digit());
+            && lower[..lower.len() - 2]
+                .bytes()
+                .all(|byte| byte.is_ascii_digit());
         if DROP.contains(&lower.as_str()) || memory {
             continue;
         }
@@ -51,16 +53,18 @@ pub fn model(name: &str) -> String {
             laptop = true;
             continue;
         }
-        let fixed = CASE.iter().find(|c| c.to_ascii_lowercase() == lower);
-        out.push(fixed.map_or_else(|| (*token).to_owned(), |c| (*c).to_owned()));
+        let fixed = CASE
+            .iter()
+            .find(|known| known.to_ascii_lowercase() == lower);
+        result.push(fixed.map_or_else(|| (*token).to_owned(), |known| (*known).to_owned()));
     }
-    if laptop && !out.is_empty() {
-        out.push("Laptop".to_owned());
+    if laptop && !result.is_empty() {
+        result.push("Laptop".to_owned());
     }
-    if out.is_empty() {
+    if result.is_empty() {
         cleaned.join(" ")
     } else {
-        out.join(" ")
+        result.join(" ")
     }
 }
 
@@ -78,7 +82,7 @@ pub fn tiers() -> &'static BTreeMap<String, String> {
             tiers: BTreeMap<String, String>,
         }
         serde_json::from_str::<File>(include_str!("gpu-tiers.json"))
-            .map(|f| f.tiers)
+            .map(|family| family.tiers)
             .unwrap_or_default()
     })
 }

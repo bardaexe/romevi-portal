@@ -24,8 +24,11 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use super::gpu;
+use super::stats::{median, quantile, round_to_hundredth, round_to_tenth, share};
 
 pub const VERSION: u32 = 2;
+/// Seconds in an hour.
+const SECONDS_PER_HOUR: f64 = 3600.0;
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
 pub struct Threshold {
@@ -57,14 +60,14 @@ pub struct Cfg {
 }
 
 impl Cfg {
-    fn of(p: &Value) -> Self {
-        let text = |v: &Value| v.as_str().map(str::to_owned);
+    fn of(payload: &Value) -> Self {
+        let text = |value: &Value| value.as_str().map(str::to_owned);
         Self {
-            rt: p["cfg"]["rt"].as_bool(),
-            up: text(&p["cfg"]["up"]),
-            fg: p["cfg"]["fg"].as_bool(),
-            run: text(&p["run"]),
-            os: text(&p["os"]),
+            rt: payload["cfg"]["rt"].as_bool(),
+            up: text(&payload["cfg"]["up"]),
+            fg: payload["cfg"]["fg"].as_bool(),
+            run: text(&payload["run"]),
+            os: text(&payload["os"]),
         }
     }
 }
@@ -142,38 +145,10 @@ pub struct Placement {
     pub level: &'static str,
 }
 
-fn r1(x: f64) -> f64 {
-    (x * 10.0).round() / 10.0
-}
-
-fn r2(x: f64) -> f64 {
-    (x * 100.0).round() / 100.0
-}
-
-/// Linear interpolation between closest ranks (R type 7, numpy's default).
-pub fn quantile(values: &[f64], q: f64) -> Option<f64> {
-    if values.is_empty() {
-        return None;
-    }
-    let mut sorted = values.to_vec();
-    sorted.sort_by(f64::total_cmp);
-    let pos = (sorted.len() - 1) as f64 * q;
-    let (lo, hi) = (pos.floor() as usize, pos.ceil() as usize);
-    Some(sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo as f64))
-}
-
-fn median(values: &[f64]) -> Option<f64> {
-    quantile(values, 0.5)
-}
-
-fn share(hits: usize, total: usize) -> Option<f64> {
-    (total > 0).then(|| hits as f64 / total as f64)
-}
-
-pub fn level(n: usize, pcs: usize) -> &'static str {
-    if n < THRESHOLD.early {
+pub fn level(count: usize, pcs: usize) -> &'static str {
+    if count < THRESHOLD.early {
         "none"
-    } else if n >= THRESHOLD.accounts && pcs >= THRESHOLD.pcs {
+    } else if count >= THRESHOLD.accounts && pcs >= THRESHOLD.pcs {
         "full"
     } else {
         "early"
@@ -181,53 +156,60 @@ pub fn level(n: usize, pcs: usize) -> &'static str {
 }
 
 fn numbers(list: &[&Value], read: impl Fn(&Value) -> Option<f64>) -> Vec<f64> {
-    list.iter().filter_map(|p| read(p)).collect()
+    list.iter().filter_map(|payload| read(payload)).collect()
 }
 
 /// A contribution's length in seconds.
-fn len(p: &Value) -> f64 {
-    p["len"].as_f64().unwrap_or(0.0)
+fn seconds_of(payload: &Value) -> f64 {
+    payload["len"].as_f64().unwrap_or(0.0)
 }
 
 /// The median frame rate with its spread and the median 1 % low, over the contributions that
 /// measured them.
 fn fps(payloads: &[&Value]) -> Option<Fps> {
-    let with_fps: Vec<&&Value> = payloads.iter().filter(|p| p["fps"].is_object()).collect();
+    let with_fps: Vec<&&Value> = payloads
+        .iter()
+        .filter(|payload| payload["fps"].is_object())
+        .collect();
     if with_fps.is_empty() {
         return None;
     }
     let read = |key: &str| -> Vec<f64> {
         with_fps
             .iter()
-            .filter_map(|p| p["fps"][key].as_f64())
+            .filter_map(|payload| payload["fps"][key].as_f64())
             .collect()
     };
-    let (meds, lows) = (read("med"), read("p1"));
+    let (medians, lows) = (read("med"), read("p1"));
     Some(Fps {
-        med: r1(median(&meds).unwrap_or(0.0)),
+        med: round_to_tenth(median(&medians).unwrap_or(0.0)),
         iqr: [
-            r1(quantile(&meds, 0.25).unwrap_or(0.0)),
-            r1(quantile(&meds, 0.75).unwrap_or(0.0)),
+            round_to_tenth(quantile(&medians, 0.25).unwrap_or(0.0)),
+            round_to_tenth(quantile(&medians, 0.75).unwrap_or(0.0)),
         ],
-        p1: r1(median(&lows).unwrap_or(0.0)),
+        p1: round_to_tenth(median(&lows).unwrap_or(0.0)),
         n: with_fps.len(),
     })
 }
 
 /// Memory use; None when no contribution measured any.
 fn mem(payloads: &[&Value]) -> Option<Mem> {
-    let ram = numbers(payloads, |p| p["mem"]["ram"].as_f64());
-    let vram = numbers(payloads, |p| p["mem"]["vram"].as_f64());
-    let vlim: Vec<bool> = payloads
+    let ram = numbers(payloads, |payload| payload["mem"]["ram"].as_f64());
+    let vram = numbers(payloads, |payload| payload["mem"]["vram"].as_f64());
+    let vram_limited: Vec<bool> = payloads
         .iter()
-        .filter_map(|p| p["mem"]["vlim"].as_bool())
+        .filter_map(|payload| payload["mem"]["vlim"].as_bool())
         .collect();
     let mem = Mem {
-        ram_med: median(&ram).map(r1),
-        ram_p90: quantile(&ram, 0.9).map(r1),
-        vram_med: median(&vram).map(r1),
-        vram_p90: quantile(&vram, 0.9).map(r1),
-        vram_limit_share: share(vlim.iter().filter(|v| **v).count(), vlim.len()).map(r2),
+        ram_med: median(&ram).map(round_to_tenth),
+        ram_p90: quantile(&ram, 0.9).map(round_to_tenth),
+        vram_med: median(&vram).map(round_to_tenth),
+        vram_p90: quantile(&vram, 0.9).map(round_to_tenth),
+        vram_limit_share: share(
+            vram_limited.iter().filter(|limited| **limited).count(),
+            vram_limited.len(),
+        )
+        .map(round_to_hundredth),
     };
     let empty = mem.ram_med.is_none()
         && mem.ram_p90.is_none()
@@ -239,37 +221,53 @@ fn mem(payloads: &[&Value]) -> Option<Mem> {
 
 /// Device removals per hour, over the contributions that counted them.
 fn devrm_per_hour(payloads: &[&Value]) -> Option<f64> {
-    let devrm: Vec<&&Value> = payloads
+    let with_removals: Vec<&&Value> = payloads
         .iter()
-        .filter(|p| p["tel"]["devrm"].is_number())
+        .filter(|payload| payload["tel"]["devrm"].is_number())
         .collect();
-    let hours = devrm.iter().map(|p| len(p)).sum::<f64>() / 3600.0;
+    let hours = with_removals
+        .iter()
+        .map(|payload| seconds_of(payload))
+        .sum::<f64>()
+        / SECONDS_PER_HOUR;
     (hours > 0.0).then(|| {
-        r2(devrm
-            .iter()
-            .filter_map(|p| p["tel"]["devrm"].as_f64())
-            .sum::<f64>()
-            / hours)
+        round_to_hundredth(
+            with_removals
+                .iter()
+                .filter_map(|payload| payload["tel"]["devrm"].as_f64())
+                .sum::<f64>()
+                / hours,
+        )
     })
 }
 
 /// The game's own telemetry; None when no contribution carried any.
 fn tel(payloads: &[&Value]) -> Option<Tel> {
-    let hit_rates = numbers(payloads, |p| {
-        let (made, loaded) = (p["tel"]["pmade"].as_f64()?, p["tel"]["ploaded"].as_f64()?);
+    let hit_rates = numbers(payloads, |payload| {
+        let (made, loaded) = (
+            payload["tel"]["pmade"].as_f64()?,
+            payload["tel"]["ploaded"].as_f64()?,
+        );
         (made + loaded > 0.0).then(|| loaded / (made + loaded))
     });
-    let refused = numbers(payloads, |p| p["tel"]["prefused"].as_f64());
-    let dips = numbers(payloads, |p| {
-        let (d, l) = (p["tel"]["dips"].as_f64()?, len(p));
-        (l > 0.0).then(|| d / (l / 3600.0))
+    let refused = numbers(payloads, |payload| payload["tel"]["prefused"].as_f64());
+    let dips = numbers(payloads, |payload| {
+        let (dips, seconds) = (payload["tel"]["dips"].as_f64()?, seconds_of(payload));
+        (seconds > 0.0).then(|| dips / (seconds / SECONDS_PER_HOUR))
     });
     let tel = Tel {
-        ttff_med: median(&numbers(payloads, |p| p["tel"]["ttff"].as_f64())).map(r1),
-        pcache_hit_med: median(&hit_rates).map(r2),
-        prefused_share: share(refused.iter().filter(|v| **v > 0.0).count(), refused.len()).map(r2),
+        ttff_med: median(&numbers(payloads, |payload| {
+            payload["tel"]["ttff"].as_f64()
+        }))
+        .map(round_to_tenth),
+        pcache_hit_med: median(&hit_rates).map(round_to_hundredth),
+        prefused_share: share(
+            refused.iter().filter(|share| **share > 0.0).count(),
+            refused.len(),
+        )
+        .map(round_to_hundredth),
         devrm_per_hour: devrm_per_hour(payloads),
-        dips_per_hour_med: median(&dips).map(r2),
+        dips_per_hour_med: median(&dips).map(round_to_hundredth),
     };
     let empty = tel.ttff_med.is_none()
         && tel.pcache_hit_med.is_none()
@@ -281,31 +279,32 @@ fn tel(payloads: &[&Value]) -> Option<Tel> {
 
 /// Each known problem's share of the contributions that reported it (once each).
 fn known_problems(payloads: &[&Value]) -> BTreeMap<String, f64> {
-    let mut kp: BTreeMap<String, usize> = BTreeMap::new();
-    for p in payloads {
-        let ids: BTreeSet<&str> = p["diag"]["kp"]
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    for payload in payloads {
+        let ids: BTreeSet<&str> = payload["diag"]["kp"]
             .as_array()
             .into_iter()
             .flatten()
             .filter_map(Value::as_str)
             .collect();
         for id in ids {
-            *kp.entry(id.to_owned()).or_default() += 1;
+            *counts.entry(id.to_owned()).or_default() += 1;
         }
     }
     let total = payloads.len() as f64;
-    kp.into_iter()
-        .map(|(id, count)| (id, r2(count as f64 / total)))
+    counts
+        .into_iter()
+        .map(|(id, count)| (id, round_to_hundredth(count as f64 / total)))
         .collect()
 }
 
 /// A row's numbers; only `n` and `pcs` below the `early` level.
-fn stats(cfg: Cfg, gpu: String, n: usize, pcs: usize, payloads: &[&Value]) -> Bucket {
-    let lvl = level(n, pcs);
+fn stats(config: Cfg, gpu: String, count: usize, pcs: usize, payloads: &[&Value]) -> Bucket {
+    let lvl = level(count, pcs);
     let mut bucket = Bucket {
-        cfg,
+        cfg: config,
         gpu,
-        n,
+        n: count,
         pcs,
         level: lvl,
         fps: None,
@@ -318,11 +317,18 @@ fn stats(cfg: Cfg, gpu: String, n: usize, pcs: usize, payloads: &[&Value]) -> Bu
     if lvl == "none" {
         return bucket;
     }
-    let hours = payloads.iter().map(|p| len(p)).sum::<f64>() / 3600.0;
-    let crashes = payloads.iter().filter(|p| p["exit"] == "crash").count();
+    let hours = payloads
+        .iter()
+        .map(|payload| seconds_of(payload))
+        .sum::<f64>()
+        / SECONDS_PER_HOUR;
+    let crashes = payloads
+        .iter()
+        .filter(|payload| payload["exit"] == "crash")
+        .count();
     bucket.fps = fps(payloads);
-    bucket.hours = Some(r1(hours));
-    bucket.crashes_per_hour = (hours > 0.0).then(|| r2(crashes as f64 / hours));
+    bucket.hours = Some(round_to_tenth(hours));
+    bucket.crashes_per_hour = (hours > 0.0).then(|| round_to_hundredth(crashes as f64 / hours));
     bucket.mem = mem(payloads);
     bucket.tel = tel(payloads);
     bucket.kp = Some(known_problems(payloads));
@@ -338,32 +344,36 @@ type Versions<'a> = BTreeMap<(&'a str, &'a str), (Uuid, String)>;
 fn sort<'a>(records: &'a [Record], channels: &[&str]) -> (Tree<'a>, Versions<'a>) {
     let mut tree: Tree<'a> = BTreeMap::new();
     let mut versions: Versions<'a> = BTreeMap::new();
-    for r in records {
-        let (Some(ch), Some(b)) = (r.payload["ch"].as_str(), r.payload["b"].as_str()) else {
+    for record in records {
+        let (Some(channel), Some(build)) =
+            (record.payload["ch"].as_str(), record.payload["b"].as_str())
+        else {
             continue;
         };
-        if !channels.contains(&ch) {
+        if !channels.contains(&channel) {
             continue;
         }
-        tree.entry(ch)
+        tree.entry(channel)
             .or_default()
-            .entry(b)
+            .entry(build)
             .or_default()
-            .entry(Cfg::of(&r.payload))
+            .entry(Cfg::of(&record.payload))
             .or_default()
-            .push(r);
-        if let Some(v) = r.payload["bv"].as_str() {
-            let slot = versions.entry((ch, b)).or_insert((r.id, v.to_owned()));
-            if slot.0 < r.id {
-                *slot = (r.id, v.to_owned());
+            .push(record);
+        if let Some(version) = record.payload["bv"].as_str() {
+            let slot = versions
+                .entry((channel, build))
+                .or_insert((record.id, version.to_owned()));
+            if slot.0 < record.id {
+                *slot = (record.id, version.to_owned());
             }
         }
     }
     (tree, versions)
 }
 
-fn model(r: &Record) -> String {
-    gpu::model(r.payload["gpu"].as_str().unwrap_or_default())
+fn model(record: &Record) -> String {
+    gpu::model(record.payload["gpu"].as_str().unwrap_or_default())
 }
 
 /// One configuration's records by GPU label: the model's class, or its tier while fewer than
@@ -373,17 +383,20 @@ fn by_gpu<'a>(
     tiers: &BTreeMap<String, String>,
 ) -> BTreeMap<String, Vec<&'a Record>> {
     let mut accounts: BTreeMap<String, BTreeSet<Uuid>> = BTreeMap::new();
-    for r in group {
-        accounts.entry(model(r)).or_default().insert(r.account);
+    for record in group {
+        accounts
+            .entry(model(record))
+            .or_default()
+            .insert(record.account);
     }
     let mut labelled: BTreeMap<String, Vec<&Record>> = BTreeMap::new();
-    for r in group {
-        let m = model(r);
-        let label = match tiers.get(&m) {
-            Some(tier) if accounts[&m].len() < THRESHOLD.early => tier.clone(),
-            _ => gpu::class(&m),
+    for record in group {
+        let gpu_model = model(record);
+        let label = match tiers.get(&gpu_model) {
+            Some(tier) if accounts[&gpu_model].len() < THRESHOLD.early => tier.clone(),
+            _ => gpu::class(&gpu_model),
         };
-        labelled.entry(label).or_default().push(r);
+        labelled.entry(label).or_default().push(record);
     }
     labelled
 }
@@ -391,13 +404,16 @@ fn by_gpu<'a>(
 /// Every account once: its most recent contribution in the row, in the order they came.
 fn latest<'a>(list: &[&'a Record]) -> Vec<&'a Record> {
     let mut latest: BTreeMap<Uuid, &Record> = BTreeMap::new();
-    for r in list {
-        if latest.get(&r.account).is_none_or(|old| old.id < r.id) {
-            latest.insert(r.account, r);
+    for record in list {
+        if latest
+            .get(&record.account)
+            .is_none_or(|old| old.id < record.id)
+        {
+            latest.insert(record.account, record);
         }
     }
     let mut chosen: Vec<&Record> = latest.into_values().collect();
-    chosen.sort_by_key(|r| r.id);
+    chosen.sort_by_key(|record| record.id);
     chosen
 }
 
@@ -405,11 +421,11 @@ fn latest<'a>(list: &[&'a Record]) -> Vec<&'a Record> {
 fn pcs(chosen: &[&Record]) -> usize {
     chosen
         .iter()
-        .map(|r| {
+        .map(|record| {
             (
-                model(r),
-                r.payload["cpu"].to_string(),
-                r.payload["ram"].to_string(),
+                model(record),
+                record.payload["cpu"].to_string(),
+                record.payload["ram"].to_string(),
             )
         })
         .collect::<BTreeSet<_>>()
@@ -418,8 +434,8 @@ fn pcs(chosen: &[&Record]) -> usize {
 
 /// One configuration's rows, and where each of its records counts.
 fn rows(
-    (ch, b): (&str, &str),
-    cfg: &Cfg,
+    (channel, build): (&str, &str),
+    config: &Cfg,
     group: &[&Record],
     tiers: &BTreeMap<String, String>,
     placement: &mut BTreeMap<Uuid, Placement>,
@@ -427,19 +443,19 @@ fn rows(
     let mut buckets = Vec::new();
     for (gpu_label, list) in by_gpu(group, tiers) {
         let chosen = latest(&list);
-        let (n, pcs) = (chosen.len(), pcs(&chosen));
-        let payloads: Vec<&Value> = chosen.iter().map(|r| &r.payload).collect();
-        let bucket = stats(cfg.clone(), gpu_label.clone(), n, pcs, &payloads);
-        for r in &list {
+        let (count, pcs) = (chosen.len(), pcs(&chosen));
+        let payloads: Vec<&Value> = chosen.iter().map(|record| &record.payload).collect();
+        let bucket = stats(config.clone(), gpu_label.clone(), count, pcs, &payloads);
+        for record in &list {
             let place = Placement {
-                channel: ch.to_owned(),
-                build: b.to_owned(),
+                channel: channel.to_owned(),
+                build: build.to_owned(),
                 gpu: gpu_label.clone(),
-                n,
+                n: count,
                 pcs,
                 level: bucket.level,
             };
-            placement.insert(r.id, place);
+            placement.insert(record.id, place);
         }
         buckets.push(bucket);
     }
@@ -455,28 +471,36 @@ pub fn build(
     let tiers = gpu::tiers();
     let (tree, mut versions) = sort(records, channels);
     let mut placement = BTreeMap::new();
-    let mut out = BTreeMap::new();
-    for (ch, builds) in tree {
+    let mut result = BTreeMap::new();
+    for (channel_name, builds) in tree {
         let mut channel = Channel::default();
-        for (b, cfgs) in builds {
+        for (build, cfgs) in builds {
             let mut buckets: Vec<Bucket> = Vec::new();
-            for (cfg, group) in &cfgs {
-                buckets.extend(rows((ch, b), cfg, group, tiers, &mut placement));
+            for (config, group) in &cfgs {
+                buckets.extend(rows(
+                    (channel_name, build),
+                    config,
+                    group,
+                    tiers,
+                    &mut placement,
+                ));
             }
             buckets.sort_by(|x, y| (&x.cfg, &x.gpu).cmp(&(&y.cfg, &y.gpu)));
-            let version = versions.remove(&(ch, b)).map(|(_, v)| v);
+            let version = versions
+                .remove(&(channel_name, build))
+                .map(|(_, version)| version);
             channel
                 .builds
-                .insert(b.to_owned(), Build { version, buckets });
+                .insert(build.to_owned(), Build { version, buckets });
         }
-        out.insert(ch.to_owned(), channel);
+        result.insert(channel_name.to_owned(), channel);
     }
     let aggregate = Aggregate {
         v: VERSION,
         generated,
         threshold: THRESHOLD,
         tiers: tiers.clone(),
-        channels: out,
+        channels: result,
     };
     (aggregate, placement)
 }

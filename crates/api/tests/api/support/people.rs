@@ -3,21 +3,25 @@
 
 use super::*;
 
-pub async fn id_of(c: &mut Client<'_>) -> String {
-    c.get("/api/v1/auth/me").await.body["user"]["id"]
+pub async fn id_of(client: &mut Client<'_>) -> String {
+    client.get("/api/v1/auth/me").await.body["user"]["id"]
         .as_str()
         .unwrap()
         .to_owned()
 }
 
-pub async fn befriend(a: &mut Client<'_>, b: &mut Client<'_>, b_name: &str) {
-    a.post("/api/v1/friends/requests", json!({ "username": b_name }))
+pub async fn befriend(asker: &mut Client<'_>, friend: &mut Client<'_>, friend_name: &str) {
+    asker
+        .post(
+            "/api/v1/friends/requests",
+            json!({ "username": friend_name }),
+        )
         .await;
-    let a_id = id_of(a).await;
-    let r = b
+    let a_id = id_of(asker).await;
+    let response = friend
         .post(&format!("/api/v1/friends/{a_id}/accept"), json!({}))
         .await;
-    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    assert_eq!(response.status, StatusCode::NO_CONTENT, "{}", response.body);
 }
 
 /// A player signed in on a launcher: (browser, launcher, account id).

@@ -13,6 +13,19 @@ use anyhow::{Context, bail};
 use url::Url;
 use zeroize::Zeroizing;
 
+/// Hex digits in a Cloudflare account ID.
+const CLOUDFLARE_ACCOUNT_ID_DIGITS: usize = 32;
+/// Days a session lasts when `PORTAL_SESSION_DAYS` is not set.
+const DEFAULT_SESSION_DAYS: u64 = 30;
+/// The most days a session may last.
+const MAX_SESSION_DAYS: u64 = 90;
+/// Seconds in a day.
+const SECONDS_PER_DAY: u64 = 86_400;
+/// Database connections when `PORTAL_DATABASE_MAX_CONNECTIONS` is not set.
+const DEFAULT_DATABASE_CONNECTIONS: u32 = 20;
+/// The fewest characters in `PORTAL_PROXY_SECRET`.
+const PROXY_SECRET_MIN: usize = 32;
+
 #[derive(Clone)]
 pub enum StorageConfig {
     /// Any S3-compatible store: Cloudflare R2, Backblaze B2, Wasabi, MinIO.
@@ -108,8 +121,8 @@ pub struct StreamConfig {
 fn var(name: &str) -> Option<String> {
     std::env::var(name)
         .ok()
-        .map(|v| v.trim().to_owned())
-        .filter(|v| !v.is_empty())
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
 }
 
 fn secret(name: &str) -> Option<Zeroizing<String>> {
@@ -137,12 +150,12 @@ fn telemetry_from_env() -> Option<TelemetryConfig> {
             tracing::info!("telemetry is off: the TELEMETRY_S3_* variables are not set");
             None
         }
-        (e, b, a, s) => {
+        (email, bucket, account, secret) => {
             let missing: Vec<&str> = [
-                ("TELEMETRY_S3_ENDPOINT", e.is_none()),
-                ("TELEMETRY_S3_BUCKET", b.is_none()),
-                ("TELEMETRY_S3_ACCESS_KEY_ID", a.is_none()),
-                ("TELEMETRY_S3_SECRET_ACCESS_KEY", s.is_none()),
+                ("TELEMETRY_S3_ENDPOINT", email.is_none()),
+                ("TELEMETRY_S3_BUCKET", bucket.is_none()),
+                ("TELEMETRY_S3_ACCESS_KEY_ID", account.is_none()),
+                ("TELEMETRY_S3_SECRET_ACCESS_KEY", secret.is_none()),
             ]
             .into_iter()
             .filter(|(_, missing)| *missing)
@@ -196,7 +209,9 @@ fn cloudflare_email_from_env() -> anyhow::Result<Option<(String, Zeroizing<Strin
         secret("PORTAL_CLOUDFLARE_EMAIL_TOKEN"),
     ) {
         (Some(account), Some(token)) => {
-            if account.len() != 32 || !account.bytes().all(|b| b.is_ascii_hexdigit()) {
+            if account.len() != CLOUDFLARE_ACCOUNT_ID_DIGITS
+                || !account.bytes().all(|byte| byte.is_ascii_hexdigit())
+            {
                 bail!("PORTAL_CLOUDFLARE_ACCOUNT_ID must be the 32-character account ID");
             }
             Ok(Some((account, token)))
@@ -212,7 +227,7 @@ fn cloudflare_email_from_env() -> anyhow::Result<Option<(String, Zeroizing<Strin
 /// [`DOCS_URL`]).
 fn docs_from_env() -> anyhow::Result<DocsConfig> {
     Ok(match var("PORTAL_DOCS_DIR") {
-        Some(dir) => DocsConfig::Dir(dir.into()),
+        Some(directory) => DocsConfig::Dir(directory.into()),
         None => DocsConfig::Url(
             var("PORTAL_DOCS_URL")
                 .as_deref()
@@ -249,7 +264,7 @@ where
     T::Err: std::error::Error + Send + Sync + 'static,
 {
     Ok(var(name)
-        .map(|v| v.parse())
+        .map(|value| value.parse())
         .transpose()
         .context(name.to_owned())?
         .unwrap_or(default))
@@ -262,7 +277,7 @@ impl Config {
         let storage = storage_from_env(production)?;
         let telemetry = telemetry_from_env();
         let api_url: Option<Url> = var("PORTAL_API_URL")
-            .map(|v| v.trim_end_matches('/').parse())
+            .map(|value| value.trim_end_matches('/').parse())
             .transpose()
             .context("PORTAL_API_URL is not a URL")?;
         let smtp_url = secret("PORTAL_SMTP_URL");
@@ -273,7 +288,7 @@ impl Config {
             );
         }
         let docs = docs_from_env()?;
-        let session_days: u64 = number_from_env("PORTAL_SESSION_DAYS", 30)?;
+        let session_days: u64 = number_from_env("PORTAL_SESSION_DAYS", DEFAULT_SESSION_DAYS)?;
         Ok(Self {
             bind: var("PORTAL_BIND")
                 .unwrap_or_else(|| "0.0.0.0:8080".into())
@@ -281,16 +296,22 @@ impl Config {
                 .context("PORTAL_BIND")?,
             database_url: secret("PORTAL_DATABASE_URL")
                 .context("PORTAL_DATABASE_URL is required")?,
-            database_max_connections: number_from_env("PORTAL_DATABASE_MAX_CONNECTIONS", 20)?,
+            database_max_connections: number_from_env(
+                "PORTAL_DATABASE_MAX_CONNECTIONS",
+                DEFAULT_DATABASE_CONNECTIONS,
+            )?,
             public_url,
-            client_ip_header: var("PORTAL_CLIENT_IP_HEADER").map(|h| h.to_ascii_lowercase()),
+            client_ip_header: var("PORTAL_CLIENT_IP_HEADER")
+                .map(|header| header.to_ascii_lowercase()),
             proxy_secret: match secret("PORTAL_PROXY_SECRET") {
-                Some(s) if s.len() < 32 => {
+                Some(secret) if secret.len() < PROXY_SECRET_MIN => {
                     anyhow::bail!("PORTAL_PROXY_SECRET must be at least 32 characters")
                 }
                 other => other,
             },
-            session_lifetime: Duration::from_secs(session_days.clamp(1, 90) * 86_400),
+            session_lifetime: Duration::from_secs(
+                session_days.clamp(1, MAX_SESSION_DAYS) * SECONDS_PER_DAY,
+            ),
             smtp_url,
             cloudflare_email,
             mail_from: var("PORTAL_MAIL_FROM")
@@ -332,7 +353,7 @@ impl Config {
             proxy_secret: Some(Zeroizing::new(
                 "proxy-secret-for-tests-0123456789abcdef".into(),
             )),
-            session_lifetime: Duration::from_secs(86_400),
+            session_lifetime: Duration::from_secs(SECONDS_PER_DAY),
             smtp_url: None,
             cloudflare_email: None,
             mail_from: "ROME VI <test@localhost>".into(),

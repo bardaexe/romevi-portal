@@ -69,17 +69,17 @@ pub fn read(content: &Content) -> (Vec<Guide>, Vec<Part>) {
         )
         .collect();
     if let Some(order) = nav_order(content.nav.as_deref()) {
-        guides.sort_by_key(|g| {
+        guides.sort_by_key(|guide| {
             order
                 .iter()
-                .position(|p| *p == g.path)
+                .position(|path| *path == guide.path)
                 .unwrap_or(usize::MAX)
         });
     }
     let parts = guides
         .iter()
         .enumerate()
-        .flat_map(|(i, g)| split_parts(i, &g.body))
+        .flat_map(|(i, guide)| split_parts(i, &guide.body))
         .collect();
     (guides, parts)
 }
@@ -87,8 +87,8 @@ pub fn read(content: &Content) -> (Vec<Guide>, Vec<Part>) {
 /// One guide from its file; `own` for one of the site's own pages, which are for everyone.
 fn guide(file: &str, source: &str, own: bool) -> Guide {
     let (meta, body) = front_matter(source);
-    let get = |k: &str| meta.get(k).cloned().unwrap_or_default();
-    let dir = file.rsplit_once('/').map_or("", |(d, _)| d);
+    let get = |key: &str| meta.get(key).cloned().unwrap_or_default();
+    let directory = file.rsplit_once('/').map_or("", |(folder, _)| folder);
     Guide {
         path: guide_path(file),
         title: get("title"),
@@ -99,7 +99,7 @@ fn guide(file: &str, source: &str, own: bool) -> Guide {
             get("audience")
         },
         section: get("section"),
-        body: absolute_links(body, dir),
+        body: absolute_links(body, directory),
     }
 }
 
@@ -108,12 +108,12 @@ fn nav_order(nav: Option<&str>) -> Option<Vec<String>> {
     let nav: Value = serde_json::from_str(nav?).ok()?;
     let mut order = Vec::new();
     for item in nav.as_array().into_iter().flatten() {
-        if let Some(p) = item.get("path").and_then(Value::as_str) {
-            order.push(guide_path(p));
+        if let Some(path) = item.get("path").and_then(Value::as_str) {
+            order.push(guide_path(path));
         }
         let sections = item.get("sections").and_then(Value::as_array);
-        for s in sections.into_iter().flatten() {
-            let pages = s.get("pages").and_then(Value::as_array);
+        for section in sections.into_iter().flatten() {
+            let pages = section.get("pages").and_then(Value::as_array);
             order.extend(
                 pages
                     .into_iter()
@@ -135,21 +135,21 @@ fn front_matter(source: &str) -> (HashMap<String, String>, &str) {
         return (meta, source);
     };
     for line in rest[..end].lines() {
-        if let Some((k, v)) = line.split_once(':') {
-            let v = v.trim();
-            let v = v
+        if let Some((key, value)) = line.split_once(':') {
+            let value = value.trim();
+            let value = value
                 .strip_prefix('"')
-                .and_then(|v| v.strip_suffix('"'))
-                .unwrap_or(v);
-            meta.insert(k.trim().to_owned(), v.to_owned());
+                .and_then(|value| value.strip_suffix('"'))
+                .unwrap_or(value);
+            meta.insert(key.trim().to_owned(), value.to_owned());
         }
     }
-    (meta, &rest[end + 5..])
+    (meta, &rest[end + "\n---\n".len()..])
 }
 
 /// Markdown to searchable text: code blocks dropped, link targets and emphasis marks removed.
 pub(super) fn plain(markdown: &str) -> String {
-    let mut out = String::with_capacity(markdown.len());
+    let mut result = String::with_capacity(markdown.len());
     let mut fenced = false;
     for line in markdown.lines() {
         if line.trim_start().starts_with("```") {
@@ -161,7 +161,7 @@ pub(super) fn plain(markdown: &str) -> String {
         }
         let mut rest = line;
         while let Some(start) = rest.find("](") {
-            out.push_str(&rest[..start]);
+            result.push_str(&rest[..start]);
             match rest[start..].find(')') {
                 Some(end) => rest = &rest[start + end + 1..],
                 None => {
@@ -169,10 +169,11 @@ pub(super) fn plain(markdown: &str) -> String {
                 }
             }
         }
-        out.push_str(rest);
-        out.push(' ');
+        result.push_str(rest);
+        result.push(' ');
     }
-    out.replace(['`', '*', '[', '|', '#'], "")
+    result
+        .replace(['`', '*', '[', '|', '#'], "")
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
@@ -206,13 +207,13 @@ fn split_parts(guide: usize, body: &str) -> Vec<Part> {
             buffer.clear();
             let text = heading.replace('`', "");
             let base = slugify(&text);
-            let n = seen.entry(base.clone()).or_insert(0);
-            let anchor = if *n == 0 {
+            let count = seen.entry(base.clone()).or_insert(0);
+            let anchor = if *count == 0 {
                 base.clone()
             } else {
-                format!("{base}-{n}")
+                format!("{base}-{count}")
             };
-            *n += 1;
+            *count += 1;
             parts.push(Part {
                 guide,
                 heading: text,
@@ -234,13 +235,13 @@ impl Docs {
     /// A guide by `owners/install`, `owners/install.md`, `/owners/install`, its full
     /// address or its resource address; `` or `index` for the home page.
     pub fn guide(&self, path: &str) -> Option<&Guide> {
-        let mut p = path.trim();
+        let mut path = path.trim();
         for prefix in [SITE, OLD_SITE, "romevi://docs", "/docs", "docs"] {
-            p = p.strip_prefix(prefix).unwrap_or(p);
+            path = path.strip_prefix(prefix).unwrap_or(path);
         }
-        let p = p.split('#').next().unwrap_or_default().trim_matches('/');
-        let p = guide_path(p);
-        self.guides.iter().find(|g| g.path == p)
+        let path = path.split('#').next().unwrap_or_default().trim_matches('/');
+        let path = guide_path(path);
+        self.guides.iter().find(|guide| guide.path == path)
     }
 }
 

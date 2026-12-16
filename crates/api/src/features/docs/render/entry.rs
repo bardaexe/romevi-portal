@@ -13,44 +13,44 @@ use crate::features::docs::links::ref_url;
 use crate::features::docs::model::{Docs, Entry, text_of};
 
 /// A reference entry, readable: what the website's page says, in Markdown.
-pub fn entry_summary(docs: &Docs, e: &Entry) -> String {
-    match e.kind.as_str() {
-        "class" => return class_summary(docs, e),
-        "function" | "method" | "property" | "hook" if e.class.is_some() => {
-            return member_summary(docs, e);
+pub fn entry_summary(docs: &Docs, entry: &Entry) -> String {
+    match entry.kind.as_str() {
+        "class" => return class_summary(docs, entry),
+        "function" | "method" | "property" | "hook" if entry.class.is_some() => {
+            return member_summary(docs, entry);
         }
         _ => {}
     }
-    let v = &e.value;
-    let mut s = format!("# {} ({})\n\n{}\n", e.name, e.kind, e.summary);
-    s.push_str(&status(e));
-    s.push_str(&facts(v));
-    let description = text_of(v, "description");
+    let value = &entry.value;
+    let mut markdown = format!("# {} ({})\n\n{}\n", entry.name, entry.kind, entry.summary);
+    markdown.push_str(&status(entry));
+    markdown.push_str(&facts(value));
+    let description = text_of(value, "description");
     if !description.is_empty() {
-        s.push_str(&format!("\n{}\n", description.trim_end()));
+        markdown.push_str(&format!("\n{}\n", description.trim_end()));
     }
-    s.push_str(&items("Parameters", &list(v, "params"), "##"));
-    s.push_str(&items("Handler arguments", &list(v, "args"), "##"));
-    s.push_str(&items("Fields", &list(v, "fields"), "##"));
-    s.push_str(&items("Options", &list(v, "options"), "##"));
-    s.push_str(&items("Returns", &list(v, "returns"), "##"));
-    for x in list(v, "examples") {
-        s.push_str(&example(x, "##"));
+    markdown.push_str(&items("Parameters", &list(value, "params"), "##"));
+    markdown.push_str(&items("Handler arguments", &list(value, "args"), "##"));
+    markdown.push_str(&items("Fields", &list(value, "fields"), "##"));
+    markdown.push_str(&items("Options", &list(value, "options"), "##"));
+    markdown.push_str(&items("Returns", &list(value, "returns"), "##"));
+    for example_entry in list(value, "examples") {
+        markdown.push_str(&example(example_entry, "##"));
     }
-    if let Some(example) = v.get("example").and_then(Value::as_str) {
-        s.push_str(&format!("\nExample: `{example}`\n"));
+    if let Some(example) = value.get("example").and_then(Value::as_str) {
+        markdown.push_str(&format!("\nExample: `{example}`\n"));
     }
-    let see = strings(v, "see");
+    let see = strings(value, "see");
     if !see.is_empty() {
-        s.push_str(&format!("\nSee also: {}\n", see.join(", ")));
+        markdown.push_str(&format!("\nSee also: {}\n", see.join(", ")));
     }
-    s.push_str(&format!("\nPage: {}\n", ref_url(&e.id)));
-    s
+    markdown.push_str(&format!("\nPage: {}\n", ref_url(&entry.id)));
+    markdown
 }
 
 /// The entry's status, unless it is in use.
-fn status(e: &Entry) -> String {
-    match e.status.as_deref() {
+fn status(entry: &Entry) -> String {
+    match entry.status.as_deref() {
         None | Some("active" | "read") => String::new(),
         Some(status) => format!(
             "\nStatus: {}.\n",
@@ -65,34 +65,37 @@ fn status(e: &Entry) -> String {
 }
 
 /// Where it exists and is used, its usage, type, default and the like, and when it takes effect.
-fn facts(v: &Value) -> String {
-    let mut s = String::new();
-    if let Some(sides) = sides_text(v) {
-        s.push_str(&format!("\n{sides}\n"));
+fn facts(value: &Value) -> String {
+    let mut markdown = String::new();
+    if let Some(sides) = sides_text(value) {
+        markdown.push_str(&format!("\n{sides}\n"));
     }
-    let contexts = strings(v, "contexts");
+    let contexts = strings(value, "contexts");
     if !contexts.is_empty() {
-        s.push_str(&format!("\nUsed in: {}.\n", contexts.join(", ")));
+        markdown.push_str(&format!("\nUsed in: {}.\n", contexts.join(", ")));
     }
     for key in [
         "usage", "takes", "type", "default", "source", "ace", "console", "audience",
     ] {
-        if let Some(x) = v.get(key).and_then(Value::as_str)
-            && !x.is_empty()
+        if let Some(text) = value.get(key).and_then(Value::as_str)
+            && !text.is_empty()
         {
-            s.push_str(&format!("{}: `{x}`\n", key[..1].to_uppercase() + &key[1..]));
+            markdown.push_str(&format!(
+                "{}: `{text}`\n",
+                key[..1].to_uppercase() + &key[1..]
+            ));
         }
     }
-    let aliases = strings(v, "aliases");
+    let aliases = strings(value, "aliases");
     if !aliases.is_empty() {
-        s.push_str(&format!("Also written: {}\n", aliases.join(", ")));
+        markdown.push_str(&format!("Also written: {}\n", aliases.join(", ")));
     }
-    if let Some(live) = v.get("live").and_then(Value::as_bool) {
-        s.push_str(if live {
+    if let Some(live) = value.get("live").and_then(Value::as_bool) {
+        markdown.push_str(if live {
             "Takes effect at once, while the server runs.\n"
         } else {
             "Takes effect on the next start.\n"
         });
     }
-    s
+    markdown
 }

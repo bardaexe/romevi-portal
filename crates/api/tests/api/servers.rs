@@ -5,26 +5,26 @@ use crate::support::*;
 
 pub async fn servers_and_licenses(env: &Env) {
     let mut unverified = register(env, "10.0.3.1", "unverified", "unverified@example.com").await;
-    let r = unverified
+    let response = unverified
         .post("/api/v1/servers", json!({ "name": "Nope" }))
         .await;
-    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert_eq!(response.status, StatusCode::FORBIDDEN);
 
     let mut owner = verified(env, "10.0.3.2", "owner", "owner@example.com").await;
-    let r = owner
+    let response = owner
         .post("/api/v1/servers", json!({ "name": "Leonida RP" }))
         .await;
-    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
-    let key = r.body["license_key"].as_str().unwrap().to_owned();
-    let server_id = r.body["server"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(response.status, StatusCode::CREATED, "{}", response.body);
+    let key = response.body["license_key"].as_str().unwrap().to_owned();
+    let server_id = response.body["server"]["id"].as_str().unwrap().to_owned();
     assert!(key.starts_with("romevi_sk_"));
-    assert_eq!(r.body["server"]["online"], false);
+    assert_eq!(response.body["server"]["online"], false);
     // The free plan allows one server.
-    let r = owner
+    let response = owner
         .post("/api/v1/servers", json!({ "name": "Second" }))
         .await;
     assert_eq!(
-        (r.status, r.code()),
+        (response.status, response.code()),
         (StatusCode::PAYMENT_REQUIRED, "plan_limit")
     );
 
@@ -34,16 +34,16 @@ pub async fn servers_and_licenses(env: &Env) {
     let first = uuid::Uuid::new_v4();
     let second = uuid::Uuid::new_v4();
     let session = |id: uuid::Uuid| json!({ "instance_id": id, "port": 30120, "hostname": "Leonida RP", "game_mode": "roleplay", "version": "17", "key": "abababababababababababababababababababababababababababababababab",  "max_players": 500, "page": { "tags": ["RP", "economy"] } });
-    let r = game.post("/api/v1/game/session", session(first)).await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
-    assert_eq!(r.body["max_players"], 32, "capped by the free plan");
+    let response = game.post("/api/v1/game/session", session(first)).await;
+    assert_eq!(response.status, StatusCode::OK, "{}", response.body);
+    assert_eq!(response.body["max_players"], 32, "capped by the free plan");
     // The owner is named, by the same id their join tickets carry, so the server makes them admin.
     let owner_id = owner.get("/api/v1/auth/me").await.body["user"]["id"].clone();
     assert!(owner_id.is_string());
-    assert_eq!(r.body["owner_id"], owner_id);
-    let r = game.post("/api/v1/game/session", session(second)).await;
+    assert_eq!(response.body["owner_id"], owner_id);
+    let response = game.post("/api/v1/game/session", session(second)).await;
     assert_eq!(
-        (r.status, r.code()),
+        (response.status, response.code()),
         (StatusCode::CONFLICT, "license_in_use")
     );
     // The same instance may start again (a restart of its own session).
@@ -54,20 +54,20 @@ pub async fn servers_and_licenses(env: &Env) {
         StatusCode::OK
     );
 
-    let r = game
+    let response = game
         .post(
             "/api/v1/game/heartbeat",
             json!({ "instance_id": first, "players": 12, "max_players": 32 }),
         )
         .await;
-    assert_eq!(r.status, StatusCode::OK);
-    let r = game
+    assert_eq!(response.status, StatusCode::OK);
+    let response = game
         .post(
             "/api/v1/game/heartbeat",
             json!({ "instance_id": second, "players": 1 }),
         )
         .await;
-    assert_eq!(r.code(), "lease_lost");
+    assert_eq!(response.code(), "lease_lost");
 
     // Online, but the portal could not reach it: not listed, and its owner sees why. (The tests'
     // game servers are at documentation addresses, which the portal never connects to.)
@@ -168,25 +168,25 @@ pub async fn servers_and_licenses(env: &Env) {
     );
 
     // Unlisting hides it; rotating the key cuts the running server off.
-    let r = owner
+    let response = owner
         .call(
             Method::PATCH,
             &format!("/api/v1/servers/{server_id}"),
             Some(json!({ "listed": false })),
         )
         .await;
-    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(response.status, StatusCode::OK);
     assert_eq!(anyone.get("/api/v1/public/servers").await.body["total"], 0);
-    let r = owner
+    let response = owner
         .post(&format!("/api/v1/servers/{server_id}/license"), json!({}))
         .await;
-    let new_key = r.body["license_key"].as_str().unwrap().to_owned();
+    let new_key = response.body["license_key"].as_str().unwrap().to_owned();
     assert_ne!(new_key, key);
-    let r = game
+    let response = game
         .post("/api/v1/game/heartbeat", json!({ "instance_id": second }))
         .await;
     assert_eq!(
-        (r.status, r.code()),
+        (response.status, response.code()),
         (StatusCode::UNAUTHORIZED, "license_invalid")
     );
     game.auth = Some(format!("License {new_key}"));
@@ -206,12 +206,12 @@ pub async fn servers_and_licenses(env: &Env) {
             .status,
         StatusCode::NOT_FOUND
     );
-    let r = stranger
+    let response = stranger
         .call(
             Method::DELETE,
             &format!("/api/v1/servers/{server_id}"),
             None,
         )
         .await;
-    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    assert_eq!(response.status, StatusCode::NOT_FOUND);
 }

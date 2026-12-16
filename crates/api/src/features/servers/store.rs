@@ -67,7 +67,7 @@ pub async fn insert(db: &mut PgConnection, server: NewServer<'_>) -> sqlx::Resul
 }
 
 /// Applies the changes; whether the owner has that server.
-pub async fn update(db: &PgPool, owner: Uuid, id: Uuid, c: Changes) -> sqlx::Result<bool> {
+pub async fn update(db: &PgPool, owner: Uuid, id: Uuid, changes: Changes) -> sqlx::Result<bool> {
     let changed = sqlx::query(
         "UPDATE servers SET name = coalesce($3, name), description = coalesce($4, description), \
          tags = coalesce($5, tags), region = coalesce($6, region), details = coalesce($7, details), \
@@ -75,12 +75,12 @@ pub async fn update(db: &PgPool, owner: Uuid, id: Uuid, c: Changes) -> sqlx::Res
     )
     .bind(id)
     .bind(owner)
-    .bind(c.name)
-    .bind(c.description)
-    .bind(c.tags)
-    .bind(c.region)
-    .bind(c.details)
-    .bind(c.listed)
+    .bind(changes.name)
+    .bind(changes.description)
+    .bind(changes.tags)
+    .bind(changes.region)
+    .bind(changes.details)
+    .bind(changes.listed)
     .execute(db)
     .await?
     .rows_affected();

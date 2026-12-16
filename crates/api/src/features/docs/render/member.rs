@@ -13,8 +13,8 @@ use crate::features::docs::model::{Docs, Entry, text_of};
 /// How a member is written: `Player.Get(id: integer): Player?`,
 /// `player:SetHealth(health: number): boolean, reason?`, `player.Name: string`,
 /// `Player.OnDied(function(player: Player, death: PlayerDeath) end): Handler`.
-pub fn member_signature(kind: &str, class: &str, class_kind: &str, v: &Value) -> String {
-    let name = text_of(v, "name");
+pub fn member_signature(kind: &str, class: &str, class_kind: &str, value: &Value) -> String {
+    let name = text_of(value, "name");
     match kind {
         "property" => {
             let owner = if class_kind == "group" {
@@ -22,58 +22,63 @@ pub fn member_signature(kind: &str, class: &str, class_kind: &str, v: &Value) ->
             } else {
                 receiver(class)
             };
-            format!("{owner}.{name}: {}", text_of(v, "type"))
+            format!("{owner}.{name}: {}", text_of(value, "type"))
         }
         "method" => format!(
             "{}:{name}({}){}",
             receiver(class),
-            params_text(v, "params"),
-            returns_text(v)
+            params_text(value, "params"),
+            returns_text(value)
         ),
         "hook" => {
-            let mut all: Vec<String> = list(v, "params").into_iter().map(param_text).collect();
-            all.push(format!("function({}) end", params_text(v, "args")));
+            let mut all: Vec<String> = list(value, "params").into_iter().map(param_text).collect();
+            all.push(format!("function({}) end", params_text(value, "args")));
             format!("{class}.{name}({}): Handler", all.join(", "))
         }
         _ => format!(
             "{class}.{name}({}){}",
-            params_text(v, "params"),
-            returns_text(v)
+            params_text(value, "params"),
+            returns_text(value)
         ),
     }
 }
 
 /// A member's signature from its entry.
-pub fn entry_signature(docs: &Docs, e: &Entry) -> Option<String> {
-    let class = e.class.as_deref()?;
+pub fn entry_signature(docs: &Docs, entry: &Entry) -> Option<String> {
+    let class = entry.class.as_deref()?;
     let class_kind = docs
         .class(class)
-        .map(|c| text_of(&c.value, "kind"))
+        .map(|class| text_of(&class.value, "kind"))
         .unwrap_or_default();
-    Some(member_signature(&e.kind, class, &class_kind, &e.value))
+    Some(member_signature(
+        &entry.kind,
+        class,
+        &class_kind,
+        &entry.value,
+    ))
 }
 
 /// A function, method, property or hook with its examples.
-pub(super) fn member_summary(docs: &Docs, e: &Entry) -> String {
-    let class = e.class.as_deref().unwrap_or_default();
-    let mut s = format!(
+pub(super) fn member_summary(docs: &Docs, entry: &Entry) -> String {
+    let class = entry.class.as_deref().unwrap_or_default();
+    let mut markdown = format!(
         "# {} ({} of {class})\n\n```lua\n{}\n```\n\n{}\n",
-        e.name,
-        e.kind,
-        entry_signature(docs, e).unwrap_or_default(),
-        e.summary
+        entry.name,
+        entry.kind,
+        entry_signature(docs, entry).unwrap_or_default(),
+        entry.summary
     );
-    if e.id.ends_with("@ingame") {
-        s.push_str("\nThis is the one inside an in-game function, in the player's game.\n");
-    } else if let Some(sides) = sides_text(&e.value) {
-        s.push_str(&format!("\n{sides}\n"));
+    if entry.id.ends_with("@ingame") {
+        markdown.push_str("\nThis is the one inside an in-game function, in the player's game.\n");
+    } else if let Some(sides) = sides_text(&entry.value) {
+        markdown.push_str(&format!("\n{sides}\n"));
     }
-    s.push_str(&member_body(&e.kind, &e.value, "##"));
-    s.push_str(&format!(
+    markdown.push_str(&member_body(&entry.kind, &entry.value, "##"));
+    markdown.push_str(&format!(
         "\nThe whole class, with every member: `ref:class/{class}`.\nPage: {}\n",
-        ref_url(&e.id)
+        ref_url(&entry.id)
     ));
-    s
+    markdown
 }
 
 #[cfg(test)]
@@ -83,35 +88,35 @@ mod tests {
 
     #[test]
     fn signatures_read_as_lua() {
-        let p = json!({ "name": "SetHealth", "params": [{ "name": "health", "type": "number" }],
+        let setter = json!({ "name": "SetHealth", "params": [{ "name": "health", "type": "number" }],
             "returns": [{ "type": "boolean" }, { "type": "reason?" }] });
         assert_eq!(
-            member_signature("method", "Player", "class", &p),
+            member_signature("method", "Player", "class", &setter),
             "player:SetHealth(health: number): boolean, reason?"
         );
-        let f = json!({ "name": "Wait", "params": [{ "name": "ms", "type": "integer", "optional": true }] });
+        let wait = json!({ "name": "Wait", "params": [{ "name": "ms", "type": "integer", "optional": true }] });
         assert_eq!(
-            member_signature("function", "Thread", "group", &f),
+            member_signature("function", "Thread", "group", &wait),
             "Thread.Wait(ms?: integer)"
         );
-        let r = json!({ "name": "Name", "type": "string" });
+        let returned = json!({ "name": "Name", "type": "string" });
         assert_eq!(
-            member_signature("property", "Resource", "group", &r),
+            member_signature("property", "Resource", "group", &returned),
             "Resource.Name: string"
         );
         assert_eq!(
-            member_signature("property", "RelationshipGroup", "class", &r),
+            member_signature("property", "RelationshipGroup", "class", &returned),
             "relationshipGroup.Name: string"
         );
-        let h = json!({ "name": "OnCallback", "params": [{ "name": "name", "type": "string" }],
+        let hook = json!({ "name": "OnCallback", "params": [{ "name": "name", "type": "string" }],
             "args": [{ "name": "player", "type": "Player" }, { "name": "data", "type": "any" }] });
         assert_eq!(
-            member_signature("hook", "Nui", "group", &h),
+            member_signature("hook", "Nui", "group", &hook),
             "Nui.OnCallback(name: string, function(player: Player, data: any) end): Handler"
         );
-        let v = json!({ "name": "Print", "params": [{ "name": "values", "type": "any", "variadic": true }] });
+        let value = json!({ "name": "Print", "params": [{ "name": "values", "type": "any", "variadic": true }] });
         assert_eq!(
-            member_signature("function", "Log", "group", &v),
+            member_signature("function", "Log", "group", &value),
             "Log.Print(...: any)"
         );
     }

@@ -52,21 +52,21 @@ pub struct CatalogItem {
 
 impl CatalogItem {
     fn new(value: Value) -> Self {
-        let field = |k: &str| value.get(k).and_then(Value::as_str).map(str::to_owned);
+        let field = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_owned);
         let name = field("name");
         let row = Value::Object(
             ROW_FIELDS
                 .iter()
-                .filter_map(|k| {
-                    let v = value.get(*k)?;
+                .filter_map(|key| {
+                    let value = value.get(*key)?;
                     // The name stays, null for an entry known by its key only.
-                    (*k == "name" || !v.is_null()).then(|| ((*k).to_owned(), v.clone()))
+                    (*key == "name" || !value.is_null()).then(|| ((*key).to_owned(), value.clone()))
                 })
                 .collect::<Map<_, _>>(),
         );
         let text = ["name", "display_name", "class", "hash", "joaat"]
             .iter()
-            .filter_map(|k| value.get(*k).and_then(Value::as_str))
+            .filter_map(|key| value.get(*key).and_then(Value::as_str))
             .collect::<Vec<_>>()
             .join(" ")
             .to_lowercase();
@@ -141,7 +141,7 @@ impl Catalog {
             })
             .collect();
         let odd = object_keys
-            .and_then(|k| serde_json::from_str(k).ok())
+            .and_then(|keys| serde_json::from_str(keys).ok())
             .unwrap_or_default();
         Some(Catalog {
             game_build: data
@@ -151,22 +151,22 @@ impl Catalog {
                 .to_owned(),
             kinds,
             objects: objects
-                .map(|o| ObjectNames::new(o, odd))
+                .map(|objects| ObjectNames::new(objects, odd))
                 .unwrap_or_default(),
         })
     }
 
     /// Every kind, by name, objects last.
     pub fn kind_names(&self) -> Vec<&str> {
-        let mut out: Vec<&str> = self.kinds.iter().map(|k| k.name.as_str()).collect();
+        let mut result: Vec<&str> = self.kinds.iter().map(|kind| kind.name.as_str()).collect();
         if !self.objects.is_empty() {
-            out.push(OBJECTS);
+            result.push(OBJECTS);
         }
-        out
+        result
     }
 
     pub fn kind(&self, name: &str) -> Option<&CatalogKind> {
-        self.kinds.iter().find(|k| k.name == name)
+        self.kinds.iter().find(|kind| kind.name == name)
     }
 
     /// The rows a page of the kind holds when none are asked for.

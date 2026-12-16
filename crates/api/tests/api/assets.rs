@@ -4,13 +4,14 @@
 use crate::support::*;
 
 pub fn zip_of(files: &[(&str, &str)]) -> Vec<u8> {
-    let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     for (name, body) in files {
-        w.start_file(*name, zip::write::SimpleFileOptions::default())
+        writer
+            .start_file(*name, zip::write::SimpleFileOptions::default())
             .unwrap();
-        w.write_all(body.as_bytes()).unwrap();
+        writer.write_all(body.as_bytes()).unwrap();
     }
-    w.finish().unwrap().into_inner()
+    writer.finish().unwrap().into_inner()
 }
 
 pub async fn assets_reach_only_their_servers(env: &Env) {
@@ -78,14 +79,14 @@ pub async fn assets_reach_only_their_servers(env: &Env) {
         .await;
     assert_eq!(list.body, json!([]));
 
-    let r = owner
+    let reply = owner
         .call(
             Method::PUT,
             &format!("/api/v1/assets/{asset_id}/servers"),
             Some(json!({ "server_ids": [server_id] })),
         )
         .await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
     let list = game
         .send(
             game.request(Method::GET, "/api/v1/game/assets")
@@ -144,7 +145,7 @@ pub async fn assets_reach_only_their_servers(env: &Env) {
             json!({ "instance_id": thief_instance, "port": 30120, "key": "abababababababababababababababababababababababababababababababab" }),
         )
         .await;
-    let r = thief
+    let response = thief
         .send(
             thief
                 .request(
@@ -156,18 +157,18 @@ pub async fn assets_reach_only_their_servers(env: &Env) {
                 .unwrap(),
         )
         .await;
-    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    assert_eq!(response.status, StatusCode::NOT_FOUND);
     // And they cannot assign servers they do not own.
-    let r = other.post("/api/v1/assets", json!({ "name": "x" })).await;
-    let theirs = r.body["id"].as_str().unwrap().to_owned();
-    let r = other
+    let response = other.post("/api/v1/assets", json!({ "name": "x" })).await;
+    let theirs = response.body["id"].as_str().unwrap().to_owned();
+    let response = other
         .call(
             Method::PUT,
             &format!("/api/v1/assets/{theirs}/servers"),
             Some(json!({ "server_ids": [server_id] })),
         )
         .await;
-    assert_eq!(r.code(), "invalid_servers");
+    assert_eq!(response.code(), "invalid_servers");
 
     // A bad package is refused with the reason.
     let bad = zip_of(&[("manifest.lua", ""), ("../broken.lua", "print(1)")]);
@@ -185,17 +186,17 @@ pub async fn assets_reach_only_their_servers(env: &Env) {
         )
         .body(Body::from(body))
         .unwrap();
-    let r = owner.send(request).await;
-    assert_eq!(r.code(), "invalid_package");
+    let response = owner.send(request).await;
+    assert_eq!(response.code(), "invalid_package");
     assert!(
-        r.body["error"]["message"]
+        response.body["error"]["message"]
             .as_str()
             .unwrap()
             .contains("broken.lua")
     );
 
     // The owner updates the script: a named version with notes becomes what the server gets.
-    let v2 = zip_of(&[
+    let second_version = zip_of(&[
         (
             "bank-heist/manifest.lua",
             "fx_version 'cerulean'\nserver_script 'server.lua'\n",
@@ -219,7 +220,7 @@ pub async fn assets_reach_only_their_servers(env: &Env) {
             "content-type",
             format!("multipart/form-data; boundary={boundary}"),
         )
-        .body(Body::from(named("1.1.0", "Faster vault.", &v2)))
+        .body(Body::from(named("1.1.0", "Faster vault.", &second_version)))
         .unwrap();
     let up = owner.send(request).await;
     assert_eq!(
@@ -253,16 +254,16 @@ pub async fn assets_reach_only_their_servers(env: &Env) {
             "content-type",
             format!("multipart/form-data; boundary={boundary}"),
         )
-        .body(Body::from(named("1.1.0", "", &v2)))
+        .body(Body::from(named("1.1.0", "", &second_version)))
         .unwrap();
     assert_eq!(owner.send(request).await.code(), "version_exists");
 
     // Withdrawing a bad version sends servers back to the previous one; restoring undoes it.
     let path = format!("/api/v1/assets/{asset_id}/versions/{v2_id}");
-    let r = owner
+    let response = owner
         .call(Method::PATCH, &path, Some(json!({ "withdrawn": true })))
         .await;
-    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    assert_eq!(response.status, StatusCode::NO_CONTENT, "{}", response.body);
     let list = game
         .send(
             game.request(Method::GET, "/api/v1/game/assets")

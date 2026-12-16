@@ -13,22 +13,22 @@ pub struct Env {
     pub mail: Arc<Mutex<Vec<Mail>>>,
 }
 
-pub async fn env(pg: &PostgreSQL, name: &str) -> Env {
-    env_with(pg, name, None).await
+pub async fn env(postgres: &PostgreSQL, name: &str) -> Env {
+    env_with(postgres, name, None).await
 }
 
-pub async fn env_with(pg: &PostgreSQL, name: &str, stream: Option<String>) -> Env {
-    env_adjusted(pg, name, stream, |_| {}).await
+pub async fn env_with(postgres: &PostgreSQL, name: &str, stream: Option<String>) -> Env {
+    env_adjusted(postgres, name, stream, |_| {}).await
 }
 
 pub async fn env_adjusted(
-    pg: &PostgreSQL,
+    postgres: &PostgreSQL,
     name: &str,
     stream: Option<String>,
     adjust: impl FnOnce(&mut Config),
 ) -> Env {
-    pg.create_database(name).await.unwrap();
-    let mut config = Config::for_tests(pg.settings().url(name));
+    postgres.create_database(name).await.unwrap();
+    let mut config = Config::for_tests(postgres.settings().url(name));
     adjust(&mut config);
     config.client_ip_header = Some("x-real-ip".into());
     config.stream = stream.map(
@@ -66,6 +66,6 @@ pub fn docs_checkout() -> std::path::PathBuf {
 pub fn content_catalog() -> Value {
     let path = docs_checkout().join("content/catalog/catalog.json");
     let text = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("{}: {e} (romevi-docs checked out?)", path.display()));
+        .unwrap_or_else(|error| panic!("{}: {error} (romevi-docs checked out?)", path.display()));
     serde_json::from_str(&text).unwrap()
 }

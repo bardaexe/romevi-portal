@@ -24,10 +24,15 @@ use crate::state::AppState;
 
 pub use model::Person;
 
+/// How long a player counts as seen.
+const SEEN_FOR: Duration = Duration::from_secs(60);
+/// The most players remembered as seen.
+const SEEN_MAX: usize = 100_000;
+
 /// The accounts whose sign of life was recorded lately, for `AppState`: at most one write a
 /// minute each.
 pub fn seen() -> Recent<uuid::Uuid> {
-    Recent::new(Duration::from_secs(60), 100_000)
+    Recent::new(SEEN_FOR, SEEN_MAX)
 }
 
 /// `/friends` (and `/launcher/friends`).

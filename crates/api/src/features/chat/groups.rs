@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use super::events::chat_users;
 use super::model::{Conversation, NewMembers, Rename, View};
-use super::routes::{MAX_GROUP, addable, chat, member_of, others, too_big, view};
+use super::routes::{GROUP_NAME_MAX, MAX_GROUP, addable, chat, member_of, others, too_big, view};
 use super::store;
 use crate::identity::Auth;
 use crate::platform::error::{ApiError, ApiResult};
@@ -25,19 +25,19 @@ fn not_owner() -> ApiError {
 
 /// A group `me` owns.
 async fn owned(state: &AppState, me: Uuid, id: Uuid) -> ApiResult<Conversation> {
-    let c = member_of(state, me, id).await?;
-    if c.kind != "group" {
+    let conversation = member_of(state, me, id).await?;
+    if conversation.kind != "group" {
         return Err(ApiError::NotFound);
     }
-    if c.owner_id != Some(me) {
+    if conversation.owner_id != Some(me) {
         return Err(not_owner());
     }
-    Ok(c)
+    Ok(conversation)
 }
 
 async fn current_view(state: &AppState, me: Uuid, id: Uuid) -> ApiResult<Json<View>> {
-    let c = member_of(state, me, id).await?;
-    Ok(Json(view(state, me, c).await?))
+    let conversation = member_of(state, me, id).await?;
+    Ok(Json(view(state, me, conversation).await?))
 }
 
 pub async fn rename(
@@ -49,7 +49,7 @@ pub async fn rename(
     let chat = chat(&state)?;
     check(&state.limits.conversations, &me.id)?;
     owned(&state, me.id, id).await?;
-    let name = validate::shown(&body.name, "invalid_name", 1, 48)?;
+    let name = validate::shown(&body.name, "invalid_name", 1, GROUP_NAME_MAX)?;
     chat.set_fields(id, json!({ "name": name })).await?;
     store::rename(&state.db, id, &name).await?;
     current_view(&state, me.id, id).await
@@ -79,7 +79,7 @@ pub async fn add_members(
     let current = store::members(&state.db, id).await?;
     let new: Vec<Uuid> = others(me.id, &body.members)
         .into_iter()
-        .filter(|m| !current.contains(m))
+        .filter(|member| !current.contains(member))
         .collect();
     if new.is_empty() {
         return current_view(&state, me.id, id).await;
@@ -103,25 +103,25 @@ pub async fn remove_member(
     Path((id, user)): Path<(Uuid, Uuid)>,
 ) -> ApiResult<StatusCode> {
     let chat = chat(&state)?;
-    let c = member_of(&state, me.id, id).await?;
-    if c.kind != "group" {
+    let conversation = member_of(&state, me.id, id).await?;
+    if conversation.kind != "group" {
         return Err(ApiError::NotFound);
     }
-    if user != me.id && c.owner_id != Some(me.id) {
+    if user != me.id && conversation.owner_id != Some(me.id) {
         return Err(not_owner());
     }
     let current = store::members(&state.db, id).await?;
     if !current.contains(&user) {
         return Err(ApiError::NotFound);
     }
-    let heir = current.into_iter().find(|m| *m != user);
+    let heir = current.into_iter().find(|member| *member != user);
     let Some(heir) = heir else {
         // The last one out: the group goes.
         chat.delete_channel(id).await?;
         store::delete(&state.db, id).await?;
         return Ok(StatusCode::NO_CONTENT);
     };
-    let leaving_owner = c.owner_id == Some(user);
+    let leaving_owner = conversation.owner_id == Some(user);
     chat.remove_members(id, &[user]).await?;
     if leaving_owner {
         chat.set_fields(id, json!({ "owner": heir })).await?;

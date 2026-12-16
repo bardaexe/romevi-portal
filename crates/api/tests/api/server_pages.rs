@@ -17,12 +17,12 @@ pub async fn server_pages(env: &Env) {
         "region": "de",
         "details": [{ "label": "Discord", "value": "https://discord.gg/example" }, { "label": "<b>Rules</b>", "value": "<script>alert(1)</script>" }],
     });
-    let r = owner.call(Method::PATCH, &path, Some(page)).await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let response = owner.call(Method::PATCH, &path, Some(page)).await;
+    assert_eq!(response.status, StatusCode::OK, "{}", response.body);
     assert_eq!(
         (
-            r.body["region"].as_str(),
-            r.body["details"][0]["label"].as_str()
+            response.body["region"].as_str(),
+            response.body["details"][0]["label"].as_str()
         ),
         (Some("DE"), Some("Discord"))
     );
@@ -59,9 +59,9 @@ pub async fn server_pages(env: &Env) {
             .status,
         StatusCode::NOT_FOUND
     );
-    let r = put_picture(&mut owner, &server_id, "icon", icon.clone()).await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
-    assert!(r.body["icon_url"].is_string());
+    let response = put_picture(&mut owner, &server_id, "icon", icon.clone()).await;
+    assert_eq!(response.status, StatusCode::OK, "{}", response.body);
+    assert!(response.body["icon_url"].is_string());
     assert_eq!(
         put_picture(&mut owner, &server_id, "banner", banner.clone())
             .await
@@ -87,24 +87,24 @@ pub async fn server_pages(env: &Env) {
     let (status, kind, png) = fetch(env, &icon_url).await;
     assert_eq!((status, kind.as_str()), (StatusCode::OK, "image/png"));
     assert_eq!(image::load_from_memory(&png).unwrap().width(), 192);
-    let p = anyone
+    let page = anyone
         .get(&format!("/api/v1/public/servers/{server_id}/page"))
         .await;
-    assert_eq!(p.status, StatusCode::OK, "{}", p.body);
+    assert_eq!(page.status, StatusCode::OK, "{}", page.body);
     assert_eq!(
         (
-            p.body["region"].as_str(),
-            p.body["peak_24h"].as_i64(),
-            p.body["players"].as_i64()
+            page.body["region"].as_str(),
+            page.body["peak_24h"].as_i64(),
+            page.body["players"].as_i64()
         ),
         (Some("DE"), Some(5), Some(5))
     );
-    assert_eq!(p.body["tags"], json!(["freeroam"]));
+    assert_eq!(page.body["tags"], json!(["freeroam"]));
     assert_eq!(
-        p.body["details"][1]["value"], "<script>alert(1)</script>",
+        page.body["details"][1]["value"], "<script>alert(1)</script>",
         "stored as text; the website escapes it"
     );
-    let banner_url = p.body["banner_url"].as_str().unwrap().to_owned();
+    let banner_url = page.body["banner_url"].as_str().unwrap().to_owned();
     let (status, kind, jpg) = fetch(env, &banner_url).await;
     assert_eq!((status, kind.as_str()), (StatusCode::OK, "image/jpeg"));
     assert_eq!(image::load_from_memory(&jpg).unwrap().height(), 300);
@@ -115,11 +115,14 @@ pub async fn server_pages(env: &Env) {
         game.post("/api/v1/game/session", restart).await.status,
         StatusCode::OK
     );
-    let p = anyone
+    let page = anyone
         .get(&format!("/api/v1/public/servers/{server_id}/page"))
         .await;
     assert_eq!(
-        (p.body["name"].as_str(), p.body["description"].as_str()),
+        (
+            page.body["name"].as_str(),
+            page.body["description"].as_str()
+        ),
         (
             Some("Leonida Free Roam"),
             Some("Cruise Leonida with friends.")
@@ -128,41 +131,44 @@ pub async fn server_pages(env: &Env) {
     assert_eq!(fetch(env, &banner_url).await.0, StatusCode::OK);
 
     // A replaced picture is gone; a removed one too.
-    let r = put_picture(&mut owner, &server_id, "banner", jpeg(1200, 400)).await;
-    assert_ne!(r.body["banner_url"].as_str(), Some(banner_url.as_str()));
+    let response = put_picture(&mut owner, &server_id, "banner", jpeg(1200, 400)).await;
+    assert_ne!(
+        response.body["banner_url"].as_str(),
+        Some(banner_url.as_str())
+    );
     assert_eq!(fetch(env, &banner_url).await.0, StatusCode::NOT_FOUND);
-    let r = owner
+    let response = owner
         .call(Method::DELETE, &format!("{path}/pictures/banner"), None)
         .await;
     assert_eq!(
-        (r.status, r.body["banner_url"].clone()),
+        (response.status, response.body["banner_url"].clone()),
         (StatusCode::OK, Value::Null)
     );
     assert_eq!(fetch(env, &icon_url).await.0, StatusCode::OK);
 
     // Deceptive text and unknown countries are refused.
-    let r = owner
+    let response = owner
         .call(
             Method::PATCH,
             &path,
             Some(json!({ "description": "innocent\u{202e}txt.exe" })),
         )
         .await;
-    assert_eq!(r.code(), "invalid_description");
+    assert_eq!(response.code(), "invalid_description");
     for region in ["moon", "eu-west", "EU"] {
-        let r = owner
+        let response = owner
             .call(Method::PATCH, &path, Some(json!({ "region": region })))
             .await;
-        assert_eq!(r.code(), "invalid_region", "{region}");
+        assert_eq!(response.code(), "invalid_region", "{region}");
     }
-    let r = owner
+    let response = owner
         .call(
             Method::PATCH,
             &path,
             Some(json!({ "details": [{ "label": "", "value": "x" }] })),
         )
         .await;
-    assert_eq!(r.code(), "invalid_detail_label");
+    assert_eq!(response.code(), "invalid_detail_label");
 
     // Unlisted: no page and no pictures.
     owner

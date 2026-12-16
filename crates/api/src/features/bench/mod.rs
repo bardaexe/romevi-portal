@@ -14,6 +14,7 @@ pub mod gpu;
 mod model;
 pub mod payload;
 mod routes;
+mod stats;
 mod store;
 
 use axum::Router;

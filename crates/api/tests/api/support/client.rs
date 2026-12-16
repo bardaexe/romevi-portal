@@ -40,10 +40,10 @@ impl<'a> Client<'a> {
         for cookie in headers.get_all("set-cookie") {
             let text = cookie.to_str().unwrap();
             let (pair, _) = text.split_once(';').unwrap_or((text, ""));
-            let (k, v) = pair.split_once('=').unwrap();
-            self.cookies.retain(|(name, _)| name != k);
-            if !v.is_empty() && !text.contains("Max-Age=0") {
-                self.cookies.push((k.into(), v.into()));
+            let (key, value) = pair.split_once('=').unwrap();
+            self.cookies.retain(|(name, _)| name != key);
+            if !value.is_empty() && !text.contains("Max-Age=0") {
+                self.cookies.push((key.into(), value.into()));
             }
         }
         let bytes = response.into_body().collect().await.unwrap().to_bytes();
@@ -56,7 +56,7 @@ impl<'a> Client<'a> {
     }
 
     pub fn request(&self, method: Method, path: &str) -> axum::http::request::Builder {
-        let mut b = Request::builder()
+        let mut builder = Request::builder()
             .method(method)
             .uri(path)
             .header("x-real-ip", &self.ip)
@@ -65,24 +65,24 @@ impl<'a> Client<'a> {
             let jar: Vec<String> = self
                 .cookies
                 .iter()
-                .map(|(k, v)| format!("{k}={v}"))
+                .map(|(key, value)| format!("{key}={value}"))
                 .collect();
-            b = b.header("cookie", jar.join("; "));
+            builder = builder.header("cookie", jar.join("; "));
         }
         if let Some(auth) = &self.auth {
-            b = b.header("authorization", auth);
+            builder = builder.header("authorization", auth);
         }
-        b
+        builder
     }
 
     pub async fn call(&mut self, method: Method, path: &str, body: Option<Value>) -> Answer {
-        let b = self.request(method, path);
+        let builder = self.request(method, path);
         let request = match body {
-            Some(v) => b
+            Some(cookie) => builder
                 .header("content-type", "application/json")
-                .body(Body::from(v.to_string()))
+                .body(Body::from(cookie.to_string()))
                 .unwrap(),
-            None => b.body(Body::empty()).unwrap(),
+            None => builder.body(Body::empty()).unwrap(),
         };
         self.send(request).await
     }
@@ -113,13 +113,13 @@ impl<'a> Client<'a> {
 
 pub fn last_link(env: &Env, to: &str) -> String {
     let mail = env.mail.lock().unwrap();
-    let m = mail
+    let found = mail
         .iter()
         .rev()
-        .find(|m| m.to == to)
+        .find(|mail| mail.to == to)
         .expect("an email was sent");
-    let start = m.body.find("token=").unwrap() + "token=".len();
-    m.body[start..]
+    let start = found.body.find("token=").unwrap() + "token=".len();
+    found.body[start..]
         .split_whitespace()
         .next()
         .unwrap()
@@ -127,23 +127,23 @@ pub fn last_link(env: &Env, to: &str) -> String {
 }
 
 pub async fn register<'a>(env: &'a Env, ip: &str, username: &str, email: &str) -> Client<'a> {
-    let mut c = Client::new(env, ip);
-    let a = c
+    let mut client = Client::new(env, ip);
+    let answer = client
         .post(
             "/api/v1/auth/register",
             json!({ "username": username, "email": email, "nickname": username, "password": "a long enough password", "adult": true }),
         )
         .await;
-    assert_eq!(a.status, StatusCode::CREATED, "{}", a.body);
-    c
+    assert_eq!(answer.status, StatusCode::CREATED, "{}", answer.body);
+    client
 }
 
 pub async fn verified<'a>(env: &'a Env, ip: &str, username: &str, email: &str) -> Client<'a> {
-    let mut c = register(env, ip, username, email).await;
+    let mut client = register(env, ip, username, email).await;
     let token = last_link(env, email);
-    let a = c
+    let answer = client
         .post("/api/v1/auth/email/verify", json!({ "token": token }))
         .await;
-    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
-    c
+    assert_eq!(answer.status, StatusCode::NO_CONTENT, "{}", answer.body);
+    client
 }

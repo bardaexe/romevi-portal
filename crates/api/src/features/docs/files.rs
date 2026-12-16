@@ -36,18 +36,25 @@ pub struct Content {
 
 /// Every `.md` file under `base`, by its path under `base` with `/`, in path order, its line
 /// ends made LF (as the docs site does).
-fn markdown(dir: &Path, base: &Path, out: &mut Vec<(String, String)>) -> anyhow::Result<()> {
-    let entries = match std::fs::read_dir(dir) {
+fn markdown(
+    directory: &Path,
+    base: &Path,
+    result: &mut Vec<(String, String)>,
+) -> anyhow::Result<()> {
+    let entries = match std::fs::read_dir(directory) {
         Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(e).with_context(|| dir.display().to_string()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error).with_context(|| directory.display().to_string()),
     };
-    let mut paths: Vec<_> = entries.flatten().map(|e| e.path()).collect();
+    let mut paths: Vec<_> = entries
+        .flatten()
+        .map(|dir_entry| dir_entry.path())
+        .collect();
     paths.sort();
     for path in paths {
         if path.is_dir() {
-            markdown(&path, base, out)?;
-        } else if path.extension().is_some_and(|e| e == "md") {
+            markdown(&path, base, result)?;
+        } else if path.extension().is_some_and(|extension| extension == "md") {
             let name = path
                 .strip_prefix(base)
                 .context("a file under its folder")?
@@ -56,7 +63,7 @@ fn markdown(dir: &Path, base: &Path, out: &mut Vec<(String, String)>) -> anyhow:
             let text = std::fs::read_to_string(&path)
                 .with_context(|| path.display().to_string())?
                 .replace("\r\n", "\n");
-            out.push((name, text));
+            result.push((name, text));
         }
     }
     Ok(())
@@ -66,8 +73,8 @@ fn markdown(dir: &Path, base: &Path, out: &mut Vec<(String, String)>) -> anyhow:
 fn optional(path: &Path) -> anyhow::Result<Option<String>> {
     match std::fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e).with_context(|| path.display().to_string()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error).with_context(|| path.display().to_string()),
     }
 }
 
@@ -75,26 +82,26 @@ impl Content {
     /// Reads a romevi-docs checkout: `content/site/**.md`, `content/nav.json`,
     /// `content/romevi-api.json`, `content/SOURCE.json`, `content/catalog/catalog.json`,
     /// `content/catalog/objects.txt`, `content/catalog/objects-keys.json` and `pages/*.md`.
-    pub fn read_dir(dir: &Path) -> anyhow::Result<Content> {
-        let content = dir.join("content");
+    pub fn read_dir(directory: &Path) -> anyhow::Result<Content> {
+        let content = directory.join("content");
         if !content.is_dir() {
             bail!(
                 "{} is not a romevi-docs checkout: no content folder",
-                dir.display()
+                directory.display()
             );
         }
         let site = content.join("site");
-        let pages = dir.join("pages");
+        let pages = directory.join("pages");
         let catalog = content.join("catalog");
-        let mut out = Content::default();
-        markdown(&site, &site, &mut out.guides)?;
-        markdown(&pages, &pages, &mut out.pages)?;
-        out.nav = optional(&content.join("nav.json"))?;
-        out.reference = optional(&content.join("romevi-api.json"))?;
-        out.source = optional(&content.join("SOURCE.json"))?;
-        out.catalog = optional(&catalog.join("catalog.json"))?;
-        out.objects = optional(&catalog.join("objects.txt"))?;
-        out.object_keys = optional(&catalog.join("objects-keys.json"))?;
-        Ok(out)
+        let mut result = Content::default();
+        markdown(&site, &site, &mut result.guides)?;
+        markdown(&pages, &pages, &mut result.pages)?;
+        result.nav = optional(&content.join("nav.json"))?;
+        result.reference = optional(&content.join("romevi-api.json"))?;
+        result.source = optional(&content.join("SOURCE.json"))?;
+        result.catalog = optional(&catalog.join("catalog.json"))?;
+        result.objects = optional(&catalog.join("objects.txt"))?;
+        result.object_keys = optional(&catalog.join("objects-keys.json"))?;
+        Ok(result)
     }
 }

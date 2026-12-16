@@ -29,6 +29,9 @@ use crate::platform::recent::Recent;
 use crate::platform::signing::Signer;
 use crate::platform::storage::Storage;
 
+/// How long a request waits for a free database connection.
+const ACQUIRE_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// Everything a request can reach. Cheap to clone.
 #[derive(Clone)]
 pub struct AppState(Arc<Inner>);
@@ -133,7 +136,7 @@ impl AppState {
 async fn connect(config: &Config) -> sqlx::Result<PgPool> {
     PgPoolOptions::new()
         .max_connections(config.database_max_connections)
-        .acquire_timeout(Duration::from_secs(5))
+        .acquire_timeout(ACQUIRE_TIMEOUT)
         .connect(&config.database_url)
         .await
 }
@@ -157,6 +160,6 @@ fn telemetry(config: &Config, db: &PgPool) -> anyhow::Result<Option<Telemetry>> 
     config
         .telemetry
         .as_ref()
-        .map(|t| Telemetry::new(t, db.clone()))
+        .map(|config| Telemetry::new(config, db.clone()))
         .transpose()
 }

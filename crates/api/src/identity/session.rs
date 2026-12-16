@@ -37,7 +37,7 @@ pub(crate) async fn load(parts: &Parts, state: &AppState) -> ApiResult<Option<Us
     let Some(token) = cookie(&parts.headers, COOKIE) else {
         return Ok(None);
     };
-    if token.len() > 128 {
+    if token.len() > TOKEN_MAX {
         return Ok(None);
     }
     let hash = crypto::sha256(token.as_bytes());
@@ -56,10 +56,14 @@ pub(crate) async fn load(parts: &Parts, state: &AppState) -> ApiResult<Option<Us
 
 /// How often a session's use is recorded.
 const TOUCH_EVERY: Duration = Duration::from_secs(5 * 60);
+/// The most sessions remembered as touched.
+const TOUCHED_MAX: usize = 100_000;
+/// The longest session token read; ours are shorter.
+const TOKEN_MAX: usize = 128;
 
 /// The sessions touched lately, for `AppState`: one entry per signed-in browser.
 pub fn touched() -> Recent<Uuid> {
-    Recent::new(TOUCH_EVERY, 100_000)
+    Recent::new(TOUCH_EVERY, TOUCHED_MAX)
 }
 
 /// Records that a session is in use: at most one write per session per five minutes, and no

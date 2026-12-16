@@ -45,7 +45,7 @@ pub enum Mailer {
 impl Mailer {
     pub fn smtp(url: &str, from: String) -> anyhow::Result<Self> {
         from.parse::<lettre::message::Mailbox>()
-            .map_err(|e| anyhow::anyhow!("PORTAL_MAIL_FROM is not an address: {e}"))?;
+            .map_err(|error| anyhow::anyhow!("PORTAL_MAIL_FROM is not an address: {error}"))?;
         let transport = AsyncSmtpTransport::<Tokio1Executor>::from_url(url)?
             .timeout(Some(SEND_TIMEOUT))
             .build();
@@ -59,7 +59,7 @@ impl Mailer {
     ) -> anyhow::Result<Self> {
         let from: Mailbox = from
             .parse()
-            .map_err(|e| anyhow::anyhow!("PORTAL_MAIL_FROM is not an address: {e}"))?;
+            .map_err(|error| anyhow::anyhow!("PORTAL_MAIL_FROM is not an address: {error}"))?;
         let client = reqwest::Client::builder().timeout(SEND_TIMEOUT).build()?;
         Ok(Self::Cloudflare {
             client,
@@ -78,7 +78,7 @@ impl Mailer {
                 let from = from.clone();
                 tokio::spawn(async move {
                     let message = match build(&from, &mail) {
-                        Ok(m) => m,
+                        Ok(mailbox) => mailbox,
                         Err(error) => {
                             tracing::warn!(%error, "an email could not be built");
                             return;
@@ -123,7 +123,10 @@ impl Mailer {
             Self::Log => {
                 tracing::info!(to = %mail.to, subject = %mail.subject, body = %mail.body, "email (not sent: no SMTP)")
             }
-            Self::Memory(sent) => sent.lock().unwrap_or_else(|e| e.into_inner()).push(mail),
+            Self::Memory(sent) => sent
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .push(mail),
         }
     }
 }
@@ -150,7 +153,7 @@ async fn send_cloudflare(
         .json(body)
         .send()
         .await
-        .map_err(|e| (format!("could not reach Cloudflare: {e}"), true))?;
+        .map_err(|error| (format!("could not reach Cloudflare: {error}"), true))?;
     let status = response.status();
     let answer: Value = response.json().await.unwrap_or(Value::Null);
     if status.is_success() && answer["success"] != Value::Bool(false) {

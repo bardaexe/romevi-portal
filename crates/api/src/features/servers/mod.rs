@@ -39,6 +39,8 @@ pub fn routes() -> Router<AppState> {
             "/{id}/pictures/{kind}",
             post(pictures::set_picture)
                 .delete(pictures::remove_picture)
-                .layer(DefaultBodyLimit::max(picture::MAX_BYTES + 64 * 1024)),
+                .layer(DefaultBodyLimit::max(
+                    picture::MAX_BYTES + picture::FORM_ROOM,
+                )),
         )
 }

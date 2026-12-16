@@ -75,7 +75,7 @@ async fn change_role(username: &str, name: &str, grant: bool) -> anyhow::Result<
             .fetch_optional(&db)
             .await?;
     match roles {
-        Some(r) => println!("{username}: [{}]", r.join(", ")),
+        Some(roles) => println!("{username}: [{}]", roles.join(", ")),
         None => bail!("no user {username}"),
     }
     Ok(())

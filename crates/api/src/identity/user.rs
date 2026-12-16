@@ -89,7 +89,9 @@ pub struct Privacy {
 
 impl User {
     pub fn has_role(&self, role: &str) -> bool {
-        self.roles.iter().any(|r| r == role || r == role::ADMIN)
+        self.roles
+            .iter()
+            .any(|held| held == role || held == role::ADMIN)
     }
 
     /// Proved they own something: a confirmed email. Needed for anything that costs us

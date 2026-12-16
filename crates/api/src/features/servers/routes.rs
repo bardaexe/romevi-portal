@@ -19,6 +19,11 @@ use crate::platform::http::ClientIp;
 use crate::platform::validate;
 use crate::state::AppState;
 
+/// The most characters in a server's name.
+const NAME_MAX: usize = 64;
+/// The most characters in a server's description.
+const DESCRIPTION_MAX: usize = 500;
+
 /// The owner's server, with its picture addresses; 404 when it is not theirs.
 pub async fn fetch(state: &AppState, owner: Uuid, id: Uuid) -> ApiResult<Server> {
     store::one(&state.db, owner, id)
@@ -47,7 +52,7 @@ pub async fn create(
     Json(body): Json<NewServer>,
 ) -> ApiResult<(StatusCode, Json<WithLicense>)> {
     user.require_trusted()?;
-    let name = validate::shown(&body.name, "invalid_name", 1, 64)?;
+    let name = validate::shown(&body.name, "invalid_name", 1, NAME_MAX)?;
     let (key, hash, prefix) = license::new_key();
     let id = Uuid::now_v7();
     let mut tx = state.db.begin().await?;
@@ -87,11 +92,11 @@ pub async fn create(
 fn changes(body: ServerPatch) -> ApiResult<Changes> {
     let name = body.name.as_deref();
     let name = name
-        .map(|n| validate::shown(n, "invalid_name", 1, 64))
+        .map(|name| validate::shown(name, "invalid_name", 1, NAME_MAX))
         .transpose()?;
     let description = body.description.as_deref();
     let description = description
-        .map(|d| validate::shown(d, "invalid_description", 0, 500))
+        .map(|description| validate::shown(description, "invalid_description", 0, DESCRIPTION_MAX))
         .transpose()?;
     let tags = body.tags.as_deref().map(validate::tags).transpose()?;
     let region = body.region.as_deref().map(page::region).transpose()?;

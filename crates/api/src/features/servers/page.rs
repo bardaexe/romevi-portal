@@ -11,6 +11,11 @@ use serde::{Deserialize, Serialize};
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::validate;
 
+/// The most characters in a detail's label.
+const DETAIL_LABEL_MAX: usize = 32;
+/// The most characters in a detail's value.
+const DETAIL_VALUE_MAX: usize = 200;
+
 /// The countries a server can name as its region: ISO 3166-1 alpha-2, and XK (Kosovo). The
 /// website shows each with its name and flag (`country-flag-icons`, which has all of them).
 #[rustfmt::skip]
@@ -60,10 +65,10 @@ pub fn details(given: &[Detail]) -> ApiResult<Vec<Detail>> {
     }
     given
         .iter()
-        .map(|d| {
+        .map(|detail| {
             Ok(Detail {
-                label: validate::shown(&d.label, "invalid_detail_label", 1, 32)?,
-                value: validate::shown(&d.value, "invalid_detail_value", 1, 200)?,
+                label: validate::shown(&detail.label, "invalid_detail_label", 1, DETAIL_LABEL_MAX)?,
+                value: validate::shown(&detail.value, "invalid_detail_value", 1, DETAIL_VALUE_MAX)?,
             })
         })
         .collect()
@@ -86,17 +91,17 @@ mod tests {
 
     #[test]
     fn details_are_checked() {
-        let d = |label: &str, value: &str| Detail {
+        let detail = |label: &str, value: &str| Detail {
             label: label.into(),
             value: value.into(),
         };
         assert_eq!(
-            details(&[d(" Discord ", "https://discord.gg/x")]).unwrap(),
-            [d("Discord", "https://discord.gg/x")]
+            details(&[detail(" Discord ", "https://discord.gg/x")]).unwrap(),
+            [detail("Discord", "https://discord.gg/x")]
         );
-        assert!(details(&[d("", "x")]).is_err());
-        assert!(details(&[d("a", "")]).is_err());
-        assert!(details(&[d("a", "evil \u{202e}txt.exe")]).is_err());
-        assert!(details(&vec![d("a", "b"); 13]).is_err());
+        assert!(details(&[detail("", "x")]).is_err());
+        assert!(details(&[detail("a", "")]).is_err());
+        assert!(details(&[detail("a", "evil \u{202e}txt.exe")]).is_err());
+        assert!(details(&vec![detail("a", "b"); 13]).is_err());
     }
 }

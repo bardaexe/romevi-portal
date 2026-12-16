@@ -19,6 +19,11 @@ use crate::platform::http::ClientIp;
 use crate::platform::validate;
 use crate::state::AppState;
 
+/// The most characters in an asset's description.
+const DESCRIPTION_MAX: usize = 500;
+/// The most servers one request may name.
+const MAX_SERVER_IDS: usize = 1000;
+
 /// The owner's asset; 404 when it is not theirs.
 pub async fn fetch(state: &AppState, owner: Uuid, id: Uuid) -> ApiResult<Asset> {
     store::one(&state.db, owner, id)
@@ -60,7 +65,7 @@ pub async fn create(
 ) -> ApiResult<(StatusCode, Json<Asset>)> {
     user.require_trusted()?;
     let name = validate::slug(&body.name, "invalid_name")?;
-    let description = validate::text(&body.description, "invalid_description", 0, 500)?;
+    let description = validate::text(&body.description, "invalid_description", 0, DESCRIPTION_MAX)?;
     let mut tx = state.db.begin().await?;
     let plan = plan_for_update(&mut tx, user.id).await?;
     within(
@@ -88,7 +93,7 @@ pub async fn update(
     Path(id): Path<Uuid>,
     Json(body): Json<AssetPatch>,
 ) -> ApiResult<Json<Asset>> {
-    let description = validate::text(&body.description, "invalid_description", 0, 500)?;
+    let description = validate::text(&body.description, "invalid_description", 0, DESCRIPTION_MAX)?;
     if !store::set_description(&state.db, user.id, id, &description).await? {
         return Err(ApiError::NotFound);
     }
@@ -160,7 +165,7 @@ pub async fn assign(
     let mut ids = body.server_ids;
     ids.sort();
     ids.dedup();
-    if ids.len() > 1000 {
+    if ids.len() > MAX_SERVER_IDS {
         return Err(ApiError::bad("invalid_servers", "too many servers"));
     }
     let mut tx = state.db.begin().await?;

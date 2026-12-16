@@ -43,7 +43,7 @@ impl DocsServer {
         self.docs
             .current()
             .guide(path)
-            .map(|g| g.body.trim_start().to_owned())
+            .map(|guide| guide.body.trim_start().to_owned())
             .unwrap_or_default()
     }
 }

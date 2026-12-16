@@ -17,6 +17,13 @@ use rand::rngs::OsRng;
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
+/// Argon2id memory, in KiB: 19 MiB (OWASP's password storage cheat sheet).
+const ARGON2_MEMORY_KIB: u32 = 19 * 1024;
+/// Argon2id passes over the memory (OWASP).
+const ARGON2_ITERATIONS: u32 = 2;
+/// Argon2id lanes (OWASP).
+const ARGON2_LANES: u32 = 1;
+
 /// A random token with a readable prefix (`romevi_sk_…`, `romevi_lt_…`), and its digest.
 pub fn token(prefix: &str) -> (String, [u8; 32]) {
     let mut bytes = Zeroizing::new([0u8; 32]);
@@ -38,7 +45,8 @@ pub fn random_bytes<const N: usize>() -> [u8; N] {
 
 fn argon2() -> Argon2<'static> {
     // OWASP: argon2id, 19 MiB, 2 iterations, 1 lane.
-    let params = Params::new(19 * 1024, 2, 1, None).expect("valid argon2 parameters");
+    let params = Params::new(ARGON2_MEMORY_KIB, ARGON2_ITERATIONS, ARGON2_LANES, None)
+        .expect("valid argon2 parameters");
     Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
 }
 
@@ -47,8 +55,8 @@ pub async fn hash_password(password: Zeroizing<String>) -> anyhow::Result<String
         let salt = SaltString::generate(&mut OsRng);
         argon2()
             .hash_password(password.as_bytes(), &salt)
-            .map(|h| h.to_string())
-            .map_err(|e| anyhow::anyhow!("hashing failed: {e}"))
+            .map(|hash| hash.to_string())
+            .map_err(|error| anyhow::anyhow!("hashing failed: {error}"))
     })
     .await?
 }
@@ -59,7 +67,7 @@ static DUMMY_HASH: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
     let salt = SaltString::generate(&mut OsRng);
     argon2()
         .hash_password(b"no account has this password", &salt)
-        .map(|h| h.to_string())
+        .map(|hash| hash.to_string())
         .expect("dummy hash")
 });
 
@@ -72,8 +80,8 @@ pub async fn verify_password(
             Some(phc) => (phc, true),
             None => (DUMMY_HASH.clone(), false),
         };
-        let parsed =
-            PasswordHash::new(&phc).map_err(|e| anyhow::anyhow!("stored hash unreadable: {e}"))?;
+        let parsed = PasswordHash::new(&phc)
+            .map_err(|error| anyhow::anyhow!("stored hash unreadable: {error}"))?;
         Ok(argon2()
             .verify_password(password.as_bytes(), &parsed)
             .is_ok()
@@ -83,9 +91,9 @@ pub async fn verify_password(
 }
 
 /// Compares two digests in constant time.
-pub fn same(a: &[u8], b: &[u8]) -> bool {
+pub fn same(left: &[u8], right: &[u8]) -> bool {
     use subtle::ConstantTimeEq;
-    a.len() == b.len() && bool::from(a.ct_eq(b))
+    left.len() == right.len() && bool::from(left.ct_eq(right))
 }
 
 #[cfg(test)]
@@ -116,9 +124,9 @@ mod tests {
 
     #[test]
     fn tokens_are_distinct_and_prefixed() {
-        let (a, da) = token("romevi_sk_");
-        let (b, _) = token("romevi_sk_");
-        assert!(a.starts_with("romevi_sk_") && a != b);
-        assert!(same(&da, &sha256(a.as_bytes())));
+        let (first, first_digest) = token("romevi_sk_");
+        let (second, _) = token("romevi_sk_");
+        assert!(first.starts_with("romevi_sk_") && first != second);
+        assert!(same(&first_digest, &sha256(first.as_bytes())));
     }
 }

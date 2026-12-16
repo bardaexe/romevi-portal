@@ -21,24 +21,27 @@ use crate::state::AppState;
 const MAX_FRIENDS: i64 = 500;
 
 impl From<FriendRow> for Friend {
-    fn from(r: FriendRow) -> Self {
-        let server = match (r.server_id, r.server_name) {
+    fn from(row: FriendRow) -> Self {
+        let server = match (row.server_id, row.server_name) {
             (Some(id), Some(name)) => Some(Playing {
                 id,
                 name,
-                icon_url: r.server_icon.as_deref().map(|tag| Kind::Icon.url(id, tag)),
+                icon_url: row
+                    .server_icon
+                    .as_deref()
+                    .map(|tag| Kind::Icon.url(id, tag)),
             }),
             _ => None,
         };
         Friend {
             server,
-            online: r.online,
-            playing: r.playing,
+            online: row.online,
+            playing: row.playing,
             person: Person {
-                id: r.id,
-                username: r.username,
-                nickname: r.nickname,
-                avatar_url: r.avatar_url,
+                id: row.id,
+                username: row.username,
+                nickname: row.nickname,
+                avatar_url: row.avatar_url,
             },
         }
     }
@@ -153,8 +156,8 @@ pub async fn accept(
     Viewer(me): Viewer,
     Path(them): Path<Uuid>,
 ) -> ApiResult<StatusCode> {
-    let mut conn = state.db.acquire().await?;
-    if !store::accept(&mut conn, them, me.id).await? {
+    let mut connection = state.db.acquire().await?;
+    if !store::accept(&mut connection, them, me.id).await? {
         return Err(ApiError::NotFound);
     }
     Ok(StatusCode::NO_CONTENT)
@@ -166,8 +169,8 @@ pub async fn remove(
     Viewer(me): Viewer,
     Path(them): Path<Uuid>,
 ) -> ApiResult<StatusCode> {
-    let mut conn = state.db.acquire().await?;
-    store::remove(&mut conn, me.id, them).await?;
+    let mut connection = state.db.acquire().await?;
+    store::remove(&mut connection, me.id, them).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

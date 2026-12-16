@@ -8,29 +8,35 @@ use axum::http::header::{self, HeaderMap, HeaderValue};
 use axum::middleware::Next;
 use axum::response::Response;
 
+/// The most characters kept of a `User-Agent`.
+const USER_AGENT_MAX: usize = 256;
+
 /// Headers on every API response: nothing is cached unless a route says so, nothing is sniffed,
 /// framed or allowed to run as a page. Only this site may embed a response, unless the route says
 /// otherwise (public pictures, which the ROME VI launcher shows from its own origin); a route's
 /// own Content-Security-Policy, stricter, is kept too.
 pub async fn api_headers(request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
-    let h = response.headers_mut();
-    h.entry(header::CACHE_CONTROL)
+    let headers = response.headers_mut();
+    headers
+        .entry(header::CACHE_CONTROL)
         .or_insert(HeaderValue::from_static("no-store"));
-    h.insert(
+    headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
     );
-    h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
-    h.insert(
+    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    headers.insert(
         header::REFERRER_POLICY,
         HeaderValue::from_static("no-referrer"),
     );
-    h.entry(header::CONTENT_SECURITY_POLICY)
+    headers
+        .entry(header::CONTENT_SECURITY_POLICY)
         .or_insert(HeaderValue::from_static(
             "default-src 'none'; frame-ancestors 'none'",
         ));
-    h.entry("cross-origin-resource-policy")
+    headers
+        .entry("cross-origin-resource-policy")
         .or_insert(HeaderValue::from_static("same-origin"));
     response
 }
@@ -39,8 +45,8 @@ pub async fn api_headers(request: Request, next: Next) -> Response {
 pub fn user_agent(headers: &HeaderMap) -> Option<String> {
     headers
         .get(header::USER_AGENT)
-        .and_then(|v| v.to_str().ok())
-        .map(|v| v.chars().take(256).collect())
+        .and_then(|header| header.to_str().ok())
+        .map(|header| header.chars().take(USER_AGENT_MAX).collect())
 }
 
 /// A picture's answer: never sniffed as anything else, never run as a document. Public, so other

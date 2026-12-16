@@ -23,6 +23,14 @@ use crate::state::AppState;
 
 /// Versions kept per asset; older ones are deleted.
 const KEEP_VERSIONS: i32 = 10;
+/// The most characters in a version name.
+const VERSION_NAME_MAX: usize = 32;
+/// The most characters in a version's notes.
+const NOTES_MAX: usize = 5000;
+/// The most bytes in the upload's text fields (`version`, `notes`).
+const TEXT_FIELD_MAX: usize = 32 * 1024;
+/// Bytes in a megabyte, for the plan's upload limit.
+const BYTES_PER_MB: u64 = 1024 * 1024;
 
 /// An upload: the zip, and the owner's optional version name and notes.
 struct Upload {
@@ -37,14 +45,16 @@ fn version_label(text: &str) -> ApiResult<Option<String>> {
     if text.is_empty() {
         return Ok(None);
     }
-    if text.chars().count() > 32
+    if text.chars().count() > VERSION_NAME_MAX
         || !text
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || ".-+_".contains(c))
+            .all(|character| character.is_ascii_alphanumeric() || ".-+_".contains(character))
     {
         return Err(ApiError::bad(
             "invalid_version",
-            "a version name is up to 32 letters, digits, dots, dashes, plus signs or underscores",
+            format!(
+                "a version name is up to {VERSION_NAME_MAX} letters, digits, dots, dashes, plus signs or underscores"
+            ),
         ));
     }
     Ok(Some(text.to_owned()))
@@ -52,17 +62,17 @@ fn version_label(text: &str) -> ApiResult<Option<String>> {
 
 pub fn version_notes(text: &str) -> ApiResult<String> {
     let text = text.trim();
-    if text.chars().count() > 5000 {
+    if text.chars().count() > NOTES_MAX {
         return Err(ApiError::bad(
             "invalid_notes",
-            "notes are up to 5000 characters",
+            format!("notes are up to {NOTES_MAX} characters"),
         ));
     }
     Ok(text.to_owned())
 }
 
-fn bad_upload(e: axum::extract::multipart::MultipartError) -> ApiError {
-    ApiError::bad("invalid_upload", e.body_text())
+fn bad_upload(error: axum::extract::multipart::MultipartError) -> ApiError {
+    ApiError::bad("invalid_upload", error.body_text())
 }
 
 /// The `file` field's bytes, stopping as soon as they pass `max`.
@@ -72,7 +82,7 @@ async fn read_file(mut field: axum::extract::multipart::Field<'_>, max: u64) -> 
         if (bytes.len() + chunk.len()) as u64 > max {
             return Err(ApiError::PlanLimit(format!(
                 "your plan allows uploads up to {} MB",
-                max / (1024 * 1024)
+                max / BYTES_PER_MB
             )));
         }
         bytes.extend_from_slice(&chunk);
@@ -90,7 +100,7 @@ async fn read_upload(mut multipart: Multipart, max: u64) -> ApiResult<Upload> {
         match name.as_str() {
             "version" | "notes" => {
                 let text = field.text().await.map_err(bad_upload)?;
-                if text.len() > 32 * 1024 {
+                if text.len() > TEXT_FIELD_MAX {
                     return Err(ApiError::bad("invalid_upload", "that field is too long"));
                 }
                 if name == "version" {
@@ -113,8 +123,8 @@ async fn read_upload(mut multipart: Multipart, max: u64) -> ApiResult<Upload> {
 /// The most this user may upload: their plan's limit, within [`UPLOAD_CAP`].
 async fn max_upload(state: &AppState, user: Uuid) -> ApiResult<u64> {
     let plan = plan_of(&state.db, user).await?;
-    Ok(plan.max_asset_bytes.map_or(UPLOAD_CAP as u64, |m| {
-        (m.max(0) as u64).min(UPLOAD_CAP as u64)
+    Ok(plan.max_asset_bytes.map_or(UPLOAD_CAP as u64, |most| {
+        (most.max(0) as u64).min(UPLOAD_CAP as u64)
     }))
 }
 
@@ -133,7 +143,7 @@ pub async fn upload(
     let packaged = tokio::task::spawn_blocking(move || package::package(&zip))
         .await
         .map_err(anyhow::Error::from)?
-        .map_err(|e| ApiError::bad("invalid_package", e.to_string()))?;
+        .map_err(|error| ApiError::bad("invalid_package", error.to_string()))?;
     let version_id = Uuid::now_v7();
     let digest = crypto::sha256(&packaged.zip);
     let size = packaged.zip.len() as i64;

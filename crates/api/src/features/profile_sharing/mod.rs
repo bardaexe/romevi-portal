@@ -48,6 +48,8 @@ pub use store::CLEANUP;
 pub const FIELDS: [&str; 5] = ["avatar", "username", "nickname", "email", "about"];
 /// How long the player has to answer a prompt.
 pub const ASK_SECONDS: i64 = 120;
+/// The most fields one prompt may ask for (repeats included).
+pub const MAX_ASKED: usize = 16;
 
 /// `POST /game/profiles` and `/game/profiles/poll`.
 pub fn game_routes() -> Router<AppState> {
@@ -88,7 +90,14 @@ mod tests {
 
     #[test]
     fn fields_are_checked_and_put_in_order() {
-        let asked = |list: &[&str]| fields(&list.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        let asked = |list: &[&str]| {
+            fields(
+                &list
+                    .iter()
+                    .map(|field| field.to_string())
+                    .collect::<Vec<_>>(),
+            )
+        };
         assert_eq!(
             asked(&["email", "avatar", "email"]).unwrap(),
             vec!["avatar", "email"]

@@ -16,15 +16,15 @@ pub fn ticket_claims(ticket: &str) -> Value {
 /// shows it with the list, the page and the owner's view, and hands it out with join tickets.
 pub async fn server_keys(env: &Env) {
     let mut owner = verified(env, "10.0.13.1", "keyowner", "keyowner@example.com").await;
-    let r = owner
+    let response = owner
         .post("/api/v1/servers", json!({ "name": "Keyed" }))
         .await;
-    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
-    let server_id = r.body["server"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(response.status, StatusCode::CREATED, "{}", response.body);
+    let server_id = response.body["server"]["id"].as_str().unwrap().to_owned();
     let mut game = Client::new(env, "203.0.113.30");
     game.auth = Some(format!(
         "License {}",
-        r.body["license_key"].as_str().unwrap()
+        response.body["license_key"].as_str().unwrap()
     ));
     let instance = uuid::Uuid::new_v4();
     let session = |version: &str, key: Option<&str>| {
@@ -44,9 +44,9 @@ pub async fn server_keys(env: &Env) {
         session("17", Some(&"ab".repeat(33))),
         session("16", Some(&"ab".repeat(31))),
     ] {
-        let r = game.post("/api/v1/game/session", bad.clone()).await;
+        let response = game.post("/api/v1/game/session", bad.clone()).await;
         assert_eq!(
-            (r.status, r.code()),
+            (response.status, response.code()),
             (StatusCode::BAD_REQUEST, "invalid_key"),
             "{bad}"
         );
@@ -57,21 +57,21 @@ pub async fn server_keys(env: &Env) {
         "no lease taken"
     );
     // A server before protocol 17 sends none: refused.
-    let r = game.post("/api/v1/game/session", session("16", None)).await;
+    let response = game.post("/api/v1/game/session", session("16", None)).await;
     assert_eq!(
-        (r.status, r.code()),
+        (response.status, response.code()),
         (StatusCode::BAD_REQUEST, "invalid_key")
     );
 
     // Stored as reported (either case), shown lower-case to the owner.
     let key = "ab".repeat(32);
-    let r = game
+    let response = game
         .post(
             "/api/v1/game/session",
             session("17", Some(&key.to_uppercase())),
         )
         .await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(response.status, StatusCode::OK, "{}", response.body);
     let mine = probed(&mut owner, &server_id).await;
     assert_eq!(
         (mine["key"].as_str(), mine["probe_error"].as_str()),
@@ -108,20 +108,20 @@ pub async fn server_keys(env: &Env) {
         }
         body
     };
-    let r = launcher
+    let response = launcher
         .post("/api/v1/launcher/join", join(Some(&server_id)))
         .await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
-    assert_eq!(r.body["key"], key.as_str());
-    let claims = ticket_claims(r.body["ticket"].as_str().unwrap());
+    assert_eq!(response.status, StatusCode::OK, "{}", response.body);
+    assert_eq!(response.body["key"], key.as_str());
+    let claims = ticket_claims(response.body["ticket"].as_str().unwrap());
     assert_eq!(
         (claims["key"].as_str(), claims["aud"].as_str()),
         (Some(key.as_str()), Some("cd".repeat(32).as_str()))
     );
-    let r = launcher.post("/api/v1/launcher/join", join(None)).await;
-    assert_eq!(r.body["key"], Value::Null);
+    let response = launcher.post("/api/v1/launcher/join", join(None)).await;
+    assert_eq!(response.body["key"], Value::Null);
     assert!(
-        ticket_claims(r.body["ticket"].as_str().unwrap())
+        ticket_claims(response.body["ticket"].as_str().unwrap())
             .get("key")
             .is_none()
     );
@@ -129,10 +129,10 @@ pub async fn server_keys(env: &Env) {
     // A new key (the owner lost the server's db folder) replaces the old one at once, and the
     // server is not listed until the portal reached it with the new key.
     let new_key = "ef".repeat(32);
-    let r = game
+    let response = game
         .post("/api/v1/game/session", session("17", Some(&new_key)))
         .await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(response.status, StatusCode::OK, "{}", response.body);
     romevi_portal_api::features::listing::changed(&env.state).await;
     let mine = owner.get(&path).await.body;
     assert_eq!(
@@ -145,27 +145,27 @@ pub async fn server_keys(env: &Env) {
     );
     assert_eq!(anyone.get("/api/v1/public/servers").await.body["total"], 0);
     // Not listed, but running: the join answer still names its key.
-    let r = launcher
+    let response = launcher
         .post("/api/v1/launcher/join", join(Some(&server_id)))
         .await;
-    assert_eq!(r.body["key"], new_key.as_str());
+    assert_eq!(response.body["key"], new_key.as_str());
     assert_eq!(
-        ticket_claims(r.body["ticket"].as_str().unwrap())["key"],
+        ticket_claims(response.body["ticket"].as_str().unwrap())["key"],
         new_key.as_str()
     );
     // The same key again keeps what the last probe found.
     reached(env, &server_id, 0).await;
-    let r = game
+    let response = game
         .post("/api/v1/game/session", session("17", Some(&new_key)))
         .await;
-    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(response.status, StatusCode::OK);
     assert_eq!(owner.get(&path).await.body["reachable"], true);
 
     // Unlisted by its owner: nobody sees the key but the owner and joining launchers.
-    let r = owner
+    let response = owner
         .call(Method::PATCH, &path, Some(json!({ "listed": false })))
         .await;
-    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(response.status, StatusCode::OK);
     assert_eq!(anyone.get("/api/v1/public/servers").await.body["total"], 0);
     assert_eq!(
         anyone
@@ -174,10 +174,10 @@ pub async fn server_keys(env: &Env) {
             .status,
         StatusCode::NOT_FOUND
     );
-    let r = launcher
+    let response = launcher
         .post("/api/v1/launcher/join", join(Some(&server_id)))
         .await;
-    assert_eq!(r.body["key"], new_key.as_str());
+    assert_eq!(response.body["key"], new_key.as_str());
 
     // Stopped: no lease, no key.
     assert_eq!(
@@ -186,12 +186,12 @@ pub async fn server_keys(env: &Env) {
             .status,
         StatusCode::NO_CONTENT
     );
-    let r = launcher
+    let response = launcher
         .post("/api/v1/launcher/join", join(Some(&server_id)))
         .await;
-    assert_eq!(r.body["key"], Value::Null);
+    assert_eq!(response.body["key"], Value::Null);
     assert!(
-        ticket_claims(r.body["ticket"].as_str().unwrap())
+        ticket_claims(response.body["ticket"].as_str().unwrap())
             .get("key")
             .is_none()
     );

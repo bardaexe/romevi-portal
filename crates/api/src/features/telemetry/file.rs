@@ -20,6 +20,9 @@ use uuid::Uuid;
 
 use super::wire::{Batch, EntityKind, Record};
 
+/// The zstd level files are written at: zstd's own default, fast with a good ratio.
+const ZSTD_LEVEL: i32 = 3;
+
 /// The columns, in the order [`write`] fills them.
 pub const SCHEMA: &str = "
 message romevi_telemetry_v1 {
@@ -96,111 +99,111 @@ struct Row {
 }
 
 fn row(index: usize, batch: &Batch, record: &Record) -> Row {
-    let mut r = Row {
+    let mut row = Row {
         batch: index,
         kind: record.kind(),
         t: record.t(),
         ..Row::default()
     };
-    let entity = |r: &mut Row, kind: EntityKind, id: u32| {
-        r.entity_kind = kind.name();
+    let entity = |row: &mut Row, kind: EntityKind, id: u32| {
+        row.entity_kind = kind.name();
         if kind != EntityKind::None {
-            r.entity = Some(i64::from(id));
+            row.entity = Some(i64::from(id));
         }
         if kind == EntityKind::Player {
-            r.entity_account = batch.account_of(id);
+            row.entity_account = batch.account_of(id);
         }
     };
-    let weapon = |w: u32| (w != 0).then_some(i64::from(w));
+    let weapon = |hash: u32| (hash != 0).then_some(i64::from(hash));
     match *record {
         Record::Position {
             x, y, z, heading, ..
         } => {
-            (r.x, r.y, r.z, r.heading) = (Some(x), Some(y), Some(z), Some(heading));
+            (row.x, row.y, row.z, row.heading) = (Some(x), Some(y), Some(z), Some(heading));
         }
         Record::Action {
             action,
-            weapon: w,
+            weapon: weapon_hash,
             entity_kind,
             entity: id,
             arg,
             ..
         } => {
-            r.action = Some(i32::from(action));
-            r.weapon = weapon(w);
-            entity(&mut r, entity_kind, id);
-            r.arg = Some(arg);
+            row.action = Some(i32::from(action));
+            row.weapon = weapon(weapon_hash);
+            entity(&mut row, entity_kind, id);
+            row.arg = Some(arg);
         }
         Record::Shot {
-            weapon: w,
+            weapon: weapon_hash,
             origin,
             direction,
             ..
         } => {
-            r.weapon = weapon(w);
-            r.origin = Some(origin);
-            r.dir = Some(direction);
+            row.weapon = weapon(weapon_hash);
+            row.origin = Some(origin);
+            row.dir = Some(direction);
         }
         Record::Hit {
             entity_kind,
             entity: id,
-            weapon: w,
+            weapon: weapon_hash,
             bone,
             distance,
             ..
         } => {
-            entity(&mut r, entity_kind, id);
-            r.weapon = weapon(w);
-            r.bone = Some(i64::from(bone));
-            r.distance = Some(distance);
+            entity(&mut row, entity_kind, id);
+            row.weapon = weapon(weapon_hash);
+            row.bone = Some(i64::from(bone));
+            row.distance = Some(distance);
         }
         Record::Damage {
             given,
             entity_kind,
             entity: id,
-            weapon: w,
+            weapon: weapon_hash,
             bone,
             amount,
             health_after,
             fatal,
             ..
         } => {
-            r.side = Some(if given { "given" } else { "taken" });
-            entity(&mut r, entity_kind, id);
-            r.weapon = weapon(w);
-            r.bone = Some(i64::from(bone));
-            r.amount = Some(amount);
-            r.health_after = (health_after >= 0.0).then_some(health_after);
-            r.fatal = Some(fatal);
+            row.side = Some(if given { "given" } else { "taken" });
+            entity(&mut row, entity_kind, id);
+            row.weapon = weapon(weapon_hash);
+            row.bone = Some(i64::from(bone));
+            row.amount = Some(amount);
+            row.health_after = (health_after >= 0.0).then_some(health_after);
+            row.fatal = Some(fatal);
         }
         Record::Death {
             entity_kind,
             entity: id,
-            weapon: w,
+            weapon: weapon_hash,
             bone,
             ..
         } => {
-            entity(&mut r, entity_kind, id);
-            r.weapon = weapon(w);
-            r.bone = Some(i64::from(bone));
+            entity(&mut row, entity_kind, id);
+            row.weapon = weapon(weapon_hash);
+            row.bone = Some(i64::from(bone));
         }
         Record::Decision {
             decision,
             entity_kind,
             entity: id,
-            weapon: w,
+            weapon: weapon_hash,
             value,
             code,
             ..
         } => {
-            r.decision = Some(i32::from(decision));
-            entity(&mut r, entity_kind, id);
-            r.weapon = weapon(w);
-            r.value = Some(value);
-            r.code = Some(i64::from(code));
+            row.decision = Some(i32::from(decision));
+            entity(&mut row, entity_kind, id);
+            row.weapon = weapon(weapon_hash);
+            row.value = Some(value);
+            row.code = Some(i64::from(code));
         }
     }
-    r
+    row
 }
 
 /// Writes one column; `values` must have one entry per row (`None` only in optional columns).
@@ -214,10 +217,10 @@ fn column<T: DataType>(
         .context("the schema has fewer columns than written")?;
     let mut present = Vec::new();
     let mut levels = Vec::new();
-    for v in values {
-        match v {
-            Some(v) => {
-                present.push(v);
+    for value in values {
+        match value {
+            Some(value) => {
+                present.push(value);
                 levels.push(1);
             }
             None => levels.push(0),
@@ -235,95 +238,130 @@ fn column<T: DataType>(
     Ok(())
 }
 
-fn text(s: &str) -> ByteArray {
-    ByteArray::from(s.as_bytes().to_vec())
+fn text(value: &str) -> ByteArray {
+    ByteArray::from(value.as_bytes().to_vec())
 }
 
 type Group<'a> = SerializedRowGroupWriter<'a, Vec<u8>>;
 
 /// The columns every row takes from its batch: who, where, which batch, and when.
 fn batch_columns(
-    g: &mut Group<'_>,
+    group: &mut Group<'_>,
     account: Uuid,
     batches: &[Received<'_>],
     rows: &[Row],
 ) -> anyhow::Result<()> {
-    let head = |r: &Row| &batches[r.batch];
+    let head = |row: &Row| &batches[row.batch];
     let account = account.to_string();
     let servers: Vec<String> = batches
         .iter()
-        .map(|b| b.batch.header.server.to_string())
+        .map(|received| received.batch.header.server.to_string())
         .collect();
     let sessions: Vec<String> = batches
         .iter()
-        .map(|b| b.batch.header.session.to_string())
+        .map(|received| received.batch.header.session.to_string())
         .collect();
-    let rs = || rows.iter();
-    column::<ByteArrayType>(g, true, rs().map(|_| Some(text(&account))))?;
-    column::<ByteArrayType>(g, true, rs().map(|r| Some(text(&servers[r.batch]))))?;
-    column::<ByteArrayType>(g, true, rs().map(|r| Some(text(&sessions[r.batch]))))?;
-    column::<Int64Type>(
-        g,
+    let rows_iter = || rows.iter();
+    column::<ByteArrayType>(group, true, rows_iter().map(|_| Some(text(&account))))?;
+    column::<ByteArrayType>(
+        group,
         true,
-        rs().map(|r| Some(i64::from(head(r).batch.header.seq))),
+        rows_iter().map(|row| Some(text(&servers[row.batch]))),
+    )?;
+    column::<ByteArrayType>(
+        group,
+        true,
+        rows_iter().map(|row| Some(text(&sessions[row.batch]))),
     )?;
     column::<Int64Type>(
-        g,
+        group,
         true,
-        rs().map(|r| Some(i64::from(head(r).batch.header.client_build))),
+        rows_iter().map(|row| Some(i64::from(head(row).batch.header.seq))),
     )?;
-    column::<Int64Type>(g, true, rs().map(|r| Some(head(r).received_ms)))?;
     column::<Int64Type>(
-        g,
+        group,
         true,
-        rs().map(|r| {
-            let base = head(r).batch.header.base_unix_ms;
-            Some(i64::try_from(base).unwrap_or(i64::MAX) + i64::from(r.t))
+        rows_iter().map(|row| Some(i64::from(head(row).batch.header.client_build))),
+    )?;
+    column::<Int64Type>(
+        group,
+        true,
+        rows_iter().map(|row| Some(head(row).received_ms)),
+    )?;
+    time_columns(group, batches, rows)
+}
+
+/// When each row happened: as Unix time, and as time into the player's session.
+fn time_columns(
+    group: &mut Group<'_>,
+    batches: &[Received<'_>],
+    rows: &[Row],
+) -> anyhow::Result<()> {
+    let head = |row: &Row| &batches[row.batch];
+    let rows_iter = || rows.iter();
+    column::<Int64Type>(
+        group,
+        true,
+        rows_iter().map(|row| {
+            let base = head(row).batch.header.base_unix_ms;
+            Some(i64::try_from(base).unwrap_or(i64::MAX) + i64::from(row.t))
         }),
     )?;
     column::<Int64Type>(
-        g,
+        group,
         true,
-        rs().map(|r| {
-            let base = head(r).batch.header.base_session_ms;
-            Some(i64::try_from(base).unwrap_or(i64::MAX - u32::MAX as i64) + i64::from(r.t))
+        rows_iter().map(|row| {
+            let base = head(row).batch.header.base_session_ms;
+            Some(i64::try_from(base).unwrap_or(i64::MAX - u32::MAX as i64) + i64::from(row.t))
         }),
     )
 }
 
 /// The record's own columns, in the schema's order.
-fn record_columns(g: &mut Group<'_>, rows: &[Row]) -> anyhow::Result<()> {
-    let rs = || rows.iter();
-    column::<ByteArrayType>(g, true, rs().map(|r| Some(text(r.kind))))?;
-    column::<FloatType>(g, false, rs().map(|r| r.x))?;
-    column::<FloatType>(g, false, rs().map(|r| r.y))?;
-    column::<FloatType>(g, false, rs().map(|r| r.z))?;
-    column::<FloatType>(g, false, rs().map(|r| r.heading))?;
-    column::<Int32Type>(g, false, rs().map(|r| r.action))?;
-    column::<Int32Type>(g, false, rs().map(|r| r.decision))?;
-    column::<Int64Type>(g, false, rs().map(|r| r.weapon))?;
-    column::<ByteArrayType>(g, false, rs().map(|r| r.entity_kind.map(text)))?;
-    column::<Int64Type>(g, false, rs().map(|r| r.entity))?;
+fn record_columns(group: &mut Group<'_>, rows: &[Row]) -> anyhow::Result<()> {
+    let rows_iter = || rows.iter();
+    column::<ByteArrayType>(group, true, rows_iter().map(|row| Some(text(row.kind))))?;
+    column::<FloatType>(group, false, rows_iter().map(|row| row.x))?;
+    column::<FloatType>(group, false, rows_iter().map(|row| row.y))?;
+    column::<FloatType>(group, false, rows_iter().map(|row| row.z))?;
+    column::<FloatType>(group, false, rows_iter().map(|row| row.heading))?;
+    column::<Int32Type>(group, false, rows_iter().map(|row| row.action))?;
+    column::<Int32Type>(group, false, rows_iter().map(|row| row.decision))?;
+    column::<Int64Type>(group, false, rows_iter().map(|row| row.weapon))?;
     column::<ByteArrayType>(
-        g,
+        group,
         false,
-        rs().map(|r| r.entity_account.map(|a| text(&a.to_string()))),
+        rows_iter().map(|row| row.entity_kind.map(text)),
     )?;
-    column::<Int32Type>(g, false, rs().map(|r| r.arg))?;
+    column::<Int64Type>(group, false, rows_iter().map(|row| row.entity))?;
+    column::<ByteArrayType>(
+        group,
+        false,
+        rows_iter().map(|row| row.entity_account.map(|account| text(&account.to_string()))),
+    )?;
+    column::<Int32Type>(group, false, rows_iter().map(|row| row.arg))?;
     for i in 0..3 {
-        column::<FloatType>(g, false, rs().map(|r| r.origin.map(|o| o[i])))?;
+        column::<FloatType>(
+            group,
+            false,
+            rows_iter().map(|row| row.origin.map(|origin| origin[i])),
+        )?;
     }
     for i in 0..3 {
-        column::<FloatType>(g, false, rs().map(|r| r.dir.map(|d| d[i])))?;
+        column::<FloatType>(
+            group,
+            false,
+            rows_iter().map(|row| row.dir.map(|direction| direction[i])),
+        )?;
     }
-    column::<Int64Type>(g, false, rs().map(|r| r.bone))?;
-    column::<FloatType>(g, false, rs().map(|r| r.distance))?;
-    column::<ByteArrayType>(g, false, rs().map(|r| r.side.map(text)))?;
-    column::<FloatType>(g, false, rs().map(|r| r.amount))?;
-    column::<FloatType>(g, false, rs().map(|r| r.health_after))?;
-    column::<BoolType>(g, false, rs().map(|r| r.fatal))?;
-    column::<FloatType>(g, false, rs().map(|r| r.value))?;
-    column::<Int64Type>(g, false, rs().map(|r| r.code))
+    column::<Int64Type>(group, false, rows_iter().map(|row| row.bone))?;
+    column::<FloatType>(group, false, rows_iter().map(|row| row.distance))?;
+    column::<ByteArrayType>(group, false, rows_iter().map(|row| row.side.map(text)))?;
+    column::<FloatType>(group, false, rows_iter().map(|row| row.amount))?;
+    column::<FloatType>(group, false, rows_iter().map(|row| row.health_after))?;
+    column::<BoolType>(group, false, rows_iter().map(|row| row.fatal))?;
+    column::<FloatType>(group, false, rows_iter().map(|row| row.value))?;
+    column::<Int64Type>(group, false, rows_iter().map(|row| row.code))
 }
 
 /// One player's batches as a Parquet file.
@@ -331,7 +369,7 @@ pub fn write(account: Uuid, batches: &[Received<'_>]) -> anyhow::Result<Vec<u8>>
     let schema = Arc::new(parse_message_type(SCHEMA)?);
     let properties = Arc::new(
         WriterProperties::builder()
-            .set_compression(Compression::ZSTD(ZstdLevel::try_new(3)?))
+            .set_compression(Compression::ZSTD(ZstdLevel::try_new(ZSTD_LEVEL)?))
             .set_created_by("romevi-portal telemetry".into())
             .set_key_value_metadata(Some(vec![KeyValue::new(
                 "romevi.telemetry.version".into(),
@@ -343,15 +381,21 @@ pub fn write(account: Uuid, batches: &[Received<'_>]) -> anyhow::Result<Vec<u8>>
     let rows: Vec<Row> = batches
         .iter()
         .enumerate()
-        .flat_map(|(i, b)| b.batch.records.iter().map(move |r| row(i, b.batch, r)))
+        .flat_map(|(i, received)| {
+            received
+                .batch
+                .records
+                .iter()
+                .map(move |record| row(i, received.batch, record))
+        })
         .collect();
-    let mut g = writer.next_row_group()?;
-    batch_columns(&mut g, account, batches, &rows)?;
-    record_columns(&mut g, &rows)?;
+    let mut group = writer.next_row_group()?;
+    batch_columns(&mut group, account, batches, &rows)?;
+    record_columns(&mut group, &rows)?;
     anyhow::ensure!(
-        g.next_column()?.is_none(),
+        group.next_column()?.is_none(),
         "the schema has more columns than written"
     );
-    g.close()?;
+    group.close()?;
     Ok(writer.into_inner()?)
 }

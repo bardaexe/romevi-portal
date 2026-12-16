@@ -25,6 +25,18 @@ const BAND_FLOORS: [f64; 6] = [60.0, 30.0, 20.0, 10.0, 5.0, 0.0];
 const BAND_CEILINGS: [f64; 6] = [1000.0, 60.0, 30.0, 20.0, 10.0, 5.0];
 /// Tolerance for values rounded to one decimal.
 const ROUNDING: f64 = 0.05 + 1e-9;
+/// What the bands' percentages may sum to, each being rounded to a whole point.
+const BANDS_SUM: std::ops::RangeInclusive<f64> = 99.0..=101.0;
+/// How far below the 1 % low the average may fall, as a share of it.
+const AVG_OVER_P1_SLACK: f64 = 0.99;
+/// Readings allowed per expected reading, and readings allowed beyond that.
+const READINGS_FACTOR: f64 = 2.0;
+/// Readings allowed beyond twice the expected count.
+const READINGS_EXTRA: f64 = 2.0;
+/// How far the RAM used may exceed the RAM reported, in GB.
+const RAM_SLACK_GB: f64 = 8.0;
+/// How far the VRAM used may exceed the VRAM reported, in GB.
+const VRAM_SLACK_GB: f64 = 0.5;
 
 /// Why a payload is refused: a stable code (the fixtures' `invalid/<code>--<name>.json`) and a
 /// detail in English.
@@ -50,23 +62,25 @@ fn schema() -> &'static Value {
 fn pattern(source: &str) -> Option<regex::Regex> {
     static CACHE: OnceLock<Mutex<BTreeMap<String, regex::Regex>>> = OnceLock::new();
     let mut cache = CACHE.get_or_init(Default::default).lock().ok()?;
-    if let Some(re) = cache.get(source) {
-        return Some(re.clone());
+    if let Some(regex) = cache.get(source) {
+        return Some(regex.clone());
     }
-    let re = regex::Regex::new(source).ok()?;
-    cache.insert(source.to_owned(), re.clone());
-    Some(re)
+    let regex = regex::Regex::new(source).ok()?;
+    cache.insert(source.to_owned(), regex.clone());
+    Some(regex)
 }
 
-fn type_matches(value: &Value, ty: &str) -> bool {
-    match ty {
+fn type_matches(value: &Value, type_name: &str) -> bool {
+    match type_name {
         "null" => value.is_null(),
         "boolean" => value.is_boolean(),
         "string" => value.is_string(),
         "array" => value.is_array(),
         "object" => value.is_object(),
         "integer" => {
-            value.is_i64() || value.is_u64() || value.as_f64().is_some_and(|x| x.fract() == 0.0)
+            value.is_i64()
+                || value.is_u64()
+                || value.as_f64().is_some_and(|number| number.fract() == 0.0)
         }
         "number" => value.is_number(),
         _ => false,
@@ -77,21 +91,21 @@ fn type_matches(value: &Value, ty: &str) -> bool {
 fn walk(schema: &Value, value: &Value, path: &str) -> Result<(), Refusal> {
     let at = if path.is_empty() { "(root)" } else { path };
     check_value(schema, value, path, at)?;
-    let num = |key: &str| schema.get(key).and_then(Value::as_f64);
+    let bound = |key: &str| schema.get(key).and_then(Value::as_f64);
     match value {
         Value::Null | Value::Bool(_) => Ok(()),
-        Value::Number(n) => {
-            let x = n.as_f64().unwrap_or(f64::NAN);
-            if !x.is_finite()
-                || num("minimum").is_some_and(|m| x < m)
-                || num("exclusiveMinimum").is_some_and(|m| x <= m)
-                || num("maximum").is_some_and(|m| x > m)
+        Value::Number(number) => {
+            let float = number.as_f64().unwrap_or(f64::NAN);
+            if !float.is_finite()
+                || bound("minimum").is_some_and(|limit| float < limit)
+                || bound("exclusiveMinimum").is_some_and(|limit| float <= limit)
+                || bound("maximum").is_some_and(|limit| float > limit)
             {
                 return refuse("range", format!("{at} is out of range"));
             }
             Ok(())
         }
-        Value::String(s) => walk_string(schema, s, at),
+        Value::String(text) => walk_string(schema, text, at),
         Value::Array(items) => walk_array(schema, items, path, at),
         Value::Object(map) => walk_object(schema, map, path, at),
     }
@@ -112,30 +126,30 @@ fn check_value(schema: &Value, value: &Value, path: &str, at: &str) -> Result<()
     {
         return refuse("range", format!("{at} is not one of the allowed values"));
     }
-    if let Some(ty) = schema.get("type") {
-        let types: Vec<&str> = match ty {
-            Value::String(t) => vec![t.as_str()],
+    if let Some(type_name) = schema.get("type") {
+        let types: Vec<&str> = match type_name {
+            Value::String(name) => vec![name.as_str()],
             Value::Array(list) => list.iter().filter_map(Value::as_str).collect(),
             _ => vec![],
         };
-        if !types.iter().any(|t| type_matches(value, t)) {
+        if !types.iter().any(|name| type_matches(value, name)) {
             return refuse("type", format!("{at} must be {}", types.join(" or ")));
         }
     }
     Ok(())
 }
 
-fn walk_string(schema: &Value, s: &str, at: &str) -> Result<(), Refusal> {
-    let num = |key: &str| schema.get(key).and_then(Value::as_f64);
-    let length = s.chars().count() as f64;
-    if num("minLength").is_some_and(|m| length < m) {
+fn walk_string(schema: &Value, text: &str, at: &str) -> Result<(), Refusal> {
+    let bound = |key: &str| schema.get(key).and_then(Value::as_f64);
+    let length = text.chars().count() as f64;
+    if bound("minLength").is_some_and(|limit| length < limit) {
         return refuse("range", format!("{at} is too short"));
     }
-    if num("maxLength").is_some_and(|m| length > m) {
+    if bound("maxLength").is_some_and(|limit| length > limit) {
         return refuse("range", format!("{at} is too long"));
     }
     if let Some(source) = schema.get("pattern").and_then(Value::as_str)
-        && !pattern(source).is_some_and(|re| re.is_match(s))
+        && !pattern(source).is_some_and(|regex| regex.is_match(text))
     {
         return refuse("range", format!("{at} is not in the allowed form"));
     }
@@ -143,14 +157,16 @@ fn walk_string(schema: &Value, s: &str, at: &str) -> Result<(), Refusal> {
 }
 
 fn walk_array(schema: &Value, items: &[Value], path: &str, at: &str) -> Result<(), Refusal> {
-    let num = |key: &str| schema.get(key).and_then(Value::as_f64);
+    let bound = |key: &str| schema.get(key).and_then(Value::as_f64);
     let count = items.len() as f64;
-    if num("minItems").is_some_and(|m| count < m) || num("maxItems").is_some_and(|m| count > m) {
+    if bound("minItems").is_some_and(|limit| count < limit)
+        || bound("maxItems").is_some_and(|limit| count > limit)
+    {
         return refuse("range", format!("{at} has the wrong number of items"));
     }
     if let Some(item) = schema.get("items") {
-        for (i, v) in items.iter().enumerate() {
-            walk(item, v, &format!("{path}[{i}]"))?;
+        for (i, element) in items.iter().enumerate() {
+            walk(item, element, &format!("{path}[{i}]"))?;
         }
     }
     Ok(())
@@ -179,7 +195,7 @@ fn walk_object(
     if schema.get("additionalProperties") == Some(&Value::Bool(false))
         && map
             .keys()
-            .any(|k| !properties.is_some_and(|p| p.contains_key(k)))
+            .any(|key| !properties.is_some_and(|defined| defined.contains_key(key)))
     {
         return refuse(
             "unknown-field",
@@ -189,18 +205,21 @@ fn walk_object(
     let mut walked = BTreeSet::new();
     let defined = properties
         .into_iter()
-        .flat_map(|p| p.keys().map(String::as_str));
+        .flat_map(|defined| defined.keys().map(String::as_str));
     for key in required.iter().copied().chain(defined) {
         if !walked.insert(key) {
             continue;
         }
-        if let (Some(sub), Some(v)) = (properties.and_then(|p| p.get(key)), map.get(key)) {
+        if let (Some(sub), Some(value)) = (
+            properties.and_then(|defined| defined.get(key)),
+            map.get(key),
+        ) {
             let inner = if path.is_empty() {
                 key.to_owned()
             } else {
                 format!("{path}.{key}")
             };
-            walk(sub, v, &inner)?;
+            walk(sub, value, &inner)?;
         }
     }
     Ok(())
@@ -209,17 +228,27 @@ fn walk_object(
 /// The lowest and highest average the bands allow: each band's true share is within one point
 /// of its shown percentage.
 fn avg_bounds(bands: &[f64]) -> (f64, f64) {
-    let lo: Vec<f64> = bands.iter().map(|r| ((r - 1.0) / 100.0).max(0.0)).collect();
-    let hi: Vec<f64> = bands.iter().map(|r| ((r + 1.0) / 100.0).min(1.0)).collect();
+    let low: Vec<f64> = bands
+        .iter()
+        .map(|band| ((band - 1.0) / 100.0).max(0.0))
+        .collect();
+    let high: Vec<f64> = bands
+        .iter()
+        .map(|band| ((band + 1.0) / 100.0).min(1.0))
+        .collect();
     let extreme = |values: &[f64; 6], order: [usize; 6]| {
-        let mut share = lo.clone();
+        let mut share = low.clone();
         let mut left = 1.0 - share.iter().sum::<f64>();
         for i in order {
-            let add = (hi[i] - share[i]).min(left.max(0.0));
+            let add = (high[i] - share[i]).min(left.max(0.0));
             share[i] += add;
             left -= add;
         }
-        share.iter().zip(values).map(|(s, v)| s * v).sum::<f64>()
+        share
+            .iter()
+            .zip(values)
+            .map(|(part, value)| part * value)
+            .sum::<f64>()
     };
     (
         extreme(&BAND_FLOORS, [5, 4, 3, 2, 1, 0]),
@@ -229,55 +258,55 @@ fn avg_bounds(bands: &[f64]) -> (f64, f64) {
 
 /// Whether `v` is a `bench-v2` payload: the schema, then the rules across fields, in order,
 /// stopping at the first refusal.
-pub fn validate(v: &Value) -> Result<(), Refusal> {
-    if !v.is_object() {
+pub fn validate(payload: &Value) -> Result<(), Refusal> {
+    if !payload.is_object() {
         return refuse("not-object", "payload is not a JSON object");
     }
-    if v.get("v").is_none() {
+    if payload.get("v").is_none() {
         return refuse("missing-field", "v is missing");
     }
-    if v["v"] != VERSION {
+    if payload["v"] != VERSION {
         return refuse("version", format!("v must be {VERSION}"));
     }
-    walk(schema(), v, "")?;
-    if v["fps"].is_object() {
-        check_fps(v)?;
+    walk(schema(), payload, "")?;
+    if payload["fps"].is_object() {
+        check_fps(payload)?;
     }
-    check_memory(v)?;
-    check_telemetry(v)?;
-    if !v["run"].is_null() && v["os"] != "macos" {
+    check_memory(payload)?;
+    check_telemetry(payload)?;
+    if !payload["run"].is_null() && payload["os"] != "macos" {
         return refuse("runner-os", "run is set but os is not macos");
     }
     Ok(())
 }
 
 /// The frame rates agree with each other and with the session.
-fn check_fps(v: &Value) -> Result<(), Refusal> {
-    let f = |k: &str| v["fps"][k].as_f64().unwrap_or(0.0);
-    let len = v["len"].as_f64().unwrap_or(0.0);
-    if f("p1") > f("p5") || f("p5") > f("med") {
+fn check_fps(payload: &Value) -> Result<(), Refusal> {
+    let fps = |key: &str| payload["fps"][key].as_f64().unwrap_or(0.0);
+    let length = payload["len"].as_f64().unwrap_or(0.0);
+    if fps("p1") > fps("p5") || fps("p5") > fps("med") {
         return refuse("lows-order", "fps.p1 <= fps.p5 <= fps.med does not hold");
     }
-    let bands: Vec<f64> = v["fps"]["bands"]
+    let bands: Vec<f64> = payload["fps"]["bands"]
         .as_array()
-        .map(|b| b.iter().filter_map(Value::as_f64).collect())
+        .map(|list| list.iter().filter_map(Value::as_f64).collect())
         .unwrap_or_default();
     let sum: f64 = bands.iter().sum();
-    if !(99.0..=101.0).contains(&sum) {
+    if !BANDS_SUM.contains(&sum) {
         return refuse("bands-sum", format!("fps.bands sum to {sum}"));
     }
     let (min, max) = avg_bounds(&bands);
-    if f("avg") < min - ROUNDING
-        || f("avg") > max + ROUNDING
-        || f("avg") < f("p1") * 0.99 - ROUNDING
+    if fps("avg") < min - ROUNDING
+        || fps("avg") > max + ROUNDING
+        || fps("avg") < fps("p1") * AVG_OVER_P1_SLACK - ROUNDING
     {
         return refuse("avg-bounds", "fps.avg is outside what the bands allow");
     }
-    if f("t1") < f("t0") || f("t1") > len + 1.0 {
+    if fps("t1") < fps("t0") || fps("t1") > length + 1.0 {
         return refuse("reading-window", "fps.t0 / fps.t1 do not fit the session");
     }
-    if let Some(iv) = v["fps"]["iv"].as_f64()
-        && f("n") > 2.0 * (f("t1") - f("t0") + 1.0) / iv + 2.0
+    if let Some(interval) = payload["fps"]["iv"].as_f64()
+        && fps("n") > READINGS_FACTOR * (fps("t1") - fps("t0") + 1.0) / interval + READINGS_EXTRA
     {
         return refuse("reading-count", "fps.n is too high for the reading window");
     }
@@ -285,32 +314,42 @@ fn check_fps(v: &Value) -> Result<(), Refusal> {
 }
 
 /// The memory used fits the memory the machine has.
-fn check_memory(v: &Value) -> Result<(), Refusal> {
-    if v["mem"]["ram"]
+fn check_memory(payload: &Value) -> Result<(), Refusal> {
+    if payload["mem"]["ram"]
         .as_f64()
-        .is_some_and(|r| r > v["ram"].as_f64().unwrap_or(0.0) + 8.0)
+        .is_some_and(|used| used > payload["ram"].as_f64().unwrap_or(0.0) + RAM_SLACK_GB)
     {
-        return refuse("mem-ram", "mem.ram is above ram + 8 GB");
+        return refuse(
+            "mem-ram",
+            format!("mem.ram is above ram + {RAM_SLACK_GB} GB"),
+        );
     }
-    if v["mem"]["vram"]
+    if payload["mem"]["vram"]
         .as_f64()
-        .is_some_and(|r| r > v["vram"].as_f64().unwrap_or(0.0) + 0.5)
+        .is_some_and(|used| used > payload["vram"].as_f64().unwrap_or(0.0) + VRAM_SLACK_GB)
     {
-        return refuse("mem-vram", "mem.vram is above vram + 0.5 GB");
+        return refuse(
+            "mem-vram",
+            format!("mem.vram is above vram + {VRAM_SLACK_GB} GB"),
+        );
     }
     Ok(())
 }
 
 /// The game's counts fit the readings and the session.
-fn check_telemetry(v: &Value) -> Result<(), Refusal> {
-    let n = v["fps"]["n"].as_f64().unwrap_or(0.0);
-    let len = v["len"].as_f64().unwrap_or(0.0);
-    if let Some(dips) = v["tel"]["dips"].as_f64()
-        && ((!v["fps"].is_object() && dips > 0.0) || (v["fps"].is_object() && dips > n))
+fn check_telemetry(payload: &Value) -> Result<(), Refusal> {
+    let readings = payload["fps"]["n"].as_f64().unwrap_or(0.0);
+    let length = payload["len"].as_f64().unwrap_or(0.0);
+    if let Some(dips) = payload["tel"]["dips"].as_f64()
+        && ((!payload["fps"].is_object() && dips > 0.0)
+            || (payload["fps"].is_object() && dips > readings))
     {
         return refuse("tel-counts", "tel.dips does not fit the readings");
     }
-    if v["tel"]["ttff"].as_f64().is_some_and(|t| t > len + 1.0) {
+    if payload["tel"]["ttff"]
+        .as_f64()
+        .is_some_and(|seconds| seconds > length + 1.0)
+    {
         return refuse("tel-counts", "tel.ttff is after the end of the session");
     }
     Ok(())
@@ -334,9 +373,9 @@ pub fn validate_text(text: &str) -> Result<Value, Refusal> {
 /// this is that key without the account. A newer contribution under the same key replaces the
 /// older one.
 pub fn contribution_key(payload: &Value) -> String {
-    let cfg: Vec<&Value> = ["rt", "up", "fg", "preset", "scale", "ss", "msav"]
+    let config: Vec<&Value> = ["rt", "up", "fg", "preset", "scale", "ss", "msav"]
         .iter()
-        .map(|k| &payload["cfg"][*k])
+        .map(|key| &payload["cfg"][*key])
         .collect();
     [
         payload["ch"].as_str().unwrap_or_default().to_owned(),
@@ -344,7 +383,7 @@ pub fn contribution_key(payload: &Value) -> String {
         gpu::model(payload["gpu"].as_str().unwrap_or_default()),
         payload["os"].as_str().unwrap_or_default().to_owned(),
         payload["run"].as_str().unwrap_or_default().to_owned(),
-        serde_json::to_string(&cfg).unwrap_or_default(),
+        serde_json::to_string(&config).unwrap_or_default(),
     ]
     .join("|")
 }
@@ -355,21 +394,21 @@ mod tests {
     use super::*;
 
     fn fixtures(kind: &str) -> Vec<(String, String)> {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/bench")
             .join(kind);
-        let mut out: Vec<_> = std::fs::read_dir(dir)
+        let mut result: Vec<_> = std::fs::read_dir(directory)
             .unwrap()
-            .map(|e| e.unwrap().path())
-            .map(|p| {
+            .map(|dir_entry| dir_entry.unwrap().path())
+            .map(|path| {
                 (
-                    p.file_name().unwrap().to_string_lossy().into_owned(),
-                    std::fs::read_to_string(p).unwrap(),
+                    path.file_name().unwrap().to_string_lossy().into_owned(),
+                    std::fs::read_to_string(path).unwrap(),
                 )
             })
             .collect();
-        out.sort();
-        out
+        result.sort();
+        result
     }
 
     #[test]
@@ -382,7 +421,7 @@ mod tests {
         for (name, text) in invalid {
             let code = name.split("--").next().unwrap();
             assert_eq!(
-                validate_text(&text).err().map(|r| r.code),
+                validate_text(&text).err().map(|refusal| refusal.code),
                 Some(code),
                 "{name}"
             );
@@ -393,14 +432,14 @@ mod tests {
     fn the_key_ignores_the_session_and_keeps_the_setup() {
         let text = &fixtures("valid")
             .into_iter()
-            .find(|(n, _)| n == "limits.json")
+            .find(|(name, _)| name == "limits.json")
             .unwrap()
             .1;
-        let mut a: Value = serde_json::from_str(text).unwrap();
-        let key = contribution_key(&a);
-        a["len"] = 99.into();
-        assert_eq!(contribution_key(&a), key);
-        a["ch"] = "beta".into();
-        assert_ne!(contribution_key(&a), key);
+        let mut payload: Value = serde_json::from_str(text).unwrap();
+        let key = contribution_key(&payload);
+        payload["len"] = 99.into();
+        assert_eq!(contribution_key(&payload), key);
+        payload["ch"] = "beta".into();
+        assert_ne!(contribution_key(&payload), key);
     }
 }

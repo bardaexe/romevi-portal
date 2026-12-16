@@ -75,21 +75,21 @@ async fn create(state: &AppState, body: Register) -> ApiResult<Uuid> {
 pub async fn availability(
     State(state): State<AppState>,
     ip: ClientIp,
-    Query(q): Query<AvailabilityQuery>,
+    Query(query): Query<AvailabilityQuery>,
 ) -> ApiResult<Json<Availability>> {
     check(&state.limits.availability, &ip.0)?;
-    let mut out = Availability::default();
-    if let Some(u) = q.username {
-        let u = validate::username(&u)?;
-        let maybe = state.names.may_have_username(&u);
-        out.username = Some(!maybe || !store::username_exists(&state.db, &u).await?);
+    let mut result = Availability::default();
+    if let Some(username) = query.username {
+        let username = validate::username(&username)?;
+        let maybe = state.names.may_have_username(&username);
+        result.username = Some(!maybe || !store::username_exists(&state.db, &username).await?);
     }
-    if let Some(e) = q.email {
-        let e = validate::email(&e)?;
-        let maybe = state.names.may_have_email(&e);
-        out.email = Some(!maybe || !store::email_exists(&state.db, &e).await?);
+    if let Some(address) = query.email {
+        let address = validate::email(&address)?;
+        let maybe = state.names.may_have_email(&address);
+        result.email = Some(!maybe || !store::email_exists(&state.db, &address).await?);
     }
-    Ok(Json(out))
+    Ok(Json(result))
 }
 
 /// Emails `email` a link that confirms it (24 hours, single use).

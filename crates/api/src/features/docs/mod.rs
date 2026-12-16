@@ -50,11 +50,11 @@ pub(crate) fn checkout() -> std::path::PathBuf {
 #[cfg(test)]
 pub(crate) fn for_tests() -> std::sync::Arc<Docs> {
     static LOADED: std::sync::LazyLock<std::sync::Arc<Docs>> = std::sync::LazyLock::new(|| {
-        let dir = checkout();
-        let docs = Docs::read_dir(&dir).unwrap_or_else(|e| {
+        let directory = checkout();
+        let docs = Docs::read_dir(&directory).unwrap_or_else(|error| {
             panic!(
-                "the tests need romevi-docs checked out beside romevi-portal, or PORTAL_DOCS_DIR: {}: {e:#}",
-                dir.display()
+                "the tests need romevi-docs checked out beside romevi-portal, or PORTAL_DOCS_DIR: {}: {error:#}",
+                directory.display()
             )
         });
         std::sync::Arc::new(docs)

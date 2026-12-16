@@ -37,6 +37,11 @@ use super::store;
 use super::wire::Batch;
 use crate::platform::config::TelemetryConfig;
 
+/// Nanoseconds in a millisecond.
+const NANOS_PER_MS: i128 = 1_000_000;
+/// Random bytes in this process's id, which keeps its files apart from another's.
+const INSTANCE_ID_BYTES: usize = 4;
+
 /// The token's `typ`: see `crate::platform::signing`.
 pub const TOKEN_TYPE: &str = "romevi-telemetry+jwt";
 /// The token's `aud`: only the telemetry endpoint takes it.
@@ -152,7 +157,7 @@ pub struct Flushed {
 }
 
 fn now_ms() -> i64 {
-    (OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000) as i64
+    (OffsetDateTime::now_utc().unix_timestamp_nanos() / NANOS_PER_MS) as i64
 }
 
 impl Telemetry {
@@ -180,7 +185,7 @@ impl Telemetry {
 
     /// Around any store (tests use memory, or one that fails).
     pub fn with_store(store: Arc<dyn ObjectStore>, db: PgPool, cap: usize) -> Self {
-        let mut id = [0u8; 4];
+        let mut id = [0u8; INSTANCE_ID_BYTES];
         rand::thread_rng().fill_bytes(&mut id);
         Self(Arc::new(Shared {
             store,
@@ -200,10 +205,18 @@ impl Telemetry {
 
     /// Batches and records waiting in this instance's buffer.
     pub fn buffered(&self) -> (usize, usize) {
-        let b = self.0.buffer.lock().unwrap_or_else(|e| e.into_inner());
+        let buffer = self
+            .0
+            .buffer
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         (
-            b.queue.len(),
-            b.queue.iter().map(|p| p.batch.records.len()).sum(),
+            buffer.queue.len(),
+            buffer
+                .queue
+                .iter()
+                .map(|pending| pending.batch.records.len())
+                .sum(),
         )
     }
 
@@ -212,21 +225,25 @@ impl Telemetry {
         let received_ms = now_ms();
         let cost = batch.cost();
         let (dropped, half_full) = {
-            let mut b = self.0.buffer.lock().unwrap_or_else(|e| e.into_inner());
+            let mut buffer = self
+                .0
+                .buffer
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             let key = (account, batch.header.session, batch.header.seq);
-            if b.seen.contains_key(&key) {
+            if buffer.seen.contains_key(&key) {
                 return Accepted::Duplicate;
             }
-            b.seen.insert(key, received_ms);
-            b.queue.push_back(Pending {
+            buffer.seen.insert(key, received_ms);
+            buffer.queue.push_back(Pending {
                 account,
                 received_ms,
                 batch,
                 cost,
             });
-            b.cost += cost;
-            let dropped = b.trim(self.0.cap);
-            (dropped, b.cost > self.0.cap / 2)
+            buffer.cost += cost;
+            let dropped = buffer.trim(self.0.cap);
+            (dropped, buffer.cost > self.0.cap / 2)
         };
         if dropped.0 > 0 {
             tracing::warn!(
@@ -260,9 +277,9 @@ impl Telemetry {
         let (day, stamp) = file_times(OffsetDateTime::now_utc());
         let results: Vec<(Vec<Pending>, anyhow::Result<()>)> =
             futures::stream::iter(groups.into_iter().map(|((account, server), batches)| {
-                let n = self.0.files.fetch_add(1, Ordering::Relaxed);
+                let number = self.0.files.fetch_add(1, Ordering::Relaxed);
                 let key = format!(
-                    "{}date={day}/{server}-{stamp}-{}{n:04}.parquet",
+                    "{}date={day}/{server}-{stamp}-{}{number:04}.parquet",
                     prefix(account),
                     self.0.instance
                 );
@@ -277,11 +294,15 @@ impl Telemetry {
 
     /// Everything buffered, the buffer emptied; the duplicate guard forgets what is old.
     fn take(&self) -> Vec<Pending> {
-        let mut b = self.0.buffer.lock().unwrap_or_else(|e| e.into_inner());
+        let mut buffer = self
+            .0
+            .buffer
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let old = now_ms() - SEEN_FOR_MS;
-        b.seen.retain(|_, at| *at > old);
-        b.cost = 0;
-        b.queue.drain(..).collect()
+        buffer.seen.retain(|_, at| *at > old);
+        buffer.cost = 0;
+        buffer.queue.drain(..).collect()
     }
 
     /// The batches by player and server. Accounts deleted since their batches came (on any
@@ -293,7 +314,7 @@ impl Telemetry {
     ) -> Result<BTreeMap<(Uuid, Uuid), Vec<Pending>>, (Vec<Pending>, sqlx::Error)> {
         let accounts: Vec<Uuid> = taken
             .iter()
-            .map(|p| p.account)
+            .map(|pending| pending.account)
             .collect::<HashSet<_>>()
             .into_iter()
             .collect();
@@ -302,12 +323,12 @@ impl Telemetry {
             Err(error) => return Err((taken, error)),
         };
         let mut groups: BTreeMap<(Uuid, Uuid), Vec<Pending>> = BTreeMap::new();
-        for p in taken {
-            if live.contains(&p.account) {
+        for pending in taken {
+            if live.contains(&pending.account) {
                 groups
-                    .entry((p.account, p.batch.header.server))
+                    .entry((pending.account, pending.batch.header.server))
                     .or_default()
-                    .push(p);
+                    .push(pending);
             } else {
                 done.orphaned += 1;
             }
@@ -323,7 +344,10 @@ impl Telemetry {
                 Ok(()) => {
                     done.files += 1;
                     done.batches += batches.len();
-                    done.records += batches.iter().map(|p| p.batch.records.len()).sum::<usize>();
+                    done.records += batches
+                        .iter()
+                        .map(|pending| pending.batch.records.len())
+                        .sum::<usize>();
                 }
                 Err(error) => {
                     tracing::warn!(error = %error, batches = batches.len(), "could not store a telemetry file; kept for the next flush");
@@ -333,7 +357,7 @@ impl Telemetry {
             }
         }
         if !failed.is_empty() {
-            failed.sort_by_key(|p| p.received_ms);
+            failed.sort_by_key(|pending| pending.received_ms);
             self.requeue(failed);
         }
         if done.files > 0 || done.failed > 0 {
@@ -357,9 +381,9 @@ impl Telemetry {
         let (batches, bytes) = match tokio::task::spawn_blocking(move || {
             let received: Vec<file::Received<'_>> = batches
                 .iter()
-                .map(|p| file::Received {
-                    received_ms: p.received_ms,
-                    batch: &p.batch,
+                .map(|pending| file::Received {
+                    received_ms: pending.received_ms,
+                    batch: &pending.batch,
                 })
                 .collect();
             let bytes = file::write(account, &received);
@@ -393,12 +417,16 @@ impl Telemetry {
     /// Puts batches back at the front (they are the oldest), then trims to the cap.
     fn requeue(&self, batches: Vec<Pending>) {
         let dropped = {
-            let mut b = self.0.buffer.lock().unwrap_or_else(|e| e.into_inner());
-            for p in batches.into_iter().rev() {
-                b.cost += p.cost;
-                b.queue.push_front(p);
+            let mut buffer = self
+                .0
+                .buffer
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            for pending in batches.into_iter().rev() {
+                buffer.cost += pending.cost;
+                buffer.queue.push_front(pending);
             }
-            b.trim(self.0.cap)
+            buffer.trim(self.0.cap)
         };
         if dropped.0 > 0 {
             tracing::warn!(
@@ -415,17 +443,23 @@ impl Telemetry {
         // A flush under way finishes first, so nothing it writes outlives this.
         let _one = self.0.flushing.lock().await;
         {
-            let mut b = self.0.buffer.lock().unwrap_or_else(|e| e.into_inner());
+            let mut buffer = self
+                .0
+                .buffer
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             let mut freed = 0;
-            b.queue.retain(|p| {
-                let keep = p.account != account;
+            buffer.queue.retain(|pending| {
+                let keep = pending.account != account;
                 if !keep {
-                    freed += p.cost;
+                    freed += pending.cost;
                 }
                 keep
             });
-            b.cost -= freed;
-            b.seen.retain(|(a, _, _), _| *a != account);
+            buffer.cost -= freed;
+            buffer
+                .seen
+                .retain(|(seen_account, _, _), _| *seen_account != account);
         }
         let store = &self.0.store;
         let prefix = Path::parse(prefix(account))?;
@@ -535,47 +569,47 @@ mod tests {
 
     #[test]
     fn a_batch_reads_back_as_written() {
-        let b = sample(Uuid::new_v4(), Uuid::new_v4(), 4);
-        let bytes = wire::encode::batch(&b);
-        assert_eq!(wire::parse(&bytes).unwrap(), b);
+        let batch = sample(Uuid::new_v4(), Uuid::new_v4(), 4);
+        let bytes = wire::encode::batch(&batch);
+        assert_eq!(wire::parse(&bytes).unwrap(), batch);
         let packed = zstd::encode_all(&bytes[..], 3).unwrap();
         assert_eq!(wire::decompress(&packed, MAX_PAYLOAD).unwrap(), bytes);
     }
 
     #[test]
     fn malformed_batches_are_refused_with_a_reason() {
-        let b = sample(Uuid::new_v4(), Uuid::new_v4(), 0);
-        let good = wire::encode::batch(&b);
+        let batch = sample(Uuid::new_v4(), Uuid::new_v4(), 0);
+        let good = wire::encode::batch(&batch);
         let code = |bytes: &[u8]| wire::parse(bytes).unwrap_err().code;
         assert_eq!(code(&good[..10]), "bad_batch");
-        let mut v = good.clone();
-        v[4] = 2;
-        assert_eq!(code(&v), "unsupported_version");
-        let mut v = good.clone();
-        v.push(0);
+        let mut bytes = good.clone();
+        bytes[4] = 2;
+        assert_eq!(code(&bytes), "unsupported_version");
+        let mut bytes = good.clone();
+        bytes.push(0);
         assert!(
-            wire::parse(&v)
+            wire::parse(&bytes)
                 .unwrap_err()
                 .message
                 .contains("follow the last record")
         );
-        let mut v = good.clone();
-        v.truncate(v.len() - 1);
-        assert_eq!(code(&v), "bad_batch");
-        let mut bad = b.clone();
+        let mut bytes = good.clone();
+        bytes.truncate(bytes.len() - 1);
+        assert_eq!(code(&bytes), "bad_batch");
+        let mut bad = batch.clone();
         bad.records[2] = Record::Shot {
             t: 0,
             weapon: 1,
             origin: [0.0; 3],
             direction: [0.0, 2.0, 0.0],
         };
-        let e = wire::parse(&wire::encode::batch(&bad)).unwrap_err();
+        let error = wire::parse(&wire::encode::batch(&bad)).unwrap_err();
         assert!(
-            e.message.contains("record 2: shot direction"),
+            error.message.contains("record 2: shot direction"),
             "{}",
-            e.message
+            error.message
         );
-        let mut bad = b.clone();
+        let mut bad = batch.clone();
         bad.records[0] = Record::Position {
             t: 0,
             x: f32::NAN,
@@ -584,7 +618,7 @@ mod tests {
             heading: 0.0,
         };
         assert_eq!(code(&wire::encode::batch(&bad)), "bad_batch");
-        let mut bad = b.clone();
+        let mut bad = batch.clone();
         bad.records[0] = Record::Position {
             t: wire::MAX_OFFSET_MS + 1,
             x: 0.0,
@@ -594,30 +628,30 @@ mod tests {
         };
         assert_eq!(code(&wire::encode::batch(&bad)), "bad_batch");
         // An unknown kind, and an entity kind out of range.
-        let mut v = wire::encode::header(&b.header, 1, &b.players);
-        v.push(9);
-        v.extend_from_slice(&[0; 20]);
+        let mut bytes = wire::encode::header(&batch.header, 1, &batch.players);
+        bytes.push(9);
+        bytes.extend_from_slice(&[0; 20]);
         assert!(
-            wire::parse(&v)
+            wire::parse(&bytes)
                 .unwrap_err()
                 .message
                 .contains("unknown kind 9")
         );
-        let mut v = wire::encode::batch(&Batch {
-            records: vec![b.records[5]],
-            ..b.clone()
+        let mut bytes = wire::encode::batch(&Batch {
+            records: vec![batch.records[5]],
+            ..batch.clone()
         });
         let at = wire::HEADER_LEN + 20 + 1 + 4;
-        v[at] = 7;
+        bytes[at] = 7;
         assert!(
-            wire::parse(&v)
+            wire::parse(&bytes)
                 .unwrap_err()
                 .message
                 .contains("entity_kind 7")
         );
         // A count the bytes cannot hold.
-        let v = wire::encode::header(&b.header, 50_000, &[]);
-        assert_eq!(code(&v), "bad_batch");
+        let bytes = wire::encode::header(&batch.header, 50_000, &[]);
+        assert_eq!(code(&bytes), "bad_batch");
         // Too much once decompressed.
         let packed = zstd::encode_all(&vec![0u8; 100][..], 3).unwrap();
         assert_eq!(wire::decompress(&packed, 99).unwrap_err().code, "too_large");
@@ -629,12 +663,12 @@ mod tests {
         use parquet::file::reader::{FileReader, SerializedFileReader};
         use parquet::record::RowAccessor;
         let account = Uuid::new_v4();
-        let b = sample(Uuid::new_v4(), Uuid::new_v4(), 2);
+        let batch = sample(Uuid::new_v4(), Uuid::new_v4(), 2);
         let bytes = file::write(
             account,
             &[file::Received {
                 received_ms: 1_765_600_100_000,
-                batch: &b,
+                batch: &batch,
             }],
         )
         .unwrap();
@@ -645,56 +679,56 @@ mod tests {
             .schema_descr()
             .columns()
             .iter()
-            .map(|c| c.name().to_owned())
+            .map(|column| column.name().to_owned())
             .collect();
-        let col = |name: &str| fields.iter().position(|f| f == name).unwrap();
+        let column = |name: &str| fields.iter().position(|field| field == name).unwrap();
         let rows: Vec<_> = reader
             .get_row_iter(None)
             .unwrap()
-            .map(|r| r.unwrap())
+            .map(|row| row.unwrap())
             .collect();
-        assert_eq!(rows.len(), b.records.len());
+        assert_eq!(rows.len(), batch.records.len());
         assert_eq!(
-            rows[0].get_string(col("account")).unwrap(),
+            rows[0].get_string(column("account")).unwrap(),
             &account.to_string()
         );
-        assert_eq!(rows[0].get_string(col("kind")).unwrap(), "position");
-        assert_eq!(rows[0].get_float(col("heading")).unwrap(), 90.0);
+        assert_eq!(rows[0].get_string(column("kind")).unwrap(), "position");
+        assert_eq!(rows[0].get_float(column("heading")).unwrap(), 90.0);
         assert_eq!(
-            rows[2].get_timestamp_millis(col("time")).unwrap(),
+            rows[2].get_timestamp_millis(column("time")).unwrap(),
             1_765_600_000_100
         );
-        assert_eq!(rows[2].get_long(col("session_ms")).unwrap(), 60_100);
-        assert_eq!(rows[2].get_float(col("dir_y")).unwrap(), 1.0);
-        assert_eq!(rows[3].get_string(col("entity_kind")).unwrap(), "player");
+        assert_eq!(rows[2].get_long(column("session_ms")).unwrap(), 60_100);
+        assert_eq!(rows[2].get_float(column("dir_y")).unwrap(), 1.0);
+        assert_eq!(rows[3].get_string(column("entity_kind")).unwrap(), "player");
         assert_eq!(
-            rows[3].get_string(col("entity_account")).unwrap(),
-            &b.players[0].1.to_string()
+            rows[3].get_string(column("entity_account")).unwrap(),
+            &batch.players[0].1.to_string()
         );
-        assert_eq!(rows[3].get_long(col("bone")).unwrap(), 31086);
-        assert_eq!(rows[4].get_string(col("side")).unwrap(), "given");
-        assert!(rows[4].get_float(col("health_after")).is_err());
-        assert_eq!(rows[6].get_int(col("decision")).unwrap(), 1);
-        assert_eq!(rows[1].get_long(col("entity")).unwrap(), 77);
+        assert_eq!(rows[3].get_long(column("bone")).unwrap(), 31086);
+        assert_eq!(rows[4].get_string(column("side")).unwrap(), "given");
+        assert!(rows[4].get_float(column("health_after")).is_err());
+        assert_eq!(rows[6].get_int(column("decision")).unwrap(), 1);
+        assert_eq!(rows[1].get_long(column("entity")).unwrap(), 77);
     }
 
     #[test]
     fn the_buffer_drops_the_oldest_when_full() {
-        let mut b = Buffer::default();
+        let mut buffer = Buffer::default();
         for i in 0..5 {
             let batch = sample(Uuid::new_v4(), Uuid::new_v4(), i);
             let cost = batch.cost();
-            b.queue.push_back(Pending {
+            buffer.queue.push_back(Pending {
                 account: Uuid::new_v4(),
                 received_ms: 0,
                 batch,
                 cost,
             });
-            b.cost += cost;
+            buffer.cost += cost;
         }
-        let one = b.queue[0].cost;
-        assert_eq!(b.trim(one * 3).0, 2);
-        assert_eq!(b.queue.len(), 3);
-        assert_eq!(b.queue[0].batch.header.seq, 2);
+        let one = buffer.queue[0].cost;
+        assert_eq!(buffer.trim(one * 3).0, 2);
+        assert_eq!(buffer.queue.len(), 3);
+        assert_eq!(buffer.queue[0].batch.header.seq, 2);
     }
 }

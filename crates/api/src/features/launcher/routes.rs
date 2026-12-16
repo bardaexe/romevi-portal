@@ -18,6 +18,9 @@ use crate::platform::limits::check;
 use crate::platform::signing::{TICKET_SECONDS, ticket_id};
 use crate::state::AppState;
 
+/// Hex digits in a server's sign-in key (32 bytes).
+const KEY_HEX_DIGITS: usize = 64;
+
 pub async fn me(LauncherAuth(user): LauncherAuth) -> Json<LauncherUser> {
     Json(LauncherUser::from(&user))
 }
@@ -25,7 +28,7 @@ pub async fn me(LauncherAuth(user): LauncherAuth) -> Json<LauncherUser> {
 /// The server's 64-hex sign-in key, lower-cased.
 fn audience(given: &str) -> ApiResult<String> {
     let audience = given.trim().to_ascii_lowercase();
-    if audience.len() != 64 || !audience.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if audience.len() != KEY_HEX_DIGITS || !audience.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return Err(ApiError::bad(
             "audience",
             "audience must be the server's 64-character sign-in key",

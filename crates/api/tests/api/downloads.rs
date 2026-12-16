@@ -19,7 +19,7 @@ pub async fn downloads(env: &Env) {
         .unwrap();
     let mut tool = Client::new(env, "10.0.6.1");
     let release = |product: &str, channel: &str, version: &str, file: &str, key: &str| json!({ "product": product, "channel": channel, "version": version, "file_name": file, "storage_key": key, "size": 6, "sha256": "00".repeat(32) });
-    let r = tool
+    let reply = tool
         .post(
             "/api/v1/releases",
             release(
@@ -31,9 +31,9 @@ pub async fn downloads(env: &Env) {
             ),
         )
         .await;
-    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
     tool.auth = Some("Bearer release-token-for-tests".into());
-    let r = tool
+    let reply = tool
         .post(
             "/api/v1/releases",
             release(
@@ -45,8 +45,8 @@ pub async fn downloads(env: &Env) {
             ),
         )
         .await;
-    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
-    let launcher = r.body["id"].as_str().unwrap().to_owned();
+    assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.body);
+    let launcher = reply.body["id"].as_str().unwrap().to_owned();
     tool.post(
         "/api/v1/releases",
         release(
@@ -58,13 +58,13 @@ pub async fn downloads(env: &Env) {
         ),
     )
     .await;
-    let r = tool
+    let reply = tool
         .post(
             "/api/v1/releases",
             release("build", "beta", "0.1.0", "x.zip", "releases/missing"),
         )
         .await;
-    assert_eq!(r.code(), "missing_file");
+    assert_eq!(reply.code(), "missing_file");
     // The dedicated server, one file per system; the same version may exist for each.
     env.state
         .storage
@@ -94,15 +94,15 @@ pub async fn downloads(env: &Env) {
             &format!("releases/server/release/0.2.0/{file}"),
         );
         body["platform"] = platform.into();
-        let r = tool.post("/api/v1/releases", body).await;
+        let response = tool.post("/api/v1/releases", body).await;
         assert_eq!(
-            (r.status, r.body["platform"].as_str()),
+            (response.status, response.body["platform"].as_str()),
             (StatusCode::CREATED, Some(platform)),
             "{}",
-            r.body
+            response.body
         );
         // Notes can be written afterwards.
-        let path = format!("/api/v1/releases/{}", r.body["id"].as_str().unwrap());
+        let path = format!("/api/v1/releases/{}", response.body["id"].as_str().unwrap());
         let edited = tool
             .call(
                 Method::PATCH,

@@ -5,14 +5,19 @@ use crate::support::*;
 
 pub async fn support_and_admin(env: &Env) {
     let mut user = verified(env, "10.0.5.1", "needshelp", "help@example.com").await;
-    let t = user
+    let ticket_response = user
         .post(
             "/api/v1/support/tickets",
             json!({ "subject": "Server not listed", "category": "server", "body": "Help please" }),
         )
         .await;
-    assert_eq!(t.status, StatusCode::CREATED, "{}", t.body);
-    let ticket = t.body["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        ticket_response.status,
+        StatusCode::CREATED,
+        "{}",
+        ticket_response.body
+    );
+    let ticket = ticket_response.body["id"].as_str().unwrap().to_owned();
 
     let mut staff = verified(env, "10.0.5.2", "helper", "helper@example.com").await;
     assert_eq!(
@@ -40,13 +45,13 @@ pub async fn support_and_admin(env: &Env) {
             .len(),
         1
     );
-    let r = staff
+    let response = staff
         .post(
             &format!("/api/v1/support/tickets/{ticket}/messages"),
             json!({ "body": "On it." }),
         )
         .await;
-    assert_eq!(r.body["status"], "answered");
+    assert_eq!(response.body["status"], "answered");
     let seen = user.get(&format!("/api/v1/support/tickets/{ticket}")).await;
     assert_eq!(seen.body["messages"][1]["staff"], true);
     assert_eq!(
@@ -64,20 +69,20 @@ pub async fn support_and_admin(env: &Env) {
         .execute(&env.state.db)
         .await
         .unwrap();
-    let r = staff
+    let response = staff
         .call(Method::PUT, "/api/v1/admin/plans/pro", Some(json!({ "name": "Pro", "max_servers": 5, "max_assets": 50, "max_slots": 128, "price_cents": 999 })))
         .await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(response.status, StatusCode::OK, "{}", response.body);
     let users = staff.get("/api/v1/admin/users?q=needs").await;
     let uid = users.body[0]["id"].as_str().unwrap().to_owned();
-    let r = staff
+    let response = staff
         .call(
             Method::PATCH,
             &format!("/api/v1/admin/users/{uid}"),
             Some(json!({ "plan_id": "pro" })),
         )
         .await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(response.status, StatusCode::OK, "{}", response.body);
     assert_eq!(
         user.get("/api/v1/subscription").await.body["plan"]["max_servers"],
         5

@@ -40,13 +40,13 @@ pub async fn approved_code(browser: &mut Client<'_>, challenge: &str) -> String 
     assert_eq!(asked.body["client_name"], "ROME VI launcher");
     let mut answer: Value = query_of(&format!("http://x/?{query}"))
         .into_iter()
-        .map(|(k, v)| (k, Value::String(v)))
+        .map(|(key, value)| (key, Value::String(value)))
         .collect::<serde_json::Map<_, _>>()
         .into();
     answer["approve"] = true.into();
-    let a = browser.post("/api/v1/oauth/authorize", answer).await;
-    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
-    let redirect = a.body["redirect"].as_str().unwrap();
+    let answer = browser.post("/api/v1/oauth/authorize", answer).await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+    let redirect = answer.body["redirect"].as_str().unwrap();
     assert!(redirect.starts_with(CALLBACK));
     let pairs = query_of(redirect);
     assert_eq!(pairs["state"], "state-0123456789");
@@ -71,17 +71,17 @@ pub async fn launcher_tokens(env: &Env, browser: &mut Client<'_>, ip: &str) -> (
         ("code_verifier", verifier.as_str()),
         ("device", "Test PC"),
     ];
-    let t = launcher.form("/api/v1/oauth/token", &exchange).await;
-    assert_eq!(t.status, StatusCode::OK, "{}", t.body);
+    let token = launcher.form("/api/v1/oauth/token", &exchange).await;
+    assert_eq!(token.status, StatusCode::OK, "{}", token.body);
     assert_eq!(
         (
-            t.body["token_type"].as_str(),
-            t.body["expires_in"].as_i64(),
-            t.body["scope"].as_str()
+            token.body["token_type"].as_str(),
+            token.body["expires_in"].as_i64(),
+            token.body["scope"].as_str()
         ),
         (Some("Bearer"), Some(3600), Some("launcher"))
     );
-    assert_eq!(t.headers.get("cache-control").unwrap(), "no-store");
+    assert_eq!(token.headers.get("cache-control").unwrap(), "no-store");
     // A code works once.
     let again = launcher.form("/api/v1/oauth/token", &exchange).await;
     assert_eq!(
@@ -89,7 +89,7 @@ pub async fn launcher_tokens(env: &Env, browser: &mut Client<'_>, ip: &str) -> (
         (StatusCode::BAD_REQUEST, Some("invalid_grant"))
     );
     (
-        t.body["access_token"].as_str().unwrap().to_owned(),
-        t.body["refresh_token"].as_str().unwrap().to_owned(),
+        token.body["access_token"].as_str().unwrap().to_owned(),
+        token.body["refresh_token"].as_str().unwrap().to_owned(),
     )
 }

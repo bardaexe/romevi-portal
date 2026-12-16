@@ -56,7 +56,8 @@ pub async fn submit(
     check_account(&state, &user).await?;
     let text = std::str::from_utf8(&body)
         .map_err(|_| ApiError::bad("not-json", "payload is not valid JSON"))?;
-    let payload = payload::validate_text(text).map_err(|r| ApiError::bad(r.code, r.detail))?;
+    let payload = payload::validate_text(text)
+        .map_err(|refusal| ApiError::bad(refusal.code, refusal.detail))?;
     let channel = payload["ch"].as_str().unwrap_or_default().to_owned();
     let build = payload["b"].as_str().unwrap_or_default().to_owned();
     if channel == "dev" && !user.has_role(role::DEVELOPER) {
@@ -103,18 +104,19 @@ pub async fn submit(
 pub async fn published(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Response> {
     let developer = launcher_token::load(&headers, &state)
         .await?
-        .is_some_and(|u| u.has_role(role::DEVELOPER));
+        .is_some_and(|user| user.has_role(role::DEVELOPER));
     let served = state.bench.get(&state, developer).await?;
     let cache = if developer {
         "private, max-age=300"
     } else {
         "public, max-age=300"
     };
-    let etag = HeaderValue::from_str(&served.etag).map_err(|e| ApiError::Internal(e.into()))?;
+    let etag =
+        HeaderValue::from_str(&served.etag).map_err(|error| ApiError::Internal(error.into()))?;
     let cache = HeaderValue::from_static(cache);
     if headers
         .get(header::IF_NONE_MATCH)
-        .is_some_and(|v| v.as_bytes() == served.etag.as_bytes())
+        .is_some_and(|header| header.as_bytes() == served.etag.as_bytes())
     {
         let headers = [(header::ETAG, etag), (header::CACHE_CONTROL, cache)];
         return Ok((StatusCode::NOT_MODIFIED, headers).into_response());

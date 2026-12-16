@@ -42,7 +42,7 @@ fn domain_of(namespace: &str) -> String {
     let mut chars = lower.chars();
     chars
         .next()
-        .map(|c| c.to_uppercase().chain(chars).collect())
+        .map(|first| first.to_uppercase().chain(chars).collect())
         .unwrap_or_default()
 }
 
@@ -53,7 +53,7 @@ fn native(value: &Value) -> Native {
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .filter_map(|a| a.as_str().map(str::to_owned))
+        .filter_map(|alias| alias.as_str().map(str::to_owned))
         .collect();
     let namespace = text_of(value, "namespace");
     let mut domain = text_of(value, "domain");
@@ -85,7 +85,7 @@ fn native(value: &Value) -> Native {
 pub fn read(reference: &Value) -> Index {
     let natives: Vec<Native> = reference
         .get("natives")
-        .and_then(|n| n.get("entries"))
+        .and_then(|natives| natives.get("entries"))
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
@@ -93,14 +93,14 @@ pub fn read(reference: &Value) -> Index {
         .collect();
     let mut by_name = HashMap::new();
     let mut by_hash = HashMap::new();
-    for (i, n) in natives.iter().enumerate() {
-        by_name.insert(n.name.to_uppercase(), i);
+    for (i, native) in natives.iter().enumerate() {
+        by_name.insert(native.name.to_uppercase(), i);
     }
-    for (i, n) in natives.iter().enumerate() {
-        for a in &n.aliases {
-            by_name.entry(a.to_uppercase()).or_insert(i);
+    for (i, native) in natives.iter().enumerate() {
+        for alias in &native.aliases {
+            by_name.entry(alias.to_uppercase()).or_insert(i);
         }
-        by_hash.insert(n.hash.trim_start_matches("0x").to_uppercase(), i);
+        by_hash.insert(native.hash.trim_start_matches("0x").to_uppercase(), i);
     }
     Index {
         natives,
@@ -113,34 +113,36 @@ impl Docs {
     /// A native by its name, an older name, or its hash (`0x…`, any case, leading zeros
     /// optional).
     pub fn native(&self, query: &str) -> Option<&Native> {
-        let q = native_name(query).to_uppercase();
-        let q = q.strip_prefix("REF:NATIVE/").unwrap_or(&q);
-        if let Some(hex) = q.strip_prefix("0X")
+        let query = native_name(query).to_uppercase();
+        let query = query.strip_prefix("REF:NATIVE/").unwrap_or(&query);
+        if let Some(hex) = query.strip_prefix("0X")
             && !hex.is_empty()
             && hex.len() <= 16
-            && hex.chars().all(|c| c.is_ascii_hexdigit())
+            && hex.chars().all(|character| character.is_ascii_hexdigit())
         {
             return self
                 .native_by_hash
                 .get(&format!("{hex:0>16}"))
                 .map(|&i| &self.natives[i]);
         }
-        self.native_by_name.get(q).map(|&i| &self.natives[i])
+        self.native_by_name.get(query).map(|&i| &self.natives[i])
     }
 
     /// Each namespace with its domain, how many natives it has and how many are documented.
     pub fn namespaces(&self) -> Vec<(String, String, usize, usize)> {
         let mut map: HashMap<(&str, &str), (usize, usize)> = HashMap::new();
-        for n in &self.natives {
-            let e = map.entry((&n.namespace, &n.domain)).or_default();
-            e.0 += 1;
-            if n.documented {
-                e.1 += 1;
+        for native in &self.natives {
+            let counts = map.entry((&native.namespace, &native.domain)).or_default();
+            counts.0 += 1;
+            if native.documented {
+                counts.1 += 1;
             }
         }
         let mut list: Vec<_> = map
             .into_iter()
-            .map(|((ns, d), (c, doc))| (ns.to_owned(), d.to_owned(), c, doc))
+            .map(|((namespace, domain), (count, doc))| {
+                (namespace.to_owned(), domain.to_owned(), count, doc)
+            })
             .collect();
         list.sort();
         list

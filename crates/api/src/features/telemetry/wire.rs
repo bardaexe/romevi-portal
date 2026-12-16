@@ -39,6 +39,16 @@ pub const MAX_PLAYERS: usize = 256;
 pub const MAX_OFFSET_MS: u32 = 600_000;
 /// A coordinate's magnitude, at most (metres; the map is far smaller).
 pub const MAX_COORD: f32 = 100_000.0;
+/// The bytes of the shortest record.
+const SHORTEST_RECORD: usize = 18;
+/// The bytes of one named player: player id u32, then account UUID.
+const PLAYER_ENTRY: usize = 4 + 16;
+/// What a batch costs in memory besides its records and players, about.
+const BATCH_OVERHEAD: usize = 256;
+/// How far a direction's length may be from 1.
+const UNIT_TOLERANCE: f32 = 0.01;
+/// The longest hit distance, in metres.
+const MAX_DISTANCE: f32 = 10_000.0;
 
 /// What a record names: nothing, a player (by the server's player id), or a game entity (by
 /// the server's entity id).
@@ -52,8 +62,8 @@ pub enum EntityKind {
 }
 
 impl EntityKind {
-    fn from_u8(v: u8) -> Option<Self> {
-        Some(match v {
+    fn from_u8(value: u8) -> Option<Self> {
+        Some(match value {
             0 => Self::None,
             1 => Self::Player,
             2 => Self::Ped,
@@ -189,7 +199,8 @@ pub struct Batch {
 impl Batch {
     /// About what the batch costs in memory, for the buffer's cap.
     pub fn cost(&self) -> usize {
-        256 + self.records.len() * std::mem::size_of::<Record>()
+        BATCH_OVERHEAD
+            + self.records.len() * std::mem::size_of::<Record>()
             + self.players.len() * std::mem::size_of::<(u32, Uuid)>()
     }
 
@@ -197,8 +208,8 @@ impl Batch {
     pub fn account_of(&self, player: u32) -> Option<Uuid> {
         self.players
             .iter()
-            .find(|(p, _)| *p == player)
-            .map(|(_, a)| *a)
+            .find(|(player_index, _)| *player_index == player)
+            .map(|(_, account)| *account)
     }
 }
 
@@ -227,17 +238,17 @@ const ENDS: &str = "the batch ends inside it";
 impl<'a> Cursor<'a> {
     fn take<const N: usize>(&mut self) -> Result<[u8; N], String> {
         let end = self.at.checked_add(N).ok_or(ENDS)?;
-        let out: [u8; N] = self
+        let result: [u8; N] = self
             .bytes
             .get(self.at..end)
-            .and_then(|b| b.try_into().ok())
+            .and_then(|slice| slice.try_into().ok())
             .ok_or(ENDS)?;
         self.at = end;
-        Ok(out)
+        Ok(result)
     }
 
     fn u8(&mut self) -> Result<u8, String> {
-        self.take::<1>().map(|b| b[0])
+        self.take::<1>().map(|bytes| bytes[0])
     }
 
     fn u16(&mut self) -> Result<u16, String> {
@@ -265,15 +276,15 @@ impl<'a> Cursor<'a> {
     }
 
     fn entity_kind(&mut self) -> Result<EntityKind, String> {
-        let v = self.u8()?;
-        EntityKind::from_u8(v).ok_or_else(|| format!("entity_kind {v} is not 0 to 4"))
+        let value = self.u8()?;
+        EntityKind::from_u8(value).ok_or_else(|| format!("entity_kind {value} is not 0 to 4"))
     }
 
     fn flag(&mut self, name: &str) -> Result<bool, String> {
         match self.u8()? {
             0 => Ok(false),
             1 => Ok(true),
-            v => Err(format!("{name} is {v}; it must be 0 or 1")),
+            value => Err(format!("{name} is {value}; it must be 0 or 1")),
         }
     }
 
@@ -287,39 +298,40 @@ pub fn decompress(body: &[u8], limit: usize) -> Result<Vec<u8>, WireError> {
     use std::io::Read;
     let decoder =
         zstd::stream::read::Decoder::new(body).map_err(|_| bad("the body is not a zstd frame"))?;
-    let mut out = Vec::new();
+    let mut result = Vec::new();
     decoder
         .take(limit as u64 + 1)
-        .read_to_end(&mut out)
+        .read_to_end(&mut result)
         .map_err(|_| bad("the body is not a valid zstd frame"))?;
-    if out.len() > limit {
+    if result.len() > limit {
         return Err(WireError {
             code: "too_large",
             message: format!("a batch is at most {limit} bytes decompressed"),
         });
     }
-    Ok(out)
+    Ok(result)
 }
 
 /// Reads and checks a decompressed batch.
 pub fn parse(bytes: &[u8]) -> Result<Batch, WireError> {
-    let mut c = Cursor { bytes, at: 0 };
-    let (header, record_count, player_count) = read_header(&mut c)?;
+    let mut cursor = Cursor { bytes, at: 0 };
+    let (header, record_count, player_count) = read_header(&mut cursor)?;
     let mut players = Vec::with_capacity(player_count);
     for i in 0..player_count {
-        let entry = (|| Ok::<_, String>((c.u32()?, c.uuid()?)))()
-            .map_err(|m| bad(format!("player {i}: {m}")))?;
+        let entry = (|| Ok::<_, String>((cursor.u32()?, cursor.uuid()?)))()
+            .map_err(|message| bad(format!("player {i}: {message}")))?;
         players.push(entry);
     }
     let mut records = Vec::with_capacity(record_count);
     for i in 0..record_count {
-        let record = read_record(&mut c).map_err(|m| bad(format!("record {i}: {m}")))?;
+        let record =
+            read_record(&mut cursor).map_err(|message| bad(format!("record {i}: {message}")))?;
         records.push(record);
     }
-    if c.rest() != 0 {
+    if cursor.rest() != 0 {
         return Err(bad(format!(
             "{} bytes follow the last record; record_count may be wrong",
-            c.rest()
+            cursor.rest()
         )));
     }
     Ok(Batch {
@@ -331,31 +343,31 @@ pub fn parse(bytes: &[u8]) -> Result<Batch, WireError> {
 
 /// The header, with the record and player counts, checked against the limits and against
 /// the bytes that follow.
-fn read_header(c: &mut Cursor<'_>) -> Result<(Header, usize, usize), WireError> {
+fn read_header(cursor: &mut Cursor<'_>) -> Result<(Header, usize, usize), WireError> {
     let short = |_| bad("the batch ends inside its header");
-    if c.take::<4>().map_err(short)? != MAGIC {
+    if cursor.take::<4>().map_err(short)? != MAGIC {
         return Err(bad("the batch does not start with \"RVTM\""));
     }
-    let version = c.u8().map_err(short)?;
+    let version = cursor.u8().map_err(short)?;
     if version != VERSION {
         return Err(WireError {
             code: "unsupported_version",
             message: format!("batch version {version} is not supported; this portal reads 1"),
         });
     }
-    let flags = c.u8().map_err(short)?;
-    let reserved = c.u16().map_err(short)?;
+    let flags = cursor.u8().map_err(short)?;
+    let reserved = cursor.u16().map_err(short)?;
     let header = Header {
-        server: c.uuid().map_err(short)?,
-        session: c.uuid().map_err(short)?,
-        seq: c.u32().map_err(short)?,
-        client_build: c.u32().map_err(short)?,
-        base_unix_ms: c.u64().map_err(short)?,
-        base_session_ms: c.u64().map_err(short)?,
+        server: cursor.uuid().map_err(short)?,
+        session: cursor.uuid().map_err(short)?,
+        seq: cursor.u32().map_err(short)?,
+        client_build: cursor.u32().map_err(short)?,
+        base_unix_ms: cursor.u64().map_err(short)?,
+        base_session_ms: cursor.u64().map_err(short)?,
     };
-    let record_count = c.u32().map_err(short)? as usize;
-    let player_count = c.u16().map_err(short)? as usize;
-    let reserved_2 = c.u16().map_err(short)?;
+    let record_count = cursor.u32().map_err(short)? as usize;
+    let player_count = cursor.u16().map_err(short)? as usize;
+    let reserved_2 = cursor.u16().map_err(short)?;
     if flags != 0 || reserved != 0 || reserved_2 != 0 {
         return Err(bad("flags and reserved bytes must be 0 in version 1"));
     }
@@ -371,93 +383,93 @@ fn read_header(c: &mut Cursor<'_>) -> Result<(Header, usize, usize), WireError> 
     if player_count > MAX_PLAYERS {
         return Err(bad(format!("a batch names at most {MAX_PLAYERS} players")));
     }
-    // The shortest record is 18 bytes: refuse counts the bytes cannot hold before allocating.
-    if record_count.saturating_mul(18) + player_count * 20 > c.rest() {
+    // Refuse counts the bytes cannot hold before allocating.
+    if record_count.saturating_mul(SHORTEST_RECORD) + player_count * PLAYER_ENTRY > cursor.rest() {
         return Err(bad("the batch is shorter than its counts say"));
     }
     Ok((header, record_count, player_count))
 }
 
-fn read_record(c: &mut Cursor<'_>) -> Result<Record, String> {
-    let kind = c.u8()?;
+fn read_record(cursor: &mut Cursor<'_>) -> Result<Record, String> {
+    let kind = cursor.u8()?;
     if !(1..=7).contains(&kind) {
         return Err(format!("unknown kind {kind}"));
     }
-    let t = c.u32()?;
+    let time = cursor.u32()?;
     let record = match kind {
         1 => Record::Position {
-            t,
-            x: c.f32()?,
-            y: c.f32()?,
-            z: c.f32()?,
-            heading: c.f32()?,
+            t: time,
+            x: cursor.f32()?,
+            y: cursor.f32()?,
+            z: cursor.f32()?,
+            heading: cursor.f32()?,
         },
         2 => Record::Action {
-            t,
-            action: c.u16()?,
-            weapon: c.u32()?,
-            entity_kind: c.entity_kind()?,
-            entity: c.u32()?,
-            arg: c.i32()?,
+            t: time,
+            action: cursor.u16()?,
+            weapon: cursor.u32()?,
+            entity_kind: cursor.entity_kind()?,
+            entity: cursor.u32()?,
+            arg: cursor.i32()?,
         },
         3 => Record::Shot {
-            t,
-            weapon: c.u32()?,
-            origin: [c.f32()?, c.f32()?, c.f32()?],
-            direction: [c.f32()?, c.f32()?, c.f32()?],
+            t: time,
+            weapon: cursor.u32()?,
+            origin: [cursor.f32()?, cursor.f32()?, cursor.f32()?],
+            direction: [cursor.f32()?, cursor.f32()?, cursor.f32()?],
         },
         4 => Record::Hit {
-            t,
-            entity_kind: c.entity_kind()?,
-            entity: c.u32()?,
-            weapon: c.u32()?,
-            bone: c.u32()?,
-            distance: c.f32()?,
+            t: time,
+            entity_kind: cursor.entity_kind()?,
+            entity: cursor.u32()?,
+            weapon: cursor.u32()?,
+            bone: cursor.u32()?,
+            distance: cursor.f32()?,
         },
         5 => Record::Damage {
-            t,
-            given: c.flag("side")?,
-            entity_kind: c.entity_kind()?,
-            entity: c.u32()?,
-            weapon: c.u32()?,
-            bone: c.u32()?,
-            amount: c.f32()?,
-            health_after: c.f32()?,
-            fatal: c.flag("fatal")?,
+            t: time,
+            given: cursor.flag("side")?,
+            entity_kind: cursor.entity_kind()?,
+            entity: cursor.u32()?,
+            weapon: cursor.u32()?,
+            bone: cursor.u32()?,
+            amount: cursor.f32()?,
+            health_after: cursor.f32()?,
+            fatal: cursor.flag("fatal")?,
         },
         6 => Record::Death {
-            t,
-            entity_kind: c.entity_kind()?,
-            entity: c.u32()?,
-            weapon: c.u32()?,
-            bone: c.u32()?,
+            t: time,
+            entity_kind: cursor.entity_kind()?,
+            entity: cursor.u32()?,
+            weapon: cursor.u32()?,
+            bone: cursor.u32()?,
         },
         7 => Record::Decision {
-            t,
-            decision: c.u16()?,
-            entity_kind: c.entity_kind()?,
-            entity: c.u32()?,
-            weapon: c.u32()?,
-            value: c.f32()?,
-            code: c.u32()?,
+            t: time,
+            decision: cursor.u16()?,
+            entity_kind: cursor.entity_kind()?,
+            entity: cursor.u32()?,
+            weapon: cursor.u32()?,
+            value: cursor.f32()?,
+            code: cursor.u32()?,
         },
         other => return Err(format!("unknown kind {other}")),
     };
-    check(&record).map_err(|m| format!("{} {m}", record.kind()))?;
+    check(&record).map_err(|message| format!("{} {message}", record.kind()))?;
     Ok(record)
 }
 
-fn finite(name: &str, v: f32) -> Result<(), String> {
-    if v.is_finite() {
+fn finite(name: &str, value: f32) -> Result<(), String> {
+    if value.is_finite() {
         Ok(())
     } else {
         Err(format!("{name} must be a finite number"))
     }
 }
 
-fn coord(name: &str, v: f32) -> Result<(), String> {
-    finite(name, v)?;
-    if v.abs() > MAX_COORD {
+fn coord(name: &str, value: f32) -> Result<(), String> {
+    finite(name, value)?;
+    if value.abs() > MAX_COORD {
         return Err(format!(
             "{name} is out of the world (more than {MAX_COORD} from 0)"
         ));
@@ -485,17 +497,21 @@ fn check(record: &Record) -> Result<(), String> {
         Record::Shot {
             origin, direction, ..
         } => {
-            for (name, v) in ["origin.x", "origin.y", "origin.z"].iter().zip(origin) {
-                coord(name, v)?;
+            for (name, value) in ["origin.x", "origin.y", "origin.z"].iter().zip(origin) {
+                coord(name, value)?;
             }
-            for (name, v) in ["direction.x", "direction.y", "direction.z"]
+            for (name, value) in ["direction.x", "direction.y", "direction.z"]
                 .iter()
                 .zip(direction)
             {
-                finite(name, v)?;
+                finite(name, value)?;
             }
-            let length = direction.iter().map(|v| v * v).sum::<f32>().sqrt();
-            if (length - 1.0).abs() > 0.01 {
+            let length = direction
+                .iter()
+                .map(|value| value * value)
+                .sum::<f32>()
+                .sqrt();
+            if (length - 1.0).abs() > UNIT_TOLERANCE {
                 return Err(format!(
                     "direction must be a unit vector (its length is {length})"
                 ));
@@ -503,8 +519,8 @@ fn check(record: &Record) -> Result<(), String> {
         }
         Record::Hit { distance, .. } => {
             finite("distance", distance)?;
-            if !(0.0..=10_000.0).contains(&distance) {
-                return Err("distance must be 0 to 10000 metres".into());
+            if !(0.0..=MAX_DISTANCE).contains(&distance) {
+                return Err(format!("distance must be 0 to {MAX_DISTANCE} metres"));
             }
         }
         Record::Damage {
@@ -531,33 +547,33 @@ fn check(record: &Record) -> Result<(), String> {
 pub mod encode {
     use super::*;
 
-    pub fn header(h: &Header, records: usize, players: &[(u32, Uuid)]) -> Vec<u8> {
-        let mut out = Vec::with_capacity(HEADER_LEN);
-        out.extend_from_slice(&MAGIC);
-        out.push(VERSION);
-        out.push(0);
-        out.extend_from_slice(&0u16.to_le_bytes());
-        out.extend_from_slice(h.server.as_bytes());
-        out.extend_from_slice(h.session.as_bytes());
-        out.extend_from_slice(&h.seq.to_le_bytes());
-        out.extend_from_slice(&h.client_build.to_le_bytes());
-        out.extend_from_slice(&h.base_unix_ms.to_le_bytes());
-        out.extend_from_slice(&h.base_session_ms.to_le_bytes());
-        out.extend_from_slice(&(records as u32).to_le_bytes());
-        out.extend_from_slice(&(players.len() as u16).to_le_bytes());
-        out.extend_from_slice(&0u16.to_le_bytes());
+    pub fn header(header: &Header, records: usize, players: &[(u32, Uuid)]) -> Vec<u8> {
+        let mut result = Vec::with_capacity(HEADER_LEN);
+        result.extend_from_slice(&MAGIC);
+        result.push(VERSION);
+        result.push(0);
+        result.extend_from_slice(&0u16.to_le_bytes());
+        result.extend_from_slice(header.server.as_bytes());
+        result.extend_from_slice(header.session.as_bytes());
+        result.extend_from_slice(&header.seq.to_le_bytes());
+        result.extend_from_slice(&header.client_build.to_le_bytes());
+        result.extend_from_slice(&header.base_unix_ms.to_le_bytes());
+        result.extend_from_slice(&header.base_session_ms.to_le_bytes());
+        result.extend_from_slice(&(records as u32).to_le_bytes());
+        result.extend_from_slice(&(players.len() as u16).to_le_bytes());
+        result.extend_from_slice(&0u16.to_le_bytes());
         for (player, account) in players {
-            out.extend_from_slice(&player.to_le_bytes());
-            out.extend_from_slice(account.as_bytes());
+            result.extend_from_slice(&player.to_le_bytes());
+            result.extend_from_slice(account.as_bytes());
         }
-        out
+        result
     }
 
-    pub fn record(out: &mut Vec<u8>, r: &Record) {
-        fn f(out: &mut Vec<u8>, v: f32) {
-            out.extend_from_slice(&v.to_le_bytes());
+    pub fn record(result: &mut Vec<u8>, record: &Record) {
+        fn put_f32(result: &mut Vec<u8>, value: f32) {
+            result.extend_from_slice(&value.to_le_bytes());
         }
-        match *r {
+        match *record {
             Record::Position {
                 t,
                 x,
@@ -565,10 +581,10 @@ pub mod encode {
                 z,
                 heading,
             } => {
-                out.push(1);
-                out.extend_from_slice(&t.to_le_bytes());
-                for v in [x, y, z, heading] {
-                    f(out, v);
+                result.push(1);
+                result.extend_from_slice(&t.to_le_bytes());
+                for value in [x, y, z, heading] {
+                    put_f32(result, value);
                 }
             }
             Record::Action {
@@ -579,13 +595,13 @@ pub mod encode {
                 entity,
                 arg,
             } => {
-                out.push(2);
-                out.extend_from_slice(&t.to_le_bytes());
-                out.extend_from_slice(&action.to_le_bytes());
-                out.extend_from_slice(&weapon.to_le_bytes());
-                out.push(entity_kind as u8);
-                out.extend_from_slice(&entity.to_le_bytes());
-                out.extend_from_slice(&arg.to_le_bytes());
+                result.push(2);
+                result.extend_from_slice(&t.to_le_bytes());
+                result.extend_from_slice(&action.to_le_bytes());
+                result.extend_from_slice(&weapon.to_le_bytes());
+                result.push(entity_kind as u8);
+                result.extend_from_slice(&entity.to_le_bytes());
+                result.extend_from_slice(&arg.to_le_bytes());
             }
             Record::Shot {
                 t,
@@ -593,11 +609,11 @@ pub mod encode {
                 origin,
                 direction,
             } => {
-                out.push(3);
-                out.extend_from_slice(&t.to_le_bytes());
-                out.extend_from_slice(&weapon.to_le_bytes());
-                for v in origin.into_iter().chain(direction) {
-                    f(out, v);
+                result.push(3);
+                result.extend_from_slice(&t.to_le_bytes());
+                result.extend_from_slice(&weapon.to_le_bytes());
+                for value in origin.into_iter().chain(direction) {
+                    put_f32(result, value);
                 }
             }
             Record::Hit {
@@ -608,13 +624,13 @@ pub mod encode {
                 bone,
                 distance,
             } => {
-                out.push(4);
-                out.extend_from_slice(&t.to_le_bytes());
-                out.push(entity_kind as u8);
-                out.extend_from_slice(&entity.to_le_bytes());
-                out.extend_from_slice(&weapon.to_le_bytes());
-                out.extend_from_slice(&bone.to_le_bytes());
-                f(out, distance);
+                result.push(4);
+                result.extend_from_slice(&t.to_le_bytes());
+                result.push(entity_kind as u8);
+                result.extend_from_slice(&entity.to_le_bytes());
+                result.extend_from_slice(&weapon.to_le_bytes());
+                result.extend_from_slice(&bone.to_le_bytes());
+                put_f32(result, distance);
             }
             Record::Damage {
                 t,
@@ -627,16 +643,16 @@ pub mod encode {
                 health_after,
                 fatal,
             } => {
-                out.push(5);
-                out.extend_from_slice(&t.to_le_bytes());
-                out.push(given as u8);
-                out.push(entity_kind as u8);
-                out.extend_from_slice(&entity.to_le_bytes());
-                out.extend_from_slice(&weapon.to_le_bytes());
-                out.extend_from_slice(&bone.to_le_bytes());
-                f(out, amount);
-                f(out, health_after);
-                out.push(fatal as u8);
+                result.push(5);
+                result.extend_from_slice(&t.to_le_bytes());
+                result.push(given as u8);
+                result.push(entity_kind as u8);
+                result.extend_from_slice(&entity.to_le_bytes());
+                result.extend_from_slice(&weapon.to_le_bytes());
+                result.extend_from_slice(&bone.to_le_bytes());
+                put_f32(result, amount);
+                put_f32(result, health_after);
+                result.push(fatal as u8);
             }
             Record::Death {
                 t,
@@ -645,12 +661,12 @@ pub mod encode {
                 weapon,
                 bone,
             } => {
-                out.push(6);
-                out.extend_from_slice(&t.to_le_bytes());
-                out.push(entity_kind as u8);
-                out.extend_from_slice(&entity.to_le_bytes());
-                out.extend_from_slice(&weapon.to_le_bytes());
-                out.extend_from_slice(&bone.to_le_bytes());
+                result.push(6);
+                result.extend_from_slice(&t.to_le_bytes());
+                result.push(entity_kind as u8);
+                result.extend_from_slice(&entity.to_le_bytes());
+                result.extend_from_slice(&weapon.to_le_bytes());
+                result.extend_from_slice(&bone.to_le_bytes());
             }
             Record::Decision {
                 t,
@@ -661,24 +677,24 @@ pub mod encode {
                 value,
                 code,
             } => {
-                out.push(7);
-                out.extend_from_slice(&t.to_le_bytes());
-                out.extend_from_slice(&decision.to_le_bytes());
-                out.push(entity_kind as u8);
-                out.extend_from_slice(&entity.to_le_bytes());
-                out.extend_from_slice(&weapon.to_le_bytes());
-                f(out, value);
-                out.extend_from_slice(&code.to_le_bytes());
+                result.push(7);
+                result.extend_from_slice(&t.to_le_bytes());
+                result.extend_from_slice(&decision.to_le_bytes());
+                result.push(entity_kind as u8);
+                result.extend_from_slice(&entity.to_le_bytes());
+                result.extend_from_slice(&weapon.to_le_bytes());
+                put_f32(result, value);
+                result.extend_from_slice(&code.to_le_bytes());
             }
         }
     }
 
     /// A whole batch, uncompressed.
-    pub fn batch(b: &Batch) -> Vec<u8> {
-        let mut out = header(&b.header, b.records.len(), &b.players);
-        for r in &b.records {
-            record(&mut out, r);
+    pub fn batch(batch: &Batch) -> Vec<u8> {
+        let mut result = header(&batch.header, batch.records.len(), &batch.players);
+        for batch_record in &batch.records {
+            record(&mut result, batch_record);
         }
-        out
+        result
     }
 }

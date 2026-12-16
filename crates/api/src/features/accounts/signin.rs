@@ -21,6 +21,11 @@ use crate::platform::mail::{self, Mail};
 use crate::platform::validate;
 use crate::state::AppState;
 
+/// The longest login tried: an email address (a username is shorter).
+const LOGIN_MAX: usize = crate::platform::validate::EMAIL_MAX;
+/// The longest password tried; anything longer is wrong without spending a hash on it.
+const PASSWORD_TRIED_MAX: usize = 1024;
+
 fn wrong() -> ApiError {
     ApiError::denied("invalid_credentials", "wrong username, email or password")
 }
@@ -33,7 +38,7 @@ pub async fn login(
 ) -> ApiResult<Response> {
     check(&state.limits.auth, &ip.0)?;
     let login = body.login.trim().to_lowercase();
-    if login.is_empty() || login.len() > 254 || body.password.len() > 1024 {
+    if login.is_empty() || login.len() > LOGIN_MAX || body.password.len() > PASSWORD_TRIED_MAX {
         return Err(wrong());
     }
     check(&state.limits.login_account, &login)?;

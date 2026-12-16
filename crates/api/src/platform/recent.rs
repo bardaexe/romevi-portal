@@ -35,7 +35,10 @@ impl<K: Eq + Hash, V: PartialEq> Recent<K, V> {
     }
 
     fn due_at(&self, key: K, value: V, now: Instant) -> bool {
-        let mut seen = self.seen.lock().unwrap_or_else(|e| e.into_inner());
+        let mut seen = self
+            .seen
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         if let Some((at, done)) = seen.get(&key)
             && *done == value
             && now.saturating_duration_since(*at) < self.window
@@ -56,7 +59,7 @@ impl<K: Eq + Hash, V: PartialEq> Recent<K, V> {
     pub fn forget(&self, key: &K) {
         self.seen
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
             .remove(key);
     }
 
@@ -65,13 +68,16 @@ impl<K: Eq + Hash, V: PartialEq> Recent<K, V> {
         let now = Instant::now();
         self.seen
             .lock()
-            .unwrap_or_else(|e| e.into_inner())
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
             .retain(|_, (at, _)| now.saturating_duration_since(*at) < self.window);
     }
 
     #[cfg(test)]
     fn len(&self) -> usize {
-        self.seen.lock().unwrap_or_else(|e| e.into_inner()).len()
+        self.seen
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .len()
     }
 }
 
@@ -84,39 +90,39 @@ mod tests {
     #[test]
     fn a_write_is_due_once_per_window_and_value() {
         let recent = Recent::new(MINUTE, 10);
-        let t0 = Instant::now();
-        assert!(recent.due_at(1, 'a', t0));
-        assert!(!recent.due_at(1, 'a', t0 + Duration::from_secs(59)));
+        let started = Instant::now();
+        assert!(recent.due_at(1, 'a', started));
+        assert!(!recent.due_at(1, 'a', started + Duration::from_secs(59)));
         assert!(
-            recent.due_at(1, 'b', t0 + Duration::from_secs(59)),
+            recent.due_at(1, 'b', started + Duration::from_secs(59)),
             "a new value"
         );
         assert!(
-            recent.due_at(1, 'b', t0 + Duration::from_secs(120)),
+            recent.due_at(1, 'b', started + Duration::from_secs(120)),
             "past the window"
         );
-        assert!(recent.due_at(2, 'b', t0), "keys are apart");
+        assert!(recent.due_at(2, 'b', started), "keys are apart");
         recent.forget(&2);
-        assert!(recent.due_at(2, 'b', t0));
+        assert!(recent.due_at(2, 'b', started));
     }
 
     #[test]
     fn it_stays_within_its_bound() {
         let recent = Recent::new(MINUTE, 3);
-        let t0 = Instant::now();
+        let started = Instant::now();
         for key in 0..3 {
-            assert!(recent.due_at(key, (), t0));
+            assert!(recent.due_at(key, (), started));
         }
         // Full of fresh keys: it starts over rather than grow.
-        assert!(recent.due_at(3, (), t0));
+        assert!(recent.due_at(3, (), started));
         assert_eq!(recent.len(), 1);
         // Full with old keys among them: only those go.
         let recent = Recent::new(MINUTE, 3);
-        assert!(recent.due_at(0, (), t0));
-        assert!(recent.due_at(1, (), t0 + MINUTE));
-        assert!(recent.due_at(2, (), t0 + MINUTE));
-        assert!(recent.due_at(3, (), t0 + MINUTE));
+        assert!(recent.due_at(0, (), started));
+        assert!(recent.due_at(1, (), started + MINUTE));
+        assert!(recent.due_at(2, (), started + MINUTE));
+        assert!(recent.due_at(3, (), started + MINUTE));
         assert_eq!(recent.len(), 3);
-        assert!(!recent.due_at(1, (), t0 + MINUTE));
+        assert!(!recent.due_at(1, (), started + MINUTE));
     }
 }

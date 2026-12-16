@@ -11,6 +11,49 @@ use super::links::{SITE, native_name, ref_url};
 use super::model::{Docs, Native};
 use super::render::signature;
 
+/// Added to a whole guide's score, so it ranks above its sections.
+const GUIDE_BONUS: f64 = 40.0;
+/// Added to a guide section's score.
+const SECTION_BONUS: f64 = 12.0;
+/// Added to a reference entry's score.
+const ENTRY_BONUS: f64 = 25.0;
+/// Added to a native's score.
+const NATIVE_BONUS: f64 = 8.0;
+/// Score: the title or name is the query.
+const SCORE_EXACT: f64 = 1000.0;
+/// Score: the title starts with the query (less a point per character of title).
+const SCORE_TITLE_PREFIX: f64 = 700.0;
+/// Score: the title holds the query (less a point per character of title).
+const SCORE_TITLE_CONTAINS: f64 = 500.0;
+/// The most title characters taken off a score.
+const TITLE_LENGTH_COUNTED: usize = 200;
+/// Score for each query word in the title.
+const SCORE_WORD_IN_TITLE: f64 = 60.0;
+/// Score for each query word in the detail line.
+const SCORE_WORD_IN_DETAIL: f64 = 20.0;
+/// Score for each query word in the text.
+const SCORE_WORD_IN_TEXT: f64 = 8.0;
+/// Score: a native's hash starts with the query's hex.
+const SCORE_HASH_PREFIX: f64 = 300.0;
+/// Score: a native's name starts with the query (less a point per character of name).
+const SCORE_NAME_PREFIX: f64 = 650.0;
+/// Score: a native's names hold the query (less a point per character of name).
+const SCORE_NAME_CONTAINS: f64 = 450.0;
+/// Score for each query word in a native's names.
+const SCORE_NAME_WORD: f64 = 40.0;
+/// Name characters per point taken off a word match.
+const NAME_CHARACTERS_PER_POINT: f64 = 10.0;
+/// Added for a documented native.
+const DOCUMENTED_BONUS: f64 = 6.0;
+/// Taken off for a native scripts may not call.
+const REFUSED_PENALTY: f64 = 20.0;
+/// Characters of text shown when no query word is found in it.
+const FALLBACK_CHARACTERS: usize = 200;
+/// Characters shown before the first query word.
+const CHARACTERS_BEFORE: usize = 60;
+/// Characters in a snippet.
+const SNIPPET_CHARACTERS: usize = 220;
+
 impl Docs {
     /// Guides (by part), reference entries and natives matching a query, best first; only
     /// guides for `audience` and entries of `kind` when given.
@@ -21,20 +64,21 @@ impl Docs {
         kind: Option<&str>,
         limit: usize,
     ) -> Vec<Hit> {
-        let q = query.trim().to_lowercase();
-        if q.is_empty() {
+        let needle = query.trim().to_lowercase();
+        if needle.is_empty() {
             return Vec::new();
         }
-        let wants =
-            |k: &str| kind.is_none_or(|want| want == k || (want == "guide" && k == "section"));
+        let wants = |asked: &str| {
+            kind.is_none_or(|want| want == asked || (want == "guide" && asked == "section"))
+        };
         let mut hits = Vec::new();
         if wants("guide") {
-            hits.extend(self.guide_hits(&q, audience));
+            hits.extend(self.guide_hits(&needle, audience));
         }
-        if audience.is_none_or(|a| a == "developers" || a == "owners") {
-            hits.extend(self.entry_hits(&q, &wants));
+        if audience.is_none_or(|wanted| wanted == "developers" || wanted == "owners") {
+            hits.extend(self.entry_hits(&needle, &wants));
             if wants("native") {
-                hits.extend(self.native_hits(query, &q, limit));
+                hits.extend(self.native_hits(query, &needle, limit));
             }
         }
         hits.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.title.cmp(&b.title)));
@@ -43,23 +87,23 @@ impl Docs {
     }
 
     /// The guides' parts that match: a guide by its title, a section by its heading.
-    fn guide_hits(&self, q: &str, audience: Option<&str>) -> Vec<Hit> {
-        let words: Vec<&str> = q.split_whitespace().collect();
+    fn guide_hits(&self, query: &str, audience: Option<&str>) -> Vec<Hit> {
+        let words: Vec<&str> = query.split_whitespace().collect();
         let mut hits = Vec::new();
         for part in &self.parts {
             let guide = &self.guides[part.guide];
-            if let Some(a) = audience
-                && guide.audience != a
+            if let Some(wanted) = audience
+                && guide.audience != wanted
                 && guide.audience != "all"
             {
                 continue;
             }
-            let (title, detail, k) = if part.heading.is_empty() {
+            let (title, detail, kind) = if part.heading.is_empty() {
                 (&guide.title, &guide.description, "guide")
             } else {
                 (&part.heading, &guide.title, "section")
             };
-            let score = score_text(q, &words, title, detail, &part.text);
+            let score = score_text(query, &words, title, detail, &part.text);
             if score <= 0.0 {
                 continue;
             }
@@ -75,15 +119,20 @@ impl Docs {
             };
             hits.push(Hit {
                 id: format!("page:{path}"),
-                kind: k.to_owned(),
-                title: if k == "section" {
+                kind: kind.to_owned(),
+                title: if kind == "section" {
                     format!("{} › {}", guide.title, part.heading)
                 } else {
                     guide.title.clone()
                 },
                 url,
                 snippet: snippet(&part.text, &words, detail),
-                score: score + if k == "guide" { 40.0 } else { 12.0 },
+                score: score
+                    + if kind == "guide" {
+                        GUIDE_BONUS
+                    } else {
+                        SECTION_BONUS
+                    },
             });
         }
         hits
@@ -91,41 +140,46 @@ impl Docs {
 
     /// The reference entries of the kinds wanted that match. `Player:SetHealth` and
     /// `Player.SetHealth` find the same entry.
-    fn entry_hits(&self, q: &str, wants: &dyn Fn(&str) -> bool) -> Vec<Hit> {
-        let qn = q.replace(':', ".");
-        let wn: Vec<&str> = qn.split_whitespace().collect();
+    fn entry_hits(&self, query: &str, wants: &dyn Fn(&str) -> bool) -> Vec<Hit> {
+        let dotted = query.replace(':', ".");
+        let dotted_words: Vec<&str> = dotted.split_whitespace().collect();
         self.entries
             .iter()
-            .filter(|e| wants(&e.kind))
-            .filter_map(|e| {
-                let title = e.name.replace(':', ".");
-                let score = score_text(&qn, &wn, &title, &e.summary, &e.text);
+            .filter(|entry| wants(&entry.kind))
+            .filter_map(|entry| {
+                let title = entry.name.replace(':', ".");
+                let score = score_text(&dotted, &dotted_words, &title, &entry.summary, &entry.text);
                 (score > 0.0).then(|| Hit {
-                    id: e.id.clone(),
-                    kind: e.kind.clone(),
-                    title: e.name.clone(),
-                    url: ref_url(&e.id),
-                    snippet: e.summary.replace('`', ""),
-                    score: score + 25.0,
+                    id: entry.id.clone(),
+                    kind: entry.kind.clone(),
+                    title: entry.name.clone(),
+                    url: ref_url(&entry.id),
+                    snippet: entry.summary.replace('`', ""),
+                    score: score + ENTRY_BONUS,
                 })
             })
             .collect()
     }
 
     /// The natives that match, as hits.
-    fn native_hits(&self, query: &str, q: &str, limit: usize) -> Vec<Hit> {
-        let words: Vec<&str> = q.split_whitespace().collect();
+    fn native_hits(&self, query: &str, lower: &str, limit: usize) -> Vec<Hit> {
+        let words: Vec<&str> = lower.split_whitespace().collect();
         self.search_natives(query, None, false, limit)
             .into_iter()
             .map(|(i, _)| {
-                let n = &self.natives[i];
+                let native = &self.natives[i];
                 Hit {
-                    id: format!("ref:native/{}", n.name),
+                    id: format!("ref:native/{}", native.name),
                     kind: "native".to_owned(),
-                    title: n.name.clone(),
-                    url: format!("{SITE}/natives/{}", n.name),
-                    snippet: format!("Native.{} · {} · {}", n.domain, n.hash, signature(n)),
-                    score: n_score(n, q, &words) + 8.0,
+                    title: native.name.clone(),
+                    url: format!("{SITE}/natives/{}", native.name),
+                    snippet: format!(
+                        "Native.{} · {} · {}",
+                        native.domain,
+                        native.hash,
+                        signature(native)
+                    ),
+                    score: native_score(native, lower, &words) + NATIVE_BONUS,
                 }
             })
             .collect()
@@ -139,34 +193,34 @@ impl Docs {
         documented_only: bool,
         limit: usize,
     ) -> Vec<(usize, f64)> {
-        let q = native_name(query).to_lowercase();
-        let words: Vec<&str> = q.split_whitespace().collect();
-        let mut out: Vec<(usize, f64)> = self
+        let query = native_name(query).to_lowercase();
+        let words: Vec<&str> = query.split_whitespace().collect();
+        let mut result: Vec<(usize, f64)> = self
             .natives
             .iter()
             .enumerate()
-            .filter(|(_, n)| {
-                namespace.is_none_or(|ns| {
-                    let ns = ns.trim();
-                    let ns = ns.strip_prefix("Native.").unwrap_or(ns);
-                    n.namespace.eq_ignore_ascii_case(ns)
-                }) && (!documented_only || n.documented)
+            .filter(|(_, native)| {
+                namespace.is_none_or(|namespace| {
+                    let namespace = namespace.trim();
+                    let namespace = namespace.strip_prefix("Native.").unwrap_or(namespace);
+                    native.namespace.eq_ignore_ascii_case(namespace)
+                }) && (!documented_only || native.documented)
             })
-            .filter_map(|(i, n)| {
-                let score = if q.is_empty() {
+            .filter_map(|(i, native)| {
+                let score = if query.is_empty() {
                     1.0
                 } else {
-                    n_score(n, &q, &words)
+                    native_score(native, &query, &words)
                 };
                 (score > 0.0).then_some((i, score))
             })
             .collect();
-        out.sort_by(|a, b| {
+        result.sort_by(|a, b| {
             b.1.total_cmp(&a.1)
                 .then(self.natives[a.0].name.cmp(&self.natives[b.0].name))
         });
-        out.truncate(limit);
-        out
+        result.truncate(limit);
+        result
     }
 }
 
@@ -182,27 +236,27 @@ pub struct Hit {
     pub score: f64,
 }
 
-fn score_text(q: &str, words: &[&str], title: &str, detail: &str, text: &str) -> f64 {
-    let t = title.to_lowercase();
-    if t == q {
-        return 1000.0;
+fn score_text(query: &str, words: &[&str], title: &str, detail: &str, text: &str) -> f64 {
+    let title_lower = title.to_lowercase();
+    if title_lower == query {
+        return SCORE_EXACT;
     }
-    if t.starts_with(q) {
-        return 700.0 - t.len().min(200) as f64;
+    if title_lower.starts_with(query) {
+        return SCORE_TITLE_PREFIX - title_lower.len().min(TITLE_LENGTH_COUNTED) as f64;
     }
-    if t.contains(q) {
-        return 500.0 - t.len().min(200) as f64;
+    if title_lower.contains(query) {
+        return SCORE_TITLE_CONTAINS - title_lower.len().min(TITLE_LENGTH_COUNTED) as f64;
     }
-    let d = detail.to_lowercase();
-    let x = text.to_lowercase();
+    let detail_lower = detail.to_lowercase();
+    let text_lower = text.to_lowercase();
     let mut score = 0.0;
-    for w in words {
-        if t.contains(w) {
-            score += 60.0;
-        } else if d.contains(w) {
-            score += 20.0;
-        } else if x.contains(w) {
-            score += 8.0;
+    for word in words {
+        if title_lower.contains(word) {
+            score += SCORE_WORD_IN_TITLE;
+        } else if detail_lower.contains(word) {
+            score += SCORE_WORD_IN_DETAIL;
+        } else if text_lower.contains(word) {
+            score += SCORE_WORD_IN_TEXT;
         } else {
             return 0.0;
         }
@@ -210,39 +264,39 @@ fn score_text(q: &str, words: &[&str], title: &str, detail: &str, text: &str) ->
     score
 }
 
-fn n_score(n: &Native, q: &str, words: &[&str]) -> f64 {
-    let name = n.name.to_lowercase();
-    if let Some(hex) = q.strip_prefix("0x")
+fn native_score(native: &Native, query: &str, words: &[&str]) -> f64 {
+    let name = native.name.to_lowercase();
+    if let Some(hex) = query.strip_prefix("0x")
         && !hex.is_empty()
-        && hex.chars().all(|c| c.is_ascii_hexdigit())
+        && hex.chars().all(|character| character.is_ascii_hexdigit())
     {
-        let h = n.hash.to_lowercase();
-        return if h == format!("0x{hex:0>16}") {
-            1000.0
-        } else if h[2..].starts_with(hex) {
-            300.0
+        let hash = native.hash.to_lowercase();
+        return if hash == format!("0x{hex:0>16}") {
+            SCORE_EXACT
+        } else if hash[2..].starts_with(hex) {
+            SCORE_HASH_PREFIX
         } else {
             0.0
         };
     }
     // One spelling: the game's name (or an older one), whole or by its words.
-    let mut score = if name == q {
-        1000.0
-    } else if name.starts_with(q) {
-        650.0 - name.len() as f64
-    } else if n.key.contains(q) {
-        450.0 - name.len() as f64
-    } else if words.iter().all(|w| n.key.contains(w)) {
-        40.0 * words.len() as f64 - name.len() as f64 / 10.0
+    let mut score = if name == query {
+        SCORE_EXACT
+    } else if name.starts_with(query) {
+        SCORE_NAME_PREFIX - name.len() as f64
+    } else if native.key.contains(query) {
+        SCORE_NAME_CONTAINS - name.len() as f64
+    } else if words.iter().all(|word| native.key.contains(word)) {
+        SCORE_NAME_WORD * words.len() as f64 - name.len() as f64 / NAME_CHARACTERS_PER_POINT
     } else {
         0.0
     };
     if score > 0.0 {
-        if n.documented {
-            score += 6.0;
+        if native.documented {
+            score += DOCUMENTED_BONUS;
         }
-        if n.refused.is_some() {
-            score -= 20.0;
+        if native.refused.is_some() {
+            score -= REFUSED_PENALTY;
         }
     }
     score
@@ -250,9 +304,9 @@ fn n_score(n: &Native, q: &str, words: &[&str]) -> f64 {
 
 fn snippet(text: &str, words: &[&str], fallback: &str) -> String {
     let lower = text.to_lowercase();
-    let Some(at) = words.iter().filter_map(|w| lower.find(w)).min() else {
+    let Some(at) = words.iter().filter_map(|word| lower.find(word)).min() else {
         return if fallback.is_empty() {
-            text.chars().take(200).collect()
+            text.chars().take(FALLBACK_CHARACTERS).collect()
         } else {
             fallback.to_owned()
         };
@@ -260,10 +314,10 @@ fn snippet(text: &str, words: &[&str], fallback: &str) -> String {
     let start = text[..at]
         .char_indices()
         .rev()
-        .nth(60)
+        .nth(CHARACTERS_BEFORE)
         .map_or(0, |(i, _)| i);
-    let s: String = text[start..].chars().take(220).collect();
-    format!("{}{s}…", if start > 0 { "…" } else { "" })
+    let snippet: String = text[start..].chars().take(SNIPPET_CHARACTERS).collect();
+    format!("{}{snippet}…", if start > 0 { "…" } else { "" })
 }
 
 #[cfg(test)]
@@ -283,15 +337,15 @@ mod tests {
         assert_eq!(hits[0].id, "ref:class/Player");
         let hits = docs.search("install", Some("owners"), Some("guide"), 10);
         assert!(
-            hits.iter().any(|h| h.id == "page:owners/install"),
+            hits.iter().any(|hit| hit.id == "page:owners/install"),
             "{hits:?}"
         );
         let hits = docs.search("entity health", None, Some("native"), 10);
         assert!(
-            hits.iter().any(|h| h.title == "GET_ENTITY_HEALTH"),
+            hits.iter().any(|hit| hit.title == "GET_ENTITY_HEALTH"),
             "{hits:?}"
         );
-        assert!(hits.iter().all(|h| h.snippet.starts_with("Native.")));
+        assert!(hits.iter().all(|hit| hit.snippet.starts_with("Native.")));
         assert!(docs.search("", None, None, 10).is_empty());
     }
 }
@@ -313,14 +367,14 @@ mod cost {
             "zzzz nothing",
             "0x1234",
         ];
-        for q in queries {
+        for query in queries {
             let start = Instant::now();
             let runs = 20;
             for _ in 0..runs {
-                std::hint::black_box(docs.search(q, None, None, 20));
+                std::hint::black_box(docs.search(query, None, None, 20));
             }
             let each = start.elapsed() / runs;
-            println!("search {q:?}: {each:?} each");
+            println!("search {query:?}: {each:?} each");
         }
     }
 }

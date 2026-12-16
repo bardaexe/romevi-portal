@@ -57,47 +57,52 @@ async fn api() {
         timeout: Some(std::time::Duration::from_secs(300)),
         ..Default::default()
     };
-    let mut pg = PostgreSQL::new(settings);
-    pg.setup().await.unwrap();
-    pg.start().await.unwrap();
+    let mut postgres = PostgreSQL::new(settings);
+    postgres.setup().await.unwrap();
+    postgres.start().await.unwrap();
     // The docs the MCP server and the catalog search answer from, read from the checkout
     // (served, they come from the docs site).
-    let dir = docs_checkout();
+    let directory = docs_checkout();
     let docs = tokio::task::spawn_blocking(move || {
-        romevi_portal_api::features::docs::Docs::read_dir(&dir)
+        romevi_portal_api::features::docs::Docs::read_dir(&directory)
     })
     .await
     .unwrap()
     .expect("romevi-docs checked out beside romevi-portal, or PORTAL_DOCS_DIR");
     let _ = DOCS.set(Arc::new(docs));
 
-    accounts(&env(&pg, "accounts").await).await;
-    email_and_password_reset(&env(&pg, "reset").await).await;
-    cross_site_requests_are_refused(&env(&pg, "csrf").await).await;
-    docs_mcp_is_public(&env(&pg, "mcp").await).await;
-    catalog_search(&env(&pg, "catalog").await).await;
-    servers_and_licenses(&env(&pg, "servers").await).await;
-    probe_claims(&pg).await;
-    server_keys(&env(&pg, "keys").await).await;
-    assets_reach_only_their_servers(&env(&pg, "assets").await).await;
-    support_and_admin(&env(&pg, "support").await).await;
-    downloads(&env(&pg, "downloads").await).await;
-    launcher_and_bench(&env(&pg, "bench").await).await;
-    avatars(&env(&pg, "avatars").await).await;
-    server_pages(&env(&pg, "pages").await).await;
-    friends_and_reports(&env(&pg, "friends").await).await;
-    telemetry(&env(&pg, "telemetry").await).await;
-    profile_sharing(&env(&pg, "profile_sharing").await).await;
-    telemetry_unreachable(&env(&pg, "telemetry_down").await).await;
-    telemetry_disabled(&env_adjusted(&pg, "telemetry_off", None, |c| c.telemetry = None).await)
-        .await;
-    housekeeping(&env(&pg, "housekeeping").await).await;
-    let quiet = env(&pg, "quiet").await;
+    accounts(&env(&postgres, "accounts").await).await;
+    email_and_password_reset(&env(&postgres, "reset").await).await;
+    cross_site_requests_are_refused(&env(&postgres, "csrf").await).await;
+    docs_mcp_is_public(&env(&postgres, "mcp").await).await;
+    catalog_search(&env(&postgres, "catalog").await).await;
+    servers_and_licenses(&env(&postgres, "servers").await).await;
+    probe_claims(&postgres).await;
+    server_keys(&env(&postgres, "keys").await).await;
+    assets_reach_only_their_servers(&env(&postgres, "assets").await).await;
+    support_and_admin(&env(&postgres, "support").await).await;
+    downloads(&env(&postgres, "downloads").await).await;
+    launcher_and_bench(&env(&postgres, "bench").await).await;
+    avatars(&env(&postgres, "avatars").await).await;
+    server_pages(&env(&postgres, "pages").await).await;
+    friends_and_reports(&env(&postgres, "friends").await).await;
+    telemetry(&env(&postgres, "telemetry").await).await;
+    profile_sharing(&env(&postgres, "profile_sharing").await).await;
+    telemetry_unreachable(&env(&postgres, "telemetry_down").await).await;
+    telemetry_disabled(
+        &env_adjusted(&postgres, "telemetry_off", None, |config| {
+            config.telemetry = None
+        })
+        .await,
+    )
+    .await;
+    housekeeping(&env(&postgres, "housekeeping").await).await;
+    let quiet = env(&postgres, "quiet").await;
     sessions_are_touched_once(&quiet).await;
     the_friends_list_reads_once(&quiet).await;
     heartbeats_write_presence_when_it_changes(&quiet).await;
     let (stream, calls) = fake_stream().await;
-    profiles_and_messages(&env_with(&pg, "messages", Some(stream)).await, &calls).await;
+    profiles_and_messages(&env_with(&postgres, "messages", Some(stream)).await, &calls).await;
 
-    pg.stop().await.unwrap();
+    postgres.stop().await.unwrap();
 }

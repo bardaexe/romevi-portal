@@ -38,7 +38,7 @@ pub async fn prompt(
     }
     let fields = FIELDS
         .into_iter()
-        .filter(|f| row.ask.iter().any(|a| a == f))
+        .filter(|field| row.ask.iter().any(|asked_field| asked_field == field))
         .map(str::to_owned)
         .collect();
     Ok(Json(Prompt {
@@ -58,8 +58,9 @@ pub async fn prompt(
 fn decisions(user: &User, body: &Answer, ask: &[String]) -> Vec<(&'static str, &'static str)> {
     let mut decided = Vec::new();
     for field in FIELDS {
-        let asked = ask.iter().any(|a| a == field);
-        let shares = body.share.iter().any(|s| s == field) && (field != "email" || user.trusted());
+        let asked = ask.iter().any(|asked_field| asked_field == field);
+        let shares =
+            body.share.iter().any(|shared| shared == field) && (field != "email" || user.trusted());
         if asked {
             let decision = match (shares, body.never_ask) {
                 (true, _) => "shared",
@@ -82,7 +83,12 @@ pub async fn answer(
     Json(body): Json<Answer>,
 ) -> ApiResult<StatusCode> {
     check(&state.limits.profile_answers, &user.id)?;
-    if body.share.len() > 16 || body.share.iter().any(|f| !FIELDS.contains(&f.as_str())) {
+    if body.share.len() > super::MAX_ASKED
+        || body
+            .share
+            .iter()
+            .any(|field| !FIELDS.contains(&field.as_str()))
+    {
         return Err(ApiError::bad(
             "invalid_field",
             "the fields are avatar, username, nickname, email and about",
@@ -98,7 +104,8 @@ pub async fn answer(
         let decided: Vec<(&str, &str, bool)> = decisions(&user, &body, &ask)
             .into_iter()
             .map(|(field, decision)| {
-                let keep_shared = decision == "never" && !ask.iter().any(|a| a == field);
+                let keep_shared =
+                    decision == "never" && !ask.iter().any(|asked_field| asked_field == field);
                 (field, decision, keep_shared)
             })
             .collect();

@@ -18,6 +18,9 @@ use crate::platform::limits::check;
 use crate::platform::validate;
 use crate::state::AppState;
 
+/// The most characters in a report's details.
+const DETAILS_MAX: usize = 1000;
+
 pub async fn report(
     State(state): State<AppState>,
     ip: ClientIp,
@@ -32,7 +35,7 @@ pub async fn report(
             format!("the reason is one of {}", reasons.join(", ")),
         ));
     }
-    let details = validate::text(&body.details, "invalid_details", 0, 1000)?;
+    let details = validate::text(&body.details, "invalid_details", 0, DETAILS_MAX)?;
     if matches!(body.kind, Target::Player) && body.target == me.id {
         return Err(ApiError::bad("self", "that is you"));
     }
@@ -63,10 +66,10 @@ fn require_staff(user: &User) -> ApiResult<()> {
 pub async fn staff_list(
     State(state): State<AppState>,
     Auth(me): Auth,
-    Query(q): Query<StaffQuery>,
+    Query(query): Query<StaffQuery>,
 ) -> ApiResult<Json<Vec<StaffReport>>> {
     require_staff(&me)?;
-    Ok(Json(store::queue(&state.db, q.closed).await?))
+    Ok(Json(store::queue(&state.db, query.closed).await?))
 }
 
 pub async fn close(

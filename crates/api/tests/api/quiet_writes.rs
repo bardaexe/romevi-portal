@@ -17,14 +17,14 @@ pub async fn sessions_are_touched_once(env: &Env) {
     )
     .await;
     // A new session, made to look unused for ten minutes before its first request.
-    let mut c = Client::new(env, "10.0.12.1");
-    let r = c
+    let mut client = Client::new(env, "10.0.12.1");
+    let response = client
         .post(
             "/api/v1/auth/login",
             json!({ "login": "quiet_session", "password": "a long enough password" }),
         )
         .await;
-    assert!(r.status.is_success(), "{}", r.body);
+    assert!(response.status.is_success(), "{}", response.body);
     let newest = "(SELECT s.id FROM sessions s JOIN users u ON u.id = s.user_id \
                   WHERE u.username = 'quiet_session' ORDER BY s.id DESC LIMIT 1)";
     let back = format!(
@@ -34,11 +34,11 @@ pub async fn sessions_are_touched_once(env: &Env) {
         "SELECT last_seen_at > now() - interval '1 minute' FROM sessions WHERE id = {newest}"
     );
     sqlx::query(&back).execute(db).await.unwrap();
-    assert_eq!(c.get("/api/v1/auth/me").await.status, StatusCode::OK);
+    assert_eq!(client.get("/api/v1/auth/me").await.status, StatusCode::OK);
     let written: bool = sqlx::query_scalar(&fresh).fetch_one(db).await.unwrap();
     assert!(written, "the first request records the session's use");
     sqlx::query(&back).execute(db).await.unwrap();
-    assert_eq!(c.get("/api/v1/auth/me").await.status, StatusCode::OK);
+    assert_eq!(client.get("/api/v1/auth/me").await.status, StatusCode::OK);
     let written: bool = sqlx::query_scalar(&fresh).fetch_one(db).await.unwrap();
     assert!(
         !written,
@@ -71,14 +71,14 @@ pub async fn the_friends_list_reads_once(env: &Env) {
     )
     .await;
     let blocked_id = id_of(&mut blocked).await;
-    let r = me
+    let response = me
         .call(
             Method::PUT,
             &format!("/api/v1/friends/{blocked_id}/block"),
             None,
         )
         .await;
-    assert!(r.status.is_success(), "{}", r.body);
+    assert!(response.status.is_success(), "{}", response.body);
 
     let list = me.get("/api/v1/friends").await.body;
     let names = |key: &str| -> Vec<String> {
@@ -86,7 +86,7 @@ pub async fn the_friends_list_reads_once(env: &Env) {
             .as_array()
             .unwrap()
             .iter()
-            .map(|p| p["username"].as_str().unwrap().to_owned())
+            .map(|person| person["username"].as_str().unwrap().to_owned())
             .collect()
     };
     assert_eq!(names("friends"), Vec::<String>::new());
@@ -137,10 +137,10 @@ pub async fn heartbeats_write_presence_when_it_changes(env: &Env) {
     let (one_id, two_id) = (id_of(&mut one).await, id_of(&mut two).await);
     let (mut game, instance, server_id) = running_server(env, &mut owner).await;
     let beat = |players: i64, accounts: Vec<&str>| json!({ "instance_id": instance, "players": players, "max_players": 8, "accounts": accounts });
-    let r = game
+    let response = game
         .post("/api/v1/game/heartbeat", beat(5, vec![&one_id]))
         .await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(response.status, StatusCode::OK, "{}", response.body);
     let peak: i32 =
         sqlx::query_scalar("SELECT max(peak) FROM server_player_hours WHERE server_id = $1::uuid")
             .bind(&server_id)

@@ -18,11 +18,17 @@ use crate::identity::{MaybeViewer, role};
 use crate::platform::error::{ApiError, ApiResult};
 use crate::state::AppState;
 
+/// How long a download link works.
+const LINK_LIFETIME: Duration = Duration::from_secs(600);
+
 fn channels_for(user: &MaybeViewer) -> Vec<&'static str> {
-    let developer = user.0.as_ref().is_some_and(|u| u.has_role(role::DEVELOPER));
+    let developer = user
+        .0
+        .as_ref()
+        .is_some_and(|user| user.has_role(role::DEVELOPER));
     CHANNELS
         .into_iter()
-        .filter(|c| *c != "dev" || developer)
+        .filter(|channel| *channel != "dev" || developer)
         .collect()
 }
 
@@ -37,12 +43,18 @@ pub async fn latest(
 pub async fn history(
     State(state): State<AppState>,
     user: MaybeViewer,
-    Query(q): Query<HistoryQuery>,
+    Query(query): Query<HistoryQuery>,
 ) -> ApiResult<Json<Vec<Release>>> {
-    if !channels_for(&user).contains(&q.channel.as_str()) {
+    if !channels_for(&user).contains(&query.channel.as_str()) {
         return Err(ApiError::NotFound);
     }
-    let found = store::history(&state.db, &q.product, &q.channel, q.platform.as_deref()).await?;
+    let found = store::history(
+        &state.db,
+        &query.product,
+        &query.channel,
+        query.platform.as_deref(),
+    )
+    .await?;
     Ok(Json(found))
 }
 
@@ -58,11 +70,7 @@ pub async fn link(
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<Link>> {
     let (key, _) = visible(&state, &user, id).await?;
-    let url = match state
-        .storage
-        .signed_get(&key, Duration::from_secs(600))
-        .await?
-    {
+    let url = match state.storage.signed_get(&key, LINK_LIFETIME).await? {
         Some(url) => url,
         None => format!("/api/v1/downloads/{id}/file"),
     };

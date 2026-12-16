@@ -19,7 +19,7 @@ pub async fn field(mut form: Multipart, name: &str, missing: &'static str) -> Ap
     let mut file = None;
     while let Some(field) = form.next_field().await.map_err(|_| cut_off())? {
         if field.name() == Some(name) {
-            let bytes = field.bytes().await.map_err(|e| match e.status() {
+            let bytes = field.bytes().await.map_err(|error| match error.status() {
                 StatusCode::PAYLOAD_TOO_LARGE => ApiError::TooLarge,
                 _ => cut_off(),
             })?;

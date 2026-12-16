@@ -31,6 +31,12 @@ at most 60).
 A feature's housekeeping deletes (`CLEANUP`) and the paths it exempts from the CSRF check
 (`CSRF_EXEMPT`) are its own constants; `app` collects them.
 
+Two naming rules hold in both the API and the website. A number whose meaning isn't obvious is
+a named constant with a short doc comment (`PASSWORD_MAX`, `LINK_LIFETIME`); for a hash, an
+offset or a protocol value the comment also says where it comes from (an RFC, OWASP). And
+names are written out (`server`, `error`, `record`, not `s`, `e`, `r`): only loop counters,
+coordinates, `e` for an event in a handler, `a` and `b` in a comparator and `_` stay short.
+
 ## Design
 
 The website shares the launcher's look so the two feel like one product: the tokens, type, accent,

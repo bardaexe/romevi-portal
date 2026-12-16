@@ -17,14 +17,23 @@ use crate::identity::ReleaseTool;
 use crate::platform::error::{ApiError, ApiResult};
 use crate::state::AppState;
 
+/// The most bytes in one path segment of a storage key.
+const SEGMENT_MAX: usize = 128;
+/// How long an upload link works.
+const UPLOAD_LINK_LIFETIME: Duration = Duration::from_secs(3600);
+/// The most characters in what a release was built from.
+const SOURCE_MAX: usize = 200;
+/// Bytes in a SHA-256.
+const SHA256_BYTES: usize = 32;
+
 /// A name that is safe as one path segment of a storage key.
 fn segment(value: &str) -> bool {
     !value.is_empty()
-        && value.len() <= 128
+        && value.len() <= SEGMENT_MAX
         && !value.starts_with('.')
         && value
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"._-+".contains(&b))
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._-+".contains(&byte))
 }
 
 fn check_kind(product: &str, channel: &str, platform: &str) -> ApiResult<()> {
@@ -67,7 +76,7 @@ pub async fn upload_link(
     }
     let url = state
         .storage
-        .signed_put(&storage_key, Duration::from_secs(3600))
+        .signed_put(&storage_key, UPLOAD_LINK_LIFETIME)
         .await?
         .ok_or(ApiError::Unavailable(
             "upload links (storage cannot sign URLs)",
@@ -77,16 +86,16 @@ pub async fn upload_link(
 
 /// What the release was built from, checked: None when not given.
 fn source(text: Option<&str>) -> ApiResult<Option<&str>> {
-    let source = text.map(str::trim).filter(|s| !s.is_empty());
-    if source.is_some_and(|s| {
-        s.len() > 200
-            || !s
+    let source = text.map(str::trim).filter(|text| !text.is_empty());
+    if source.is_some_and(|source| {
+        source.len() > SOURCE_MAX
+            || !source
                 .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"._-+:@/".contains(&b))
+                .all(|byte| byte.is_ascii_alphanumeric() || b"._-+:@/".contains(&byte))
     }) {
         return Err(ApiError::bad(
             "invalid_release",
-            "source is up to 200 letters, digits and . _ - + : @ /",
+            format!("source is up to {SOURCE_MAX} letters, digits and . _ - + : @ /"),
         ));
     }
     Ok(source)
@@ -100,7 +109,7 @@ pub async fn register(
     check_kind(&body.product, &body.channel, &body.platform)?;
     let sha = hex::decode(body.sha256.trim())
         .ok()
-        .filter(|b| b.len() == 32)
+        .filter(|bytes| bytes.len() == SHA256_BYTES)
         .ok_or(ApiError::bad(
             "invalid_release",
             "sha256 must be 64 hex digits",
@@ -129,9 +138,9 @@ pub async fn register(
 pub async fn builds(
     State(state): State<AppState>,
     _: ReleaseTool,
-    Query(q): Query<BuildsQuery>,
+    Query(query): Query<BuildsQuery>,
 ) -> ApiResult<Json<Vec<Build>>> {
-    Ok(Json(store::builds(&state.db, &q.product).await?))
+    Ok(Json(store::builds(&state.db, &query.product).await?))
 }
 
 /// Replaces a release's notes (written by CI, corrected afterwards).

@@ -21,10 +21,17 @@ use crate::platform::http::ClientIp;
 use crate::platform::validate;
 use crate::state::AppState;
 
+/// The most player slots a server may report.
+const MAX_SLOTS: i32 = 1024;
+/// The most characters in a session's short fields (version, game mode).
+const FIELD_MAX: usize = 32;
+/// The most characters in a server's host name.
+const HOSTNAME_MAX: usize = 64;
+
 /// The slots the server reports, capped by the plan (no report: the plan's cap), and players
 /// within that.
 fn clamp_players(players: i32, max: i32, slots: Option<i32>) -> (i32, i32) {
-    let cap = slots.unwrap_or(1024).clamp(0, 1024);
+    let cap = slots.unwrap_or(MAX_SLOTS).clamp(0, MAX_SLOTS);
     let max = if max <= 0 { cap } else { max.min(cap) };
     (players.clamp(0, max), max)
 }
@@ -71,7 +78,7 @@ fn new_lease(license: &License, ip: ClientIp, body: &StartSession) -> ApiResult<
     if body.port == 0 {
         return Err(ApiError::bad("invalid_port", "the port must be 1 to 65535"));
     }
-    let version = short(&body.version, 32)?;
+    let version = short(&body.version, FIELD_MAX)?;
     let key = server_key(body.key.as_deref())?;
     let (players, max_players) = clamp_players(body.players, body.max_players, license.max_slots);
     Ok(NewLease {
@@ -79,8 +86,8 @@ fn new_lease(license: &License, ip: ClientIp, body: &StartSession) -> ApiResult<
         instance_id: body.instance_id,
         address: ip.0.to_string(),
         port: i32::from(body.port),
-        hostname: validate::shown(&body.hostname, "invalid_hostname", 0, 64)?,
-        game_mode: short(&body.game_mode, 32)?,
+        hostname: validate::shown(&body.hostname, "invalid_hostname", 0, HOSTNAME_MAX)?,
+        game_mode: short(&body.game_mode, FIELD_MAX)?,
         version,
         players,
         max_players,
@@ -142,7 +149,7 @@ pub async fn heartbeat(
         // No more than the seats it has; anything that is not an account id is ignored.
         let ids: Vec<Uuid> = accounts
             .iter()
-            .filter_map(|a| a.parse().ok())
+            .filter_map(|address| address.parse().ok())
             .take(usize::try_from(max_players).unwrap_or(0))
             .collect();
         presence(&state, (license.server_id, body.instance_id), ids).await?;

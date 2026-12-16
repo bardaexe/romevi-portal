@@ -28,7 +28,10 @@ pub async fn revoke(
     Form(form): Form<RevokeForm>,
 ) -> Result<StatusCode, OAuthError> {
     check(&state.limits.oauth, &ip.0)?;
-    let Some(token) = form.token.filter(|t| t.len() <= 128) else {
+    let Some(token) = form
+        .token
+        .filter(|token| token.len() <= super::clients::TOKEN_MAX)
+    else {
         return Err(OAuthError::new("invalid_request", "token is required"));
     };
     store::revoke(&state.db, &crypto::sha256(token.as_bytes())).await?;

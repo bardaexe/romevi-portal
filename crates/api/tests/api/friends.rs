@@ -34,10 +34,10 @@ pub async fn friends_and_reports(env: &Env) {
             .code(),
         "self"
     );
-    let r = ana
+    let response = ana
         .post("/api/v1/friends/requests", json!({ "username": "@Ben" }))
         .await;
-    assert_eq!(r.body["status"], "requested", "{}", r.body);
+    assert_eq!(response.body["status"], "requested", "{}", response.body);
     assert_eq!(
         ana.get("/api/v1/friends").await.body["outgoing"][0]["username"],
         "ben"
@@ -77,10 +77,10 @@ pub async fn friends_and_reports(env: &Env) {
     // Ben plays on a listed server: Ana sees which one.
     let mut owner = verified(env, "10.0.11.4", "hoster", "hoster@example.com").await;
     let (mut game, instance, server_id) = running_server(env, &mut owner).await;
-    let r = game
+    let response = game
         .post("/api/v1/game/heartbeat", json!({ "instance_id": instance, "players": 1, "max_players": 8, "accounts": [ben_id, "not-an-id"] }))
         .await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(response.status, StatusCode::OK, "{}", response.body);
     let list = ana.get("/api/v1/friends").await.body;
     let first = &list["friends"][0];
     assert_eq!(
@@ -186,13 +186,13 @@ pub async fn friends_and_reports(env: &Env) {
         ana.post("/api/v1/reports", report).await.status,
         StatusCode::ACCEPTED
     );
-    let r = ana
+    let response = ana
         .post(
             "/api/v1/reports",
             json!({ "kind": "player", "target": ben_id, "reason": "made_up" }),
         )
         .await;
-    assert_eq!(r.code(), "invalid_reason");
+    assert_eq!(response.code(), "invalid_reason");
     owner
         .call(
             Method::PATCH,
@@ -200,13 +200,13 @@ pub async fn friends_and_reports(env: &Env) {
             Some(json!({ "listed": true })),
         )
         .await;
-    let r = cat
+    let response = cat
         .post(
             "/api/v1/reports",
             json!({ "kind": "server", "target": server_id, "reason": "scam" }),
         )
         .await;
-    assert_eq!(r.status, StatusCode::ACCEPTED, "{}", r.body);
+    assert_eq!(response.status, StatusCode::ACCEPTED, "{}", response.body);
     assert_eq!(
         cat.get("/api/v1/reports/staff").await.status,
         StatusCode::FORBIDDEN

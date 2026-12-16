@@ -36,9 +36,12 @@ impl ListCache {
             store::listed(&state.db)
                 .await?
                 .into_iter()
-                .map(|s| Listing {
-                    icon_url: s.icon.as_deref().map(|tag| Kind::Icon.url(s.id, tag)),
-                    ..s
+                .map(|server| Listing {
+                    icon_url: server
+                        .icon
+                        .as_deref()
+                        .map(|tag| Kind::Icon.url(server.id, tag)),
+                    ..server
                 })
                 .collect(),
         );

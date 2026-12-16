@@ -30,6 +30,9 @@ use crate::platform::http::ClientIp;
 use crate::platform::limits;
 use crate::state::AppState;
 
+/// Hex digits of the catalog's hash in its ETag.
+const ETAG_DIGITS: usize = 16;
+
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/{kind}", get(search))
@@ -39,12 +42,12 @@ pub fn routes() -> Router<AppState> {
 /// Any site may read the answers: the docs site calls this from the browser. Set here, the
 /// resource policy wins over the API's `same-origin` (`http::api_headers` keeps a route's).
 async fn cross_origin(mut response: Response) -> Response {
-    let h = response.headers_mut();
-    h.insert(
+    let headers = response.headers_mut();
+    headers.insert(
         header::ACCESS_CONTROL_ALLOW_ORIGIN,
         HeaderValue::from_static("*"),
     );
-    h.insert(
+    headers.insert(
         "cross-origin-resource-policy",
         HeaderValue::from_static("cross-origin"),
     );
@@ -61,7 +64,10 @@ pub fn etag(docs: &Docs) -> HeaderValue {
         hash.update(part.as_deref().unwrap_or_default());
         hash.update([0]);
     }
-    let tag = format!("\"catalog-{}\"", &hex::encode(hash.finalize())[..16]);
+    let tag = format!(
+        "\"catalog-{}\"",
+        &hex::encode(hash.finalize())[..ETAG_DIGITS]
+    );
     HeaderValue::from_str(&tag).unwrap_or_else(|_| HeaderValue::from_static("\"catalog\""))
 }
 
@@ -81,7 +87,7 @@ pub struct Params {
 /// Reads and checks the query string: `q`, `class`, `character` (each at most 64 characters),
 /// `pictures` (`1`, `true`, `0`, `false`), `page` (from 1) and `size` (1 to 100).
 pub fn parse(query: Option<&str>) -> ApiResult<Params> {
-    let mut out = Params {
+    let mut result = Params {
         page: 1,
         ..Params::default()
     };
@@ -99,7 +105,7 @@ pub fn parse(query: Option<&str>) -> ApiResult<Params> {
             .trim()
             .parse::<usize>()
             .ok()
-            .filter(|n| (1..=most).contains(n))
+            .filter(|size| (1..=most).contains(size))
             .ok_or_else(|| {
                 ApiError::bad(
                     "bad_parameter",
@@ -109,13 +115,16 @@ pub fn parse(query: Option<&str>) -> ApiResult<Params> {
     };
     for (key, value) in url::form_urlencoded::parse(query.unwrap_or_default().as_bytes()) {
         match key.as_ref() {
-            "q" => out.q = text("q", &value)?,
-            "class" => out.class = Some(text("class", &value)?).filter(|v| !v.is_empty()),
+            "q" => result.q = text("q", &value)?,
+            "class" => {
+                result.class = Some(text("class", &value)?).filter(|class| !class.is_empty())
+            }
             "character" => {
-                out.character = Some(text("character", &value)?).filter(|v| !v.is_empty());
+                result.character =
+                    Some(text("character", &value)?).filter(|character| !character.is_empty());
             }
             "pictures" => {
-                out.pictures = match value.as_ref() {
+                result.pictures = match value.as_ref() {
                     "1" | "true" => true,
                     "" | "0" | "false" => false,
                     _ => {
@@ -123,32 +132,32 @@ pub fn parse(query: Option<&str>) -> ApiResult<Params> {
                     }
                 };
             }
-            "page" => out.page = number("page", &value, MOST_PAGES)?,
-            "size" => out.size = Some(number("size", &value, MOST_PAGE)?),
+            "page" => result.page = number("page", &value, MOST_PAGES)?,
+            "size" => result.size = Some(number("size", &value, MOST_PAGE)?),
             _ => {}
         }
     }
-    Ok(out)
+    Ok(result)
 }
 
 /// One page of a search: `{kind, total, page, pages, size, items}`. `None` for no such kind.
-pub fn answer(catalog: &Catalog, kind: &str, p: &Params) -> Option<serde_json::Value> {
+pub fn answer(catalog: &Catalog, kind: &str, params: &Params) -> Option<serde_json::Value> {
     let filter = Filter {
-        q: &p.q,
-        class: p.class.as_deref(),
-        character: p.character.as_deref(),
-        pictures: p.pictures,
+        q: &params.q,
+        class: params.class.as_deref(),
+        character: params.character.as_deref(),
+        pictures: params.pictures,
     };
     let found = catalog.find(kind, &filter)?;
-    let size = p.size.unwrap_or_else(|| Catalog::page_size(kind));
+    let size = params.size.unwrap_or_else(|| Catalog::page_size(kind));
     let total = found.len();
     Some(json!({
         "kind": kind,
         "total": total,
-        "page": p.page,
+        "page": params.page,
         "pages": total.div_ceil(size),
         "size": size,
-        "items": found.rows((p.page - 1).saturating_mul(size), size),
+        "items": found.rows((params.page - 1).saturating_mul(size), size),
     }))
 }
 
@@ -157,8 +166,8 @@ fn fresh(headers: &HeaderMap, etag: &HeaderValue) -> bool {
     headers
         .get_all(header::IF_NONE_MATCH)
         .iter()
-        .filter_map(|v| v.to_str().ok())
-        .flat_map(|v| v.split(','))
+        .filter_map(|header| header.to_str().ok())
+        .flat_map(|header| header.split(','))
         .map(str::trim)
         .any(|tag| tag == "*" || tag.trim_start_matches("W/") == etag)
 }
@@ -201,21 +210,21 @@ mod tests {
     fn the_etag_follows_the_docs() {
         use crate::features::docs::Content;
         let empty = Docs::from_content(&Content::default());
-        let a = Docs::from_content(&Content {
+        let first = Docs::from_content(&Content {
             version: Some("0123456789abcdef".to_owned()),
             ..Content::default()
         });
-        let b = Docs::from_content(&Content {
+        let second = Docs::from_content(&Content {
             version: Some("fedcba9876543210".to_owned()),
             ..Content::default()
         });
-        assert_ne!(etag(&empty), etag(&a));
-        assert_ne!(etag(&a), etag(&b));
-        assert_eq!(etag(&a), etag(&a));
+        assert_ne!(etag(&empty), etag(&first));
+        assert_ne!(etag(&first), etag(&second));
+        assert_eq!(etag(&first), etag(&first));
         let mut headers = HeaderMap::new();
-        headers.insert(header::IF_NONE_MATCH, etag(&a));
-        assert!(fresh(&headers, &etag(&a)));
-        assert!(!fresh(&headers, &etag(&b)));
+        headers.insert(header::IF_NONE_MATCH, etag(&first));
+        assert!(fresh(&headers, &etag(&first)));
+        assert!(!fresh(&headers, &etag(&second)));
     }
 
     #[test]
@@ -227,12 +236,12 @@ mod tests {
                 ..Params::default()
             }
         );
-        let p = parse(Some(
+        let params = parse(Some(
             "q=ch%C3%A4ir&class=VC_SPORT&character=&pictures=1&page=3&size=100&other=x",
         ))
         .expect("all");
         assert_eq!(
-            p,
+            params,
             Params {
                 q: "chäir".to_owned(),
                 class: Some("VC_SPORT".to_owned()),
@@ -258,9 +267,9 @@ mod tests {
             "page=1000001".to_owned(),
             "pictures=maybe".to_owned(),
         ] {
-            let e = parse(Some(&bad)).expect_err(&bad);
+            let error = parse(Some(&bad)).expect_err(&bad);
             assert!(
-                matches!(e, ApiError::BadRequest("bad_parameter", _)),
+                matches!(error, ApiError::BadRequest("bad_parameter", _)),
                 "{bad}"
             );
         }

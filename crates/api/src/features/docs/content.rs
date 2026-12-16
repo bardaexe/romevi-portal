@@ -131,7 +131,10 @@ fn loaded(docs: &Docs, from: &str) {
         guides = docs.guides.len(),
         entries = docs.entries.len(),
         natives = docs.natives.len(),
-        catalog_kinds = docs.catalog.as_ref().map_or(0, |c| c.kind_names().len()),
+        catalog_kinds = docs
+            .catalog
+            .as_ref()
+            .map_or(0, |catalog| catalog.kind_names().len()),
         "docs loaded"
     );
 }
@@ -149,14 +152,14 @@ pub async fn start(config: DocsConfig, library: Library) {
 
 async fn keep(config: DocsConfig, library: Library, ready: oneshot::Sender<()>) {
     match config {
-        DocsConfig::Dir(dir) => {
-            let from = dir.display().to_string();
+        DocsConfig::Dir(directory) => {
+            let from = directory.display().to_string();
             let parsed = tokio::task::spawn_blocking(move || -> anyhow::Result<Docs> {
-                Ok(Docs::from_content(&Content::read_dir(&dir)?))
+                Ok(Docs::from_content(&Content::read_dir(&directory)?))
             })
             .await
             .context("the parse stopped")
-            .and_then(|r| r);
+            .and_then(|found| found);
             match parsed {
                 Ok(new) => {
                     loaded(&new, &from);
@@ -260,13 +263,13 @@ mod tests {
 
     #[test]
     fn version_json_must_name_a_content_file() {
-        let v: Version =
+        let version: Version =
             serde_json::from_str(r#"{"version":"x","file":"/content/api.x.json"}"#).expect("json");
-        assert_eq!(v.file, "/content/api.x.json");
+        assert_eq!(version.file, "/content/api.x.json");
         // Missing fields of the content file are empty, not an error.
-        let c: Content =
+        let content: Content =
             serde_json::from_str(r##"{"guides":[["index.md","# Hi\n"]]}"##).expect("json");
-        assert_eq!(c.guides.len(), 1);
-        assert!(c.catalog.is_none() && c.pages.is_empty());
+        assert_eq!(content.guides.len(), 1);
+        assert!(content.catalog.is_none() && content.pages.is_empty());
     }
 }

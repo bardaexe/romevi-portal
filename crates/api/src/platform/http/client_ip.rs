@@ -70,7 +70,7 @@ pub fn resolve(config: &Config, request: &Request) -> IpAddr {
             request
                 .extensions()
                 .get::<ConnectInfo<SocketAddr>>()
-                .map(|c| c.0.ip())
+                .map(|connect_info| connect_info.0.ip())
         })
         .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED))
 }

@@ -117,18 +117,18 @@ pub struct NewRequest<'a> {
     pub seconds: i64,
 }
 
-pub async fn insert_request(db: &PgPool, r: NewRequest<'_>) -> sqlx::Result<()> {
+pub async fn insert_request(db: &PgPool, request: NewRequest<'_>) -> sqlx::Result<()> {
     sqlx::query(
         "INSERT INTO profile_requests (id, session_id, user_id, server_id, fields, ask, expires_at) \
          VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(secs => $7))",
     )
-    .bind(r.id)
-    .bind(r.session)
-    .bind(r.user)
-    .bind(r.server)
-    .bind(r.fields)
-    .bind(r.ask)
-    .bind(r.seconds as f64)
+    .bind(request.id)
+    .bind(request.session)
+    .bind(request.user)
+    .bind(request.server)
+    .bind(request.fields)
+    .bind(request.ask)
+    .bind(request.seconds as f64)
     .execute(db)
     .await?;
     Ok(())
@@ -199,9 +199,9 @@ pub async fn decide(
     server: Uuid,
     decisions: &[(&str, &str, bool)],
 ) -> sqlx::Result<()> {
-    let fields: Vec<&str> = decisions.iter().map(|d| d.0).collect();
-    let chosen: Vec<&str> = decisions.iter().map(|d| d.1).collect();
-    let keep_shared: Vec<bool> = decisions.iter().map(|d| d.2).collect();
+    let fields: Vec<&str> = decisions.iter().map(|decision| decision.0).collect();
+    let chosen: Vec<&str> = decisions.iter().map(|decision| decision.1).collect();
+    let keep_shared: Vec<bool> = decisions.iter().map(|decision| decision.2).collect();
     sqlx::query(
         "INSERT INTO profile_shares (user_id, server_id, field, decision) \
          SELECT $1, $2, d.field, d.decision \

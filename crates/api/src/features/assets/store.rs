@@ -63,11 +63,11 @@ pub async fn insert(
         .bind(description)
         .execute(db)
         .await
-        .map_err(|e| {
-            if is_unique(&e, "assets_owner_id_name_key") {
+        .map_err(|error| {
+            if is_unique(&error, "assets_owner_id_name_key") {
                 ApiError::conflict("name_taken", "you already have an asset with that name")
             } else {
-                e.into()
+                error.into()
             }
         })?;
     Ok(())
@@ -141,46 +141,46 @@ pub struct NewVersion<'a> {
 /// label is taken.
 pub async fn insert_version(
     db: &mut PgConnection,
-    v: NewVersion<'_>,
+    new_version: NewVersion<'_>,
     keep: i32,
 ) -> ApiResult<(i32, Vec<String>)> {
     let version: i32 = sqlx::query_scalar(
         "SELECT coalesce(max(version), 0) + 1 FROM asset_versions WHERE asset_id = $1",
     )
-    .bind(v.asset)
+    .bind(new_version.asset)
     .fetch_one(&mut *db)
     .await?;
     sqlx::query(
         "INSERT INTO asset_versions (id, asset_id, version, label, notes, storage_key, size, sha256, files) \
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
     )
-    .bind(v.id)
-    .bind(v.asset)
+    .bind(new_version.id)
+    .bind(new_version.asset)
     .bind(version)
-    .bind(v.label)
-    .bind(v.notes)
-    .bind(v.storage_key)
-    .bind(v.size)
-    .bind(v.sha256)
-    .bind(sqlx::types::Json(v.files))
+    .bind(new_version.label)
+    .bind(new_version.notes)
+    .bind(new_version.storage_key)
+    .bind(new_version.size)
+    .bind(new_version.sha256)
+    .bind(sqlx::types::Json(new_version.files))
     .execute(&mut *db)
     .await
-    .map_err(|e| {
-        if is_unique(&e, "asset_versions_label") {
+    .map_err(|error| {
+        if is_unique(&error, "asset_versions_label") {
             ApiError::conflict("version_exists", "this asset already has a version with that name")
         } else {
-            e.into()
+            error.into()
         }
     })?;
     let old: Vec<String> = sqlx::query_scalar(
         "DELETE FROM asset_versions WHERE asset_id = $1 AND version <= $2 - $3 RETURNING storage_key",
     )
-    .bind(v.asset)
+    .bind(new_version.asset)
     .bind(version)
     .bind(keep)
     .fetch_all(&mut *db)
     .await?;
-    touch(db, v.asset).await?;
+    touch(db, new_version.asset).await?;
     Ok((version, old))
 }
 

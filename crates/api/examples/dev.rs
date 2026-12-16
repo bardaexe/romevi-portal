@@ -36,13 +36,13 @@ async fn main() -> anyhow::Result<()> {
         timeout: Some(std::time::Duration::from_secs(300)),
         ..Default::default()
     };
-    let mut pg = PostgreSQL::new(settings);
-    pg.setup().await?;
-    pg.start().await?;
-    if !pg.database_exists("portal").await? {
-        pg.create_database("portal").await?;
+    let mut postgres = PostgreSQL::new(settings);
+    postgres.setup().await?;
+    postgres.start().await?;
+    if !postgres.database_exists("portal").await? {
+        postgres.create_database("portal").await?;
     }
-    let url = pg.settings().url("portal");
+    let url = postgres.settings().url("portal");
 
     let mut config = romevi_portal_api::platform::config::Config::for_tests(url);
     config.public_url = "http://localhost:5173".parse()?;
@@ -51,10 +51,10 @@ async fn main() -> anyhow::Result<()> {
         romevi_portal_api::platform::config::StorageConfig::Local(root.join("dev-storage"));
     config.release_token = Some(zeroize::Zeroizing::new("dev-release-token".into()));
     config.database_max_connections = 10;
-    if let Some(dir) = std::env::var_os("PORTAL_DOCS_DIR") {
-        config.docs = romevi_portal_api::platform::config::DocsConfig::Dir(dir.into());
+    if let Some(directory) = std::env::var_os("PORTAL_DOCS_DIR") {
+        config.docs = romevi_portal_api::platform::config::DocsConfig::Dir(directory.into());
     }
     let result = romevi_portal_api::serve(config).await;
-    pg.stop().await?;
+    postgres.stop().await?;
     result
 }

@@ -26,33 +26,41 @@ pub async fn launcher_and_bench(env: &Env) {
     );
 
     // Unknown programs and non-loopback addresses are refused on the page, never redirected to.
-    let c = "c".repeat(43);
-    let r = browser
+    let challenge = "c".repeat(43);
+    let response = browser
         .get(&format!(
             "/api/v1/oauth/authorize?{}",
-            authorize_query(&c, "S256", "https://evil.example/callback", LAUNCHER)
+            authorize_query(
+                &challenge,
+                "S256",
+                "https://evil.example/callback",
+                LAUNCHER
+            )
         ))
         .await;
     assert_eq!(
-        (r.body["status"].as_str(), r.body["error"].as_str()),
+        (
+            response.body["status"].as_str(),
+            response.body["error"].as_str()
+        ),
         (Some("refused"), Some("invalid_redirect_uri"))
     );
-    let r = browser
+    let response = browser
         .get(&format!(
             "/api/v1/oauth/authorize?{}",
-            authorize_query(&c, "S256", CALLBACK, "someone-else")
+            authorize_query(&challenge, "S256", CALLBACK, "someone-else")
         ))
         .await;
-    assert_eq!(r.body["error"], "invalid_client");
+    assert_eq!(response.body["error"], "invalid_client");
     // Other mistakes go back to the program; PKCE is required.
-    let r = browser
+    let response = browser
         .get(&format!(
             "/api/v1/oauth/authorize?{}",
-            authorize_query(&c, "plain", CALLBACK, LAUNCHER)
+            authorize_query(&challenge, "plain", CALLBACK, LAUNCHER)
         ))
         .await;
-    assert_eq!(r.body["status"], "redirect");
-    let back = query_of(r.body["redirect"].as_str().unwrap());
+    assert_eq!(response.body["status"], "redirect");
+    let back = query_of(response.body["redirect"].as_str().unwrap());
     assert_eq!(
         (back["error"].as_str(), back["state"].as_str()),
         ("invalid_request", "state-0123456789")
@@ -60,16 +68,16 @@ pub async fn launcher_and_bench(env: &Env) {
     // Declining tells the program so.
     let mut no: Value = query_of(&format!(
         "http://x/?{}",
-        authorize_query(&c, "S256", CALLBACK, LAUNCHER)
+        authorize_query(&challenge, "S256", CALLBACK, LAUNCHER)
     ))
     .into_iter()
-    .map(|(k, v)| (k, Value::String(v)))
+    .map(|(key, value)| (key, Value::String(value)))
     .collect::<serde_json::Map<_, _>>()
     .into();
     no["approve"] = false.into();
-    let r = browser.post("/api/v1/oauth/authorize", no).await;
+    let response = browser.post("/api/v1/oauth/authorize", no).await;
     assert_eq!(
-        query_of(r.body["redirect"].as_str().unwrap())["error"],
+        query_of(response.body["redirect"].as_str().unwrap())["error"],
         "access_denied"
     );
     // Approving needs a signed-in browser.
@@ -82,7 +90,7 @@ pub async fn launcher_and_bench(env: &Env) {
     );
 
     // A stolen code is useless without the verifier.
-    let code = approved_code(&mut browser, &c).await;
+    let code = approved_code(&mut browser, &challenge).await;
     let mut stranger = Client::new(env, "10.0.9.9");
     let stolen = stranger
         .form(
@@ -97,14 +105,14 @@ pub async fn launcher_and_bench(env: &Env) {
         )
         .await;
     assert_eq!(stolen.body["error"], "invalid_grant");
-    let r = stranger
+    let response = stranger
         .form(
             "/api/v1/oauth/token",
             &[("grant_type", "authorization_code"), ("code", &code)],
         )
         .await;
     assert_eq!(
-        (r.status, r.body["error"].as_str()),
+        (response.status, response.body["error"].as_str()),
         (StatusCode::UNAUTHORIZED, Some("invalid_client"))
     );
 
@@ -241,15 +249,15 @@ pub async fn launcher_and_bench(env: &Env) {
         .as_array()
         .unwrap()
         .iter()
-        .find(|k| k["kid"] == header["kid"])
+        .find(|key| key["kid"] == header["kid"])
         .expect("the signing key is published");
-    let x: [u8; 32] = b64
+    let public_x: [u8; 32] = b64
         .decode(jwk["x"].as_str().unwrap())
         .unwrap()
         .try_into()
         .unwrap();
     let signature = ed25519_dalek::Signature::from_slice(&b64.decode(parts[2]).unwrap()).unwrap();
-    ed25519_dalek::VerifyingKey::from_bytes(&x)
+    ed25519_dalek::VerifyingKey::from_bytes(&public_x)
         .unwrap()
         .verify_strict(format!("{}.{}", parts[0], parts[1]).as_bytes(), &signature)
         .unwrap();
@@ -276,27 +284,30 @@ pub async fn launcher_and_bench(env: &Env) {
             .status,
         StatusCode::UNAUTHORIZED
     );
-    let r = launcher.post("/api/v1/launcher/reports", report).await;
-    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
-    let ticket = r.body["id"].as_str().unwrap().to_owned();
+    let response = launcher.post("/api/v1/launcher/reports", report).await;
+    assert_eq!(response.status, StatusCode::CREATED, "{}", response.body);
+    let ticket = response.body["id"].as_str().unwrap().to_owned();
     assert_eq!(
-        r.body["url"],
+        response.body["url"],
         format!("http://localhost:5173/support/{ticket}")
     );
-    let t = browser
+    let ticket = browser
         .get(&format!("/api/v1/support/tickets/{ticket}"))
         .await;
     assert_eq!(
-        (t.body["category"].as_str(), t.body["subject"].as_str()),
+        (
+            ticket.body["category"].as_str(),
+            ticket.body["subject"].as_str()
+        ),
         (Some("bug"), Some("Install failed: Release"))
     );
     assert_eq!(
-        t.body["messages"][0]["body"],
+        ticket.body["messages"][0]["body"],
         "== Installing\nERROR: disk full"
     );
 
     // Refreshing rotates the refresh token; the new access token works.
-    let r = launcher
+    let response = launcher
         .form(
             "/api/v1/oauth/token",
             &[
@@ -306,11 +317,11 @@ pub async fn launcher_and_bench(env: &Env) {
             ],
         )
         .await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
-    let refresh = r.body["refresh_token"].as_str().unwrap().to_owned();
+    assert_eq!(response.status, StatusCode::OK, "{}", response.body);
+    let refresh = response.body["refresh_token"].as_str().unwrap().to_owned();
     launcher.auth = Some(format!(
         "Bearer {}",
-        r.body["access_token"].as_str().unwrap()
+        response.body["access_token"].as_str().unwrap()
     ));
     assert_eq!(
         launcher.get("/api/v1/launcher/me").await.status,
@@ -466,10 +477,10 @@ pub async fn launcher_and_bench(env: &Env) {
     );
 
     // Changing the password signs every launcher out.
-    let r = other
+    let response = other
         .post("/api/v1/account/password", json!({ "current_password": "a long enough password", "new_password": "another long password" }))
         .await;
-    assert!(r.status.is_success(), "{}", r.body);
+    assert!(response.status.is_success(), "{}", response.body);
     assert_eq!(
         copycat.get("/api/v1/launcher/me").await.status,
         StatusCode::UNAUTHORIZED

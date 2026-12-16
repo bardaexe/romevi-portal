@@ -15,19 +15,19 @@ pub(super) fn list(docs: &Docs) -> ListResourcesResult {
     ListResourcesResult::with_all_items(
         docs.guides
             .iter()
-            .map(|g| {
+            .map(|guide| {
                 Resource::new(
-                    g.uri(),
-                    if g.path.is_empty() {
+                    guide.uri(),
+                    if guide.path.is_empty() {
                         "index".to_owned()
                     } else {
-                        g.path.clone()
+                        guide.path.clone()
                     },
                 )
-                .with_title(g.title.clone())
-                .with_description(g.description.clone())
+                .with_title(guide.title.clone())
+                .with_description(guide.description.clone())
                 .with_mime_type("text/markdown")
-                .with_size(g.body.len() as u64)
+                .with_size(guide.body.len() as u64)
             })
             .collect(),
     )

@@ -15,6 +15,9 @@ use super::{ALL, PUBLIC, aggregate, store};
 use crate::platform::error::{ApiError, ApiResult};
 use crate::state::AppState;
 
+/// Bytes of the body's SHA-256 in its ETag.
+const ETAG_BYTES: usize = 12;
+
 /// The aggregate is rebuilt at most this often.
 const FRESH_FOR: Duration = Duration::from_secs(300);
 
@@ -71,10 +74,12 @@ impl Cache {
         let records = records(state, None).await?;
         let channels: &[&str] = if developer { &ALL } else { &PUBLIC };
         let (agg, _) = aggregate::build(&records, channels, today());
-        let body = Bytes::from(serde_json::to_vec(&agg).map_err(|e| ApiError::Internal(e.into()))?);
+        let body = Bytes::from(
+            serde_json::to_vec(&agg).map_err(|error| ApiError::Internal(error.into()))?,
+        );
         let etag = format!(
             "\"{}\"",
-            hex::encode(&crate::platform::crypto::sha256(&body)[..12])
+            hex::encode(&crate::platform::crypto::sha256(&body)[..ETAG_BYTES])
         );
         let served = Arc::new(Served { body, etag });
         *slot = Some((Instant::now(), served.clone()));

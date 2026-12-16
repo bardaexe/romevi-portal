@@ -17,6 +17,10 @@ use crate::state::AppState;
 
 /// License keys start with this.
 pub const LICENSE_PREFIX: &str = "romevi_sk_";
+/// The longest license key read; ours are shorter.
+const KEY_MAX: usize = 96;
+/// Characters of a key shown after its prefix, to tell keys apart.
+const SHOWN_CHARACTERS: usize = 6;
 
 /// The server a license key belongs to.
 pub struct License {
@@ -42,7 +46,7 @@ fn presented(parts: &Parts) -> ApiResult<&str> {
     let value = parts
         .headers
         .get(header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
+        .and_then(|header| header.to_str().ok())
         .ok_or_else(|| {
             ApiError::denied(
                 "license_missing",
@@ -53,7 +57,7 @@ fn presented(parts: &Parts) -> ApiResult<&str> {
         .strip_prefix("License ")
         .or_else(|| value.strip_prefix("Bearer "))
         .map(str::trim)
-        .filter(|k| k.starts_with(LICENSE_PREFIX) && k.len() <= 96)
+        .filter(|key| key.starts_with(LICENSE_PREFIX) && key.len() <= KEY_MAX)
         .ok_or_else(|| ApiError::denied("license_invalid", "that is not a ROME VI license key"))
 }
 
@@ -93,6 +97,6 @@ impl License {
 /// A new key: the key (shown once), its SHA-256 (kept) and the prefix it is recognised by.
 pub fn new_key() -> (String, [u8; 32], String) {
     let (key, hash) = crypto::token(LICENSE_PREFIX);
-    let prefix = format!("{}…", &key[..LICENSE_PREFIX.len() + 6]);
+    let prefix = format!("{}…", &key[..LICENSE_PREFIX.len() + SHOWN_CHARACTERS]);
     (key, hash, prefix)
 }

@@ -76,17 +76,17 @@ pub async fn telemetry_player<'a>(
     let (access, _) = launcher_tokens(env, &mut browser, ip).await;
     let mut launcher = Client::new(env, ip);
     launcher.auth = Some(format!("Bearer {access}"));
-    let t = launcher
+    let token = launcher
         .post("/api/v1/launcher/telemetry", json!({ "server": server }))
         .await;
-    assert_eq!(t.status, StatusCode::OK, "{}", t.body);
-    assert_eq!(t.body["expires_in"], 3600);
+    assert_eq!(token.status, StatusCode::OK, "{}", token.body);
+    assert_eq!(token.body["expires_in"], 3600);
     assert_eq!(
-        t.body["url"],
+        token.body["url"],
         "http://localhost:5173/api/v1/telemetry/batches"
     );
     let mut game = Client::new(env, ip);
-    game.auth = Some(format!("Bearer {}", t.body["token"].as_str().unwrap()));
+    game.auth = Some(format!("Bearer {}", token.body["token"].as_str().unwrap()));
     (browser, game)
 }
 
@@ -96,7 +96,7 @@ pub async fn telemetry_files(env: &Env, account: &str) -> Vec<String> {
     let prefix = object_store::path::Path::from(format!("telemetry/v1/account={account}"));
     store
         .list(Some(&prefix))
-        .map_ok(|m| m.location.to_string())
+        .map_ok(|object| object.location.to_string())
         .try_collect()
         .await
         .unwrap()
@@ -111,41 +111,46 @@ pub async fn telemetry(env: &Env) {
     let mut browser = verified(env, "10.9.0.2", "player_one", "p1@example.com").await;
     let (access, _) = launcher_tokens(env, &mut browser, "10.9.0.2").await;
     let mut launcher = Client::new(env, "10.9.0.2");
-    let r = launcher
+    let response = launcher
         .post("/api/v1/launcher/telemetry", json!({ "server": server_id }))
         .await;
-    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(response.status, StatusCode::UNAUTHORIZED);
     launcher.auth = Some(format!("Bearer {access}"));
-    let r = launcher
+    let response = launcher
         .post(
             "/api/v1/launcher/telemetry",
             json!({ "server": uuid::Uuid::new_v4() }),
         )
         .await;
     assert_eq!(
-        (r.status, r.code()),
+        (response.status, response.code()),
         (StatusCode::BAD_REQUEST, "unknown_server")
     );
-    let t = launcher
+    let token_response = launcher
         .post("/api/v1/launcher/telemetry", json!({ "server": server_id }))
         .await;
-    assert_eq!(t.status, StatusCode::OK, "{}", t.body);
-    let token = t.body["token"].as_str().unwrap().to_owned();
+    assert_eq!(
+        token_response.status,
+        StatusCode::OK,
+        "{}",
+        token_response.body
+    );
+    let token = token_response.body["token"].as_str().unwrap().to_owned();
     let me = id_of(&mut browser).await;
 
     // Only a telemetry token sends: not the launcher's access token, not a join ticket.
     let session = uuid::Uuid::new_v4();
     let good = packed(&telemetry_batch(server, session, 0));
     let mut game = Client::new(env, "10.9.0.2");
-    let r = send_batch(&mut game, good.clone(), TELEMETRY).await;
+    let response = send_batch(&mut game, good.clone(), TELEMETRY).await;
     assert_eq!(
-        (r.status, r.code()),
+        (response.status, response.code()),
         (StatusCode::UNAUTHORIZED, "invalid_token")
     );
     game.auth = Some(format!("Bearer {access}"));
-    let r = send_batch(&mut game, good.clone(), TELEMETRY).await;
+    let response = send_batch(&mut game, good.clone(), TELEMETRY).await;
     assert_eq!(
-        (r.status, r.code()),
+        (response.status, response.code()),
         (StatusCode::UNAUTHORIZED, "invalid_token")
     );
     let ticket = launcher
@@ -158,31 +163,34 @@ pub async fn telemetry(env: &Env) {
         "Bearer {}",
         ticket.body["ticket"].as_str().unwrap()
     ));
-    let r = send_batch(&mut game, good.clone(), TELEMETRY).await;
+    let response = send_batch(&mut game, good.clone(), TELEMETRY).await;
     assert_eq!(
-        (r.status, r.code()),
+        (response.status, response.code()),
         (StatusCode::UNAUTHORIZED, "invalid_token")
     );
     game.auth = Some(format!("Bearer {token}"));
 
     // Accepted and buffered, once: a retried batch is answered but not kept twice.
-    let r = send_batch(&mut game, good.clone(), TELEMETRY).await;
-    assert_eq!(r.status, StatusCode::ACCEPTED, "{}", r.body);
-    assert_eq!(r.body, json!({ "accepted": 4, "duplicate": false }));
+    let response = send_batch(&mut game, good.clone(), TELEMETRY).await;
+    assert_eq!(response.status, StatusCode::ACCEPTED, "{}", response.body);
+    assert_eq!(response.body, json!({ "accepted": 4, "duplicate": false }));
     let telemetry = env.state.telemetry.as_ref().unwrap();
     assert_eq!(telemetry.buffered(), (1, 4));
-    let r = send_batch(&mut game, good.clone(), TELEMETRY).await;
-    assert_eq!(r.body["duplicate"], true);
+    let response = send_batch(&mut game, good.clone(), TELEMETRY).await;
+    assert_eq!(response.body["duplicate"], true);
     assert_eq!(telemetry.buffered(), (1, 4));
 
     // Malformed batches are refused with a reason.
-    let r = send_batch(&mut game, good.clone(), "application/octet-stream").await;
+    let response = send_batch(&mut game, good.clone(), "application/octet-stream").await;
     assert_eq!(
-        (r.status, r.code()),
+        (response.status, response.code()),
         (StatusCode::BAD_REQUEST, "bad_content_type")
     );
-    let r = send_batch(&mut game, b"not zstd".to_vec(), TELEMETRY).await;
-    assert_eq!((r.status, r.code()), (StatusCode::BAD_REQUEST, "bad_batch"));
+    let response = send_batch(&mut game, b"not zstd".to_vec(), TELEMETRY).await;
+    assert_eq!(
+        (response.status, response.code()),
+        (StatusCode::BAD_REQUEST, "bad_batch")
+    );
     let mut bad = telemetry_batch(server, session, 1);
     bad.records.push(Record::Shot {
         t: 0,
@@ -190,32 +198,35 @@ pub async fn telemetry(env: &Env) {
         origin: [0.0; 3],
         direction: [3.0, 0.0, 0.0],
     });
-    let r = send_batch(&mut game, packed(&bad), TELEMETRY).await;
-    assert_eq!((r.status, r.code()), (StatusCode::BAD_REQUEST, "bad_batch"));
+    let response = send_batch(&mut game, packed(&bad), TELEMETRY).await;
+    assert_eq!(
+        (response.status, response.code()),
+        (StatusCode::BAD_REQUEST, "bad_batch")
+    );
     assert!(
-        r.body["error"]["message"]
+        response.body["error"]["message"]
             .as_str()
             .unwrap()
             .contains("record 4: shot direction"),
         "{}",
-        r.body
+        response.body
     );
-    let r = send_batch(
+    let response = send_batch(
         &mut game,
         packed(&telemetry_batch(uuid::Uuid::new_v4(), session, 1)),
         TELEMETRY,
     )
     .await;
     assert_eq!(
-        (r.status, r.code()),
+        (response.status, response.code()),
         (StatusCode::FORBIDDEN, "wrong_server")
     );
     assert_eq!(telemetry.buffered(), (1, 4));
 
     // Size caps: the body, and what it decompresses to.
-    let r = send_batch(&mut game, vec![0; 300 * 1024], TELEMETRY).await;
+    let response = send_batch(&mut game, vec![0; 300 * 1024], TELEMETRY).await;
     assert_eq!(
-        (r.status, r.code()),
+        (response.status, response.code()),
         (StatusCode::PAYLOAD_TOO_LARGE, "too_large")
     );
 
@@ -257,30 +268,30 @@ pub async fn telemetry(env: &Env) {
     let other_session = uuid::Uuid::new_v4();
     let mut limited = None;
     for seq in 0..12 {
-        let r = send_batch(
+        let response = send_batch(
             &mut other_game,
             packed(&telemetry_batch(server, other_session, seq)),
             TELEMETRY,
         )
         .await;
-        if r.status == StatusCode::TOO_MANY_REQUESTS {
+        if response.status == StatusCode::TOO_MANY_REQUESTS {
             limited = Some(seq);
             break;
         }
-        assert_eq!(r.status, StatusCode::ACCEPTED, "{}", r.body);
+        assert_eq!(response.status, StatusCode::ACCEPTED, "{}", response.body);
     }
     assert_eq!(limited, Some(8));
     assert_eq!(telemetry.buffered(), (8, 32));
 
     // Deleting an account deletes its telemetry: the buffered batches and its prefix.
-    let r = browser
+    let response = browser
         .call(
             Method::DELETE,
             "/api/v1/account",
             Some(json!({ "confirm": "player_one", "password": "a long enough password" })),
         )
         .await;
-    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    assert_eq!(response.status, StatusCode::NO_CONTENT, "{}", response.body);
     let mut gone = false;
     for _ in 0..100 {
         if telemetry_files(env, &me).await.is_empty() {
@@ -291,14 +302,14 @@ pub async fn telemetry(env: &Env) {
     }
     assert!(gone, "the deleted player's telemetry is still stored");
     let other = id_of(&mut other_browser).await;
-    let r = other_browser
+    let response = other_browser
         .call(
             Method::DELETE,
             "/api/v1/account",
             Some(json!({ "confirm": "player_two", "password": "a long enough password" })),
         )
         .await;
-    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    assert_eq!(response.status, StatusCode::NO_CONTENT, "{}", response.body);
     for _ in 0..100 {
         if telemetry.buffered() == (0, 0) {
             break;
@@ -351,9 +362,9 @@ pub async fn telemetry_disabled(env: &Env) {
     assert!(env.state.telemetry.is_none());
     let mut game = Client::new(env, "10.9.2.1");
     game.auth = Some("Bearer whatever".into());
-    let r = send_batch(&mut game, vec![1, 2, 3], TELEMETRY).await;
+    let response = send_batch(&mut game, vec![1, 2, 3], TELEMETRY).await;
     assert_eq!(
-        (r.status, r.code()),
+        (response.status, response.code()),
         (StatusCode::SERVICE_UNAVAILABLE, "telemetry_disabled")
     );
 }

@@ -64,8 +64,8 @@ pub fn package(upload: &[u8]) -> Result<Packaged, PackageError> {
     repack(files)
 }
 
-fn corrupt(e: impl std::fmt::Display) -> PackageError {
-    PackageError::Corrupt(e.to_string())
+fn corrupt(error: impl std::fmt::Display) -> PackageError {
+    PackageError::Corrupt(error.to_string())
 }
 
 /// Every file of the zip but the junk, each and all within the size limits.
@@ -113,20 +113,22 @@ fn unpack(upload: &[u8]) -> Result<Vec<(String, Vec<u8>)>, PackageError> {
 /// Zipping a folder puts everything under its name: accept that and strip it. Without a
 /// manifest at the top either way, the upload is refused.
 fn strip_top_folder(files: &mut [(String, Vec<u8>)]) -> Result<(), PackageError> {
-    if files.iter().any(|(p, _)| p == MANIFEST) {
+    if files.iter().any(|(path, _)| path == MANIFEST) {
         return Ok(());
     }
     let top = files
         .first()
-        .and_then(|(p, _)| p.split_once('/'))
-        .map(|(t, _)| format!("{t}/"));
+        .and_then(|(path, _)| path.split_once('/'))
+        .map(|(top, _)| format!("{top}/"));
     match top {
         Some(top)
-            if files.iter().all(|(p, _)| p.starts_with(&top))
-                && files.iter().any(|(p, _)| *p == format!("{top}{MANIFEST}")) =>
+            if files.iter().all(|(path, _)| path.starts_with(&top))
+                && files
+                    .iter()
+                    .any(|(path, _)| *path == format!("{top}{MANIFEST}")) =>
         {
-            for (p, _) in files.iter_mut() {
-                *p = p[top.len()..].to_owned();
+            for (path, _) in files.iter_mut() {
+                *path = path[top.len()..].to_owned();
             }
             Ok(())
         }
@@ -136,7 +138,7 @@ fn strip_top_folder(files: &mut [(String, Vec<u8>)]) -> Result<(), PackageError>
 
 /// The files in path order in a new zip, scripts checked to be text, with their listing.
 fn repack(mut files: Vec<(String, Vec<u8>)>) -> Result<Packaged, PackageError> {
-    let mut out = ZipWriter::new(Cursor::new(Vec::new()));
+    let mut result = ZipWriter::new(Cursor::new(Vec::new()));
     let options = SimpleFileOptions::default()
         .compression_method(CompressionMethod::Deflated)
         .last_modified_time(zip::DateTime::default());
@@ -146,14 +148,14 @@ fn repack(mut files: Vec<(String, Vec<u8>)>) -> Result<Packaged, PackageError> {
         if path.to_ascii_lowercase().ends_with(".lua") {
             std::str::from_utf8(&bytes).map_err(|_| PackageError::NotText(path.clone()))?;
         }
-        out.start_file(path.as_str(), options).map_err(corrupt)?;
-        out.write_all(&bytes).map_err(corrupt)?;
+        result.start_file(path.as_str(), options).map_err(corrupt)?;
+        result.write_all(&bytes).map_err(corrupt)?;
         listing.push(FileEntry {
             path,
             size: bytes.len() as u64,
         });
     }
-    let zip = out.finish().map_err(corrupt)?.into_inner();
+    let zip = result.finish().map_err(corrupt)?.into_inner();
     Ok(Packaged {
         zip,
         files: listing,
@@ -165,19 +167,25 @@ pub mod tests {
     use super::*;
 
     pub fn zip_of(files: &[(&str, &str)]) -> Vec<u8> {
-        let mut w = ZipWriter::new(Cursor::new(Vec::new()));
+        let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
         for (name, body) in files {
-            w.start_file(*name, SimpleFileOptions::default()).unwrap();
-            w.write_all(body.as_bytes()).unwrap();
+            writer
+                .start_file(*name, SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(body.as_bytes()).unwrap();
         }
-        w.finish().unwrap().into_inner()
+        writer.finish().unwrap().into_inner()
     }
 
     fn read(zip: &[u8], name: &str) -> String {
-        let mut a = ZipArchive::new(Cursor::new(zip)).unwrap();
-        let mut s = String::new();
-        a.by_name(name).unwrap().read_to_string(&mut s).unwrap();
-        s
+        let mut archive = ZipArchive::new(Cursor::new(zip)).unwrap();
+        let mut contents = String::new();
+        archive
+            .by_name(name)
+            .unwrap()
+            .read_to_string(&mut contents)
+            .unwrap();
+        contents
     }
 
     #[test]
@@ -192,15 +200,19 @@ pub mod tests {
             ("myres/ui/index.html", "<p>hi</p>"),
             ("myres/.git/config", "x"),
         ]);
-        let p = package(&upload).unwrap();
-        let paths: Vec<_> = p.files.iter().map(|f| f.path.as_str()).collect();
+        let package = package(&upload).unwrap();
+        let paths: Vec<_> = package
+            .files
+            .iter()
+            .map(|file| file.path.as_str())
+            .collect();
         assert_eq!(paths, ["manifest.lua", "server.lua", "ui/index.html"]);
-        assert_eq!(read(&p.zip, "manifest.lua"), manifest);
+        assert_eq!(read(&package.zip, "manifest.lua"), manifest);
         assert_eq!(
-            read(&p.zip, "server.lua"),
+            read(&package.zip, "server.lua"),
             "local secretName = 'hidden value' print(secretName)"
         );
-        assert_eq!(read(&p.zip, "ui/index.html"), "<p>hi</p>");
+        assert_eq!(read(&package.zip, "ui/index.html"), "<p>hi</p>");
     }
 
     #[test]
@@ -214,14 +226,16 @@ pub mod tests {
             package(&zip_of(&[("manifest.lua", ""), ("../evil.lua", "x")])),
             Err(PackageError::UnsafePath(_))
         ));
-        let mut w = ZipWriter::new(Cursor::new(Vec::new()));
-        w.start_file("manifest.lua", SimpleFileOptions::default())
+        let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+        writer
+            .start_file("manifest.lua", SimpleFileOptions::default())
             .unwrap();
-        w.start_file("bad.lua", SimpleFileOptions::default())
+        writer
+            .start_file("bad.lua", SimpleFileOptions::default())
             .unwrap();
-        w.write_all(&[0xff, 0xfe, 0x00]).unwrap();
+        writer.write_all(&[0xff, 0xfe, 0x00]).unwrap();
         assert!(matches!(
-            package(&w.finish().unwrap().into_inner()),
+            package(&writer.finish().unwrap().into_inner()),
             Err(PackageError::NotText(_))
         ));
     }

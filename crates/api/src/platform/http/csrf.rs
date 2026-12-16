@@ -25,7 +25,11 @@ pub fn safe(method: &Method) -> bool {
 pub fn check(origin: &str, headers: &HeaderMap) -> ApiResult<()> {
     let forbidden =
         ApiError::Forbidden("this request was refused: it did not come from the portal");
-    if headers.get("x-romevi-csrf").and_then(|v| v.to_str().ok()) != Some("1") {
+    if headers
+        .get("x-romevi-csrf")
+        .and_then(|header| header.to_str().ok())
+        != Some("1")
+    {
         return Err(forbidden);
     }
     if let Some(given) = headers.get(header::ORIGIN)
@@ -33,7 +37,9 @@ pub fn check(origin: &str, headers: &HeaderMap) -> ApiResult<()> {
     {
         return Err(forbidden);
     }
-    if let Some(site) = headers.get("sec-fetch-site").and_then(|v| v.to_str().ok())
+    if let Some(site) = headers
+        .get("sec-fetch-site")
+        .and_then(|header| header.to_str().ok())
         && site != "same-origin"
         && site != "none"
     {
@@ -59,9 +65,9 @@ impl Exempt {
     /// Whether a request to `path` (with a launcher token when `launcher`) needs no check.
     pub fn covers(self, path: &str, launcher: bool) -> bool {
         match self {
-            Exempt::Prefix(p) => path.starts_with(p),
-            Exempt::Path(p) => path == p,
-            Exempt::Launcher(p) => launcher && path.starts_with(p),
+            Exempt::Prefix(prefix) => path.starts_with(prefix),
+            Exempt::Path(exempt_path) => path == exempt_path,
+            Exempt::Launcher(prefix) => launcher && path.starts_with(prefix),
         }
     }
 }

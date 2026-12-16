@@ -59,10 +59,14 @@ mod tests {
         }));
         for format in [ImageFormat::Png, ImageFormat::Jpeg, ImageFormat::Gif] {
             let png = normalize(&encode(wide.clone(), format)).unwrap();
-            let out = image::load_from_memory_with_format(&png, ImageFormat::Png).unwrap();
-            assert_eq!((out.width(), out.height()), (SIZE, SIZE), "{format:?}");
+            let result = image::load_from_memory_with_format(&png, ImageFormat::Png).unwrap();
+            assert_eq!(
+                (result.width(), result.height()),
+                (SIZE, SIZE),
+                "{format:?}"
+            );
             // The centre square of the wide picture is the blue middle.
-            let edge = out.to_rgba8().get_pixel(2, 128).0;
+            let edge = result.to_rgba8().get_pixel(2, 128).0;
             assert!(edge[2] > 200 && edge[0] < 60, "{format:?}: {edge:?}");
         }
     }
@@ -82,13 +86,13 @@ mod tests {
 
     #[test]
     fn tags() {
-        let t = tag();
-        assert!(is_tag(&t), "{t}");
+        let picture_tag = tag();
+        assert!(is_tag(&picture_tag), "{picture_tag}");
         assert!(!is_tag("../../etc/passwd"));
         assert!(!is_tag("0123456789ABCDEF"));
         assert_eq!(
-            key(Uuid::nil(), &t),
-            format!("avatars/00000000-0000-0000-0000-000000000000/{t}.png")
+            key(Uuid::nil(), &picture_tag),
+            format!("avatars/00000000-0000-0000-0000-000000000000/{picture_tag}.png")
         );
     }
 }

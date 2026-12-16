@@ -15,6 +15,14 @@ use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, RgbIma
 /// The largest upload (it goes through the website's proxy, which takes 4.5 MB).
 pub const MAX_BYTES: usize = 4 * 1024 * 1024;
 const MAX_SIDE: u32 = 8192;
+/// Room for the rest of a multipart form around a picture.
+pub const FORM_ROOM: usize = 64 * 1024;
+/// Random bytes in a picture's tag (shown as twice as many hex digits).
+const TAG_BYTES: usize = 8;
+/// The most memory one picture may take while it is decoded.
+const MAX_DECODE_BYTES: u64 = 512 * 1024 * 1024;
+/// The largest colour or alpha value.
+const CHANNEL_MAX: u16 = u8::MAX as u16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Encoding {
@@ -49,17 +57,17 @@ impl Shape {
 
 /// A fresh tag for a new picture (16 hex).
 pub fn tag() -> String {
-    crate::platform::crypto::random_bytes::<8>()
+    crate::platform::crypto::random_bytes::<TAG_BYTES>()
         .iter()
-        .map(|b| format!("{b:02x}"))
+        .map(|byte| format!("{byte:02x}"))
         .collect()
 }
 
 pub fn is_tag(tag: &str) -> bool {
-    tag.len() == 16
+    tag.len() == TAG_BYTES * 2
         && tag
             .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 /// The page colour transparent parts of a photo are laid on (JPEG has no transparency).
@@ -92,7 +100,7 @@ fn decode(bytes: &[u8]) -> Result<DynamicImage, &'static str> {
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_SIDE);
     limits.max_image_height = Some(MAX_SIDE);
-    limits.max_alloc = Some(512 * 1024 * 1024);
+    limits.max_alloc = Some(MAX_DECODE_BYTES);
     decoder.set_limits(limits).map_err(|_| TOO_LARGE)?;
     let (width, height) = decoder.dimensions();
     if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE {
@@ -108,46 +116,51 @@ fn decode(bytes: &[u8]) -> Result<DynamicImage, &'static str> {
 
 /// The largest centred crop with the shape's aspect ratio.
 fn crop(picture: &DynamicImage, shape: Shape) -> DynamicImage {
-    let (w, h) = (u64::from(picture.width()), u64::from(picture.height()));
-    let (sw, sh) = (u64::from(shape.width), u64::from(shape.height));
-    let (cw, ch) = if w * sh > h * sw {
-        (h * sw / sh, h)
+    let (width, height) = (u64::from(picture.width()), u64::from(picture.height()));
+    let (shape_width, shape_height) = (u64::from(shape.width), u64::from(shape.height));
+    let (crop_width, crop_height) = if width * shape_height > height * shape_width {
+        (height * shape_width / shape_height, height)
     } else {
-        (w, w * sh / sw)
+        (width, width * shape_height / shape_width)
     };
-    let (cw, ch) = (cw.max(1) as u32, ch.max(1) as u32);
+    let (crop_width, crop_height) = (crop_width.max(1) as u32, crop_height.max(1) as u32);
     picture.crop_imm(
-        (picture.width() - cw) / 2,
-        (picture.height() - ch) / 2,
-        cw,
-        ch,
+        (picture.width() - crop_width) / 2,
+        (picture.height() - crop_height) / 2,
+        crop_width,
+        crop_height,
     )
 }
 
 /// The picture as a PNG, or as a JPEG laid on the page colour.
 fn encode(picture: &DynamicImage, encoding: Encoding) -> Result<Vec<u8>, &'static str> {
-    let mut out = Vec::new();
+    let mut result = Vec::new();
     match encoding {
         Encoding::Png => picture
             .to_rgba8()
-            .write_to(&mut Cursor::new(&mut out), ImageFormat::Png)
+            .write_to(&mut Cursor::new(&mut result), ImageFormat::Png)
             .map_err(|_| UNREADABLE)?,
         Encoding::Jpeg(quality) => {
             let rgba = picture.to_rgba8();
             let flat = RgbImage::from_fn(rgba.width(), rgba.height(), |x, y| {
-                let [r, g, b, a] = rgba.get_pixel(x, y).0;
-                let over = |c: u8, m: u8| {
-                    ((u16::from(c) * u16::from(a) + u16::from(m) * (255 - u16::from(a))) / 255)
-                        as u8
+                let [red, green, blue, alpha] = rgba.get_pixel(x, y).0;
+                let over = |channel: u8, matte: u8| {
+                    ((u16::from(channel) * u16::from(alpha)
+                        + u16::from(matte) * (CHANNEL_MAX - u16::from(alpha)))
+                        / CHANNEL_MAX) as u8
                 };
-                image::Rgb([over(r, MATTE[0]), over(g, MATTE[1]), over(b, MATTE[2])])
+                image::Rgb([
+                    over(red, MATTE[0]),
+                    over(green, MATTE[1]),
+                    over(blue, MATTE[2]),
+                ])
             });
-            JpegEncoder::new_with_quality(&mut out, quality.clamp(1, 100))
+            JpegEncoder::new_with_quality(&mut result, quality.clamp(1, 100))
                 .encode_image(&flat)
                 .map_err(|_| UNREADABLE)?;
         }
     }
-    Ok(out)
+    Ok(result)
 }
 
 #[cfg(test)]
@@ -178,13 +191,13 @@ mod tests {
             encoding: Encoding::Jpeg(80),
         };
         let jpg = normalize(&encode(tall, ImageFormat::Png), wide).unwrap();
-        let out = image::load_from_memory_with_format(&jpg, ImageFormat::Jpeg)
+        let result = image::load_from_memory_with_format(&jpg, ImageFormat::Jpeg)
             .unwrap()
             .to_rgb8();
-        assert_eq!((out.width(), out.height()), (160, 90));
+        assert_eq!((result.width(), result.height()), (160, 90));
         for (x, y) in [(2, 2), (80, 45), (157, 87)] {
-            let p = out.get_pixel(x, y).0;
-            assert!(p[2] > 180 && p[0] < 80, "({x},{y}): {p:?}");
+            let pixel = result.get_pixel(x, y).0;
+            assert!(pixel[2] > 180 && pixel[0] < 80, "({x},{y}): {pixel:?}");
         }
     }
 
@@ -200,18 +213,18 @@ mod tests {
             height: 32,
             encoding: Encoding::Jpeg(90),
         };
-        let out =
+        let result =
             image::load_from_memory(&normalize(&encode(clear, ImageFormat::Png), shape).unwrap())
                 .unwrap()
                 .to_rgb8();
-        let p = out.get_pixel(16, 16).0;
-        assert!(p.iter().all(|&c| c < 30), "{p:?}");
+        let pixel = result.get_pixel(16, 16).0;
+        assert!(pixel.iter().all(|&channel| channel < 30), "{pixel:?}");
     }
 
     #[test]
     fn tags() {
-        let t = tag();
-        assert!(is_tag(&t), "{t}");
+        let picture_tag = tag();
+        assert!(is_tag(&picture_tag), "{picture_tag}");
         assert!(!is_tag("../../etc/passwd"));
         assert!(!is_tag("0123456789ABCDEF"));
     }

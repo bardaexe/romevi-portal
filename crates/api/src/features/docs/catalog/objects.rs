@@ -27,29 +27,33 @@ impl ObjectNames {
     pub(super) fn new(source: &str, odd: HashMap<String, (String, Option<String>)>) -> Self {
         let mut text = String::with_capacity(source.len());
         let mut spans = Vec::new();
-        for name in source.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        for name in source
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+        {
             let start = u32::try_from(text.len()).unwrap_or(u32::MAX);
             text.push_str(name);
             let end = u32::try_from(text.len()).unwrap_or(u32::MAX);
             spans.push((start, end));
         }
         let lower = text.to_ascii_lowercase();
-        let mut out = Self {
+        let mut result = Self {
             text,
             lower,
             spans,
             odd,
             ..Self::default()
         };
-        for i in 0..out.len() {
-            let (key, hash) = out.keys(out.name(i));
+        for i in 0..result.len() {
+            let (key, hash) = result.keys(result.name(i));
             let i = u32::try_from(i).unwrap_or(u32::MAX);
-            out.by_key.push((key, i));
-            out.by_joaat.push((hash, i));
+            result.by_key.push((key, i));
+            result.by_joaat.push((hash, i));
         }
-        out.by_key.sort_unstable();
-        out.by_joaat.sort_unstable();
-        out
+        result.by_key.sort_unstable();
+        result.by_joaat.sort_unstable();
+        result
     }
 
     pub fn is_empty(&self) -> bool {
@@ -78,13 +82,13 @@ impl ObjectNames {
     }
 
     pub(super) fn keys(&self, name: &str) -> (u64, u32) {
-        let parse = |s: &str| u64::from_str_radix(s.trim_start_matches("0x"), 16).ok();
+        let parse = |text: &str| u64::from_str_radix(text.trim_start_matches("0x"), 16).ok();
         match self.odd.get(name) {
             Some((key, hash)) => (
                 parse(key).unwrap_or_else(|| model_key(name)),
                 hash.as_deref()
                     .and_then(parse)
-                    .and_then(|h| u32::try_from(h).ok())
+                    .and_then(|hash| u32::try_from(hash).ok())
                     .unwrap_or_else(|| joaat(name)),
             ),
             None => (model_key(name), joaat(name)),

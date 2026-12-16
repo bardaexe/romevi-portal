@@ -55,24 +55,24 @@ mod tests {
         found
             .rows(0, 100)
             .iter()
-            .map(|r| match r {
-                Value::String(s) => s.clone(),
-                r => r["name"].as_str().unwrap_or("-").to_owned(),
+            .map(|entry| match entry {
+                Value::String(text) => text.clone(),
+                entry => entry["name"].as_str().unwrap_or("-").to_owned(),
             })
             .collect()
     }
 
     #[test]
     fn every_list_is_a_kind_and_objects_come_last() {
-        let c = catalog();
-        assert_eq!(c.kind_names(), ["clothing", "vehicles", "objects"]);
-        assert_eq!(c.game_build, "test");
+        let catalog = catalog();
+        assert_eq!(catalog.kind_names(), ["clothing", "vehicles", "objects"]);
+        assert_eq!(catalog.game_build, "test");
     }
 
     #[test]
     fn rows_are_the_list_form() {
-        let c = catalog();
-        let found = c.find("vehicles", &Filter::default()).expect("kind");
+        let catalog = catalog();
+        let found = catalog.find("vehicles", &Filter::default()).expect("kind");
         let rows = found.rows(0, 1);
         assert_eq!(
             rows[0],
@@ -103,8 +103,10 @@ mod tests {
                  "links": {"Styles and modifiers with it": ["blip_styles/BLIP_STYLE_RADIUS"]}}
             ]
         }"#;
-        let c = Catalog::parse(data, None, None).expect("parses");
-        let found = c.find("blip_colors", &Filter::default()).expect("kind");
+        let catalog = Catalog::parse(data, None, None).expect("parses");
+        let found = catalog
+            .find("blip_colors", &Filter::default())
+            .expect("kind");
         assert_eq!(
             found.rows(0, 1)[0],
             json!({"name": "COLOR_OBJECTIVE", "hash": "0x0490DEB3", "class": "used by blips", "swatch": "ff74a6ff"})
@@ -122,25 +124,26 @@ mod tests {
 
     #[test]
     fn without_a_query_the_kind_keeps_its_order() {
-        let c = catalog();
-        let all = c.find("vehicles", &Filter::default()).expect("kind");
+        let catalog = catalog();
+        let all = catalog.find("vehicles", &Filter::default()).expect("kind");
         assert_eq!(names(&all), ["zebra", "apc", "cab", "-"]);
-        assert!(c.find("boats", &Filter::default()).is_none());
+        assert!(catalog.find("boats", &Filter::default()).is_none());
     }
 
     #[test]
     fn a_query_of_any_length_ranks_exact_then_prefix_then_inside() {
-        let c = catalog();
-        let find = |q: &str| {
+        let catalog = catalog();
+        let find = |query: &str| {
             names(
-                &c.find(
-                    "vehicles",
-                    &Filter {
-                        q,
-                        ..Filter::default()
-                    },
-                )
-                .expect("kind"),
+                &catalog
+                    .find(
+                        "vehicles",
+                        &Filter {
+                            q: query,
+                            ..Filter::default()
+                        },
+                    )
+                    .expect("kind"),
             )
         };
         // One letter: everything that holds it, names starting with it first.
@@ -160,36 +163,37 @@ mod tests {
 
     #[test]
     fn filters_narrow_by_class_character_and_picture() {
-        let c = catalog();
-        let f = |filter: Filter<'_>| {
+        let catalog = catalog();
+        let find = |filter: Filter<'_>| {
             names(
-                &c.find(
-                    if filter.character.is_some() {
-                        "clothing"
-                    } else {
-                        "vehicles"
-                    },
-                    &filter,
-                )
-                .expect("kind"),
+                &catalog
+                    .find(
+                        if filter.character.is_some() {
+                            "clothing"
+                        } else {
+                            "vehicles"
+                        },
+                        &filter,
+                    )
+                    .expect("kind"),
             )
         };
         assert_eq!(
-            f(Filter {
+            find(Filter {
                 class: Some("VC_SEDAN"),
                 ..Filter::default()
             }),
             ["zebra", "cab", "-"]
         );
         assert_eq!(
-            f(Filter {
+            find(Filter {
                 pictures: true,
                 ..Filter::default()
             }),
             ["zebra"]
         );
         assert_eq!(
-            f(Filter {
+            find(Filter {
                 class: Some("VC_SEDAN"),
                 q: "cab",
                 ..Filter::default()
@@ -197,7 +201,7 @@ mod tests {
             ["cab", "zebra"]
         );
         assert_eq!(
-            f(Filter {
+            find(Filter {
                 character: Some("Lucia"),
                 ..Filter::default()
             }),
@@ -207,13 +211,13 @@ mod tests {
 
     #[test]
     fn unnamed_clothing_is_found_by_its_hash_its_label_and_unknown() {
-        let c = catalog();
-        let find = |q: &'static str, character: Option<&'static str>| {
-            let found = c
+        let catalog = catalog();
+        let find = |query: &'static str, character: Option<&'static str>| {
+            let found = catalog
                 .find(
                     "clothing",
                     &Filter {
-                        q,
+                        q: query,
                         character,
                         ..Filter::default()
                     },
@@ -222,17 +226,21 @@ mod tests {
             found
                 .entries(0, 10)
                 .iter()
-                .map(|e| e["url"].as_str().unwrap_or_default().to_owned())
+                .map(|entry| entry["url"].as_str().unwrap_or_default().to_owned())
                 .collect::<Vec<_>>()
         };
         let page = format!("{SITE}/catalog/clothing/0x05A365A9");
-        for (q, character) in [
+        for (query, character) in [
             ("0x05a365a9", None),
             ("0x05A3", None),
             ("unnamed hats", None),
             ("", Some("Unknown")),
         ] {
-            assert_eq!(find(q, character), std::slice::from_ref(&page), "{q}");
+            assert_eq!(
+                find(query, character),
+                std::slice::from_ref(&page),
+                "{query}"
+            );
         }
         // Named first, the key-only one last.
         assert_eq!(find("hats", None).len(), 1);
@@ -244,7 +252,7 @@ mod tests {
 
     #[test]
     fn wardrobes_and_their_peds_reach_the_tool_but_not_the_rows() {
-        let c = Catalog::parse(
+        let catalog = Catalog::parse(
             r#"{
                 "peds": [
                     {"name": "g_m_y_guard_00", "hash": "0x000000000000000C", "joaat": "0x000000C0",
@@ -260,12 +268,12 @@ mod tests {
             None,
         )
         .expect("parses");
-        let peds = c.find("peds", &Filter::default()).expect("peds");
+        let peds = catalog.find("peds", &Filter::default()).expect("peds");
         assert!(peds.rows(0, 1)[0].get("wardrobe").is_none());
         let ped = &peds.entries(0, 1)[0];
         assert_eq!(ped["wardrobe"]["names"][1], "0x459CAB43");
         assert_eq!(ped["wardrobe"]["outfits"], 2);
-        let other = c
+        let other = catalog
             .find(
                 "clothing",
                 &Filter {
@@ -284,17 +292,18 @@ mod tests {
 
     #[test]
     fn objects_by_part_of_a_name_or_by_key() {
-        let c = catalog();
-        let find = |q: &str| {
+        let catalog = catalog();
+        let find = |query: &str| {
             names(
-                &c.find(
-                    OBJECTS,
-                    &Filter {
-                        q,
-                        ..Filter::default()
-                    },
-                )
-                .expect("objects"),
+                &catalog
+                    .find(
+                        OBJECTS,
+                        &Filter {
+                            q: query,
+                            ..Filter::default()
+                        },
+                    )
+                    .expect("objects"),
             )
         };
         assert_eq!(
@@ -321,18 +330,19 @@ mod tests {
         assert!(find("0x0000000000000001").is_empty());
         // Nothing has a class or a picture.
         assert!(
-            c.find(
-                OBJECTS,
-                &Filter {
-                    pictures: true,
-                    ..Filter::default()
-                }
-            )
-            .expect("objects")
-            .is_empty()
+            catalog
+                .find(
+                    OBJECTS,
+                    &Filter {
+                        pictures: true,
+                        ..Filter::default()
+                    }
+                )
+                .expect("objects")
+                .is_empty()
         );
         // The MCP form carries both keys.
-        let entry = &c
+        let entry = &catalog
             .find(
                 OBJECTS,
                 &Filter {
@@ -347,13 +357,13 @@ mod tests {
 
     #[test]
     fn objects_with_their_own_keys_carry_them() {
-        let c = Catalog::parse(
+        let catalog = Catalog::parse(
             DATA,
             Some(NAMES),
             Some(r#"{"highchair": ["0x00000000000000EE", null]}"#),
         )
         .expect("parses");
-        let found = c
+        let found = catalog
             .find(
                 OBJECTS,
                 &Filter {
@@ -367,7 +377,7 @@ mod tests {
             found.rows(0, 1)[0]["joaat"],
             format!("0x{:08X}", joaat("highchair"))
         );
-        let plain = c
+        let plain = catalog
             .find(
                 OBJECTS,
                 &Filter {

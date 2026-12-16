@@ -51,6 +51,11 @@ use crate::state::AppState;
 
 pub use store::CLEANUP;
 
+/// How often a player's presence on a server is written.
+const PRESENCE_EVERY: Duration = Duration::from_secs(45);
+/// The most player-and-server pairs remembered.
+const PRESENCE_MAX: usize = 10_000;
+
 /// Game servers authenticate with their license key, never a cookie: everything under `/game`
 /// (this feature's, `hosted_assets`' and `profile_sharing`'s game side).
 pub const CSRF_EXEMPT: &[Exempt] = &[Exempt::Prefix("/api/v1/game/")];
@@ -62,7 +67,7 @@ pub const HEARTBEAT_SECONDS: i64 = 30;
 /// after 45 s, so with a heartbeat every 30 s a playing account's row is never more than a
 /// minute old (friends' "playing" allows 90 s).
 pub fn presence_written() -> Recent<(Uuid, Uuid), u64> {
-    Recent::new(Duration::from_secs(45), 10_000)
+    Recent::new(PRESENCE_EVERY, PRESENCE_MAX)
 }
 
 /// The session part of `/game`.
@@ -89,7 +94,7 @@ pub async fn require_lease(state: &AppState, server_id: Uuid, instance: Uuid) ->
 pub fn instance_header(headers: &HeaderMap) -> ApiResult<Uuid> {
     headers
         .get("x-romevi-instance")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.parse().ok())
+        .and_then(|header| header.to_str().ok())
+        .and_then(|header| header.parse().ok())
         .ok_or_else(|| ApiError::bad("instance_missing", "send X-ROMEVI-Instance: <instance id>"))
 }

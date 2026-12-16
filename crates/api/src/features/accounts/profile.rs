@@ -17,17 +17,20 @@ use crate::platform::limits::check;
 use crate::platform::{upload, validate};
 use crate::state::AppState;
 
+/// The most characters in an "about" text.
+const ABOUT_MAX: usize = 1000;
+
 pub async fn update_profile(
     State(state): State<AppState>,
     Auth(user): Auth,
     Json(body): Json<ProfileChange>,
 ) -> ApiResult<Json<User>> {
     let nickname = match &body.nickname {
-        Some(n) => validate::nickname(n)?,
+        Some(nickname) => validate::nickname(nickname)?,
         None => user.nickname.clone(),
     };
     let about = match &body.about {
-        Some(a) => validate::text(a, "invalid_about", 0, 1000)?,
+        Some(about) => validate::text(about, "invalid_about", 0, ABOUT_MAX)?,
         None => user.about.clone(),
     };
     store::update_profile(&state.db, user.id, &nickname, &about).await?;
@@ -43,16 +46,19 @@ pub async fn update_profile(
 
 /// `everyone`, `friends` or `nobody` for the three parts of a profile; `everyone` or `nobody`
 /// for friend requests; `friends` or `nobody` for messages.
-fn check_privacy(p: &Privacy) -> ApiResult<()> {
-    let audience = |v: &str| matches!(v, "everyone" | "friends" | "nobody");
-    if !audience(&p.show_about) || !audience(&p.show_servers) || !audience(&p.show_assets) {
+fn check_privacy(privacy: &Privacy) -> ApiResult<()> {
+    let audience = |value: &str| matches!(value, "everyone" | "friends" | "nobody");
+    if !audience(&privacy.show_about)
+        || !audience(&privacy.show_servers)
+        || !audience(&privacy.show_assets)
+    {
         return Err(ApiError::bad(
             "invalid_privacy",
             "choose everyone, friends or nobody",
         ));
     }
-    if !matches!(p.friend_requests.as_str(), "everyone" | "nobody")
-        || !matches!(p.messages.as_str(), "friends" | "nobody")
+    if !matches!(privacy.friend_requests.as_str(), "everyone" | "nobody")
+        || !matches!(privacy.messages.as_str(), "friends" | "nobody")
     {
         return Err(ApiError::bad(
             "invalid_privacy",
@@ -123,7 +129,7 @@ pub async fn remove_avatar(
 
 /// Deletes a replaced or removed picture from storage, in the background.
 pub fn forget_avatar(state: &AppState, user: Uuid, tag: Option<String>) {
-    let Some(tag) = tag.filter(|t| avatar::is_tag(t)) else {
+    let Some(tag) = tag.filter(|candidate| avatar::is_tag(candidate)) else {
         return;
     };
     let storage = state.storage.clone();

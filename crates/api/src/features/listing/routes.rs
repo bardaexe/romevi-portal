@@ -16,6 +16,11 @@ use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::http::immutable_picture;
 use crate::state::AppState;
 
+/// Servers in one page of the list when the page size is not given.
+const DEFAULT_LIMIT: usize = 100;
+/// The most servers in one page of the list.
+const MOST_LIMIT: usize = 500;
+
 fn cached(mut response: Response) -> Response {
     response.headers_mut().insert(
         header::CACHE_CONTROL,
@@ -25,34 +30,38 @@ fn cached(mut response: Response) -> Response {
 }
 
 /// The servers whose name, description or owner holds `needle`, with `tag`.
-fn matching(all: &[Listing], q: &ListQuery) -> Vec<Listing> {
-    let needle =
-        q.q.as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_lowercase);
-    let tag = q.tag.as_deref().map(str::to_lowercase);
+fn matching(all: &[Listing], query: &ListQuery) -> Vec<Listing> {
+    let needle = query
+        .q
+        .as_deref()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(str::to_lowercase);
+    let tag = query.tag.as_deref().map(str::to_lowercase);
     all.iter()
-        .filter(|s| {
-            needle.as_ref().is_none_or(|n| {
-                s.name.to_lowercase().contains(n)
-                    || s.description.to_lowercase().contains(n)
-                    || s.owner.to_lowercase().contains(n)
+        .filter(|server| {
+            needle.as_ref().is_none_or(|needle| {
+                server.name.to_lowercase().contains(needle)
+                    || server.description.to_lowercase().contains(needle)
+                    || server.owner.to_lowercase().contains(needle)
             })
         })
-        .filter(|s| tag.as_ref().is_none_or(|t| s.tags.iter().any(|x| x == t)))
+        .filter(|server| {
+            tag.as_ref()
+                .is_none_or(|wanted| server.tags.iter().any(|server_tag| server_tag == wanted))
+        })
         .cloned()
         .collect()
 }
 
 pub async fn list(
     State(state): State<AppState>,
-    Query(q): Query<ListQuery>,
+    Query(query): Query<ListQuery>,
 ) -> ApiResult<Response> {
     let all = state.server_list.get(&state).await?;
-    let matching = matching(&all, &q);
-    let limit = q.limit.unwrap_or(100).clamp(1, 500);
-    let start = q.offset.min(matching.len());
+    let matching = matching(&all, &query);
+    let limit = query.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MOST_LIMIT);
+    let start = query.offset.min(matching.len());
     let end = (start + limit).min(matching.len());
     let page = Page {
         total: matching.len(),
@@ -63,7 +72,10 @@ pub async fn list(
 
 pub async fn one(State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiResult<Response> {
     let all = state.server_list.get(&state).await?;
-    let server = all.iter().find(|s| s.id == id).ok_or(ApiError::NotFound)?;
+    let server = all
+        .iter()
+        .find(|server| server.id == id)
+        .ok_or(ApiError::NotFound)?;
     Ok(cached(Json(server).into_response()))
 }
 
@@ -74,8 +86,8 @@ pub async fn page(State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiRes
     let url = |kind: Kind| {
         page.pictures
             .get(kind.name())
-            .and_then(|p| p.get("tag"))
-            .and_then(|t| t.as_str())
+            .and_then(|page| page.get("tag"))
+            .and_then(|tag| tag.as_str())
             .map(|tag| kind.url(id, tag))
     };
     let (icon, banner) = (url(Kind::Icon), url(Kind::Banner));
@@ -107,7 +119,7 @@ pub async fn picture(
 
 pub async fn stats(State(state): State<AppState>) -> ApiResult<Response> {
     let all = state.server_list.get(&state).await?;
-    let players = all.iter().map(|s| i64::from(s.players)).sum();
+    let players = all.iter().map(|server| i64::from(server.players)).sum();
     let stats = Stats {
         servers: all.len(),
         players,

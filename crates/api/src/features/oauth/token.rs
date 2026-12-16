@@ -14,7 +14,7 @@ use serde_json::json;
 use subtle::ConstantTimeEq;
 use uuid::Uuid;
 
-use super::clients::{Client, client, url_safe};
+use super::clients::{Client, TOKEN_MAX, VERIFIER_MAX, VERIFIER_MIN, client, url_safe};
 use super::store::{self, IssuedCode, NewGrant};
 use crate::identity::launcher_token::ACCESS_PREFIX;
 use crate::identity::{audit, user};
@@ -32,6 +32,8 @@ pub const ACCESS_SECONDS: i64 = 3600;
 pub const GRANT_IDLE_DAYS: i64 = 90;
 /// The most grants one account keeps per client (one per signed-in device); the oldest goes.
 const MAX_GRANTS: i64 = 20;
+/// The most characters kept of the name a client gives its computer.
+const DEVICE_NAME_MAX: usize = 64;
 
 /// An error as RFC 6749 §5.2 shapes it.
 pub struct OAuthError {
@@ -72,8 +74,8 @@ impl IntoResponse for OAuthError {
 }
 
 impl From<ApiError> for OAuthError {
-    fn from(e: ApiError) -> Self {
-        match e {
+    fn from(api_error: ApiError) -> Self {
+        match api_error {
             ApiError::RateLimited => Self {
                 status: StatusCode::TOO_MANY_REQUESTS,
                 error: "slow_down",
@@ -92,8 +94,8 @@ impl From<ApiError> for OAuthError {
 }
 
 impl From<sqlx::Error> for OAuthError {
-    fn from(e: sqlx::Error) -> Self {
-        ApiError::from(e).into()
+    fn from(error: sqlx::Error) -> Self {
+        ApiError::from(error).into()
     }
 }
 
@@ -128,9 +130,9 @@ fn no_store(access_token: String, refresh_token: String, scope: String) -> Respo
         scope,
     };
     let mut response = Json(body).into_response();
-    let h = response.headers_mut();
-    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    h.insert(header::PRAGMA, HeaderValue::from_static("no-cache"));
+    let headers = response.headers_mut();
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(header::PRAGMA, HeaderValue::from_static("no-cache"));
     response
 }
 
@@ -189,7 +191,7 @@ async fn redeem(
             "code, code_verifier and redirect_uri are required",
         ));
     };
-    if code.len() > 128 || !url_safe(verifier, 43, 128, b".~") {
+    if code.len() > TOKEN_MAX || !url_safe(verifier, VERIFIER_MIN, VERIFIER_MAX, b".~") {
         return Err(expired());
     }
     let issued = store::take_code(&state.db, &crypto::sha256(code.as_bytes()))
@@ -208,13 +210,14 @@ async fn redeem(
 /// What the client calls this computer: at most 64 characters, no control characters.
 fn device_name(device: Option<String>) -> Option<String> {
     device
-        .map(|d| {
-            d.chars()
-                .filter(|c| !c.is_control())
-                .take(64)
+        .map(|description| {
+            description
+                .chars()
+                .filter(|character| !character.is_control())
+                .take(DEVICE_NAME_MAX)
                 .collect::<String>()
         })
-        .filter(|d| !d.trim().is_empty())
+        .filter(|description| !description.trim().is_empty())
 }
 
 async fn exchange_code(
@@ -260,7 +263,7 @@ async fn refresh(
         ));
     };
     let signed_out = || OAuthError::grant("this sign-in has ended; sign in again");
-    if !presented.starts_with(REFRESH_PREFIX) || presented.len() > 128 {
+    if !presented.starts_with(REFRESH_PREFIX) || presented.len() > TOKEN_MAX {
         return Err(signed_out());
     }
     let old = crypto::sha256(presented.as_bytes());

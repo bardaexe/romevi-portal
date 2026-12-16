@@ -24,13 +24,13 @@ pub async fn jwks(State(state): State<AppState>) -> Response {
 
 /// RFC 8414 server metadata, also served at `/.well-known/oauth-authorization-server`.
 pub async fn metadata(State(state): State<AppState>) -> Json<serde_json::Value> {
-    let c = &state.config;
+    let config = &state.config;
     Json(json!({
-        "issuer": c.link(""),
-        "authorization_endpoint": c.link("/oauth/authorize"),
-        "token_endpoint": c.link("/api/v1/oauth/token"),
-        "revocation_endpoint": c.link("/api/v1/oauth/revoke"),
-        "jwks_uri": c.link("/api/v1/oauth/jwks"),
+        "issuer": config.link(""),
+        "authorization_endpoint": config.link("/oauth/authorize"),
+        "token_endpoint": config.link("/api/v1/oauth/token"),
+        "revocation_endpoint": config.link("/api/v1/oauth/revoke"),
+        "jwks_uri": config.link("/api/v1/oauth/jwks"),
         "response_types_supported": ["code"],
         "response_modes_supported": ["query"],
         "grant_types_supported": ["authorization_code", "refresh_token"],

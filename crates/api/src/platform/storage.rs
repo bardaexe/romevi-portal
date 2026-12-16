@@ -51,10 +51,10 @@ impl Storage {
                     signer: Some(s3),
                 }
             }
-            StorageConfig::Local(dir) => {
-                std::fs::create_dir_all(dir)?;
+            StorageConfig::Local(directory) => {
+                std::fs::create_dir_all(directory)?;
                 Self {
-                    store: Arc::new(LocalFileSystem::new_with_prefix(dir)?),
+                    store: Arc::new(LocalFileSystem::new_with_prefix(directory)?),
                     signer: None,
                 }
             }
@@ -79,7 +79,7 @@ impl Storage {
     pub async fn delete(&self, key: &str) -> anyhow::Result<()> {
         match self.store.delete(&Path::parse(key)?).await {
             Ok(()) | Err(object_store::Error::NotFound { .. }) => Ok(()),
-            Err(e) => Err(e.into()),
+            Err(error) => Err(error.into()),
         }
     }
 
@@ -87,7 +87,7 @@ impl Storage {
         match self.store.head(&Path::parse(key)?).await {
             Ok(_) => Ok(true),
             Err(object_store::Error::NotFound { .. }) => Ok(false),
-            Err(e) => Err(e.into()),
+            Err(error) => Err(error.into()),
         }
     }
 

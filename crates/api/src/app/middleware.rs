@@ -23,8 +23,8 @@ pub async fn client_ip(
     next: Next,
 ) -> Response {
     let ip = client_ip::resolve(&state.config, &request);
-    if let Err(e) = limits::check(&state.limits.general, &ip) {
-        return e.into_response();
+    if let Err(error) = limits::check(&state.limits.general, &ip) {
+        return error.into_response();
     }
     request.extensions_mut().insert(ClientIp(ip));
     next.run(request).await
@@ -33,8 +33,8 @@ pub async fn client_ip(
 /// The docs' MCP server's own limit, by address, on top of the general one.
 pub async fn mcp_limit(State(state): State<AppState>, request: Request, next: Next) -> Response {
     let ip = client_ip::resolve(&state.config, &request);
-    if let Err(e) = limits::check(&state.limits.mcp, &ip) {
-        return e.into_response();
+    if let Err(error) = limits::check(&state.limits.mcp, &ip) {
+        return error.into_response();
     }
     next.run(request).await
 }
@@ -58,16 +58,16 @@ fn exempt(request: &Request) -> bool {
         .iter()
         .copied()
         .flatten()
-        .any(|e| e.covers(path, launcher))
+        .any(|exemption| exemption.covers(path, launcher))
 }
 
 /// Cross-site request forgery protection for the browser API (`platform::http::csrf`).
 pub async fn csrf(State(state): State<AppState>, request: Request, next: Next) -> Response {
     if !csrf_check::safe(request.method())
         && !exempt(&request)
-        && let Err(e) = csrf_check::check(&state.config.origin(), request.headers())
+        && let Err(error) = csrf_check::check(&state.config.origin(), request.headers())
     {
-        return e.into_response();
+        return error.into_response();
     }
     next.run(request).await
 }

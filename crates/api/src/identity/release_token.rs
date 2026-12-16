@@ -29,8 +29,8 @@ impl FromRequestParts<AppState> for ReleaseTool {
         let given = parts
             .headers
             .get(header::AUTHORIZATION)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.strip_prefix("Bearer "))
+            .and_then(|header| header.to_str().ok())
+            .and_then(|header| header.strip_prefix("Bearer "))
             .unwrap_or_default();
         if crypto::same(
             &crypto::sha256(given.as_bytes()),

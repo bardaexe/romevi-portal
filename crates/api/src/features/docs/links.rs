@@ -15,8 +15,19 @@ pub fn slugify(text: &str) -> String {
     text.trim()
         .to_lowercase()
         .chars()
-        .filter(|c| c.is_alphanumeric() || c.is_whitespace() || *c == '-' || *c == '_')
-        .map(|c| if c.is_whitespace() { '-' } else { c })
+        .filter(|character| {
+            character.is_alphanumeric()
+                || character.is_whitespace()
+                || *character == '-'
+                || *character == '_'
+        })
+        .map(|character| {
+            if character.is_whitespace() {
+                '-'
+            } else {
+                character
+            }
+        })
         .collect()
 }
 
@@ -32,62 +43,65 @@ pub fn guide_path(file: &str) -> String {
 
 /// A guide's links to other guides (`](manifest.md)`, `](../owners/install.md#ports)`), which
 /// are relative to the guide's folder `dir`, as the docs site's addresses. Other links stay.
-pub fn absolute_links(body: &str, dir: &str) -> String {
-    let mut out = String::with_capacity(body.len());
+pub fn absolute_links(body: &str, directory: &str) -> String {
+    let mut result = String::with_capacity(body.len());
     let mut rest = body;
     while let Some(start) = rest.find("](") {
         let (before, after) = rest.split_at(start + 2);
-        out.push_str(before);
+        result.push_str(before);
         rest = after;
         let Some(end) = rest.find(')') else {
             break;
         };
         let target = &rest[..end];
         let (file, anchor) = match target.split_once('#') {
-            Some((f, a)) => (f, Some(a)),
+            Some((file, anchor)) => (file, Some(anchor)),
             None => (target, None),
         };
         if file.ends_with(".md") && !file.contains(':') && !file.contains(' ') {
-            let mut parts: Vec<&str> = dir.split('/').filter(|p| !p.is_empty()).collect();
+            let mut parts: Vec<&str> = directory
+                .split('/')
+                .filter(|part| !part.is_empty())
+                .collect();
             for piece in file.split('/') {
                 match piece {
                     "." | "" => {}
                     ".." => {
                         parts.pop();
                     }
-                    p => parts.push(p),
+                    part => parts.push(part),
                 }
             }
             let path = guide_path(&parts.join("/"));
-            out.push_str(SITE);
-            out.push('/');
-            out.push_str(&path);
-            if let Some(a) = anchor {
-                out.push('#');
-                out.push_str(a);
+            result.push_str(SITE);
+            result.push('/');
+            result.push_str(&path);
+            if let Some(anchor) = anchor {
+                result.push('#');
+                result.push_str(anchor);
             }
         } else {
-            out.push_str(target);
+            result.push_str(target);
         }
         rest = &rest[end..];
     }
-    out.push_str(rest);
-    out
+    result.push_str(rest);
+    result
 }
 
 pub fn encode_name(name: &str) -> String {
-    let mut out = String::new();
-    for c in name.chars() {
-        if c.is_ascii_alphanumeric() || "-_.~:@!$&'()*+,;=".contains(c) {
-            out.push(c);
+    let mut result = String::new();
+    for character in name.chars() {
+        if character.is_ascii_alphanumeric() || "-_.~:@!$&'()*+,;=".contains(character) {
+            result.push(character);
         } else {
-            let mut buf = [0u8; 4];
-            for b in c.encode_utf8(&mut buf).bytes() {
-                out.push_str(&format!("%{b:02X}"));
+            let mut buffer = [0u8; 4];
+            for byte in character.encode_utf8(&mut buffer).bytes() {
+                result.push_str(&format!("%{byte:02X}"));
             }
         }
     }
-    out
+    result
 }
 
 /// A reference id → its address on the website, as the website makes it (`refUrl` in
@@ -103,14 +117,14 @@ pub fn ref_url(id: &str) -> String {
         "page" => format!("{SITE}/reference/class/Nui#page-{name}"),
         "function" | "method" | "property" | "hook" if name.contains(['.', ':']) => {
             let (path, side) = match name.split_once('@') {
-                Some((p, s)) => (p, Some(s)),
+                Some((path, side)) => (path, Some(side)),
                 None => (name, None),
             };
             let (class, member) = path.split_once(['.', ':']).unwrap_or((path, ""));
             format!(
                 "{SITE}/reference/class/{}#{kind}-{member}{}",
                 encode_name(class),
-                side.map_or(String::new(), |s| format!("-{s}"))
+                side.map_or(String::new(), |side| format!("-{side}"))
             )
         }
         _ => format!("{SITE}/reference/{kind}/{}", encode_name(name)),
@@ -120,12 +134,12 @@ pub fn ref_url(id: &str) -> String {
 /// The native's name in a query that may be written as a call (`Native.Entity.GET_ENTITY_HEALTH`,
 /// `player.Native.Await.Entity.GET_ENTITY_HEALTH(player)`): the part after the last dot.
 pub fn native_name(query: &str) -> &str {
-    let q = query.trim();
-    let q = q.split('(').next().unwrap_or(q).trim_end();
-    if q.contains("Native.") || q.contains("native.") {
-        q.rsplit('.').next().unwrap_or(q)
+    let query = query.trim();
+    let query = query.split('(').next().unwrap_or(query).trim_end();
+    if query.contains("Native.") || query.contains("native.") {
+        query.rsplit('.').next().unwrap_or(query)
     } else {
-        q
+        query
     }
 }
 

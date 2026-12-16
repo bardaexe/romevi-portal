@@ -78,7 +78,7 @@ pub async fn sign_out_everywhere(db: &mut PgConnection, id: Uuid) -> sqlx::Resul
 }
 
 /// Creates or replaces a plan.
-pub async fn upsert_plan(db: &PgPool, id: &str, b: &PlanBody) -> sqlx::Result<Plan> {
+pub async fn upsert_plan(db: &PgPool, id: &str, body: &PlanBody) -> sqlx::Result<Plan> {
     sqlx::query_as::<_, Plan>(
         "INSERT INTO plans AS p (id, name, max_servers, max_assets, max_asset_bytes, max_slots, monthly_upvotes, price_cents, public, sort) \
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) \
@@ -88,15 +88,15 @@ pub async fn upsert_plan(db: &PgPool, id: &str, b: &PlanBody) -> sqlx::Result<Pl
          RETURNING p.id, p.name, p.max_servers, p.max_assets, p.max_asset_bytes, p.max_slots, p.monthly_upvotes, p.price_cents",
     )
     .bind(id)
-    .bind(b.name.trim())
-    .bind(b.max_servers)
-    .bind(b.max_assets)
-    .bind(b.max_asset_bytes)
-    .bind(b.max_slots)
-    .bind(b.monthly_upvotes)
-    .bind(b.price_cents)
-    .bind(b.public)
-    .bind(b.sort)
+    .bind(body.name.trim())
+    .bind(body.max_servers)
+    .bind(body.max_assets)
+    .bind(body.max_asset_bytes)
+    .bind(body.max_slots)
+    .bind(body.monthly_upvotes)
+    .bind(body.price_cents)
+    .bind(body.public)
+    .bind(body.sort)
     .fetch_one(db)
     .await
 }

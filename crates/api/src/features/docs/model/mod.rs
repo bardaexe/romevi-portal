@@ -62,7 +62,7 @@ impl Docs {
         let source: Value = content
             .source
             .as_deref()
-            .and_then(|s| serde_json::from_str(s).ok())
+            .and_then(|text| serde_json::from_str(text).ok())
             .unwrap_or_default();
         let field = |key: &str| source.get(key).and_then(Value::as_str).map(str::to_owned);
         Docs {
@@ -77,9 +77,9 @@ impl Docs {
             commit: field("commit"),
             synced_at: field("synced_at"),
             version: content.version.clone(),
-            catalog: content.catalog.as_deref().and_then(|c| {
+            catalog: content.catalog.as_deref().and_then(|catalog| {
                 Catalog::parse(
-                    c,
+                    catalog,
                     content.objects.as_deref(),
                     content.object_keys.as_deref(),
                 )
@@ -88,10 +88,13 @@ impl Docs {
     }
 
     /// Reads a romevi-docs checkout (`content/` and `pages/`); an error when it holds no guides.
-    pub fn read_dir(dir: &Path) -> anyhow::Result<Docs> {
-        let docs = Docs::from_content(&Content::read_dir(dir)?);
+    pub fn read_dir(directory: &Path) -> anyhow::Result<Docs> {
+        let docs = Docs::from_content(&Content::read_dir(directory)?);
         if docs.guides.is_empty() {
-            anyhow::bail!("{} holds no guides (content/site/*.md)", dir.display());
+            anyhow::bail!(
+                "{} holds no guides (content/site/*.md)",
+                directory.display()
+            );
         }
         Ok(docs)
     }
@@ -140,40 +143,42 @@ mod tests {
                 .body
                 .contains("(https://docs.romevi.net/)")
         );
-        let ai = docs
+        let assistant = docs
             .guide("https://portal.romevi.net/docs/ai")
             .expect("the site's own page");
-        assert_eq!(ai.audience, "all");
+        assert_eq!(assistant.audience, "all");
     }
 
     #[test]
     fn the_docs_load() {
         let docs = for_tests();
         assert!(docs.guides.len() > 30, "guides: {}", docs.guides.len());
-        assert!(docs.guides.iter().any(|g| g.path.is_empty()), "a home page");
+        assert!(
+            docs.guides.iter().any(|guide| guide.path.is_empty()),
+            "a home page"
+        );
         assert!(docs.entries.len() > 300, "entries: {}", docs.entries.len());
         assert!(docs.natives.len() > 5000, "natives: {}", docs.natives.len());
         assert!(docs.namespaces().len() > 40);
         // Every kind of schema 2 has entries, and the old ones are gone.
         for kind in KINDS {
             assert!(
-                docs.entries.iter().any(|e| e.kind == kind),
+                docs.entries.iter().any(|entry| entry.kind == kind),
                 "no entry of kind {kind}"
             );
         }
         assert!(
-            !docs
-                .entries
-                .iter()
-                .any(|e| e.kind == "legacy" || e.kind == "ingame" || e.kind == "old_class"),
+            !docs.entries.iter().any(|entry| entry.kind == "legacy"
+                || entry.kind == "ingame"
+                || entry.kind == "old_class"),
             "an old kind"
         );
         let get = docs.entry("ref:function/Player.Get").expect("Player.Get");
         assert_eq!(get.class.as_deref(), Some("Player"));
         assert_eq!(get.name, "Player.Get");
-        let n = docs.native("GET_ENTITY_HEALTH").expect("native");
+        let native = docs.native("GET_ENTITY_HEALTH").expect("native");
         assert_eq!(
-            (n.namespace.as_str(), n.domain.as_str()),
+            (native.namespace.as_str(), native.domain.as_str()),
             ("ENTITY", "Entity")
         );
     }
@@ -181,10 +186,10 @@ mod tests {
     #[test]
     fn nothing_returned_names_a_repository_file() {
         let docs = for_tests();
-        for e in &docs.entries {
-            let json = e.value.to_string();
-            assert!(!json.contains("\"defined_in\""), "{}", e.id);
-            let text = entry_summary(&docs, e);
+        for entry in &docs.entries {
+            let json = entry.value.to_string();
+            assert!(!json.contains("\"defined_in\""), "{}", entry.id);
+            let text = entry_summary(&docs, entry);
             for path in [
                 "crates/",
                 ".api.toml",
@@ -192,17 +197,17 @@ mod tests {
                 "docs/site/",
                 "README.md",
             ] {
-                assert!(!text.contains(path), "{} names {path}", e.id);
+                assert!(!text.contains(path), "{} names {path}", entry.id);
             }
         }
-        for n in docs.natives.iter().take(50) {
-            assert!(n.value.get("docs_page").is_none(), "{}", n.name);
+        for native in docs.natives.iter().take(50) {
+            assert!(native.value.get("docs_page").is_none(), "{}", native.name);
         }
-        for g in &docs.guides {
+        for guide in &docs.guides {
             assert!(
-                !g.body.contains(".md)") && !g.body.contains(".md#"),
+                !guide.body.contains(".md)") && !guide.body.contains(".md#"),
                 "a relative link left in {}",
-                g.path
+                guide.path
             );
         }
     }

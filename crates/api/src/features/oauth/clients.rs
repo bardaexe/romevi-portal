@@ -5,6 +5,23 @@
 
 use crate::identity::launcher_token::SCOPE_LAUNCHER;
 
+/// Characters in a PKCE S256 code challenge: a base64url SHA-256 (RFC 7636).
+pub const CHALLENGE_LEN: usize = 43;
+/// A PKCE code verifier's fewest characters (RFC 7636 section 4.1).
+pub const VERIFIER_MIN: usize = 43;
+/// A PKCE code verifier's most characters (RFC 7636 section 4.1).
+pub const VERIFIER_MAX: usize = 128;
+/// The fewest characters in the client's `state`, so it cannot be guessed.
+pub const STATE_MIN: usize = 16;
+/// The most characters in the client's `state`.
+pub const STATE_MAX: usize = 128;
+/// The longest code or token read; ours are shorter.
+pub const TOKEN_MAX: usize = 128;
+/// The most characters in a redirect address.
+const REDIRECT_MAX: usize = 255;
+/// The first port a program may open without privileges.
+const FIRST_UNPRIVILEGED_PORT: u16 = 1024;
+
 /// A registered client. All are public clients (RFC 6749 §2.1): programs on people's computers
 /// cannot keep a secret, so PKCE is what binds a code to the program that asked for it.
 pub struct Client {
@@ -21,7 +38,7 @@ pub const CLIENTS: &[Client] = &[Client {
 }];
 
 pub fn client(id: &str) -> Option<&'static Client> {
-    CLIENTS.iter().find(|c| c.id == id)
+    CLIENTS.iter().find(|client| client.id == id)
 }
 
 /// The loopback address a code may be sent to (RFC 8252 §7.3): `http://127.0.0.1:<port>/callback`
@@ -32,10 +49,12 @@ pub fn loopback(redirect: &str) -> bool {
         return false;
     };
     let host_ok = matches!(url.host_str(), Some("127.0.0.1") | Some("[::1]"));
-    redirect.len() <= 255
+    redirect.len() <= REDIRECT_MAX
         && url.scheme() == "http"
         && host_ok
-        && url.port().is_some_and(|p| p >= 1024)
+        && url
+            .port()
+            .is_some_and(|port| port >= FIRST_UNPRIVILEGED_PORT)
         && url.path() == "/callback"
         && url.query().is_none()
         && url.fragment().is_none()
@@ -46,9 +65,9 @@ pub fn loopback(redirect: &str) -> bool {
 /// `min` to `max` characters of base64url, plus `extra`.
 pub fn url_safe(text: &str, min: usize, max: usize, extra: &[u8]) -> bool {
     (min..=max).contains(&text.len())
-        && text
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || extra.contains(&b))
+        && text.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_' || extra.contains(&byte)
+        })
 }
 
 #[cfg(test)]
@@ -75,11 +94,12 @@ mod tests {
 
     #[test]
     fn every_client_has_a_known_scope() {
-        for c in CLIENTS {
+        for client in CLIENTS {
             assert!(
-                !c.scopes.is_empty() && c.scopes.iter().all(|s| *s == SCOPE_LAUNCHER),
+                !client.scopes.is_empty()
+                    && client.scopes.iter().all(|scope| *scope == SCOPE_LAUNCHER),
                 "{}",
-                c.id
+                client.id
             );
         }
     }

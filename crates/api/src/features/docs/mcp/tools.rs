@@ -16,6 +16,15 @@ use crate::features::docs::render::{
     entry_signature, entry_summary, native_calls_json, native_summary, signature,
 };
 
+/// Search hits returned when the assistant does not say how many.
+const DEFAULT_HITS: usize = 15;
+/// The most search hits returned.
+const MOST_HITS: usize = 50;
+/// Natives or catalog items in one page when the assistant does not say how many.
+const DEFAULT_PAGE: usize = 20;
+/// The most natives or catalog items in one page.
+const MOST_PAGE: usize = 100;
+
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct SearchDocsArgs {
     /// Words, a name (Player.Get, player:SetHealth, sv_maxclients, GET_ENTITY_COORDS) or a native's hash (0x…).
@@ -83,7 +92,7 @@ fn pretty(value: &Value) -> String {
 }
 
 fn limit(given: Option<u32>, default: usize, most: usize) -> usize {
-    given.map_or(default, |l| (l as usize).clamp(1, most))
+    given.map_or(default, |limit| (limit as usize).clamp(1, most))
 }
 
 #[tool_router(vis = "pub(super)")]
@@ -96,19 +105,24 @@ impl DocsServer {
         &self,
         Parameters(args): Parameters<SearchDocsArgs>,
     ) -> Result<String, String> {
-        let audience = args.audience.as_deref().filter(|a| !a.is_empty());
-        if let Some(a) = audience
-            && !["owners", "developers", "players"].contains(&a)
+        let audience = args
+            .audience
+            .as_deref()
+            .filter(|audience| !audience.is_empty());
+        if let Some(wanted) = audience
+            && !["owners", "developers", "players"].contains(&wanted)
         {
             return Err(format!(
-                "audience is owners, developers or players, not {a}"
+                "audience is owners, developers or players, not {wanted}"
             ));
         }
-        let kind = args.kind.as_deref().filter(|k| !k.is_empty());
-        let hits =
-            self.docs
-                .current()
-                .search(&args.query, audience, kind, limit(args.limit, 15, 50));
+        let kind = args.kind.as_deref().filter(|kind| !kind.is_empty());
+        let hits = self.docs.current().search(
+            &args.query,
+            audience,
+            kind,
+            limit(args.limit, DEFAULT_HITS, MOST_HITS),
+        );
         if hits.is_empty() {
             return Ok(format!(
                 "Nothing matches \"{}\". Try other words, or a name.",
@@ -128,11 +142,11 @@ impl DocsServer {
             let paths: Vec<&str> = docs
                 .guides
                 .iter()
-                .map(|g| {
-                    if g.path.is_empty() {
+                .map(|guide| {
+                    if guide.path.is_empty() {
                         "index"
                     } else {
-                        g.path.as_str()
+                        guide.path.as_str()
                     }
                 })
                 .collect();
@@ -175,9 +189,9 @@ impl DocsServer {
             return Ok(Self::entry_text(&docs, entry));
         }
         // A bare name, or an id of the wrong kind: the one entry of that name, or the native.
-        let name = raw
-            .strip_prefix("ref:")
-            .map_or(raw, |r| r.split_once('/').map_or(r, |(_, n)| n));
+        let name = raw.strip_prefix("ref:").map_or(raw, |rest| {
+            rest.split_once('/').map_or(rest, |(_, name)| name)
+        });
         match docs.named(name).as_slice() {
             [one] => Ok(Self::entry_text(&docs, one)),
             [] if docs.native(name).is_some() => Self::native_text(&docs, name),
@@ -187,7 +201,7 @@ impl DocsServer {
             many => Err(format!(
                 "{raw} names several entries: {}. Ask for one by its id.",
                 many.iter()
-                    .map(|e| e.id.as_str())
+                    .map(|entry| entry.id.as_str())
                     .collect::<Vec<_>>()
                     .join(", ")
             )),
@@ -220,7 +234,7 @@ impl DocsServer {
             "aces" => "ace",
             "principals" => "principal",
             "manifest keys" | "manifest_keys" => "manifest",
-            k => k,
+            kind => kind,
         };
         if kind == "native" || kind == "natives" {
             return Err("There are thousands of natives: use list_namespaces, then search_natives with a namespace.".to_owned());
@@ -229,21 +243,21 @@ impl DocsServer {
         let list: Vec<Value> = docs
             .entries
             .iter()
-            .filter(|e| e.kind == kind)
-            .map(|e| {
-                let mut v = json!({ "id": e.id, "summary": e.summary });
-                if let Some(signature) = entry_signature(&docs, e) {
-                    v["signature"] = Value::String(signature);
+            .filter(|entry| entry.kind == kind)
+            .map(|entry| {
+                let mut item = json!({ "id": entry.id, "summary": entry.summary });
+                if let Some(signature) = entry_signature(&docs, entry) {
+                    item["signature"] = Value::String(signature);
                 }
                 if kind == "class"
-                    && let Some(k) = e.value.get("kind")
+                    && let Some(kind) = entry.value.get("kind")
                 {
-                    v["kind"] = k.clone();
+                    item["kind"] = kind.clone();
                 }
-                if let Some(status) = &e.status {
-                    v["status"] = Value::String(status.clone());
+                if let Some(status) = &entry.status {
+                    item["status"] = Value::String(status.clone());
                 }
-                v
+                item
             })
             .collect();
         if list.is_empty() {
@@ -273,7 +287,7 @@ impl DocsServer {
             &args.query,
             args.namespace.as_deref(),
             args.documented_only.unwrap_or(false),
-            limit(args.limit, 20, 100),
+            limit(args.limit, DEFAULT_PAGE, MOST_PAGE),
         );
         if found.is_empty() {
             return Ok(format!("No native matches \"{}\".", args.query));
@@ -281,26 +295,26 @@ impl DocsServer {
         let results: Vec<Value> = found
             .iter()
             .map(|&(i, _)| {
-                let n = &docs.natives[i];
-                let mut v = json!({
-                    "name": n.name,
-                    "domain": n.domain,
-                    "hash": n.hash,
-                    "namespace": n.namespace,
-                    "confidence": n.confidence,
-                    "documented": n.documented,
-                    "refused": n.refused,
-                    "signature": signature(n),
-                    "calls": native_calls_json(n),
+                let native = &docs.natives[i];
+                let mut item = json!({
+                    "name": native.name,
+                    "domain": native.domain,
+                    "hash": native.hash,
+                    "namespace": native.namespace,
+                    "confidence": native.confidence,
+                    "documented": native.documented,
+                    "refused": native.refused,
+                    "signature": signature(native),
+                    "calls": native_calls_json(native),
                 });
-                if let Some(examples) = n
+                if let Some(examples) = native
                     .value
                     .get("examples")
-                    .filter(|e| e.as_array().is_some_and(|a| !a.is_empty()))
+                    .filter(|examples| examples.as_array().is_some_and(|list| !list.is_empty()))
                 {
-                    v["examples"] = examples.clone();
+                    item["examples"] = examples.clone();
                 }
-                v
+                item
             })
             .collect();
         Ok(pretty(&json!({ "results": results })))
@@ -355,7 +369,7 @@ impl DocsServer {
                 catalog.kind_names().join(", ")
             ));
         };
-        let size = limit(args.limit, 20, 100);
+        let size = limit(args.limit, DEFAULT_PAGE, MOST_PAGE);
         let page = args.page.unwrap_or(1).max(1) as usize;
         Ok(pretty(&json!({
             "kind": kind,
@@ -371,24 +385,27 @@ impl DocsServer {
 
 impl DocsServer {
     fn native_text(docs: &Docs, query: &str) -> Result<String, String> {
-        let Some(n) = docs.native(query) else {
+        let Some(native) = docs.native(query) else {
             return Err(format!(
                 "No native {query}. Search for it with search_natives: a native that is not there does not exist in GTA VI."
             ));
         };
         let asked = query.trim().to_uppercase();
         let asked = asked.strip_prefix("REF:NATIVE/").unwrap_or(&asked);
-        let older = n.aliases.iter().find(|a| a.eq_ignore_ascii_case(asked));
-        let note = older.map_or(String::new(), |a| {
+        let older = native
+            .aliases
+            .iter()
+            .find(|alias| alias.eq_ignore_ascii_case(asked));
+        let note = older.map_or(String::new(), |alias| {
             format!(
-                "{a} is an older name of {}: search finds it, but a script calls the native {}.\n\n",
-                n.name, n.name
+                "{alias} is an older name of {}: search finds it, but a script calls the native {}.\n\n",
+                native.name, native.name
             )
         });
         Ok(format!(
             "{note}{}\n```json\n{}\n```",
-            native_summary(docs, n),
-            pretty(&n.value)
+            native_summary(docs, native),
+            pretty(&native.value)
         ))
     }
 

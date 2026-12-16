@@ -5,11 +5,11 @@ use crate::support::*;
 
 /// The probe's claims and results, on a database no API instance runs against (so no probe loop
 /// claims anything meanwhile).
-pub async fn probe_claims(pg: &PostgreSQL) {
+pub async fn probe_claims(postgres: &PostgreSQL) {
     use romevi_portal_api::features::reachability::{Due, claim, record};
     use uuid::Uuid;
-    pg.create_database("claims").await.unwrap();
-    let db = sqlx::PgPool::connect(&pg.settings().url("claims"))
+    postgres.create_database("claims").await.unwrap();
+    let db = sqlx::PgPool::connect(&postgres.settings().url("claims"))
         .await
         .unwrap();
     romevi_portal_api::MIGRATOR.run(&db).await.unwrap();
@@ -58,12 +58,12 @@ pub async fn probe_claims(pg: &PostgreSQL) {
 
     // Two instances claiming at once share the leases due (never probed, or not for 50 seconds,
     // and live); none is claimed twice.
-    let (a, b) = tokio::join!(claim(&db, 2), claim(&db, 2));
-    let mut claimed: Vec<Uuid> = a
+    let (first_claim, second_claim) = tokio::join!(claim(&db, 2), claim(&db, 2));
+    let mut claimed: Vec<Uuid> = first_claim
         .unwrap()
         .into_iter()
-        .chain(b.unwrap())
-        .map(|d| d.server_id)
+        .chain(second_claim.unwrap())
+        .map(|claim| claim.server_id)
         .collect();
     claimed.sort();
     let mut due = vec![ids[0], ids[1], ids[2]];

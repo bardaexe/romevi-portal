@@ -49,7 +49,9 @@ pub fn account_routes() -> Router<AppState> {
             "/avatar",
             post(profile::set_avatar)
                 .delete(profile::remove_avatar)
-                .layer(DefaultBodyLimit::max(avatar::MAX_BYTES + 64 * 1024)),
+                .layer(DefaultBodyLimit::max(
+                    avatar::MAX_BYTES + crate::platform::picture::FORM_ROOM,
+                )),
         )
         .route("/email", post(security::change_email))
         .route("/password", post(security::change_password))

@@ -89,7 +89,7 @@ fn applied_migrations_are_unchanged() {
     for (version, expected) in APPLIED {
         let migration = embedded
             .iter()
-            .find(|m| m.version == *version)
+            .find(|migration| migration.version == *version)
             .unwrap_or_else(|| panic!("migration {version} is gone"));
         assert_eq!(
             hex::encode(&migration.checksum),
@@ -102,15 +102,15 @@ fn applied_migrations_are_unchanged() {
 
 #[test]
 fn new_migrations_come_after_the_applied_ones() {
-    let last = APPLIED.last().map(|(v, _)| *v).unwrap_or(0);
+    let last = APPLIED.last().map(|(version, _)| *version).unwrap_or(0);
     let mut versions: Vec<i64> = romevi_portal_api::MIGRATOR
         .iter()
-        .map(|m| m.version)
+        .map(|migration| migration.version)
         .collect();
     let sorted = {
-        let mut v = versions.clone();
-        v.sort_unstable();
-        v
+        let mut version = versions.clone();
+        version.sort_unstable();
+        version
     };
     assert_eq!(versions, sorted, "migrations are in order");
     versions.dedup();
@@ -119,7 +119,11 @@ fn new_migrations_come_after_the_applied_ones() {
         romevi_portal_api::MIGRATOR.iter().count(),
         "no version twice"
     );
-    let applied: Vec<i64> = versions.iter().copied().filter(|v| *v <= last).collect();
-    let pinned: Vec<i64> = APPLIED.iter().map(|(v, _)| *v).collect();
+    let applied: Vec<i64> = versions
+        .iter()
+        .copied()
+        .filter(|version| *version <= last)
+        .collect();
+    let pinned: Vec<i64> = APPLIED.iter().map(|(version, _)| *version).collect();
     assert_eq!(applied, pinned, "every migration up to {last} is pinned");
 }

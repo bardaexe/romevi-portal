@@ -37,15 +37,15 @@ fn keeps_days(sql: &str) -> bool {
 /// minutes, those that keep data for days left out in between.
 fn due(tick: u64) -> Vec<(&'static str, &'static str)> {
     let all = tick.is_multiple_of(SLOW_EVERY);
-    let mut out = Vec::new();
+    let mut result = Vec::new();
     for steps in STEPS {
         for &(name, sql) in *steps {
             if all || !keeps_days(sql) {
-                out.push((name, sql));
+                result.push((name, sql));
             }
         }
     }
-    out
+    result
 }
 
 pub async fn run(state: AppState) {

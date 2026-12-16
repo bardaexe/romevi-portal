@@ -4,9 +4,9 @@
 use crate::support::*;
 
 pub async fn avatars(env: &Env) {
-    let picture = |w: u32, h: u32| {
+    let picture = |width: u32, height: u32| {
         let mut bytes = Vec::new();
-        image::DynamicImage::new_rgb8(w, h)
+        image::DynamicImage::new_rgb8(width, height)
             .write_to(
                 &mut std::io::Cursor::new(&mut bytes),
                 image::ImageFormat::Jpeg,
@@ -72,14 +72,14 @@ pub async fn avatars(env: &Env) {
     let listed = admin.get("/api/v1/admin/users?q=pictured").await;
     assert_eq!(listed.body[0]["avatar_url"], second.as_str());
     let uid = listed.body[0]["id"].as_str().unwrap().to_owned();
-    let r = admin
+    let response = admin
         .call(
             Method::PATCH,
             &format!("/api/v1/admin/users/{uid}"),
             Some(json!({ "remove_avatar": true })),
         )
         .await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(response.status, StatusCode::OK, "{}", response.body);
     assert_eq!(
         user.get("/api/v1/auth/me").await.body["user"]["avatar_url"],
         Value::Null

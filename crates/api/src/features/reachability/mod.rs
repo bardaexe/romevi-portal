@@ -37,6 +37,13 @@ use crate::state::AppState;
 pub use quic::Endpoints;
 pub use store::{claim, record};
 
+/// Hex digits in a server key (32 bytes).
+const KEY_HEX_DIGITS: usize = 64;
+/// Bytes read from the server at a time.
+const READ_CHUNK: usize = 1024;
+/// Room set aside for the server's answer at first.
+const ANSWER_CAPACITY: usize = 256;
+
 /// The connect timeout, and separately the timeout for the answer.
 pub const TIMEOUT: Duration = Duration::from_secs(5);
 /// Probes in flight at once, per instance.
@@ -74,7 +81,7 @@ pub fn protocol(version: &str) -> Option<u32> {
 /// A server key as servers report it: 64 hex digits (either case), as its 32 bytes.
 pub fn parse_key(text: &str) -> Option<[u8; 32]> {
     let text = text.trim();
-    if text.len() != 64 {
+    if text.len() != KEY_HEX_DIGITS {
         return None;
     }
     let mut key = [0u8; 32];
@@ -88,52 +95,52 @@ pub fn parse_key(text: &str) -> Option<[u8; 32]> {
 /// (mapped, NAT64, 6to4) are judged by that address.
 pub fn is_public(ip: IpAddr) -> bool {
     match ip {
-        IpAddr::V4(v4) => public_v4(v4),
-        IpAddr::V6(v6) => public_v6(v6),
+        IpAddr::V4(address) => public_v4(address),
+        IpAddr::V6(address) => public_v6(address),
     }
 }
 
 fn public_v4(ip: Ipv4Addr) -> bool {
-    let [a, b, c, _] = ip.octets();
-    let special = a == 0 // 0.0.0.0/8: this network, unspecified
-        || a == 10 // 10.0.0.0/8: private
-        || (a == 100 && (64..128).contains(&b)) // 100.64.0.0/10: shared (CGNAT)
-        || a == 127 // 127.0.0.0/8: loopback
-        || (a == 169 && b == 254) // 169.254.0.0/16: link-local
-        || (a == 172 && (16..32).contains(&b)) // 172.16.0.0/12: private
-        || (a == 192 && b == 0 && c == 0) // 192.0.0.0/24: IETF protocol assignments
-        || (a == 192 && b == 0 && c == 2) // 192.0.2.0/24: documentation (TEST-NET-1)
-        || (a == 192 && b == 88 && c == 99) // 192.88.99.0/24: 6to4 relay anycast (deprecated)
-        || (a == 192 && b == 168) // 192.168.0.0/16: private
-        || (a == 198 && (b == 18 || b == 19)) // 198.18.0.0/15: benchmarking
-        || (a == 198 && b == 51 && c == 100) // 198.51.100.0/24: documentation (TEST-NET-2)
-        || (a == 203 && b == 0 && c == 113) // 203.0.113.0/24: documentation (TEST-NET-3)
-        || a >= 224; // 224.0.0.0/4 multicast, 240.0.0.0/4 reserved, 255.255.255.255 broadcast
+    let [first, second, third, _] = ip.octets();
+    let special = first == 0 // 0.0.0.0/8: this network, unspecified
+        || first == 10 // 10.0.0.0/8: private
+        || (first == 100 && (64..128).contains(&second)) // 100.64.0.0/10: shared (CGNAT)
+        || first == 127 // 127.0.0.0/8: loopback
+        || (first == 169 && second == 254) // 169.254.0.0/16: link-local
+        || (first == 172 && (16..32).contains(&second)) // 172.16.0.0/12: private
+        || (first == 192 && second == 0 && third == 0) // 192.0.0.0/24: IETF protocol assignments
+        || (first == 192 && second == 0 && third == 2) // 192.0.2.0/24: documentation (TEST-NET-1)
+        || (first == 192 && second == 88 && third == 99) // 192.88.99.0/24: 6to4 relay anycast (deprecated)
+        || (first == 192 && second == 168) // 192.168.0.0/16: private
+        || (first == 198 && (second == 18 || second == 19)) // 198.18.0.0/15: benchmarking
+        || (first == 198 && second == 51 && third == 100) // 198.51.100.0/24: documentation (TEST-NET-2)
+        || (first == 203 && second == 0 && third == 113) // 203.0.113.0/24: documentation (TEST-NET-3)
+        || first >= 224; // 224.0.0.0/4 multicast, 240.0.0.0/4 reserved, 255.255.255.255 broadcast
     !special
 }
 
 fn public_v6(ip: Ipv6Addr) -> bool {
-    if let Some(v4) = ip.to_ipv4_mapped() {
+    if let Some(mapped) = ip.to_ipv4_mapped() {
         // ::ffff:0:0/96
-        return public_v4(v4);
+        return public_v4(mapped);
     }
-    let s = ip.segments();
-    let low32 = |hi: u16, lo: u16| Ipv4Addr::from((u32::from(hi) << 16) | u32::from(lo));
-    if s[0] == 0x64 && s[1] == 0xff9b && s[2..6] == [0, 0, 0, 0] {
+    let segments = ip.segments();
+    let low32 = |high: u16, low: u16| Ipv4Addr::from((u32::from(high) << 16) | u32::from(low));
+    if segments[0] == 0x64 && segments[1] == 0xff9b && segments[2..6] == [0, 0, 0, 0] {
         // 64:ff9b::/96: NAT64, the IPv4 address in the last 32 bits.
-        return public_v4(low32(s[6], s[7]));
+        return public_v4(low32(segments[6], segments[7]));
     }
-    if s[0] == 0x2002 {
+    if segments[0] == 0x2002 {
         // 2002::/16: 6to4, the IPv4 address in the next 32 bits.
-        return public_v4(low32(s[1], s[2]));
+        return public_v4(low32(segments[1], segments[2]));
     }
     // Only global unicast (2000::/3) is on the internet. That leaves out ::, ::1, IPv4-compatible
     // addresses, 64:ff9b:1::/48, 100::/64, 5f00::/16, fc00::/7 (unique local), fe80::/10
     // (link-local), fec0::/10 (site-local) and ff00::/8 (multicast).
-    let global = (s[0] & 0xe000) == 0x2000;
-    let special = (s[0] == 0x2001 && s[1] < 0x0200) // 2001::/23: IETF protocol assignments
-        || (s[0] == 0x2001 && s[1] == 0x0db8) // 2001:db8::/32: documentation
-        || (s[0] == 0x3fff && s[1] < 0x1000); // 3fff::/20: documentation
+    let global = (segments[0] & 0xe000) == 0x2000;
+    let special = (segments[0] == 0x2001 && segments[1] < 0x0200) // 2001::/23: IETF protocol assignments
+        || (segments[0] == 0x2001 && segments[1] == 0x0db8) // 2001:db8::/32: documentation
+        || (segments[0] == 0x3fff && segments[1] < 0x1000); // 3fff::/20: documentation
     global && !special
 }
 
@@ -171,16 +178,19 @@ where
     R: AsyncRead + Unpin,
     W: AsyncWrite + Unpin,
 {
-    writer.write_all(REQUEST).await.map_err(|e| io_reason(&e))?;
-    writer.flush().await.map_err(|e| io_reason(&e))?;
-    let mut answer = Vec::with_capacity(256);
-    let mut chunk = [0u8; 1024];
+    writer
+        .write_all(REQUEST)
+        .await
+        .map_err(|error| io_reason(&error))?;
+    writer.flush().await.map_err(|error| io_reason(&error))?;
+    let mut answer = Vec::with_capacity(ANSWER_CAPACITY);
+    let mut chunk = [0u8; READ_CHUNK];
     loop {
         let room = (ANSWER_LIMIT - answer.len()).min(chunk.len());
         let read = reader
             .read(&mut chunk[..room])
             .await
-            .map_err(|e| io_reason(&e))?;
+            .map_err(|error| io_reason(&error))?;
         if read == 0 {
             return Err(if answer.is_empty() {
                 CLOSED
@@ -189,7 +199,7 @@ where
             });
         }
         answer.extend_from_slice(&chunk[..read]);
-        let line_end = answer.iter().position(|&b| b == b'\n');
+        let line_end = answer.iter().position(|&byte| byte == b'\n');
         let line = &answer[..line_end.unwrap_or(answer.len())];
         if line.len() >= ANSWER.len() {
             return if line.starts_with(ANSWER) {
@@ -225,7 +235,7 @@ pub async fn check(state: AppState, due: Due) {
     let key = due
         .transport_key
         .as_deref()
-        .and_then(|k| <[u8; 32]>::try_from(k).ok());
+        .and_then(|key| <[u8; 32]>::try_from(key).ok());
     let result = match (due.address.parse::<IpAddr>(), u16::try_from(due.port)) {
         (Ok(ip), Ok(port)) => probe(&state.quic, SocketAddr::new(ip, port), key).await,
         _ => Err(PRIVATE),

@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 use uuid::Uuid;
 
 use super::model::{Ask, Asked, Pending, Person, Poll, PollAnswer, Polled};
-use super::{ASK_SECONDS, FIELDS, store};
+use super::{ASK_SECONDS, FIELDS, MAX_ASKED, store};
 use crate::features::hosting::require_lease;
 use crate::identity::License;
 use crate::platform::error::{ApiError, ApiResult};
@@ -40,7 +40,7 @@ impl FromRequestParts<AppState> for ProfileLicense {
 
 /// The fields asked for, each once, in [`FIELDS`] order; an unknown one is refused.
 pub(super) fn fields(asked: &[String]) -> ApiResult<Vec<&'static str>> {
-    if asked.is_empty() || asked.len() > 16 {
+    if asked.is_empty() || asked.len() > MAX_ASKED {
         return Err(ApiError::bad(
             "invalid_field",
             "ask for one or more of avatar, username, nickname, email, about",
@@ -56,7 +56,7 @@ pub(super) fn fields(asked: &[String]) -> ApiResult<Vec<&'static str>> {
     }
     Ok(FIELDS
         .into_iter()
-        .filter(|f| asked.iter().any(|a| a == f))
+        .filter(|field| asked.iter().any(|asked_field| asked_field == field))
         .collect())
 }
 
@@ -76,13 +76,13 @@ fn evaluate(
 ) -> (Map<String, Value>, Vec<&'static str>) {
     let mut profile = Map::new();
     let mut refused = Vec::new();
-    for field in FIELDS.into_iter().filter(|f| fields.contains(f)) {
+    for field in FIELDS.into_iter().filter(|field| fields.contains(field)) {
         let value = match field {
             "avatar" => Some(
                 person
                     .avatar_path
                     .as_deref()
-                    .map(|p| state.config.api_link(p))
+                    .map(|path| state.config.api_link(path))
                     .unwrap_or_default(),
             ),
             "username" => Some(person.username.clone()),
@@ -130,10 +130,12 @@ fn to_ask(
     refused
         .iter()
         .copied()
-        .filter(|f| {
-            matches!(decided.get(*f).map(String::as_str), None | Some("refused"))
-                && !asked.iter().any(|a| a == f)
-                && (*f != "email" || person.email_verified)
+        .filter(|field| {
+            matches!(
+                decided.get(*field).map(String::as_str),
+                None | Some("refused")
+            ) && !asked.iter().any(|asked_field| asked_field == field)
+                && (*field != "email" || person.email_verified)
         })
         .collect()
 }
@@ -215,7 +217,7 @@ pub async fn poll(
         }
         let wanted: Vec<&str> = FIELDS
             .into_iter()
-            .filter(|f| asked.iter().any(|a| a == f))
+            .filter(|field| asked.iter().any(|asked_field| asked_field == field))
             .collect();
         let (profile, refused, _, _) = answer_for(&state, user, license.server_id, &wanted).await?;
         requests.push(Polled {

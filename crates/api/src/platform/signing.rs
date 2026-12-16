@@ -30,6 +30,12 @@ use sqlx::PgPool;
 /// How long a join ticket holds, in seconds.
 pub const TICKET_SECONDS: i64 = 60;
 pub const TICKET_TYPE: &str = "romevi-join+jwt";
+/// Bytes of the public key's SHA-256 that make its key id.
+const KID_BYTES: usize = 8;
+/// The longest token read; ours are far shorter.
+const TOKEN_MAX: usize = 2048;
+/// Random bytes in a ticket id.
+const TICKET_ID_BYTES: usize = 16;
 
 pub struct Signer {
     kid: String,
@@ -39,7 +45,7 @@ pub struct Signer {
 }
 
 fn kid_of(public: &[u8; 32]) -> String {
-    hex::encode(&Sha256::digest(public)[..8])
+    hex::encode(&Sha256::digest(public)[..KID_BYTES])
 }
 
 impl Signer {
@@ -121,7 +127,7 @@ impl Signer {
     /// The claims of a token this portal signed with header `typ`, if its signature checks
     /// against one of the keys. The caller checks the claims (`exp`, `aud`, …).
     pub fn verify(&self, token: &str, typ: &str) -> Option<Value> {
-        if token.len() > 2048 {
+        if token.len() > TOKEN_MAX {
             return None;
         }
         let (input, signature) = token.rsplit_once('.')?;
@@ -131,7 +137,7 @@ impl Signer {
             return None;
         }
         let kid = header["kid"].as_str()?;
-        let (_, public) = self.published.iter().find(|(k, _)| k == kid)?;
+        let (_, public) = self.published.iter().find(|(key, _)| key == kid)?;
         let signature = Signature::from_slice(&URL_SAFE_NO_PAD.decode(signature).ok()?).ok()?;
         VerifyingKey::from_bytes(public)
             .ok()?
@@ -143,7 +149,7 @@ impl Signer {
 
 /// A random ticket id.
 pub fn ticket_id() -> String {
-    let mut bytes = [0u8; 16];
+    let mut bytes = [0u8; TICKET_ID_BYTES];
     rand::thread_rng().fill_bytes(&mut bytes);
     URL_SAFE_NO_PAD.encode(bytes)
 }
@@ -176,13 +182,13 @@ mod tests {
         );
         let jwk = &signer.jwks()["keys"][0];
         assert_eq!(jwk["kid"], header["kid"]);
-        let x: [u8; 32] = URL_SAFE_NO_PAD
+        let public_x: [u8; 32] = URL_SAFE_NO_PAD
             .decode(jwk["x"].as_str().unwrap())
             .unwrap()
             .try_into()
             .unwrap();
         let signature = Signature::from_slice(&URL_SAFE_NO_PAD.decode(signature).unwrap()).unwrap();
-        VerifyingKey::from_bytes(&x)
+        VerifyingKey::from_bytes(&public_x)
             .unwrap()
             .verify(input.as_bytes(), &signature)
             .unwrap();

@@ -65,21 +65,21 @@ pub async fn running_server<'a>(
     env: &'a Env,
     owner: &mut Client<'a>,
 ) -> (Client<'a>, uuid::Uuid, String) {
-    let r = owner
+    let response = owner
         .post("/api/v1/servers", json!({ "name": "My label" }))
         .await;
-    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    assert_eq!(response.status, StatusCode::CREATED, "{}", response.body);
     let mut game = Client::new(env, "203.0.113.20");
     game.auth = Some(format!(
         "License {}",
-        r.body["license_key"].as_str().unwrap()
+        response.body["license_key"].as_str().unwrap()
     ));
     let instance = uuid::Uuid::new_v4();
-    let s = game
+    let session = game
         .post("/api/v1/game/session", json!({ "instance_id": instance, "port": 46060, "hostname": "Leonida Free Roam", "max_players": 8, "key": "abababababababababababababababababababababababababababababababab" }))
         .await;
-    assert_eq!(s.status, StatusCode::OK, "{}", s.body);
-    let server_id = r.body["server"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(session.status, StatusCode::OK, "{}", session.body);
+    let server_id = response.body["server"]["id"].as_str().unwrap().to_owned();
     assert_eq!(
         probed(owner, &server_id).await["probe_error"],
         "private address"

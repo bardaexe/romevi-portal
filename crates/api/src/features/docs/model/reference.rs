@@ -56,8 +56,8 @@ fn public(value: &Value) -> Value {
     match value {
         Value::Object(map) => Value::Object(
             map.iter()
-                .filter(|(k, _)| !PRIVATE_KEYS.contains(&k.as_str()))
-                .map(|(k, v)| (k.clone(), public(v)))
+                .filter(|(key, _)| !PRIVATE_KEYS.contains(&key.as_str()))
+                .map(|(key, value)| (key.clone(), public(value)))
                 .collect(),
         ),
         Value::Array(items) => Value::Array(items.iter().map(public).collect()),
@@ -82,8 +82,8 @@ const OTHER_KEYS: [&str; 11] = [
 
 /// The reference file, its repository paths dropped; an empty object when missing or unreadable.
 pub fn parse(text: Option<&str>) -> Value {
-    text.and_then(|r| serde_json::from_str(r).ok())
-        .map(|r| public(&r))
+    text.and_then(|raw| serde_json::from_str(raw).ok())
+        .map(|raw| public(&raw))
         .unwrap_or_else(|| json!({}))
 }
 
@@ -91,7 +91,7 @@ fn entry(value: &Value, class: Option<&str>) -> Entry {
     let id = text_of(value, "id");
     let (kind, name) = id
         .strip_prefix("ref:")
-        .and_then(|r| r.split_once('/'))
+        .and_then(|raw| raw.split_once('/'))
         .unwrap_or_default();
     Entry {
         kind: kind.to_owned(),
@@ -132,7 +132,7 @@ pub fn read(reference: &Value) -> (Vec<Entry>, HashMap<String, usize>) {
     let by_id = entries
         .iter()
         .enumerate()
-        .map(|(i, e)| (e.id.clone(), i))
+        .map(|(i, entry)| (entry.id.clone(), i))
         .collect();
     (entries, by_id)
 }
@@ -152,19 +152,20 @@ impl Docs {
         let exact: Vec<&Entry> = self
             .entries
             .iter()
-            .filter(|e| e.name.replace(':', ".").to_lowercase() == want)
+            .filter(|entry| entry.name.replace(':', ".").to_lowercase() == want)
             .collect();
         if !exact.is_empty() {
             return exact;
         }
         self.entries
             .iter()
-            .filter(|e| {
-                e.class.is_some()
-                    && e.value
+            .filter(|entry| {
+                entry.class.is_some()
+                    && entry
+                        .value
                         .get("name")
                         .and_then(Value::as_str)
-                        .is_some_and(|n| n.eq_ignore_ascii_case(&want))
+                        .is_some_and(|name| name.eq_ignore_ascii_case(&want))
             })
             .collect()
     }
@@ -181,11 +182,11 @@ mod tests {
 
     #[test]
     fn repository_paths_are_dropped() {
-        let v = json!({ "id": "ref:class/X", "defined_in": "crates/x.api.toml",
+        let value = json!({ "id": "ref:class/X", "defined_in": "crates/x.api.toml",
             "methods": [{ "id": "ref:method/X:Y", "defined_in": "crates/x.api.toml" }],
             "docs_page": "docs/natives/X.md" });
         assert_eq!(
-            public(&v),
+            public(&value),
             json!({ "id": "ref:class/X", "methods": [{ "id": "ref:method/X:Y" }] })
         );
     }

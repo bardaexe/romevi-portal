@@ -117,8 +117,8 @@ pub async fn end_other_sessions(
     State(state): State<AppState>,
     Auth(user): Auth,
 ) -> ApiResult<StatusCode> {
-    let mut conn = state.db.acquire().await?;
-    store::end_sessions(&mut conn, user.id, Some(user.session_id)).await?;
+    let mut connection = state.db.acquire().await?;
+    store::end_sessions(&mut connection, user.id, Some(user.session_id)).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

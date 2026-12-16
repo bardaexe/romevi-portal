@@ -34,7 +34,7 @@ pub async fn resource_policy(env: &Env, path: &str) -> String {
     response
         .headers()
         .get("cross-origin-resource-policy")
-        .map(|v| v.to_str().unwrap().to_owned())
+        .map(|header| header.to_str().unwrap().to_owned())
         .unwrap_or_default()
 }
 
@@ -49,7 +49,7 @@ pub async fn fetch(env: &Env, path: &str) -> (StatusCode, String, Vec<u8>) {
     let kind = response
         .headers()
         .get("content-type")
-        .map(|v| v.to_str().unwrap().to_owned())
+        .map(|header| header.to_str().unwrap().to_owned())
         .unwrap_or_default();
     (
         status,
@@ -64,9 +64,9 @@ pub async fn fetch(env: &Env, path: &str) -> (StatusCode, String, Vec<u8>) {
     )
 }
 
-pub fn jpeg(w: u32, h: u32) -> Vec<u8> {
+pub fn jpeg(width: u32, height: u32) -> Vec<u8> {
     let mut bytes = Vec::new();
-    image::DynamicImage::new_rgb8(w, h)
+    image::DynamicImage::new_rgb8(width, height)
         .write_to(
             &mut std::io::Cursor::new(&mut bytes),
             image::ImageFormat::Jpeg,

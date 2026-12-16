@@ -9,6 +9,9 @@ use crate::features::docs;
 use crate::platform::config::Config;
 use crate::state::AppState;
 
+/// How long the last telemetry flush may take at shutdown.
+const LAST_FLUSH_TIMEOUT: Duration = Duration::from_secs(20);
+
 /// Serves the API on `config.bind` until Ctrl-C or SIGTERM, then drains.
 pub async fn serve(config: Config) -> anyhow::Result<()> {
     let bind = config.bind;
@@ -36,7 +39,7 @@ async fn flush_telemetry(state: &AppState) {
     let Some(telemetry) = &state.telemetry else {
         return;
     };
-    match tokio::time::timeout(Duration::from_secs(20), telemetry.flush()).await {
+    match tokio::time::timeout(LAST_FLUSH_TIMEOUT, telemetry.flush()).await {
         Ok(Ok(_)) => {}
         Ok(Err(error)) => tracing::warn!(error = %error, "the last telemetry flush failed"),
         Err(_) => tracing::warn!("the last telemetry flush took too long"),
@@ -49,9 +52,10 @@ async fn shutdown() {
     };
     #[cfg(unix)]
     let term = async {
-        if let Ok(mut s) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        if let Ok(mut terminate) =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
         {
-            s.recv().await;
+            terminate.recv().await;
         }
     };
     #[cfg(not(unix))]

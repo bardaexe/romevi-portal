@@ -89,9 +89,9 @@ pub async fn by_username(db: &PgPool, username: &str) -> sqlx::Result<Option<(Uu
 }
 
 /// Both people's rows, in a fixed order, so two requests at once cannot pass each other.
-pub async fn lock_pair(db: &mut PgConnection, a: Uuid, b: Uuid) -> sqlx::Result<()> {
+pub async fn lock_pair(db: &mut PgConnection, first: Uuid, second: Uuid) -> sqlx::Result<()> {
     sqlx::query("SELECT id FROM users WHERE id = ANY($1) ORDER BY id FOR UPDATE")
-        .bind([a, b])
+        .bind([first, second])
         .execute(db)
         .await?;
     Ok(())

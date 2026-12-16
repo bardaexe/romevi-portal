@@ -42,8 +42,8 @@ impl Library {
 
     /// Reads a romevi-docs checkout (`content/` and `pages/`) and puts it in use: for
     /// `PORTAL_DOCS_DIR` and for tests.
-    pub fn load_dir(&self, dir: &Path) -> anyhow::Result<()> {
-        self.set(Docs::read_dir(dir)?);
+    pub fn load_dir(&self, directory: &Path) -> anyhow::Result<()> {
+        self.set(Docs::read_dir(directory)?);
         Ok(())
     }
 }

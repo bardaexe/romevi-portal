@@ -15,10 +15,10 @@ pub async fn records(
     build: Option<(&str, &str)>,
 ) -> sqlx::Result<Vec<(Uuid, Uuid, Value)>> {
     match build {
-        Some((channel, b)) => {
+        Some((channel, build)) => {
             sqlx::query_as("SELECT id, user_id, payload FROM bench_contributions WHERE channel = $1 AND build = $2")
                 .bind(channel)
-                .bind(b)
+                .bind(build)
                 .fetch_all(db)
                 .await
         }
@@ -68,7 +68,7 @@ pub struct Contribution<'a> {
 
 /// Keeps the session. A newer one under the same key replaces the older one, and takes a new id
 /// so it counts as the account's most recent. Answers the stored id and whether it was new.
-pub async fn upsert(db: &PgPool, c: Contribution<'_>) -> sqlx::Result<(Uuid, bool)> {
+pub async fn upsert(db: &PgPool, contribution: Contribution<'_>) -> sqlx::Result<(Uuid, bool)> {
     sqlx::query_as(
         "INSERT INTO bench_contributions (id, user_id, contribution_key, channel, build, fps, payload) \
          VALUES ($1, $2, $3, $4, $5, $6, $7) \
@@ -76,13 +76,13 @@ pub async fn upsert(db: &PgPool, c: Contribution<'_>) -> sqlx::Result<(Uuid, boo
          payload = EXCLUDED.payload, created_at = now() \
          RETURNING id, (xmax = 0)",
     )
-    .bind(c.id)
-    .bind(c.user)
-    .bind(c.key)
-    .bind(c.channel)
-    .bind(c.build)
-    .bind(c.fps)
-    .bind(c.payload)
+    .bind(contribution.id)
+    .bind(contribution.user)
+    .bind(contribution.key)
+    .bind(contribution.channel)
+    .bind(contribution.build)
+    .bind(contribution.fps)
+    .bind(contribution.payload)
     .fetch_one(db)
     .await
 }

@@ -81,8 +81,8 @@ impl ApiError {
 }
 
 impl From<sqlx::Error> for ApiError {
-    fn from(e: sqlx::Error) -> Self {
-        Self::Internal(e.into())
+    fn from(error: sqlx::Error) -> Self {
+        Self::Internal(error.into())
     }
 }
 
@@ -104,6 +104,6 @@ impl IntoResponse for ApiError {
 }
 
 /// `true` when a database error is a unique-constraint violation on `constraint`.
-pub fn is_unique(e: &sqlx::Error, constraint: &str) -> bool {
-    matches!(e, sqlx::Error::Database(d) if d.is_unique_violation() && d.constraint() == Some(constraint))
+pub fn is_unique(entry: &sqlx::Error, constraint: &str) -> bool {
+    matches!(entry, sqlx::Error::Database(d) if d.is_unique_violation() && d.constraint() == Some(constraint))
 }

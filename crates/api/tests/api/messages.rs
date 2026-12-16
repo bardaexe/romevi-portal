@@ -18,23 +18,31 @@ pub async fn profiles_and_messages(env: &Env, calls: &StreamCalls) {
     befriend(&mut ana, &mut cat, "cat").await;
 
     // A profile, and who sees what on it.
-    let r = ben
+    let response = ben
         .call(
             Method::PATCH,
             "/api/v1/account/profile",
             Some(json!({ "about": "Racing on weekends." })),
         )
         .await;
-    assert_eq!(r.body["about"], "Racing on weekends.", "{}", r.body);
     assert_eq!(
-        r.body["nickname"], "ben",
+        response.body["about"], "Racing on weekends.",
+        "{}",
+        response.body
+    );
+    assert_eq!(
+        response.body["nickname"], "ben",
         "the nickname stays when left out"
     );
     let privacy = json!({ "show_about": "friends", "show_servers": "nobody", "show_assets": "friends", "friend_requests": "everyone", "messages": "friends" });
-    let r = ben
+    let response = ben
         .call(Method::PUT, "/api/v1/account/privacy", Some(privacy))
         .await;
-    assert_eq!(r.body["privacy"]["show_about"], "friends", "{}", r.body);
+    assert_eq!(
+        response.body["privacy"]["show_about"], "friends",
+        "{}",
+        response.body
+    );
     assert_eq!(
         ben.call(
             Method::PUT,
@@ -107,17 +115,17 @@ pub async fn profiles_and_messages(env: &Env, calls: &StreamCalls) {
     .await;
 
     // The browser's token for Stream: its own user, and it is in Stream from then on.
-    let t = ana.get("/api/v1/chat/token").await;
-    assert_eq!(t.status, StatusCode::OK, "{}", t.body);
+    let token = ana.get("/api/v1/chat/token").await;
+    assert_eq!(token.status, StatusCode::OK, "{}", token.body);
     assert_eq!(
         (
-            &t.body["api_key"],
-            &t.body["user_id"],
-            &t.body["channel_type"]
+            &token.body["api_key"],
+            &token.body["user_id"],
+            &token.body["channel_type"]
         ),
         (&json!("test-key"), &json!(ana_id), &json!("romevi"))
     );
-    assert_eq!(t.body["token"].as_str().unwrap().split('.').count(), 3);
+    assert_eq!(token.body["token"].as_str().unwrap().split('.').count(), 3);
     let upserts = stream_calls(calls, "POST", "/api/v2/users");
     assert_eq!(
         upserts.last().unwrap()["users"][&ana_id]["role"],
@@ -133,11 +141,16 @@ pub async fn profiles_and_messages(env: &Env, calls: &StreamCalls) {
     );
 
     // Direct messages: friends only, one conversation per pair.
-    let d = ana
+    let direct_response = ana
         .post("/api/v1/chat/direct", json!({ "user": ben_id }))
         .await;
-    assert_eq!(d.status, StatusCode::OK, "{}", d.body);
-    let direct = d.body["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        direct_response.status,
+        StatusCode::OK,
+        "{}",
+        direct_response.body
+    );
+    let direct = direct_response.body["id"].as_str().unwrap().to_owned();
     assert_eq!(
         ben.post("/api/v1/chat/direct", json!({ "user": ana_id }))
             .await
@@ -152,14 +165,17 @@ pub async fn profiles_and_messages(env: &Env, calls: &StreamCalls) {
     assert_eq!(made.len(), 1, "made once");
     assert_eq!(made[0]["data"]["created_by_id"], json!(ana_id));
     assert_eq!(made[0]["data"]["members"].as_array().unwrap().len(), 2);
-    let r = ana
+    let response = ana
         .post("/api/v1/chat/direct", json!({ "user": dan_id }))
         .await;
-    assert_eq!((r.status, r.code()), (StatusCode::FORBIDDEN, "not_friends"));
+    assert_eq!(
+        (response.status, response.code()),
+        (StatusCode::FORBIDDEN, "not_friends")
+    );
 
     let send = format!("/api/v1/chat/conversations/{direct}/messages");
-    let r = ana.post(&send, json!({ "text": "  hi ben  " })).await;
-    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let response = ana.post(&send, json!({ "text": "  hi ben  " })).await;
+    assert_eq!(response.status, StatusCode::CREATED, "{}", response.body);
     let sent = stream_calls(
         calls,
         "POST",
@@ -241,34 +257,34 @@ pub async fn profiles_and_messages(env: &Env, calls: &StreamCalls) {
     );
 
     // Groups: the owner adds friends who take messages.
-    let r = ana
+    let response = ana
         .post(
             "/api/v1/chat/groups",
             json!({ "name": "Crew", "members": [cat_id, dan_id] }),
         )
         .await;
-    assert_eq!(r.code(), "cannot_add", "{}", r.body);
-    let r = ana
+    assert_eq!(response.code(), "cannot_add", "{}", response.body);
+    let response = ana
         .post(
             "/api/v1/chat/groups",
             json!({ "name": "Crew", "members": [cat_id] }),
         )
         .await;
-    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
-    let group = r.body["id"].as_str().unwrap().to_owned();
+    assert_eq!(response.status, StatusCode::CREATED, "{}", response.body);
+    let group = response.body["id"].as_str().unwrap().to_owned();
     let made = stream_calls(
         calls,
         "POST",
         &format!("/api/v2/chat/channels/romevi/{group}/query"),
     );
     assert_eq!(made[0]["data"]["custom"]["name"], "Crew");
-    let r = cat
+    let response = cat
         .post(
             &format!("/api/v1/chat/conversations/{group}/messages"),
             json!({ "text": "yo" }),
         )
         .await;
-    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    assert_eq!(response.status, StatusCode::CREATED, "{}", response.body);
     assert_eq!(
         cat.call(
             Method::PATCH,
@@ -279,14 +295,14 @@ pub async fn profiles_and_messages(env: &Env, calls: &StreamCalls) {
         .code(),
         "not_owner"
     );
-    let r = ana
+    let response = ana
         .call(
             Method::PATCH,
             &format!("/api/v1/chat/groups/{group}"),
             Some(json!({ "name": "The crew" })),
         )
         .await;
-    assert_eq!(r.body["name"], "The crew", "{}", r.body);
+    assert_eq!(response.body["name"], "The crew", "{}", response.body);
     assert_eq!(
         ana.post(
             &format!("/api/v1/chat/groups/{group}/members"),
@@ -346,14 +362,19 @@ pub async fn profiles_and_messages(env: &Env, calls: &StreamCalls) {
     );
 
     // A ticket's owner and the staff hear that it changed; nothing about what it says.
-    let t = ana
+    let ticket_response = ana
         .post(
             "/api/v1/support/tickets",
             json!({ "subject": "Help please", "category": "account", "body": "Something broke." }),
         )
         .await;
-    assert_eq!(t.status, StatusCode::CREATED, "{}", t.body);
-    let ticket = t.body["id"].clone();
+    assert_eq!(
+        ticket_response.status,
+        StatusCode::CREATED,
+        "{}",
+        ticket_response.body
+    );
+    let ticket = ticket_response.body["id"].clone();
     let event = format!("/api/v2/chat/users/{ana_id}/event");
     let mut heard = Vec::new();
     for _ in 0..50 {
@@ -372,16 +393,16 @@ pub async fn profiles_and_messages(env: &Env, calls: &StreamCalls) {
     let (access, _) = launcher_tokens(env, &mut ana, "10.0.12.5").await;
     let mut launcher = Client::new(env, "10.0.12.5");
     launcher.auth = Some(format!("Bearer {access}"));
-    let f = launcher.get("/api/v1/launcher/friends").await;
-    assert_eq!(f.status, StatusCode::OK, "{}", f.body);
-    assert_eq!(f.body["friends"][0]["username"], "cat");
-    let r = launcher
+    let friends = launcher.get("/api/v1/launcher/friends").await;
+    assert_eq!(friends.status, StatusCode::OK, "{}", friends.body);
+    assert_eq!(friends.body["friends"][0]["username"], "cat");
+    let response = launcher
         .post(
             "/api/v1/launcher/friends/requests",
             json!({ "username": "ben" }),
         )
         .await;
-    assert_eq!(r.body["status"], "requested", "{}", r.body);
+    assert_eq!(response.body["status"], "requested", "{}", response.body);
     assert_eq!(
         Client::new(env, "10.0.12.6")
             .get("/api/v1/launcher/friends")

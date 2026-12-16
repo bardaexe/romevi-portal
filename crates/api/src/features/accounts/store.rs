@@ -19,13 +19,13 @@ pub const CLEANUP: &[(&str, &str)] = &[(
 )];
 
 /// Maps a unique-index violation on `users` to the field that is taken.
-pub fn taken(e: sqlx::Error) -> ApiError {
-    if is_unique(&e, "users_username_key") {
+pub fn taken(error: sqlx::Error) -> ApiError {
+    if is_unique(&error, "users_username_key") {
         ApiError::conflict("username_taken", "that username is taken")
-    } else if is_unique(&e, "users_email_key") {
+    } else if is_unique(&error, "users_email_key") {
         ApiError::conflict("email_taken", "an account already uses that email")
     } else {
-        e.into()
+        error.into()
     }
 }
 
@@ -219,17 +219,17 @@ pub async fn update_profile(db: &PgPool, user: Uuid, nickname: &str, about: &str
     Ok(())
 }
 
-pub async fn update_privacy(db: &PgPool, user: Uuid, p: &Privacy) -> ApiResult<()> {
+pub async fn update_privacy(db: &PgPool, user: Uuid, privacy: &Privacy) -> ApiResult<()> {
     sqlx::query(
         "UPDATE users SET show_about = $2, show_servers = $3, show_assets = $4, friend_requests = $5, messages = $6, \
          updated_at = now() WHERE id = $1",
     )
     .bind(user)
-    .bind(&p.show_about)
-    .bind(&p.show_servers)
-    .bind(&p.show_assets)
-    .bind(&p.friend_requests)
-    .bind(&p.messages)
+    .bind(&privacy.show_about)
+    .bind(&privacy.show_servers)
+    .bind(&privacy.show_assets)
+    .bind(&privacy.friend_requests)
+    .bind(&privacy.messages)
     .execute(db)
     .await?;
     Ok(())

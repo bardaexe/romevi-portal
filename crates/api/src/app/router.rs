@@ -28,6 +28,8 @@ use crate::state::AppState;
 
 /// JSON bodies are small; asset uploads raise this on their own route.
 const BODY_LIMIT: usize = 64 * 1024;
+/// How long one request may take before it is answered 408.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// The whole API: `/api/v1/...`, the docs' MCP server at `/mcp`, the health check and the OAuth
 /// metadata, behind the layers every request passes.
@@ -47,7 +49,7 @@ pub fn router(state: AppState) -> Router {
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
-            Duration::from_secs(120),
+            REQUEST_TIMEOUT,
         ))
         .layer(CompressionLayer::new())
         .layer(TraceLayer::new_for_http())

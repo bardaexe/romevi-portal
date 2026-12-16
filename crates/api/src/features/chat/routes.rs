@@ -23,6 +23,9 @@ use crate::state::AppState;
 
 /// People in one group, its owner included.
 pub const MAX_GROUP: usize = 25;
+/// The most characters in a group's name.
+pub const GROUP_NAME_MAX: usize = 48;
+
 /// Groups one person owns.
 const MAX_OWNED_GROUPS: i64 = 20;
 
@@ -49,18 +52,18 @@ pub async fn token(State(state): State<AppState>, Auth(me): Auth) -> ApiResult<J
 }
 
 /// Why `me` may not message someone, if they may not.
-pub(super) fn refusal(s: &Standing) -> Option<ApiError> {
-    if s.blocked {
+pub(super) fn refusal(standing: &Standing) -> Option<ApiError> {
+    if standing.blocked {
         Some(ApiError::refused(
             "cannot_message",
             "you can't message this player",
         ))
-    } else if !s.friends {
+    } else if !standing.friends {
         Some(ApiError::refused(
             "not_friends",
             "you can message your friends only",
         ))
-    } else if !s.open {
+    } else if !standing.open {
         Some(ApiError::refused(
             "cannot_message",
             "this player doesn't take messages",
@@ -76,10 +79,10 @@ pub(super) async fn addable(state: &AppState, me: Uuid, them: &[Uuid]) -> ApiRes
     if found.len() != them.len() {
         return Err(ApiError::bad("unknown_player", "no player has that id"));
     }
-    if let Some(s) = found.iter().find(|s| refusal(s).is_some()) {
+    if let Some(refused) = found.iter().find(|refused| refusal(refused).is_some()) {
         return Err(ApiError::refused(
             "cannot_add",
-            format!("you can't add {} to a group", s.nickname),
+            format!("you can't add {} to a group", refused.nickname),
         ));
     }
     Ok(())
@@ -101,12 +104,12 @@ pub async fn direct(
     if let Some(no) = refusal(found.first().ok_or(ApiError::NotFound)?) {
         return Err(no);
     }
-    let (lo, hi) = if me.id < them {
+    let (low, high) = if me.id < them {
         (me.id, them)
     } else {
         (them, me.id)
     };
-    let pair = format!("{lo}:{hi}");
+    let pair = format!("{low}:{high}");
     let mut tx = state.db.begin().await?;
     let id = Uuid::new_v4();
     if store::insert_direct(&mut tx, id, &pair).await?.is_none() {
@@ -127,7 +130,7 @@ pub(super) fn others(me: Uuid, members: &[Uuid]) -> Vec<Uuid> {
     members
         .iter()
         .copied()
-        .filter(|m| *m != me)
+        .filter(|member| *member != me)
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect()
@@ -147,7 +150,7 @@ pub async fn new_group(
 ) -> ApiResult<(StatusCode, Json<Started>)> {
     let chat = chat(&state)?;
     check(&state.limits.conversations, &me.id)?;
-    let name = validate::shown(&body.name, "invalid_name", 1, 48)?;
+    let name = validate::shown(&body.name, "invalid_name", 1, GROUP_NAME_MAX)?;
     let members = others(me.id, &body.members);
     if members.is_empty() {
         return Err(ApiError::bad("invalid_members", "add at least one friend"));
@@ -188,27 +191,31 @@ async fn direct_refusal(state: &AppState, me: Uuid, people: &[Uuid]) -> ApiResul
     let found = store::standing(&state.db, me, &other).await?;
     Ok(match found.first() {
         None => Some("cannot_message".to_owned()),
-        Some(s) => refusal(s).map(|e| match e {
+        Some(standing) => refusal(standing).map(|error| match error {
             ApiError::Refused(code, _) => code.to_owned(),
             _ => "cannot_message".to_owned(),
         }),
     })
 }
 
-pub(super) async fn view(state: &AppState, me: Uuid, c: Conversation) -> ApiResult<View> {
-    let people = store::member_people(&state.db, c.id).await?;
-    let reason = match c.kind.as_str() {
+pub(super) async fn view(
+    state: &AppState,
+    me: Uuid,
+    conversation: Conversation,
+) -> ApiResult<View> {
+    let people = store::member_people(&state.db, conversation.id).await?;
+    let reason = match conversation.kind.as_str() {
         "direct" => {
-            let ids: Vec<Uuid> = people.iter().map(|p| p.id).collect();
+            let ids: Vec<Uuid> = people.iter().map(|person| person.id).collect();
             direct_refusal(state, me, &ids).await?
         }
         _ => None,
     };
     Ok(View {
-        id: c.id,
-        kind: c.kind,
-        name: c.name,
-        owner_id: c.owner_id,
+        id: conversation.id,
+        kind: conversation.kind,
+        name: conversation.name,
+        owner_id: conversation.owner_id,
         members: people,
         can_send: reason.is_none(),
         reason,
@@ -220,8 +227,8 @@ pub async fn one(
     Auth(me): Auth,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<View>> {
-    let c = member_of(&state, me.id, id).await?;
-    Ok(Json(view(&state, me.id, c).await?))
+    let conversation = member_of(&state, me.id, id).await?;
+    Ok(Json(view(&state, me.id, conversation).await?))
 }
 
 pub async fn send(
@@ -232,15 +239,18 @@ pub async fn send(
 ) -> ApiResult<(StatusCode, Json<Value>)> {
     let chat = chat(&state)?;
     check(&state.limits.messages, &me.id)?;
-    let c = member_of(&state, me.id, id).await?;
-    if c.kind == "direct" {
+    let conversation = member_of(&state, me.id, id).await?;
+    if conversation.kind == "direct" {
         let members = store::members(&state.db, id).await?;
-        let other: Vec<Uuid> = members.into_iter().filter(|m| *m != me.id).collect();
+        let other: Vec<Uuid> = members
+            .into_iter()
+            .filter(|member| *member != me.id)
+            .collect();
         let found = store::standing(&state.db, me.id, &other).await?;
-        let s = found
+        let standing = found
             .first()
             .ok_or_else(|| ApiError::refused("cannot_message", "you can't message this player"))?;
-        if let Some(no) = refusal(s) {
+        if let Some(no) = refusal(standing) {
             return Err(no);
         }
     }

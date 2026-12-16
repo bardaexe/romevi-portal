@@ -21,14 +21,14 @@ pub struct LauncherUser {
 }
 
 impl From<&User> for LauncherUser {
-    fn from(u: &User) -> Self {
+    fn from(user: &User) -> Self {
         Self {
-            id: u.id,
-            username: u.username.clone(),
-            nickname: u.nickname.clone(),
-            roles: u.roles.clone(),
-            trusted: u.trusted(),
-            avatar_url: u.avatar_url.clone(),
+            id: user.id,
+            username: user.username.clone(),
+            nickname: user.nickname.clone(),
+            roles: user.roles.clone(),
+            trusted: user.trusted(),
+            avatar_url: user.avatar_url.clone(),
         }
     }
 }

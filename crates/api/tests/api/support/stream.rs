@@ -43,7 +43,9 @@ pub fn stream_calls(calls: &StreamCalls, method: &str, path: &str) -> Vec<Value>
         .lock()
         .unwrap()
         .iter()
-        .filter(|(m, p, _)| m == method && p == path)
-        .map(|(_, _, b)| b.clone())
+        .filter(|(request_method, request_path, _)| {
+            request_method == method && request_path == path
+        })
+        .map(|(_, _, body)| body.clone())
         .collect()
 }

@@ -22,6 +22,8 @@ pub const ACCESS_PREFIX: &str = "romevi_at_";
 /// What a client may ask for. `launcher`: who the person is, their benchmark sessions, joining
 /// servers as them.
 pub const SCOPE_LAUNCHER: &str = "launcher";
+/// The longest access token read; ours are shorter.
+const TOKEN_MAX: usize = 128;
 
 /// A launcher signed in for this user (an access token with the `launcher` scope); 401
 /// otherwise. `session_id` is the grant's id.
@@ -31,10 +33,10 @@ pub struct LauncherAuth(pub User);
 pub fn bearer(headers: &HeaderMap) -> Option<&str> {
     headers
         .get(header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "))
+        .and_then(|header| header.to_str().ok())
+        .and_then(|header| header.strip_prefix("Bearer "))
         .map(str::trim)
-        .filter(|t| t.starts_with(ACCESS_PREFIX) && t.len() <= 128)
+        .filter(|token| token.starts_with(ACCESS_PREFIX) && token.len() <= TOKEN_MAX)
 }
 
 /// The person the request's access token speaks for, if it is live and was granted `scope`.
