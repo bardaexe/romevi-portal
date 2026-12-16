@@ -28,7 +28,8 @@ Installed from npm (Fontsource) and served with the website.
 These are not free software. They are installed from npm when the website is built and are not
 part of this repository; their terms bind whoever builds and runs the website. The GPL does not
 cover them, and a copy of the website you share is under the GPL only for the code of this
-repository.
+repository. `LICENSE-EXCEPTION.md` gives the additional permission (GPL section 7) to combine
+the website with them.
 
 | Library | Vendor | Terms |
 |---|---|---|

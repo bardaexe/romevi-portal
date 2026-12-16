@@ -82,7 +82,9 @@ The portal, its website and its API, is free software: you can redistribute it a
 under the terms of the GNU General Public License as published by the Free Software Foundation,
 either version 3 of the License, or (at your option) any later version. See `LICENSE`. The names
 "ROME VI" and "Rage Online Modding Engine VI" and the ROME VI logos are not covered by the GPL:
-see `TRADEMARKS.md`. The website's Licenses page (`/licenses`) says where the source of every
+see `TRADEMARKS.md`. `LICENSE-EXCEPTION.md` adds a permission under section 7 of the GPL to combine
+the website with the two non-free libraries it uses (Stream's chat library and Vercel BotID). The
+website's Licenses page (`/licenses`) says where the source of every
 part of ROME VI is. Contributions: `CONTRIBUTING.md`.
 
 ## Credits
