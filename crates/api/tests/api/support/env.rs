@@ -1,0 +1,62 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
+use super::*;
+
+pub struct Env {
+    pub app: Router,
+    pub state: AppState,
+    pub mail: Arc<Mutex<Vec<Mail>>>,
+}
+
+pub async fn env(pg: &PostgreSQL, name: &str) -> Env {
+    env_with(pg, name, None).await
+}
+
+pub async fn env_with(pg: &PostgreSQL, name: &str, stream: Option<String>) -> Env {
+    env_adjusted(pg, name, stream, |_| {}).await
+}
+
+pub async fn env_adjusted(
+    pg: &PostgreSQL,
+    name: &str,
+    stream: Option<String>,
+    adjust: impl FnOnce(&mut Config),
+) -> Env {
+    pg.create_database(name).await.unwrap();
+    let mut config = Config::for_tests(pg.settings().url(name));
+    adjust(&mut config);
+    config.client_ip_header = Some("x-real-ip".into());
+    config.stream = stream.map(|base_url| romevi_portal_api::config::StreamConfig {
+        api_key: "test-key".into(),
+        api_secret: "test-secret".to_owned().into(),
+        base_url,
+    });
+    let db = sqlx::PgPool::connect(&config.database_url).await.unwrap();
+    romevi_portal_api::MIGRATOR.run(&db).await.unwrap();
+    let mail = Arc::new(Mutex::new(Vec::new()));
+    let state = AppState::with(config, db, Mailer::Memory(mail.clone()))
+        .await
+        .unwrap();
+    Env {
+        app: romevi_portal_api::router(state.clone()),
+        state,
+        mail,
+    }
+}
+
+/// The romevi-docs checkout the API's docs are read from in the tests: `PORTAL_DOCS_DIR`, else
+/// the one beside romevi-portal.
+pub fn docs_checkout() -> std::path::PathBuf {
+    std::env::var_os("PORTAL_DOCS_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/../../../romevi-docs").into())
+}
+
+/// The checkout's catalog, for the catalog's expectations.
+pub fn content_catalog() -> Value {
+    let path = docs_checkout().join("content/catalog/catalog.json");
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("{}: {e} (romevi-docs checked out?)", path.display()));
+    serde_json::from_str(&text).unwrap()
+}

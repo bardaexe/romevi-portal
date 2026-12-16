@@ -1,0 +1,49 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
+use super::*;
+
+/// What the portal asked Stream: method, path, body.
+pub type StreamCalls = Arc<Mutex<Vec<(String, String, Value)>>>;
+
+/// A stand-in for Stream Chat that records every call and agrees to all of them.
+pub async fn fake_stream() -> (String, StreamCalls) {
+    let calls: StreamCalls = Arc::default();
+    let record = calls.clone();
+    let app = Router::new().fallback(
+        move |method: Method, uri: axum::http::Uri, body: axum::body::Bytes| {
+            let record = record.clone();
+            async move {
+                let body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+                assert!(
+                    uri.query().unwrap_or("").contains("api_key=test-key"),
+                    "{uri}"
+                );
+                record
+                    .lock()
+                    .unwrap()
+                    .push((method.to_string(), uri.path().to_owned(), body));
+                let answer = if uri.path().ends_with("/message") {
+                    json!({ "message": { "id": "m1" } })
+                } else {
+                    json!({})
+                };
+                axum::Json(answer)
+            }
+        },
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (format!("http://{address}"), calls)
+}
+
+pub fn stream_calls(calls: &StreamCalls, method: &str, path: &str) -> Vec<Value> {
+    calls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(m, p, _)| m == method && p == path)
+        .map(|(_, _, b)| b.clone())
+        .collect()
+}

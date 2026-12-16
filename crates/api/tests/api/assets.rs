@@ -1,0 +1,311 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
+use crate::support::*;
+
+pub fn zip_of(files: &[(&str, &str)]) -> Vec<u8> {
+    let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, body) in files {
+        w.start_file(*name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        w.write_all(body.as_bytes()).unwrap();
+    }
+    w.finish().unwrap().into_inner()
+}
+
+pub async fn assets_reach_only_their_servers(env: &Env) {
+    let mut owner = verified(env, "10.0.4.1", "scripter", "scripter@example.com").await;
+    let server = owner
+        .post("/api/v1/servers", json!({ "name": "Mine" }))
+        .await;
+    let key = server.body["license_key"].as_str().unwrap().to_owned();
+    let server_id = server.body["server"]["id"].as_str().unwrap().to_owned();
+    let asset = owner
+        .post(
+            "/api/v1/assets",
+            json!({ "name": "bank-heist", "description": "Heists" }),
+        )
+        .await;
+    assert_eq!(asset.status, StatusCode::CREATED, "{}", asset.body);
+    let asset_id = asset.body["id"].as_str().unwrap().to_owned();
+
+    let package = zip_of(&[
+        (
+            "bank-heist/manifest.lua",
+            "fx_version 'cerulean'\nserver_script 'server.lua'\n",
+        ),
+        (
+            "bank-heist/server.lua",
+            "local vaultCode = 'top secret 4471' print(vaultCode)",
+        ),
+    ]);
+    let boundary = "romeviboundary";
+    let mut body = format!(
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"bank.zip\"\r\nContent-Type: application/zip\r\n\r\n"
+    )
+    .into_bytes();
+    body.extend(&package);
+    body.extend(format!("\r\n--{boundary}--\r\n").as_bytes());
+    let request = owner
+        .request(Method::POST, &format!("/api/v1/assets/{asset_id}/versions"))
+        .header(
+            "content-type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(Body::from(body))
+        .unwrap();
+    let up = owner.send(request).await;
+    assert_eq!(up.status, StatusCode::CREATED, "{}", up.body);
+    assert_eq!(up.body["version"], 1);
+    let version_id = up.body["version_id"].as_str().unwrap().to_owned();
+
+    // Not assigned yet: the server gets nothing.
+    let mut game = Client::new(env, "198.51.100.4");
+    game.auth = Some(format!("License {key}"));
+    let instance = uuid::Uuid::new_v4();
+    game.post(
+        "/api/v1/game/session",
+        json!({ "instance_id": instance, "port": 30120, "key": "abababababababababababababababababababababababababababababababab" }),
+    )
+    .await;
+    let list = game
+        .send(
+            game.request(Method::GET, "/api/v1/game/assets")
+                .header("x-romevi-instance", instance.to_string())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(list.body, json!([]));
+
+    let r = owner
+        .call(
+            Method::PUT,
+            &format!("/api/v1/assets/{asset_id}/servers"),
+            Some(json!({ "server_ids": [server_id] })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let list = game
+        .send(
+            game.request(Method::GET, "/api/v1/game/assets")
+                .header("x-romevi-instance", instance.to_string())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(list.body[0]["version_id"], version_id.as_str());
+
+    // The package, as uploaded, matching the listed SHA-256.
+    let response = env
+        .app
+        .clone()
+        .oneshot(
+            game.request(
+                Method::GET,
+                &format!("/api/v1/game/assets/{version_id}/package"),
+            )
+            .header("x-romevi-instance", instance.to_string())
+            .body(Body::empty())
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let package = response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(
+        hex::encode(romevi_portal_api::crypto::sha256(&package)),
+        list.body[0]["sha256"].as_str().unwrap()
+    );
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(package.to_vec())).unwrap();
+    let mut server_lua = String::new();
+    std::io::Read::read_to_string(&mut zip.by_name("server.lua").unwrap(), &mut server_lua)
+        .unwrap();
+    assert_eq!(
+        server_lua,
+        "local vaultCode = 'top secret 4471' print(vaultCode)"
+    );
+
+    // Another user's license gets none of it, even knowing the version id.
+    let mut other = verified(env, "10.0.4.2", "otherdev", "otherdev@example.com").await;
+    let other_key = other
+        .post("/api/v1/servers", json!({ "name": "Theirs" }))
+        .await
+        .body["license_key"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let mut thief = Client::new(env, "198.51.100.5");
+    thief.auth = Some(format!("License {other_key}"));
+    let thief_instance = uuid::Uuid::new_v4();
+    thief
+        .post(
+            "/api/v1/game/session",
+            json!({ "instance_id": thief_instance, "port": 30120, "key": "abababababababababababababababababababababababababababababababab" }),
+        )
+        .await;
+    let r = thief
+        .send(
+            thief
+                .request(
+                    Method::GET,
+                    &format!("/api/v1/game/assets/{version_id}/package"),
+                )
+                .header("x-romevi-instance", thief_instance.to_string())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    // And they cannot assign servers they do not own.
+    let r = other.post("/api/v1/assets", json!({ "name": "x" })).await;
+    let theirs = r.body["id"].as_str().unwrap().to_owned();
+    let r = other
+        .call(
+            Method::PUT,
+            &format!("/api/v1/assets/{theirs}/servers"),
+            Some(json!({ "server_ids": [server_id] })),
+        )
+        .await;
+    assert_eq!(r.code(), "invalid_servers");
+
+    // A bad package is refused with the reason.
+    let bad = zip_of(&[("manifest.lua", ""), ("../broken.lua", "print(1)")]);
+    let mut body = format!(
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"b.zip\"\r\n\r\n"
+    )
+    .into_bytes();
+    body.extend(&bad);
+    body.extend(format!("\r\n--{boundary}--\r\n").as_bytes());
+    let request = owner
+        .request(Method::POST, &format!("/api/v1/assets/{asset_id}/versions"))
+        .header(
+            "content-type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(Body::from(body))
+        .unwrap();
+    let r = owner.send(request).await;
+    assert_eq!(r.code(), "invalid_package");
+    assert!(
+        r.body["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("broken.lua")
+    );
+
+    // The owner updates the script: a named version with notes becomes what the server gets.
+    let v2 = zip_of(&[
+        (
+            "bank-heist/manifest.lua",
+            "fx_version 'cerulean'\nserver_script 'server.lua'\n",
+        ),
+        ("bank-heist/server.lua", "print('v2')"),
+    ]);
+    let named = |label: &str, notes: &str, zip: &[u8]| {
+        let mut body = format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"version\"\r\n\r\n{label}\r\n\
+             --{boundary}\r\nContent-Disposition: form-data; name=\"notes\"\r\n\r\n{notes}\r\n\
+             --{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"v.zip\"\r\n\r\n"
+        )
+        .into_bytes();
+        body.extend(zip);
+        body.extend(format!("\r\n--{boundary}--\r\n").as_bytes());
+        body
+    };
+    let request = owner
+        .request(Method::POST, &format!("/api/v1/assets/{asset_id}/versions"))
+        .header(
+            "content-type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(Body::from(named("1.1.0", "Faster vault.", &v2)))
+        .unwrap();
+    let up = owner.send(request).await;
+    assert_eq!(
+        (up.status, up.body["version"].as_i64()),
+        (StatusCode::CREATED, Some(2)),
+        "{}",
+        up.body
+    );
+    let v2_id = up.body["version_id"].as_str().unwrap().to_owned();
+    let list = game
+        .send(
+            game.request(Method::GET, "/api/v1/game/assets")
+                .header("x-romevi-instance", instance.to_string())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(list.body[0]["version_id"], v2_id.as_str());
+    let detail = owner.get(&format!("/api/v1/assets/{asset_id}")).await;
+    assert_eq!(
+        (
+            detail.body["versions"][0]["label"].as_str(),
+            detail.body["versions"][0]["notes"].as_str()
+        ),
+        (Some("1.1.0"), Some("Faster vault."))
+    );
+    // A version name is used once per asset.
+    let request = owner
+        .request(Method::POST, &format!("/api/v1/assets/{asset_id}/versions"))
+        .header(
+            "content-type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(Body::from(named("1.1.0", "", &v2)))
+        .unwrap();
+    assert_eq!(owner.send(request).await.code(), "version_exists");
+
+    // Withdrawing a bad version sends servers back to the previous one; restoring undoes it.
+    let path = format!("/api/v1/assets/{asset_id}/versions/{v2_id}");
+    let r = owner
+        .call(Method::PATCH, &path, Some(json!({ "withdrawn": true })))
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.body);
+    let list = game
+        .send(
+            game.request(Method::GET, "/api/v1/game/assets")
+                .header("x-romevi-instance", instance.to_string())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(list.body[0]["version_id"], version_id.as_str());
+    assert_eq!(
+        owner.get(&format!("/api/v1/assets/{asset_id}")).await.body["latest_version"],
+        1
+    );
+    let gone = game
+        .send(
+            game.request(Method::GET, &format!("/api/v1/game/assets/{v2_id}/package"))
+                .header("x-romevi-instance", instance.to_string())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(gone.status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        other
+            .call(Method::PATCH, &path, Some(json!({ "withdrawn": false })))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    owner
+        .call(
+            Method::PATCH,
+            &path,
+            Some(json!({ "withdrawn": false, "notes": "Faster vault, fixed." })),
+        )
+        .await;
+    let list = game
+        .send(
+            game.request(Method::GET, "/api/v1/game/assets")
+                .header("x-romevi-instance", instance.to_string())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(list.body[0]["version_id"], v2_id.as_str());
+}
