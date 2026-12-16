@@ -14,12 +14,21 @@ mod model;
 mod routes;
 mod store;
 
+use std::time::Duration;
+
 use axum::Router;
 use axum::routing::{delete, get, post, put};
 
+use crate::platform::recent::Recent;
 use crate::state::AppState;
 
 pub use model::Person;
+
+/// The accounts whose sign of life was recorded lately, for `AppState`: at most one write a
+/// minute each.
+pub fn seen() -> Recent<uuid::Uuid> {
+    Recent::new(Duration::from_secs(60), 100_000)
+}
 
 /// `/friends` (and `/launcher/friends`).
 pub fn routes() -> Router<AppState> {

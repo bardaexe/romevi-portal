@@ -45,3 +45,84 @@ pub async fn sessions_are_touched_once(env: &Env) {
         "a second request inside five minutes writes nothing"
     );
 }
+
+/// O2: the friends list in one query per list kind, and its sign of life once a minute.
+pub async fn the_friends_list_reads_once(env: &Env) {
+    let db = &env.state.db;
+    let mut me = verified(env, "10.0.12.2", "quiet_friend", "quiet_friend@example.com").await;
+    let mut asker = verified(env, "10.0.12.3", "quiet_asker", "quiet_asker@example.com").await;
+    verified(env, "10.0.12.4", "quiet_asked", "quiet_asked@example.com").await;
+    let mut blocked = verified(
+        env,
+        "10.0.12.5",
+        "quiet_blocked",
+        "quiet_blocked@example.com",
+    )
+    .await;
+    asker
+        .post(
+            "/api/v1/friends/requests",
+            json!({ "username": "quiet_friend" }),
+        )
+        .await;
+    me.post(
+        "/api/v1/friends/requests",
+        json!({ "username": "quiet_asked" }),
+    )
+    .await;
+    let blocked_id = id_of(&mut blocked).await;
+    let r = me
+        .call(
+            Method::PUT,
+            &format!("/api/v1/friends/{blocked_id}/block"),
+            None,
+        )
+        .await;
+    assert!(r.status.is_success(), "{}", r.body);
+
+    let list = me.get("/api/v1/friends").await.body;
+    let names = |key: &str| -> Vec<String> {
+        list[key]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["username"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(names("friends"), Vec::<String>::new());
+    assert_eq!(names("incoming"), ["quiet_asker"]);
+    assert_eq!(names("outgoing"), ["quiet_asked"]);
+    assert_eq!(names("blocked"), ["quiet_blocked"]);
+    let person = &list["incoming"][0];
+    let mut keys: Vec<&str> = person
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["avatar_url", "id", "nickname", "username"]);
+
+    // Read a moment ago: a second read inside the minute writes nothing.
+    let seen =
+        "SELECT seen_at > now() - interval '1 minute' FROM users WHERE username = 'quiet_friend'";
+    assert!(
+        sqlx::query_scalar::<_, bool>(seen)
+            .fetch_one(db)
+            .await
+            .unwrap()
+    );
+    sqlx::query(
+        "UPDATE users SET seen_at = now() - interval '10 minutes' WHERE username = 'quiet_friend'",
+    )
+    .execute(db)
+    .await
+    .unwrap();
+    me.get("/api/v1/friends").await;
+    assert!(
+        !sqlx::query_scalar::<_, bool>(seen)
+            .fetch_one(db)
+            .await
+            .unwrap()
+    );
+}

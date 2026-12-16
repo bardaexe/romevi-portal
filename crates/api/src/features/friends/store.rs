@@ -47,39 +47,35 @@ pub async fn friends(db: &PgPool, me: Uuid) -> sqlx::Result<Vec<FriendRow>> {
     .await
 }
 
-/// The people on one of the account's other lists.
-#[derive(Clone, Copy)]
-pub enum List {
-    /// Asking to be friends with the account.
-    Incoming,
-    /// The account asked them.
-    Outgoing,
-    /// The account blocked them.
-    Blocked,
-}
-
-pub async fn people(db: &PgPool, me: Uuid, list: List) -> sqlx::Result<Vec<Person>> {
-    let (join, filter) = match list {
-        List::Incoming => (
-            "friendships f JOIN users u ON u.id = f.requester_id",
-            "f.addressee_id = $1 AND f.accepted_at IS NULL",
-        ),
-        List::Outgoing => (
-            "friendships f JOIN users u ON u.id = f.addressee_id",
-            "f.requester_id = $1 AND f.accepted_at IS NULL",
-        ),
-        List::Blocked => (
-            "blocks b JOIN users u ON u.id = b.blocked_id",
-            "b.blocker_id = $1",
-        ),
-    };
-    sqlx::query_as::<_, Person>(&format!(
-        "SELECT u.id, u.username::text AS username, u.nickname, {AVATAR_URL_SQL} AS avatar_url FROM {join} \
-         WHERE {filter} AND u.disabled_at IS NULL ORDER BY lower(u.nickname)"
+/// The people on the account's other lists, each with its list: `incoming` (asking to be
+/// friends with the account), `outgoing` (the account asked them), `blocked` (the account blocked
+/// them); each list by nickname.
+pub async fn others(db: &PgPool, me: Uuid) -> sqlx::Result<Vec<(String, Person)>> {
+    let rows = sqlx::query_as::<_, (String, Uuid, String, String, Option<String>)>(&format!(
+        "SELECT o.list, u.id, u.username::text, u.nickname, {AVATAR_URL_SQL} \
+         FROM (SELECT 'incoming' AS list, requester_id AS id FROM friendships \
+                   WHERE addressee_id = $1 AND accepted_at IS NULL \
+               UNION ALL SELECT 'outgoing', addressee_id FROM friendships \
+                   WHERE requester_id = $1 AND accepted_at IS NULL \
+               UNION ALL SELECT 'blocked', blocked_id FROM blocks WHERE blocker_id = $1) o \
+         JOIN users u ON u.id = o.id \
+         WHERE u.disabled_at IS NULL ORDER BY o.list, lower(u.nickname)"
     ))
     .bind(me)
     .fetch_all(db)
-    .await
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(list, id, username, nickname, avatar_url)| {
+            let person = Person {
+                id,
+                username,
+                nickname,
+                avatar_url,
+            };
+            (list, person)
+        })
+        .collect())
 }
 
 /// An enabled account by username, and whether it takes friend requests.

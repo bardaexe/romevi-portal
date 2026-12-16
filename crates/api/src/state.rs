@@ -16,6 +16,7 @@ use crate::features::accounts::{self, NameFilter};
 use crate::features::bench;
 use crate::features::chat::Chat;
 use crate::features::docs::Library;
+use crate::features::friends;
 use crate::features::listing::ListCache;
 use crate::features::reachability::{self, Endpoints};
 use crate::features::telemetry::Telemetry;
@@ -56,6 +57,8 @@ pub struct Inner {
     pub telemetry: Option<Telemetry>,
     /// Sessions whose use was recorded lately (`identity::session`).
     pub sessions_touched: Recent<Uuid>,
+    /// Accounts whose sign of life was recorded lately (`features::friends`).
+    pub friends_seen: Recent<Uuid>,
 }
 
 impl Deref for AppState {
@@ -98,6 +101,7 @@ impl AppState {
             bench: Default::default(),
             docs: Default::default(),
             sessions_touched: session::touched(),
+            friends_seen: friends::seen(),
             config,
             db,
         });

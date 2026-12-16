@@ -37,6 +37,7 @@ pub async fn run(state: AppState) {
         }
         state.limits.shrink();
         state.sessions_touched.shrink();
+        state.friends_seen.shrink();
     }
 }
 
