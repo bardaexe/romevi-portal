@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI. All rights reserved.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Support tickets: users open and answer their own; staff (support or admin role) see all.
 

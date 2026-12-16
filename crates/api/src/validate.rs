@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI. All rights reserved.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Input rules, shared by every route that takes the same kind of value. Each returns the value
 //! normalised (trimmed, lowercased where case does not matter) or a 400 naming the field.

@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI. All rights reserved.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Conversations: direct messages between two friends, and groups whose owner adds their
 //! friends. See [`crate::chat`]: the rows here say who may read and write, every change and

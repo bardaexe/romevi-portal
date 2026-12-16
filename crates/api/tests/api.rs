@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI. All rights reserved.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 //! End-to-end tests of the API against a real PostgreSQL (downloaded and started by
 //! `postgresql_embedded`), one fresh database per scenario. Requests go through the full router

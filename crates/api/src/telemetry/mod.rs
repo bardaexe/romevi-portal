@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI. All rights reserved.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Player telemetry: what each player's game records for future anti-cheat work (positions,
 //! actions, shots, hits, damage and deaths, the server's decisions), sent by ROME VI's own code
