@@ -12,6 +12,20 @@ use uuid::Uuid;
 use super::model::{Person, PromptRow};
 use crate::identity::user::AVATAR_URL_SQL;
 
+/// Housekeeping (`app::jobs`): requests a day after they expire, and play sessions after two
+/// days, except a player's newest: it is where they are.
+pub const CLEANUP: &[(&str, &str)] = &[
+    (
+        "profile requests",
+        "DELETE FROM profile_requests WHERE expires_at < now() - interval '1 day'",
+    ),
+    (
+        "play sessions",
+        "DELETE FROM play_sessions p WHERE started_at < now() - interval '2 days' \
+         AND EXISTS (SELECT 1 FROM play_sessions n WHERE n.user_id = p.user_id AND n.started_at > p.started_at)",
+    ),
+];
+
 /// A play session this new counts as on the server before its heartbeats list the player.
 const JOINING_SECONDS: i64 = 180;
 /// How recent the server's heartbeat that listed the player must be.

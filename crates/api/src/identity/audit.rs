@@ -8,6 +8,12 @@ use uuid::Uuid;
 use crate::platform::http::ClientIp;
 use crate::state::AppState;
 
+/// Housekeeping (`app::jobs`): the audit log keeps 400 days.
+pub const CLEANUP: &[(&str, &str)] = &[(
+    "audit log",
+    "DELETE FROM audit_log WHERE created_at < now() - interval '400 days'",
+)];
+
 pub async fn audit(
     state: &AppState,
     user_id: Option<Uuid>,

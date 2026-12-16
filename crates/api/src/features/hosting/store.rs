@@ -6,6 +6,23 @@
 use sqlx::PgPool;
 use uuid::Uuid;
 
+/// Housekeeping (`app::jobs`): leases and presence ten minutes after they end, player hours
+/// after two days.
+pub const CLEANUP: &[(&str, &str)] = &[
+    (
+        "server leases",
+        "DELETE FROM server_leases WHERE expires_at < now() - interval '10 minutes'",
+    ),
+    (
+        "player hours",
+        "DELETE FROM server_player_hours WHERE hour < now() - interval '2 days'",
+    ),
+    (
+        "presence",
+        "DELETE FROM server_presence WHERE seen_at < now() - interval '10 minutes'",
+    ),
+];
+
 /// A session's lease as the server asked for it.
 pub struct NewLease {
     pub server_id: Uuid,

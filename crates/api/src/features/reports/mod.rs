@@ -13,6 +13,8 @@ use axum::routing::{get, post};
 
 use crate::state::AppState;
 
+pub use store::CLEANUP;
+
 /// `/reports`.
 pub fn routes() -> Router<AppState> {
     Router::new()

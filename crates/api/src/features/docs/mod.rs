@@ -24,6 +24,8 @@ pub mod model;
 pub mod render;
 pub mod search;
 
+use crate::platform::http::csrf::Exempt;
+
 pub use catalog_api::routes;
 pub use content::start;
 pub use files::Content;
@@ -31,6 +33,9 @@ pub use hashes::{joaat, model_key};
 pub use library::Library;
 pub use mcp::service as mcp_service;
 pub use model::Docs;
+
+/// The MCP server reads no cookie and changes nothing.
+pub const CSRF_EXEMPT: &[Exempt] = &[Exempt::Path("/mcp")];
 
 /// The romevi-docs checkout the tests read: `PORTAL_DOCS_DIR`, else the one beside
 /// romevi-portal.

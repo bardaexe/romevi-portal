@@ -2,14 +2,17 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
 
 //! The middleware every request passes: the client's address and the general rate limit, the
-//! docs' MCP server's own limit, and cross-site request protection.
+//! docs' MCP server's own limit, and cross-site request protection with every feature's
+//! exemptions.
 
 use axum::extract::{Request, State};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
+use crate::features::{bench, docs, hosting, launcher, oauth, releases, telemetry};
 use crate::identity::launcher_token;
-use crate::platform::http::{ClientIp, client_ip, csrf as csrf_check};
+use crate::platform::http::csrf::{self as csrf_check, Exempt};
+use crate::platform::http::{ClientIp, client_ip};
 use crate::platform::limits;
 use crate::state::AppState;
 
@@ -36,26 +39,26 @@ pub async fn mcp_limit(State(state): State<AppState>, request: Request, next: Ne
     next.run(request).await
 }
 
-/// Paths whose callers authenticate with a header credential, not a cookie, so a page on another
-/// site cannot forge their requests: game servers (license), release tooling (release token), the
-/// OAuth token and revocation endpoints (a code is useless without the verifier only its client
-/// holds; a token is its own credential), the game's telemetry (telemetry token), and the docs'
-/// MCP server (reads no cookie, changes nothing).
-const EXEMPT_PREFIXES: &[&str] = &["/api/v1/game/", "/api/v1/releases"];
-const EXEMPT_PATHS: &[&str] = &[
-    "/api/v1/oauth/token",
-    "/api/v1/oauth/revoke",
-    "/api/v1/telemetry/batches",
-    "/mcp",
+/// The paths whose callers carry their own credential rather than a cookie, as each feature
+/// declares them (`CSRF_EXEMPT`).
+const EXEMPT: &[&[Exempt]] = &[
+    hosting::CSRF_EXEMPT,
+    releases::CSRF_EXEMPT,
+    oauth::CSRF_EXEMPT,
+    telemetry::CSRF_EXEMPT,
+    docs::CSRF_EXEMPT,
+    launcher::CSRF_EXEMPT,
+    bench::CSRF_EXEMPT,
 ];
-/// The launcher's paths, exempt when the request carries a launcher token.
-const LAUNCHER_PREFIXES: &[&str] = &["/api/v1/launcher/", "/api/v1/bench"];
 
 fn exempt(request: &Request) -> bool {
     let path = request.uri().path();
-    let launcher = launcher_token::bearer(request.headers()).is_some()
-        && LAUNCHER_PREFIXES.iter().any(|p| path.starts_with(p));
-    launcher || EXEMPT_PREFIXES.iter().any(|p| path.starts_with(p)) || EXEMPT_PATHS.contains(&path)
+    let launcher = launcher_token::bearer(request.headers()).is_some();
+    EXEMPT
+        .iter()
+        .copied()
+        .flatten()
+        .any(|e| e.covers(path, launcher))
 }
 
 /// Cross-site request forgery protection for the browser API (`platform::http::csrf`).
@@ -67,4 +70,45 @@ pub async fn csrf(State(state): State<AppState>, request: Request, next: Next) -
         return e.into_response();
     }
     next.run(request).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn post(path: &str, bearer: bool) -> Request {
+        let mut builder = Request::post(path);
+        if bearer {
+            builder = builder.header("authorization", "Bearer romevi_at_x");
+        }
+        builder.body(axum::body::Body::empty()).unwrap()
+    }
+
+    #[test]
+    fn the_exemptions_are_those_of_before() {
+        for path in [
+            "/api/v1/game/session",
+            "/api/v1/releases",
+            "/api/v1/releases/x",
+            "/api/v1/oauth/token",
+            "/api/v1/oauth/revoke",
+            "/api/v1/telemetry/batches",
+            "/mcp",
+        ] {
+            assert!(exempt(&post(path, false)), "{path}");
+        }
+        for path in ["/api/v1/launcher/me", "/api/v1/bench/runs"] {
+            assert!(exempt(&post(path, true)), "{path} with a launcher token");
+            assert!(!exempt(&post(path, false)), "{path} without one");
+        }
+        for path in [
+            "/api/v1/auth/login",
+            "/api/v1/oauth/authorize",
+            "/api/v1/telemetry/token",
+            "/api/v1/mcp",
+            "/api/v1/account",
+        ] {
+            assert!(!exempt(&post(path, true)), "{path}");
+        }
+    }
 }

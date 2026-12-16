@@ -17,6 +17,10 @@ use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::http::{ClientIp, cookie, set_cookie, user_agent};
 use crate::state::AppState;
 
+/// Housekeeping (`app::jobs`): expired sessions.
+pub const CLEANUP: &[(&str, &str)] =
+    &[("sessions", "DELETE FROM sessions WHERE expires_at < now()")];
+
 pub const COOKIE: &str = "__Host-romevi_session";
 
 /// A signed-in user; rejects the request with 401 otherwise.

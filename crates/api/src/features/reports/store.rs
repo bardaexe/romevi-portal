@@ -8,6 +8,12 @@ use uuid::Uuid;
 
 use super::model::{StaffReport, Target};
 
+/// Housekeeping (`app::jobs`): closed reports keep 400 days.
+pub const CLEANUP: &[(&str, &str)] = &[(
+    "closed reports",
+    "DELETE FROM reports WHERE closed_at < now() - interval '400 days'",
+)];
+
 /// Whether the target can be reported: any account, or a listed server.
 pub async fn target_exists(db: &PgPool, kind: Target, id: Uuid) -> sqlx::Result<bool> {
     let sql = match kind {

@@ -1,0 +1,129 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
+//! The router: where each feature is mounted, and the layers every request passes.
+
+use std::time::Duration;
+
+use axum::Router;
+use axum::extract::{DefaultBodyLimit, State};
+use axum::http::{StatusCode, header};
+use axum::middleware::{from_fn, from_fn_with_state};
+use axum::routing::get;
+use tower_http::catch_panic::CatchPanicLayer;
+use tower_http::compression::CompressionLayer;
+use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
+use tower_http::sensitive_headers::SetSensitiveHeadersLayer;
+use tower_http::timeout::TimeoutLayer;
+use tower_http::trace::TraceLayer;
+
+use super::middleware;
+use crate::features::{
+    accounts, admin, assets, bench, chat, docs, friends, hosted_assets, hosting, launcher, listing,
+    oauth, plans, profile_sharing, profiles, releases, reports, servers, support, telemetry,
+};
+use crate::platform::error::ApiError;
+use crate::platform::http::api_headers;
+use crate::state::AppState;
+
+/// JSON bodies are small; asset uploads raise this on their own route.
+const BODY_LIMIT: usize = 64 * 1024;
+
+/// The whole API: `/api/v1/...`, the docs' MCP server at `/mcp`, the health check and the OAuth
+/// metadata, behind the layers every request passes.
+pub fn router(state: AppState) -> Router {
+    let request_id = header::HeaderName::from_static("x-request-id");
+    Router::new()
+        .nest("/api/v1", api())
+        .merge(mcp(&state))
+        .route("/api/health", get(health))
+        .route(
+            "/.well-known/oauth-authorization-server",
+            get(oauth::metadata),
+        )
+        .layer(from_fn_with_state(state.clone(), middleware::csrf))
+        .layer(from_fn_with_state(state.clone(), middleware::client_ip))
+        .layer(from_fn(api_headers))
+        .layer(DefaultBodyLimit::max(BODY_LIMIT))
+        .layer(TimeoutLayer::with_status_code(
+            StatusCode::REQUEST_TIMEOUT,
+            Duration::from_secs(120),
+        ))
+        .layer(CompressionLayer::new())
+        .layer(TraceLayer::new_for_http())
+        .layer(SetSensitiveHeadersLayer::new([
+            header::AUTHORIZATION,
+            header::COOKIE,
+            header::SET_COOKIE,
+        ]))
+        .layer(PropagateRequestIdLayer::new(request_id.clone()))
+        .layer(SetRequestIdLayer::new(request_id, MakeRequestUuid))
+        .layer(CatchPanicLayer::new())
+        .with_state(state)
+}
+
+/// `/api/v1`: each feature under its path.
+fn api() -> Router<AppState> {
+    Router::new()
+        .nest("/auth", accounts::auth_routes())
+        .nest("/oauth", oauth::routes())
+        .nest("/account", account_routes())
+        .nest("/servers", servers::routes())
+        .nest("/assets", assets::routes())
+        .nest("/game", game_routes())
+        .nest("/launcher", launcher_routes())
+        .nest("/bench", bench::routes())
+        .nest("/public", public_routes())
+        .nest("/catalog", docs::routes())
+        .nest("/support", support::routes())
+        .nest("/friends", friends::routes())
+        .nest("/chat", chat::routes())
+        .nest("/users", profiles::routes())
+        .nest("/reports", reports::routes())
+        .nest("/admin", admin::routes())
+        .nest("/telemetry", telemetry::routes())
+        .merge(plans::routes())
+        .merge(releases::routes())
+        .fallback(|| async { ApiError::NotFound })
+}
+
+/// The docs' MCP server: public, read-only, rate-limited on its own too.
+fn mcp(state: &AppState) -> Router<AppState> {
+    Router::new()
+        .route_service("/mcp", docs::mcp_service(state.docs.clone()))
+        .layer(from_fn_with_state(state.clone(), middleware::mcp_limit))
+}
+
+/// `/account`: the signed-in account, and what it shares with game servers.
+fn account_routes() -> Router<AppState> {
+    accounts::account_routes().merge(profile_sharing::account_routes())
+}
+
+/// `/public`: what anyone may read: the server list and pages, and profile pictures.
+fn public_routes() -> Router<AppState> {
+    listing::routes().merge(accounts::public_routes())
+}
+
+/// `/game`: what a game server calls with its license key.
+fn game_routes() -> Router<AppState> {
+    hosting::routes()
+        .merge(hosted_assets::routes())
+        .merge(profile_sharing::game_routes())
+}
+
+/// `/launcher`: the launcher's own endpoints, and the features it reaches with its token.
+fn launcher_routes() -> Router<AppState> {
+    launcher::routes()
+        .nest("/signins", accounts::launcher_signin_routes())
+        .nest("/friends", friends::routes())
+        .merge(telemetry::launcher_routes())
+        .merge(profile_sharing::launcher_routes())
+}
+
+/// For the load balancer: up when the database answers.
+async fn health(State(state): State<AppState>) -> StatusCode {
+    match sqlx::query("SELECT 1").execute(&state.db).await {
+        Ok(_) => StatusCode::NO_CONTENT,
+        Err(_) => StatusCode::SERVICE_UNAVAILABLE,
+    }
+}

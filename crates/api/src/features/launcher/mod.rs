@@ -30,10 +30,14 @@ mod model;
 mod routes;
 mod store;
 
+use crate::platform::http::csrf::Exempt;
 use axum::Router;
 use axum::routing::{get, post};
 
 use crate::state::AppState;
+
+/// The launcher's own paths, with its token.
+pub const CSRF_EXEMPT: &[Exempt] = &[Exempt::Launcher("/api/v1/launcher/")];
 
 /// The launcher's own part of `/launcher`.
 pub fn routes() -> Router<AppState> {

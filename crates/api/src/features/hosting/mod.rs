@@ -37,6 +37,7 @@ mod model;
 mod routes;
 mod store;
 
+use crate::platform::http::csrf::Exempt;
 use axum::Router;
 use axum::http::HeaderMap;
 use axum::routing::post;
@@ -44,6 +45,12 @@ use uuid::Uuid;
 
 use crate::platform::error::{ApiError, ApiResult};
 use crate::state::AppState;
+
+pub use store::CLEANUP;
+
+/// Game servers authenticate with their license key, never a cookie: everything under `/game`
+/// (this feature's, `hosted_assets`' and `profile_sharing`'s game side).
+pub const CSRF_EXEMPT: &[Exempt] = &[Exempt::Prefix("/api/v1/game/")];
 
 pub const LEASE_SECONDS: i64 = 90;
 pub const HEARTBEAT_SECONDS: i64 = 30;

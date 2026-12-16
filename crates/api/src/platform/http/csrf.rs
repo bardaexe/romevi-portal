@@ -41,3 +41,27 @@ pub fn check(origin: &str, headers: &HeaderMap) -> ApiResult<()> {
     }
     Ok(())
 }
+
+/// A path whose callers carry their own credential (a header, not a cookie), so that a page on
+/// another site cannot forge their requests. Each feature declares its own (`CSRF_EXEMPT`); the
+/// middleware collects them.
+#[derive(Clone, Copy, Debug)]
+pub enum Exempt {
+    /// Every path that starts with this.
+    Prefix(&'static str),
+    /// This path only.
+    Path(&'static str),
+    /// Every path that starts with this, when the request carries a launcher token.
+    Launcher(&'static str),
+}
+
+impl Exempt {
+    /// Whether a request to `path` (with a launcher token when `launcher`) needs no check.
+    pub fn covers(self, path: &str, launcher: bool) -> bool {
+        match self {
+            Exempt::Prefix(p) => path.starts_with(p),
+            Exempt::Path(p) => path == p,
+            Exempt::Launcher(p) => launcher && path.starts_with(p),
+        }
+    }
+}

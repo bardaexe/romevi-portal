@@ -6,6 +6,22 @@
 use sqlx::{PgConnection, PgExecutor, PgPool};
 use uuid::Uuid;
 
+/// Housekeeping (`app::jobs`): expired codes, access tokens and grants.
+pub const CLEANUP: &[(&str, &str)] = &[
+    (
+        "oauth codes",
+        "DELETE FROM oauth_codes WHERE expires_at < now()",
+    ),
+    (
+        "oauth access tokens",
+        "DELETE FROM oauth_access_tokens WHERE expires_at < now()",
+    ),
+    (
+        "oauth grants",
+        "DELETE FROM oauth_grants WHERE expires_at < now()",
+    ),
+];
+
 /// A code waiting for its exchange.
 pub struct NewCode<'a> {
     pub hash: &'a [u8],

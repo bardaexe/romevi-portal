@@ -22,6 +22,7 @@ mod routes;
 mod store;
 pub mod wire;
 
+use crate::platform::http::csrf::Exempt;
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use axum::routing::post;
@@ -30,6 +31,9 @@ use crate::state::AppState;
 
 pub use buffer::*;
 pub use routes::account_deleted;
+
+/// The game sends its batches with a telemetry token.
+pub const CSRF_EXEMPT: &[Exempt] = &[Exempt::Path("/api/v1/telemetry/batches")];
 
 /// `/telemetry`.
 pub fn routes() -> Router<AppState> {

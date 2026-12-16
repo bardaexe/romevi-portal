@@ -18,10 +18,14 @@ mod model;
 mod publish;
 mod store;
 
+use crate::platform::http::csrf::Exempt;
 use axum::Router;
 use axum::routing::{delete, get, post};
 
 use crate::state::AppState;
+
+/// Release tooling authenticates with its release token.
+pub const CSRF_EXEMPT: &[Exempt] = &[Exempt::Prefix("/api/v1/releases")];
 
 const CHANNELS: [&str; 4] = ["release", "beta", "alpha", "dev"];
 const PRODUCTS: [&str; 4] = ["launcher", "build", "client", "server"];

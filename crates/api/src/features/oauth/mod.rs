@@ -35,12 +35,21 @@ mod revoke;
 mod store;
 mod token;
 
+use crate::platform::http::csrf::Exempt;
 use axum::Router;
 use axum::routing::{get, post};
 
 use crate::state::AppState;
 
 pub use metadata::metadata;
+
+pub use store::CLEANUP;
+
+/// A code is useless without the verifier only its client holds; a token is its own credential.
+pub const CSRF_EXEMPT: &[Exempt] = &[
+    Exempt::Path("/api/v1/oauth/token"),
+    Exempt::Path("/api/v1/oauth/revoke"),
+];
 
 /// `/oauth`.
 pub fn routes() -> Router<AppState> {
@@ -54,7 +63,3 @@ pub fn routes() -> Router<AppState> {
         .route("/metadata", get(metadata::metadata))
         .route("/jwks", get(metadata::jwks))
 }
-
-/// Paths whose requests carry no cookie, exempt from the CSRF check: a code is useless without
-/// the verifier only its client holds, and a token is its own credential.
-pub const CSRF_EXEMPT: &[&str] = &["/api/v1/oauth/token", "/api/v1/oauth/revoke"];

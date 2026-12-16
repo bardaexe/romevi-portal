@@ -42,6 +42,8 @@ use uuid::Uuid;
 use crate::platform::error::ApiResult;
 use crate::state::AppState;
 
+pub use store::CLEANUP;
+
 /// The fields a server may ask for, in the order they are shown.
 pub const FIELDS: [&str; 5] = ["avatar", "username", "nickname", "email", "about"];
 /// How long the player has to answer a prompt.

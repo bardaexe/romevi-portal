@@ -12,6 +12,12 @@ use super::model::{LauncherSignIn, SessionInfo};
 use crate::identity::Privacy;
 use crate::platform::error::{ApiError, ApiResult, is_unique};
 
+/// Housekeeping (`app::jobs`): email tokens a week after they expire.
+pub const CLEANUP: &[(&str, &str)] = &[(
+    "email tokens",
+    "DELETE FROM email_tokens WHERE expires_at < now() - interval '7 days'",
+)];
+
 /// Maps a unique-index violation on `users` to the field that is taken.
 pub fn taken(e: sqlx::Error) -> ApiError {
     if is_unique(&e, "users_username_key") {

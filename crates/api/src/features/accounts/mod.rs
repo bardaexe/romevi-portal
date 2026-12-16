@@ -24,6 +24,8 @@ use crate::state::AppState;
 pub use names::{NameFilter, follow};
 pub use profile::forget_avatar;
 
+pub use store::CLEANUP;
+
 /// `/auth`.
 pub fn auth_routes() -> Router<AppState> {
     Router::new()

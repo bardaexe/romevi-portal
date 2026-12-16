@@ -16,12 +16,16 @@ pub mod payload;
 mod routes;
 mod store;
 
+use crate::platform::http::csrf::Exempt;
 use axum::Router;
 use axum::routing::{get, post, put};
 
 use crate::state::AppState;
 
 pub use cache::Cache;
+
+/// The launcher sends its benchmark runs with its token.
+pub const CSRF_EXEMPT: &[Exempt] = &[Exempt::Launcher("/api/v1/bench")];
 
 /// An account must be at least this old to share sessions: one vote per account only means
 /// something when accounts are not free to mint on the spot.

@@ -59,15 +59,11 @@ EDGES: dict[str, set[str]] = {
     "telemetry": set(),
 }
 
-# Top-level modules the rules do not check yet (they are being moved into the layers).
-LEGACY: set[str] = {
-    "root",
-    "jobs",
-    "routes",
-}
+# Top-level modules the rules do not check yet: none since the move.
+LEGACY: set[str] = set()
 
-# Size limits are switched on once the code is moved (P5) and split (P6).
-CHECK_FILE_SIZES = False
+# File sizes are checked since the move; function sizes once they are split (P6).
+CHECK_FILE_SIZES = True
 CHECK_FUNCTION_SIZES = False
 FILE_TARGET = 400
 FILE_LIMIT = 600
