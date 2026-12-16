@@ -23,20 +23,50 @@ pub fn entry_summary(docs: &Docs, e: &Entry) -> String {
     }
     let v = &e.value;
     let mut s = format!("# {} ({})\n\n{}\n", e.name, e.kind, e.summary);
-    if let Some(status) = &e.status
-        && status != "active"
-        && status != "read"
-    {
-        s.push_str(&format!(
+    s.push_str(&status(e));
+    s.push_str(&facts(v));
+    let description = text_of(v, "description");
+    if !description.is_empty() {
+        s.push_str(&format!("\n{}\n", description.trim_end()));
+    }
+    s.push_str(&items("Parameters", &list(v, "params"), "##"));
+    s.push_str(&items("Handler arguments", &list(v, "args"), "##"));
+    s.push_str(&items("Fields", &list(v, "fields"), "##"));
+    s.push_str(&items("Options", &list(v, "options"), "##"));
+    s.push_str(&items("Returns", &list(v, "returns"), "##"));
+    for x in list(v, "examples") {
+        s.push_str(&example(x, "##"));
+    }
+    if let Some(example) = v.get("example").and_then(Value::as_str) {
+        s.push_str(&format!("\nExample: `{example}`\n"));
+    }
+    let see = strings(v, "see");
+    if !see.is_empty() {
+        s.push_str(&format!("\nSee also: {}\n", see.join(", ")));
+    }
+    s.push_str(&format!("\nPage: {}\n", ref_url(&e.id)));
+    s
+}
+
+/// The entry's status, unless it is in use.
+fn status(e: &Entry) -> String {
+    match e.status.as_deref() {
+        None | Some("active" | "read") => String::new(),
+        Some(status) => format!(
             "\nStatus: {}.\n",
-            match status.as_str() {
+            match status {
                 "refused" => "retired: the server refuses it",
                 "ignored" => "ignored",
                 "ignored-with-note" => "ignored, with a warning",
                 other => other,
             }
-        ));
+        ),
     }
+}
+
+/// Where it exists and is used, its usage, type, default and the like, and when it takes effect.
+fn facts(v: &Value) -> String {
+    let mut s = String::new();
     if let Some(sides) = sides_text(v) {
         s.push_str(&format!("\n{sides}\n"));
     }
@@ -64,25 +94,5 @@ pub fn entry_summary(docs: &Docs, e: &Entry) -> String {
             "Takes effect on the next start.\n"
         });
     }
-    let description = text_of(v, "description");
-    if !description.is_empty() {
-        s.push_str(&format!("\n{}\n", description.trim_end()));
-    }
-    s.push_str(&items("Parameters", &list(v, "params"), "##"));
-    s.push_str(&items("Handler arguments", &list(v, "args"), "##"));
-    s.push_str(&items("Fields", &list(v, "fields"), "##"));
-    s.push_str(&items("Options", &list(v, "options"), "##"));
-    s.push_str(&items("Returns", &list(v, "returns"), "##"));
-    for x in list(v, "examples") {
-        s.push_str(&example(x, "##"));
-    }
-    if let Some(example) = v.get("example").and_then(Value::as_str) {
-        s.push_str(&format!("\nExample: `{example}`\n"));
-    }
-    let see = strings(v, "see");
-    if !see.is_empty() {
-        s.push_str(&format!("\nSee also: {}\n", see.join(", ")));
-    }
-    s.push_str(&format!("\nPage: {}\n", ref_url(&e.id)));
     s
 }

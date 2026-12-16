@@ -56,17 +56,41 @@ pub(super) fn class_summary(docs: &Docs, e: &Entry) -> String {
     let v = &e.value;
     let name = &e.name;
     let kind = text_of(v, "kind");
+    let parents = ancestors(docs, v);
+    let mut s = intro(e, &kind, &parents);
+    s.push_str(&call(name, v));
+    s.push_str(&operators(name, v));
+    s.push_str(&members(name, &kind, v));
+    for parent in &parents {
+        s.push_str(&inherited(name, parent));
+    }
+    for x in list(v, "examples") {
+        s.push_str(&example(x, "##"));
+    }
+    let see = strings(v, "see");
+    if !see.is_empty() {
+        s.push_str(&format!("\nSee also: {}\n", see.join(", ")));
+    }
+    s.push_str(&format!("\nPage: {}\n", ref_url(&e.id)));
+    s
+}
+
+/// The heading, what kind of thing it is and how it is called, what it builds on, and its
+/// description.
+fn intro(e: &Entry, kind: &str, parents: &[&Entry]) -> String {
+    let v = &e.value;
+    let name = &e.name;
     let object = receiver(name);
     let mut s = format!(
         "# {name} ({})\n\n{}\n\n",
-        match kind.as_str() {
+        match kind {
             "group" => "group",
             "value" => "value type",
             _ => "class",
         },
         e.summary
     );
-    s.push_str(&match kind.as_str() {
+    s.push_str(&match kind {
         "group" => format!(
             "A group: functions with no object, called with a dot (`{name}.Function(...)`)."
         ),
@@ -87,7 +111,6 @@ pub(super) fn class_summary(docs: &Docs, e: &Entry) -> String {
         s.push_str(&sides);
     }
     s.push('\n');
-    let parents = ancestors(docs, v);
     if let Some(parent) = parents.first() {
         s.push_str(&format!(
             "\nIt builds on `{}`: a {name} has every property and method of {}, listed at the end.\n",
@@ -103,33 +126,51 @@ pub(super) fn class_summary(docs: &Docs, e: &Entry) -> String {
     if !description.is_empty() {
         s.push_str(&format!("\n{}\n", description.trim_end()));
     }
-    if let Some(call) = v.get("call").filter(|c| c.is_object()) {
-        s.push_str(&format!(
-            "\n## Calling it\n\n```lua\n{name}({}){}\n```\n\n{}\n",
-            params_text(call, "params"),
-            returns_text(call),
-            text_of(call, "summary")
-        ));
-        s.push_str(&member_body("function", call, "###"));
-    }
+    s
+}
+
+/// A value type's call (`Vector3(x, y, z)`), if it has one.
+fn call(name: &str, v: &Value) -> String {
+    let Some(call) = v.get("call").filter(|c| c.is_object()) else {
+        return String::new();
+    };
+    let mut s = format!(
+        "\n## Calling it\n\n```lua\n{name}({}){}\n```\n\n{}\n",
+        params_text(call, "params"),
+        returns_text(call),
+        text_of(call, "summary")
+    );
+    s.push_str(&member_body("function", call, "###"));
+    s
+}
+
+/// The operators a value type takes.
+fn operators(name: &str, v: &Value) -> String {
     let operators = list(v, "operators");
-    if !operators.is_empty() {
-        s.push_str("\n## Operators\n\n");
-        for op in operators {
-            let o = text_of(op, "op");
-            let symbol = OPERATORS
-                .iter()
-                .find(|(k, _)| *k == o)
-                .map_or(o.as_str(), |(_, sym)| sym);
-            let with = text_of(op, "with");
-            let returns = text_of(op, "returns");
-            if o == "unm" || o == "len" || with.is_empty() {
-                s.push_str(&format!("- `{symbol}{name}` gives {returns}\n"));
-            } else {
-                s.push_str(&format!("- `{name} {symbol} {with}` gives {returns}\n"));
-            }
+    if operators.is_empty() {
+        return String::new();
+    }
+    let mut s = "\n## Operators\n\n".to_owned();
+    for op in operators {
+        let o = text_of(op, "op");
+        let symbol = OPERATORS
+            .iter()
+            .find(|(k, _)| *k == o)
+            .map_or(o.as_str(), |(_, sym)| sym);
+        let with = text_of(op, "with");
+        let returns = text_of(op, "returns");
+        if o == "unm" || o == "len" || with.is_empty() {
+            s.push_str(&format!("- `{symbol}{name}` gives {returns}\n"));
+        } else {
+            s.push_str(&format!("- `{name} {symbol} {with}` gives {returns}\n"));
         }
     }
+    s
+}
+
+/// Every property, function, method and hook, each with its signature, body and examples.
+fn members(name: &str, kind: &str, v: &Value) -> String {
+    let mut s = String::new();
     for (key, title, kind_of) in [
         ("properties", "Properties", "property"),
         ("functions", "Functions", "function"),
@@ -151,40 +192,35 @@ pub(super) fn class_summary(docs: &Docs, e: &Entry) -> String {
                 } else {
                     ""
                 },
-                member_signature(kind_of, name, &kind, m),
+                member_signature(kind_of, name, kind, m),
                 text_of(m, "summary")
             ));
             s.push_str(&member_body(kind_of, m, "####"));
         }
     }
-    for parent in &parents {
-        let pv = &parent.value;
-        let pk = text_of(pv, "kind");
-        let mut lines = String::new();
-        for (key, kind_of) in [("properties", "property"), ("methods", "method")] {
-            for m in list(pv, key) {
-                lines.push_str(&format!(
-                    "- `{}`: {} (`{}`)\n",
-                    member_signature(kind_of, name, &pk, m),
-                    text_of(m, "summary"),
-                    text_of(m, "id")
-                ));
-            }
-        }
-        if !lines.is_empty() {
-            s.push_str(&format!(
-                "\n## From {}\n\nOn a {name} as on any {}; each one's id gives its details and example.\n\n{lines}",
-                parent.name, parent.name
+    s
+}
+
+/// What the class gets from one class it builds on: its properties and methods, one line each.
+fn inherited(name: &str, parent: &Entry) -> String {
+    let pv = &parent.value;
+    let pk = text_of(pv, "kind");
+    let mut lines = String::new();
+    for (key, kind_of) in [("properties", "property"), ("methods", "method")] {
+        for m in list(pv, key) {
+            lines.push_str(&format!(
+                "- `{}`: {} (`{}`)\n",
+                member_signature(kind_of, name, &pk, m),
+                text_of(m, "summary"),
+                text_of(m, "id")
             ));
         }
     }
-    for x in list(v, "examples") {
-        s.push_str(&example(x, "##"));
+    if lines.is_empty() {
+        return String::new();
     }
-    let see = strings(v, "see");
-    if !see.is_empty() {
-        s.push_str(&format!("\nSee also: {}\n", see.join(", ")));
-    }
-    s.push_str(&format!("\nPage: {}\n", ref_url(&e.id)));
-    s
+    format!(
+        "\n## From {}\n\nOn a {name} as on any {}; each one's id gives its details and example.\n\n{lines}",
+        parent.name, parent.name
+    )
 }

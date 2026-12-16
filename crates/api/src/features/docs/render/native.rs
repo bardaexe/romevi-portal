@@ -99,44 +99,10 @@ pub fn native_summary(docs: &Docs, n: &Native) -> String {
             "; its signature only"
         },
     );
-    match n.refused.as_deref() {
-        Some("crash") => {
-            s.push_str("\nIt cannot be called: it crashes the game, so ROME VI never runs it.\n")
-        }
-        Some(_) => s.push_str(
-            "\nIt cannot be called: it has no name yet, and a native is called by its name only.\n",
-        ),
-        None if n.name.starts_with('_') => s.push_str(
-            "\nIts name starts with `_`: ROME VI proposes it while the game's real name is not proven. \
-The underscore is part of the name. When the real name is proven, that becomes the name to call.\n",
-        ),
-        None => {}
-    }
+    s.push_str(why_not(n));
     s.push_str(&format!("\n```c\n{}\n```\n", signature(n)));
     if n.refused.is_none() {
-        let [ingame, server, server_await] = native_calls(n);
-        s.push_str(&format!(
-            "\n## Calling it\n\n```lua\n-- In an in-game function: runs in that game, now\n{ingame}\n\
--- On the server: sent to that player's game; returns nothing, and works anywhere\n{server}\n\
--- On the server, in a thread: sent, and waits for the game's answer (up to 10 seconds)\n{server_await}\n```\n"
-        ));
-        let params = list(&n.value, "params");
-        let types: Vec<String> = params.iter().map(|p| text_of(p, "type")).collect();
-        if types
-            .iter()
-            .any(|t| ["Entity", "Ped", "Vehicle", "Object", "Pickup"].contains(&t.as_str()))
-        {
-            s.push_str(
-                "\nWhere it takes an entity, give the game's handle or an API object: a `Vehicle`, `Ped`, \
-`Object` or `Pickup` arrives as that game's entity, and a `Player` as that player's ped there.\n",
-            );
-        }
-        if types.iter().any(|t| out_argument(t).is_some()) {
-            s.push_str(
-                "\n`Native.Out(kind)` stands in for each parameter the native writes into; what it wrote \
-comes back after the native's own result, in the order of the parameters.\n",
-            );
-        }
+        s.push_str(&calling(n));
     }
     if !n.aliases.is_empty() {
         s.push_str(&format!(
@@ -153,5 +119,48 @@ arguments. Where a class has a method for the same thing (`player:SetHealth`, `v
 use the method: the server keeps that state and every game agrees.\nPage: {SITE}/natives/{}\n",
         docs.game_build, n.name
     ));
+    s
+}
+
+/// Why it cannot be called, or why its name starts with `_`; nothing otherwise.
+fn why_not(n: &Native) -> &'static str {
+    match n.refused.as_deref() {
+        Some("crash") => "\nIt cannot be called: it crashes the game, so ROME VI never runs it.\n",
+        Some(_) => {
+            "\nIt cannot be called: it has no name yet, and a native is called by its name only.\n"
+        }
+        None if n.name.starts_with('_') => {
+            "\nIts name starts with `_`: ROME VI proposes it while the game's real name is not proven. \
+The underscore is part of the name. When the real name is proven, that becomes the name to call.\n"
+        }
+        None => "",
+    }
+}
+
+/// The three ways to call it, and what its entity and written-into parameters take.
+fn calling(n: &Native) -> String {
+    let [ingame, server, server_await] = native_calls(n);
+    let mut s = format!(
+        "\n## Calling it\n\n```lua\n-- In an in-game function: runs in that game, now\n{ingame}\n\
+-- On the server: sent to that player's game; returns nothing, and works anywhere\n{server}\n\
+-- On the server, in a thread: sent, and waits for the game's answer (up to 10 seconds)\n{server_await}\n```\n"
+    );
+    let params = list(&n.value, "params");
+    let types: Vec<String> = params.iter().map(|p| text_of(p, "type")).collect();
+    if types
+        .iter()
+        .any(|t| ["Entity", "Ped", "Vehicle", "Object", "Pickup"].contains(&t.as_str()))
+    {
+        s.push_str(
+            "\nWhere it takes an entity, give the game's handle or an API object: a `Vehicle`, `Ped`, \
+`Object` or `Pickup` arrives as that game's entity, and a `Player` as that player's ped there.\n",
+        );
+    }
+    if types.iter().any(|t| out_argument(t).is_some()) {
+        s.push_str(
+            "\n`Native.Out(kind)` stands in for each parameter the native writes into; what it wrote \
+comes back after the native's own result, in the order of the parameters.\n",
+        );
+    }
     s
 }

@@ -304,47 +304,7 @@ pub fn decompress(body: &[u8], limit: usize) -> Result<Vec<u8>, WireError> {
 /// Reads and checks a decompressed batch.
 pub fn parse(bytes: &[u8]) -> Result<Batch, WireError> {
     let mut c = Cursor { bytes, at: 0 };
-    let short = |_| bad("the batch ends inside its header");
-    if c.take::<4>().map_err(short)? != MAGIC {
-        return Err(bad("the batch does not start with \"RVTM\""));
-    }
-    let version = c.u8().map_err(short)?;
-    if version != VERSION {
-        return Err(WireError {
-            code: "unsupported_version",
-            message: format!("batch version {version} is not supported; this portal reads 1"),
-        });
-    }
-    let flags = c.u8().map_err(short)?;
-    let reserved = c.u16().map_err(short)?;
-    let server = c.uuid().map_err(short)?;
-    let session = c.uuid().map_err(short)?;
-    let seq = c.u32().map_err(short)?;
-    let client_build = c.u32().map_err(short)?;
-    let base_unix_ms = c.u64().map_err(short)?;
-    let base_session_ms = c.u64().map_err(short)?;
-    let record_count = c.u32().map_err(short)? as usize;
-    let player_count = c.u16().map_err(short)? as usize;
-    let reserved_2 = c.u16().map_err(short)?;
-    if flags != 0 || reserved != 0 || reserved_2 != 0 {
-        return Err(bad("flags and reserved bytes must be 0 in version 1"));
-    }
-    if server.is_nil() || session.is_nil() {
-        return Err(bad("server and session must not be the nil UUID"));
-    }
-    if record_count > MAX_RECORDS {
-        return Err(WireError {
-            code: "too_large",
-            message: format!("a batch has at most {MAX_RECORDS} records"),
-        });
-    }
-    if player_count > MAX_PLAYERS {
-        return Err(bad(format!("a batch names at most {MAX_PLAYERS} players")));
-    }
-    // The shortest record is 18 bytes: refuse counts the bytes cannot hold before allocating.
-    if record_count.saturating_mul(18) + player_count * 20 > c.rest() {
-        return Err(bad("the batch is shorter than its counts say"));
-    }
+    let (header, record_count, player_count) = read_header(&mut c)?;
     let mut players = Vec::with_capacity(player_count);
     for i in 0..player_count {
         let entry = (|| Ok::<_, String>((c.u32()?, c.uuid()?)))()
@@ -363,17 +323,59 @@ pub fn parse(bytes: &[u8]) -> Result<Batch, WireError> {
         )));
     }
     Ok(Batch {
-        header: Header {
-            server,
-            session,
-            seq,
-            client_build,
-            base_unix_ms,
-            base_session_ms,
-        },
+        header,
         players,
         records,
     })
+}
+
+/// The header, with the record and player counts, checked against the limits and against
+/// the bytes that follow.
+fn read_header(c: &mut Cursor<'_>) -> Result<(Header, usize, usize), WireError> {
+    let short = |_| bad("the batch ends inside its header");
+    if c.take::<4>().map_err(short)? != MAGIC {
+        return Err(bad("the batch does not start with \"RVTM\""));
+    }
+    let version = c.u8().map_err(short)?;
+    if version != VERSION {
+        return Err(WireError {
+            code: "unsupported_version",
+            message: format!("batch version {version} is not supported; this portal reads 1"),
+        });
+    }
+    let flags = c.u8().map_err(short)?;
+    let reserved = c.u16().map_err(short)?;
+    let header = Header {
+        server: c.uuid().map_err(short)?,
+        session: c.uuid().map_err(short)?,
+        seq: c.u32().map_err(short)?,
+        client_build: c.u32().map_err(short)?,
+        base_unix_ms: c.u64().map_err(short)?,
+        base_session_ms: c.u64().map_err(short)?,
+    };
+    let record_count = c.u32().map_err(short)? as usize;
+    let player_count = c.u16().map_err(short)? as usize;
+    let reserved_2 = c.u16().map_err(short)?;
+    if flags != 0 || reserved != 0 || reserved_2 != 0 {
+        return Err(bad("flags and reserved bytes must be 0 in version 1"));
+    }
+    if header.server.is_nil() || header.session.is_nil() {
+        return Err(bad("server and session must not be the nil UUID"));
+    }
+    if record_count > MAX_RECORDS {
+        return Err(WireError {
+            code: "too_large",
+            message: format!("a batch has at most {MAX_RECORDS} records"),
+        });
+    }
+    if player_count > MAX_PLAYERS {
+        return Err(bad(format!("a batch names at most {MAX_PLAYERS} players")));
+    }
+    // The shortest record is 18 bytes: refuse counts the bytes cannot hold before allocating.
+    if record_count.saturating_mul(18) + player_count * 20 > c.rest() {
+        return Err(bad("the batch is shorter than its counts say"));
+    }
+    Ok((header, record_count, player_count))
 }
 
 fn read_record(c: &mut Cursor<'_>) -> Result<Record, String> {

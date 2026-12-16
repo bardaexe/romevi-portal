@@ -184,36 +184,26 @@ fn numbers(list: &[&Value], read: impl Fn(&Value) -> Option<f64>) -> Vec<f64> {
     list.iter().filter_map(|p| read(p)).collect()
 }
 
-fn stats(cfg: Cfg, gpu: String, n: usize, pcs: usize, payloads: &[&Value]) -> Bucket {
-    let lvl = level(n, pcs);
-    if lvl == "none" {
-        return Bucket {
-            cfg,
-            gpu,
-            n,
-            pcs,
-            level: lvl,
-            fps: None,
-            hours: None,
-            crashes_per_hour: None,
-            mem: None,
-            tel: None,
-            kp: None,
-        };
-    }
-    let len = |p: &Value| p["len"].as_f64().unwrap_or(0.0);
-    let hours = payloads.iter().map(|p| len(p)).sum::<f64>() / 3600.0;
+/// A contribution's length in seconds.
+fn len(p: &Value) -> f64 {
+    p["len"].as_f64().unwrap_or(0.0)
+}
 
+/// The median frame rate with its spread and the median 1 % low, over the contributions that
+/// measured them.
+fn fps(payloads: &[&Value]) -> Option<Fps> {
     let with_fps: Vec<&&Value> = payloads.iter().filter(|p| p["fps"].is_object()).collect();
-    let meds: Vec<f64> = with_fps
-        .iter()
-        .filter_map(|p| p["fps"]["med"].as_f64())
-        .collect();
-    let lows: Vec<f64> = with_fps
-        .iter()
-        .filter_map(|p| p["fps"]["p1"].as_f64())
-        .collect();
-    let fps = (!with_fps.is_empty()).then(|| Fps {
+    if with_fps.is_empty() {
+        return None;
+    }
+    let read = |key: &str| -> Vec<f64> {
+        with_fps
+            .iter()
+            .filter_map(|p| p["fps"][key].as_f64())
+            .collect()
+    };
+    let (meds, lows) = (read("med"), read("p1"));
+    Some(Fps {
         med: r1(median(&meds).unwrap_or(0.0)),
         iqr: [
             r1(quantile(&meds, 0.25).unwrap_or(0.0)),
@@ -221,10 +211,11 @@ fn stats(cfg: Cfg, gpu: String, n: usize, pcs: usize, payloads: &[&Value]) -> Bu
         ],
         p1: r1(median(&lows).unwrap_or(0.0)),
         n: with_fps.len(),
-    });
+    })
+}
 
-    let crashes = payloads.iter().filter(|p| p["exit"] == "crash").count();
-
+/// Memory use; None when no contribution measured any.
+fn mem(payloads: &[&Value]) -> Option<Mem> {
     let ram = numbers(payloads, |p| p["mem"]["ram"].as_f64());
     let vram = numbers(payloads, |p| p["mem"]["vram"].as_f64());
     let vlim: Vec<bool> = payloads
@@ -238,17 +229,37 @@ fn stats(cfg: Cfg, gpu: String, n: usize, pcs: usize, payloads: &[&Value]) -> Bu
         vram_p90: quantile(&vram, 0.9).map(r1),
         vram_limit_share: share(vlim.iter().filter(|v| **v).count(), vlim.len()).map(r2),
     };
+    let empty = mem.ram_med.is_none()
+        && mem.ram_p90.is_none()
+        && mem.vram_med.is_none()
+        && mem.vram_p90.is_none()
+        && mem.vram_limit_share.is_none();
+    (!empty).then_some(mem)
+}
 
+/// Device removals per hour, over the contributions that counted them.
+fn devrm_per_hour(payloads: &[&Value]) -> Option<f64> {
+    let devrm: Vec<&&Value> = payloads
+        .iter()
+        .filter(|p| p["tel"]["devrm"].is_number())
+        .collect();
+    let hours = devrm.iter().map(|p| len(p)).sum::<f64>() / 3600.0;
+    (hours > 0.0).then(|| {
+        r2(devrm
+            .iter()
+            .filter_map(|p| p["tel"]["devrm"].as_f64())
+            .sum::<f64>()
+            / hours)
+    })
+}
+
+/// The game's own telemetry; None when no contribution carried any.
+fn tel(payloads: &[&Value]) -> Option<Tel> {
     let hit_rates = numbers(payloads, |p| {
         let (made, loaded) = (p["tel"]["pmade"].as_f64()?, p["tel"]["ploaded"].as_f64()?);
         (made + loaded > 0.0).then(|| loaded / (made + loaded))
     });
     let refused = numbers(payloads, |p| p["tel"]["prefused"].as_f64());
-    let devrm: Vec<&&Value> = payloads
-        .iter()
-        .filter(|p| p["tel"]["devrm"].is_number())
-        .collect();
-    let devrm_hours = devrm.iter().map(|p| len(p)).sum::<f64>() / 3600.0;
     let dips = numbers(payloads, |p| {
         let (d, l) = (p["tel"]["dips"].as_f64()?, len(p));
         (l > 0.0).then(|| d / (l / 3600.0))
@@ -257,16 +268,19 @@ fn stats(cfg: Cfg, gpu: String, n: usize, pcs: usize, payloads: &[&Value]) -> Bu
         ttff_med: median(&numbers(payloads, |p| p["tel"]["ttff"].as_f64())).map(r1),
         pcache_hit_med: median(&hit_rates).map(r2),
         prefused_share: share(refused.iter().filter(|v| **v > 0.0).count(), refused.len()).map(r2),
-        devrm_per_hour: (devrm_hours > 0.0).then(|| {
-            r2(devrm
-                .iter()
-                .filter_map(|p| p["tel"]["devrm"].as_f64())
-                .sum::<f64>()
-                / devrm_hours)
-        }),
+        devrm_per_hour: devrm_per_hour(payloads),
         dips_per_hour_med: median(&dips).map(r2),
     };
+    let empty = tel.ttff_med.is_none()
+        && tel.pcache_hit_med.is_none()
+        && tel.prefused_share.is_none()
+        && tel.devrm_per_hour.is_none()
+        && tel.dips_per_hour_med.is_none();
+    (!empty).then_some(tel)
+}
 
+/// Each known problem's share of the contributions that reported it (once each).
+fn known_problems(payloads: &[&Value]) -> BTreeMap<String, f64> {
     let mut kp: BTreeMap<String, usize> = BTreeMap::new();
     for p in payloads {
         let ids: BTreeSet<&str> = p["diag"]["kp"]
@@ -280,45 +294,50 @@ fn stats(cfg: Cfg, gpu: String, n: usize, pcs: usize, payloads: &[&Value]) -> Bu
         }
     }
     let total = payloads.len() as f64;
-    let mem_empty = mem.ram_med.is_none()
-        && mem.ram_p90.is_none()
-        && mem.vram_med.is_none()
-        && mem.vram_p90.is_none()
-        && mem.vram_limit_share.is_none();
-    let tel_empty = tel.ttff_med.is_none()
-        && tel.pcache_hit_med.is_none()
-        && tel.prefused_share.is_none()
-        && tel.devrm_per_hour.is_none()
-        && tel.dips_per_hour_med.is_none();
-    Bucket {
+    kp.into_iter()
+        .map(|(id, count)| (id, r2(count as f64 / total)))
+        .collect()
+}
+
+/// A row's numbers; only `n` and `pcs` below the `early` level.
+fn stats(cfg: Cfg, gpu: String, n: usize, pcs: usize, payloads: &[&Value]) -> Bucket {
+    let lvl = level(n, pcs);
+    let mut bucket = Bucket {
         cfg,
         gpu,
         n,
         pcs,
         level: lvl,
-        fps,
-        hours: Some(r1(hours)),
-        crashes_per_hour: (hours > 0.0).then(|| r2(crashes as f64 / hours)),
-        mem: (!mem_empty).then_some(mem),
-        tel: (!tel_empty).then_some(tel),
-        kp: Some(
-            kp.into_iter()
-                .map(|(id, count)| (id, r2(count as f64 / total)))
-                .collect(),
-        ),
+        fps: None,
+        hours: None,
+        crashes_per_hour: None,
+        mem: None,
+        tel: None,
+        kp: None,
+    };
+    if lvl == "none" {
+        return bucket;
     }
+    let hours = payloads.iter().map(|p| len(p)).sum::<f64>() / 3600.0;
+    let crashes = payloads.iter().filter(|p| p["exit"] == "crash").count();
+    bucket.fps = fps(payloads);
+    bucket.hours = Some(r1(hours));
+    bucket.crashes_per_hour = (hours > 0.0).then(|| r2(crashes as f64 / hours));
+    bucket.mem = mem(payloads);
+    bucket.tel = tel(payloads);
+    bucket.kp = Some(known_problems(payloads));
+    bucket
 }
 
-/// The aggregate of `records` (in any order), with `channels` only, and where each record counts.
-pub fn build(
-    records: &[Record],
-    channels: &[&str],
-    generated: String,
-) -> (Aggregate, BTreeMap<Uuid, Placement>) {
-    let tiers = gpu::tiers();
-    // channel -> build -> cfg -> records
-    let mut tree: BTreeMap<&str, BTreeMap<&str, BTreeMap<Cfg, Vec<&Record>>>> = BTreeMap::new();
-    let mut versions: BTreeMap<(&str, &str), (Uuid, String)> = BTreeMap::new();
+/// channel → build → configuration → records.
+type Tree<'a> = BTreeMap<&'a str, BTreeMap<&'a str, BTreeMap<Cfg, Vec<&'a Record>>>>;
+/// (channel, build) → the newest record naming a version, and that version.
+type Versions<'a> = BTreeMap<(&'a str, &'a str), (Uuid, String)>;
+
+/// The records of `channels` in their rows, and each build's newest version.
+fn sort<'a>(records: &'a [Record], channels: &[&str]) -> (Tree<'a>, Versions<'a>) {
+    let mut tree: Tree<'a> = BTreeMap::new();
+    let mut versions: Versions<'a> = BTreeMap::new();
     for r in records {
         let (Some(ch), Some(b)) = (r.payload["ch"].as_str(), r.payload["b"].as_str()) else {
             continue;
@@ -340,66 +359,109 @@ pub fn build(
             }
         }
     }
+    (tree, versions)
+}
+
+fn model(r: &Record) -> String {
+    gpu::model(r.payload["gpu"].as_str().unwrap_or_default())
+}
+
+/// One configuration's records by GPU label: the model's class, or its tier while fewer than
+/// `early` accounts have that model in the configuration.
+fn by_gpu<'a>(
+    group: &[&'a Record],
+    tiers: &BTreeMap<String, String>,
+) -> BTreeMap<String, Vec<&'a Record>> {
+    let mut accounts: BTreeMap<String, BTreeSet<Uuid>> = BTreeMap::new();
+    for r in group {
+        accounts.entry(model(r)).or_default().insert(r.account);
+    }
+    let mut labelled: BTreeMap<String, Vec<&Record>> = BTreeMap::new();
+    for r in group {
+        let m = model(r);
+        let label = match tiers.get(&m) {
+            Some(tier) if accounts[&m].len() < THRESHOLD.early => tier.clone(),
+            _ => gpu::class(&m),
+        };
+        labelled.entry(label).or_default().push(r);
+    }
+    labelled
+}
+
+/// Every account once: its most recent contribution in the row, in the order they came.
+fn latest<'a>(list: &[&'a Record]) -> Vec<&'a Record> {
+    let mut latest: BTreeMap<Uuid, &Record> = BTreeMap::new();
+    for r in list {
+        if latest.get(&r.account).is_none_or(|old| old.id < r.id) {
+            latest.insert(r.account, r);
+        }
+    }
+    let mut chosen: Vec<&Record> = latest.into_values().collect();
+    chosen.sort_by_key(|r| r.id);
+    chosen
+}
+
+/// How many distinct PCs (GPU model, CPU and RAM) the contributions come from.
+fn pcs(chosen: &[&Record]) -> usize {
+    chosen
+        .iter()
+        .map(|r| {
+            (
+                model(r),
+                r.payload["cpu"].to_string(),
+                r.payload["ram"].to_string(),
+            )
+        })
+        .collect::<BTreeSet<_>>()
+        .len()
+}
+
+/// One configuration's rows, and where each of its records counts.
+fn rows(
+    (ch, b): (&str, &str),
+    cfg: &Cfg,
+    group: &[&Record],
+    tiers: &BTreeMap<String, String>,
+    placement: &mut BTreeMap<Uuid, Placement>,
+) -> Vec<Bucket> {
+    let mut buckets = Vec::new();
+    for (gpu_label, list) in by_gpu(group, tiers) {
+        let chosen = latest(&list);
+        let (n, pcs) = (chosen.len(), pcs(&chosen));
+        let payloads: Vec<&Value> = chosen.iter().map(|r| &r.payload).collect();
+        let bucket = stats(cfg.clone(), gpu_label.clone(), n, pcs, &payloads);
+        for r in &list {
+            let place = Placement {
+                channel: ch.to_owned(),
+                build: b.to_owned(),
+                gpu: gpu_label.clone(),
+                n,
+                pcs,
+                level: bucket.level,
+            };
+            placement.insert(r.id, place);
+        }
+        buckets.push(bucket);
+    }
+    buckets
+}
+
+/// The aggregate of `records` (in any order), with `channels` only, and where each record counts.
+pub fn build(
+    records: &[Record],
+    channels: &[&str],
+    generated: String,
+) -> (Aggregate, BTreeMap<Uuid, Placement>) {
+    let tiers = gpu::tiers();
+    let (tree, mut versions) = sort(records, channels);
     let mut placement = BTreeMap::new();
     let mut out = BTreeMap::new();
     for (ch, builds) in tree {
         let mut channel = Channel::default();
         for (b, cfgs) in builds {
-            let mut buckets = Vec::new();
-            for (cfg, group) in cfgs {
-                let model = |r: &Record| gpu::model(r.payload["gpu"].as_str().unwrap_or_default());
-                let mut accounts: BTreeMap<String, BTreeSet<Uuid>> = BTreeMap::new();
-                for r in &group {
-                    accounts.entry(model(r)).or_default().insert(r.account);
-                }
-                let mut labelled: BTreeMap<String, Vec<&Record>> = BTreeMap::new();
-                for r in &group {
-                    let m = model(r);
-                    let label = match tiers.get(&m) {
-                        Some(tier) if accounts[&m].len() < THRESHOLD.early => tier.clone(),
-                        _ => gpu::class(&m),
-                    };
-                    labelled.entry(label).or_default().push(r);
-                }
-                for (gpu_label, list) in labelled {
-                    // Every account counts once: its most recent contribution in the row.
-                    let mut latest: BTreeMap<Uuid, &Record> = BTreeMap::new();
-                    for r in &list {
-                        if latest.get(&r.account).is_none_or(|old| old.id < r.id) {
-                            latest.insert(r.account, r);
-                        }
-                    }
-                    let mut chosen: Vec<&Record> = latest.into_values().collect();
-                    chosen.sort_by_key(|r| r.id);
-                    let n = chosen.len();
-                    let pcs = chosen
-                        .iter()
-                        .map(|r| {
-                            (
-                                model(r),
-                                r.payload["cpu"].to_string(),
-                                r.payload["ram"].to_string(),
-                            )
-                        })
-                        .collect::<BTreeSet<_>>()
-                        .len();
-                    let payloads: Vec<&Value> = chosen.iter().map(|r| &r.payload).collect();
-                    let bucket = stats(cfg.clone(), gpu_label.clone(), n, pcs, &payloads);
-                    for r in &list {
-                        placement.insert(
-                            r.id,
-                            Placement {
-                                channel: ch.to_owned(),
-                                build: b.to_owned(),
-                                gpu: gpu_label.clone(),
-                                n,
-                                pcs,
-                                level: bucket.level,
-                            },
-                        );
-                    }
-                    buckets.push(bucket);
-                }
+            let mut buckets: Vec<Bucket> = Vec::new();
+            for (cfg, group) in &cfgs {
+                buckets.extend(rows((ch, b), cfg, group, tiers, &mut placement));
             }
             buckets.sort_by(|x, y| (&x.cfg, &x.gpu).cmp(&(&y.cfg, &y.gpu)));
             let version = versions.remove(&(ch, b)).map(|(_, v)| v);
@@ -409,16 +471,14 @@ pub fn build(
         }
         out.insert(ch.to_owned(), channel);
     }
-    (
-        Aggregate {
-            v: VERSION,
-            generated,
-            threshold: THRESHOLD,
-            tiers: tiers.clone(),
-            channels: out,
-        },
-        placement,
-    )
+    let aggregate = Aggregate {
+        v: VERSION,
+        generated,
+        threshold: THRESHOLD,
+        tiers: tiers.clone(),
+        channels: out,
+    };
+    (aggregate, placement)
 }
 
 #[cfg(test)]

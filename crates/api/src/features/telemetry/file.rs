@@ -205,7 +205,7 @@ fn row(index: usize, batch: &Batch, record: &Record) -> Row {
 
 /// Writes one column; `values` must have one entry per row (`None` only in optional columns).
 fn column<T: DataType>(
-    group: &mut SerializedRowGroupWriter<'_, Vec<u8>>,
+    group: &mut Group<'_>,
     required: bool,
     values: impl Iterator<Item = Option<T::T>>,
 ) -> anyhow::Result<()> {
@@ -239,6 +239,93 @@ fn text(s: &str) -> ByteArray {
     ByteArray::from(s.as_bytes().to_vec())
 }
 
+type Group<'a> = SerializedRowGroupWriter<'a, Vec<u8>>;
+
+/// The columns every row takes from its batch: who, where, which batch, and when.
+fn batch_columns(
+    g: &mut Group<'_>,
+    account: Uuid,
+    batches: &[Received<'_>],
+    rows: &[Row],
+) -> anyhow::Result<()> {
+    let head = |r: &Row| &batches[r.batch];
+    let account = account.to_string();
+    let servers: Vec<String> = batches
+        .iter()
+        .map(|b| b.batch.header.server.to_string())
+        .collect();
+    let sessions: Vec<String> = batches
+        .iter()
+        .map(|b| b.batch.header.session.to_string())
+        .collect();
+    let rs = || rows.iter();
+    column::<ByteArrayType>(g, true, rs().map(|_| Some(text(&account))))?;
+    column::<ByteArrayType>(g, true, rs().map(|r| Some(text(&servers[r.batch]))))?;
+    column::<ByteArrayType>(g, true, rs().map(|r| Some(text(&sessions[r.batch]))))?;
+    column::<Int64Type>(
+        g,
+        true,
+        rs().map(|r| Some(i64::from(head(r).batch.header.seq))),
+    )?;
+    column::<Int64Type>(
+        g,
+        true,
+        rs().map(|r| Some(i64::from(head(r).batch.header.client_build))),
+    )?;
+    column::<Int64Type>(g, true, rs().map(|r| Some(head(r).received_ms)))?;
+    column::<Int64Type>(
+        g,
+        true,
+        rs().map(|r| {
+            let base = head(r).batch.header.base_unix_ms;
+            Some(i64::try_from(base).unwrap_or(i64::MAX) + i64::from(r.t))
+        }),
+    )?;
+    column::<Int64Type>(
+        g,
+        true,
+        rs().map(|r| {
+            let base = head(r).batch.header.base_session_ms;
+            Some(i64::try_from(base).unwrap_or(i64::MAX - u32::MAX as i64) + i64::from(r.t))
+        }),
+    )
+}
+
+/// The record's own columns, in the schema's order.
+fn record_columns(g: &mut Group<'_>, rows: &[Row]) -> anyhow::Result<()> {
+    let rs = || rows.iter();
+    column::<ByteArrayType>(g, true, rs().map(|r| Some(text(r.kind))))?;
+    column::<FloatType>(g, false, rs().map(|r| r.x))?;
+    column::<FloatType>(g, false, rs().map(|r| r.y))?;
+    column::<FloatType>(g, false, rs().map(|r| r.z))?;
+    column::<FloatType>(g, false, rs().map(|r| r.heading))?;
+    column::<Int32Type>(g, false, rs().map(|r| r.action))?;
+    column::<Int32Type>(g, false, rs().map(|r| r.decision))?;
+    column::<Int64Type>(g, false, rs().map(|r| r.weapon))?;
+    column::<ByteArrayType>(g, false, rs().map(|r| r.entity_kind.map(text)))?;
+    column::<Int64Type>(g, false, rs().map(|r| r.entity))?;
+    column::<ByteArrayType>(
+        g,
+        false,
+        rs().map(|r| r.entity_account.map(|a| text(&a.to_string()))),
+    )?;
+    column::<Int32Type>(g, false, rs().map(|r| r.arg))?;
+    for i in 0..3 {
+        column::<FloatType>(g, false, rs().map(|r| r.origin.map(|o| o[i])))?;
+    }
+    for i in 0..3 {
+        column::<FloatType>(g, false, rs().map(|r| r.dir.map(|d| d[i])))?;
+    }
+    column::<Int64Type>(g, false, rs().map(|r| r.bone))?;
+    column::<FloatType>(g, false, rs().map(|r| r.distance))?;
+    column::<ByteArrayType>(g, false, rs().map(|r| r.side.map(text)))?;
+    column::<FloatType>(g, false, rs().map(|r| r.amount))?;
+    column::<FloatType>(g, false, rs().map(|r| r.health_after))?;
+    column::<BoolType>(g, false, rs().map(|r| r.fatal))?;
+    column::<FloatType>(g, false, rs().map(|r| r.value))?;
+    column::<Int64Type>(g, false, rs().map(|r| r.code))
+}
+
 /// One player's batches as a Parquet file.
 pub fn write(account: Uuid, batches: &[Received<'_>]) -> anyhow::Result<Vec<u8>> {
     let schema = Arc::new(parse_message_type(SCHEMA)?);
@@ -258,79 +345,9 @@ pub fn write(account: Uuid, batches: &[Received<'_>]) -> anyhow::Result<Vec<u8>>
         .enumerate()
         .flat_map(|(i, b)| b.batch.records.iter().map(move |r| row(i, b.batch, r)))
         .collect();
-    let head = |r: &Row| &batches[r.batch];
-    let account = account.to_string();
-    let servers: Vec<String> = batches
-        .iter()
-        .map(|b| b.batch.header.server.to_string())
-        .collect();
-    let sessions: Vec<String> = batches
-        .iter()
-        .map(|b| b.batch.header.session.to_string())
-        .collect();
-
     let mut g = writer.next_row_group()?;
-    let rs = || rows.iter();
-    column::<ByteArrayType>(&mut g, true, rs().map(|_| Some(text(&account))))?;
-    column::<ByteArrayType>(&mut g, true, rs().map(|r| Some(text(&servers[r.batch]))))?;
-    column::<ByteArrayType>(&mut g, true, rs().map(|r| Some(text(&sessions[r.batch]))))?;
-    column::<Int64Type>(
-        &mut g,
-        true,
-        rs().map(|r| Some(i64::from(head(r).batch.header.seq))),
-    )?;
-    column::<Int64Type>(
-        &mut g,
-        true,
-        rs().map(|r| Some(i64::from(head(r).batch.header.client_build))),
-    )?;
-    column::<Int64Type>(&mut g, true, rs().map(|r| Some(head(r).received_ms)))?;
-    column::<Int64Type>(
-        &mut g,
-        true,
-        rs().map(|r| {
-            let base = head(r).batch.header.base_unix_ms;
-            Some(i64::try_from(base).unwrap_or(i64::MAX) + i64::from(r.t))
-        }),
-    )?;
-    column::<Int64Type>(
-        &mut g,
-        true,
-        rs().map(|r| {
-            let base = head(r).batch.header.base_session_ms;
-            Some(i64::try_from(base).unwrap_or(i64::MAX - u32::MAX as i64) + i64::from(r.t))
-        }),
-    )?;
-    column::<ByteArrayType>(&mut g, true, rs().map(|r| Some(text(r.kind))))?;
-    column::<FloatType>(&mut g, false, rs().map(|r| r.x))?;
-    column::<FloatType>(&mut g, false, rs().map(|r| r.y))?;
-    column::<FloatType>(&mut g, false, rs().map(|r| r.z))?;
-    column::<FloatType>(&mut g, false, rs().map(|r| r.heading))?;
-    column::<Int32Type>(&mut g, false, rs().map(|r| r.action))?;
-    column::<Int32Type>(&mut g, false, rs().map(|r| r.decision))?;
-    column::<Int64Type>(&mut g, false, rs().map(|r| r.weapon))?;
-    column::<ByteArrayType>(&mut g, false, rs().map(|r| r.entity_kind.map(text)))?;
-    column::<Int64Type>(&mut g, false, rs().map(|r| r.entity))?;
-    column::<ByteArrayType>(
-        &mut g,
-        false,
-        rs().map(|r| r.entity_account.map(|a| text(&a.to_string()))),
-    )?;
-    column::<Int32Type>(&mut g, false, rs().map(|r| r.arg))?;
-    for i in 0..3 {
-        column::<FloatType>(&mut g, false, rs().map(|r| r.origin.map(|o| o[i])))?;
-    }
-    for i in 0..3 {
-        column::<FloatType>(&mut g, false, rs().map(|r| r.dir.map(|d| d[i])))?;
-    }
-    column::<Int64Type>(&mut g, false, rs().map(|r| r.bone))?;
-    column::<FloatType>(&mut g, false, rs().map(|r| r.distance))?;
-    column::<ByteArrayType>(&mut g, false, rs().map(|r| r.side.map(text)))?;
-    column::<FloatType>(&mut g, false, rs().map(|r| r.amount))?;
-    column::<FloatType>(&mut g, false, rs().map(|r| r.health_after))?;
-    column::<BoolType>(&mut g, false, rs().map(|r| r.fatal))?;
-    column::<FloatType>(&mut g, false, rs().map(|r| r.value))?;
-    column::<Int64Type>(&mut g, false, rs().map(|r| r.code))?;
+    batch_columns(&mut g, account, batches, &rows)?;
+    record_columns(&mut g, &rows)?;
     anyhow::ensure!(
         g.next_column()?.is_none(),
         "the schema has more columns than written"

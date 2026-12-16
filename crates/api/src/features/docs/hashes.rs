@@ -3,18 +3,21 @@
 
 //! The game's name hashes, as model and weapon natives take them.
 
+const C1: u64 = 0x87c3_7b91_1142_53d5;
+const C2: u64 = 0x4cf5_ad43_2745_937f;
+
+/// MurmurHash3's final mix.
+fn fmix(mut k: u64) -> u64 {
+    k ^= k >> 33;
+    k = k.wrapping_mul(0xff51_afd7_ed55_8ccd);
+    k ^= k >> 33;
+    k = k.wrapping_mul(0xc4ce_b9fe_1a85_ec53);
+    k ^ (k >> 33)
+}
+
 /// The 64-bit model key model natives take: MurmurHash3_x64_128 of the lowercase name, seed 0,
 /// the first half.
 pub fn model_key(name: &str) -> u64 {
-    const C1: u64 = 0x87c3_7b91_1142_53d5;
-    const C2: u64 = 0x4cf5_ad43_2745_937f;
-    fn fmix(mut k: u64) -> u64 {
-        k ^= k >> 33;
-        k = k.wrapping_mul(0xff51_afd7_ed55_8ccd);
-        k ^= k >> 33;
-        k = k.wrapping_mul(0xc4ce_b9fe_1a85_ec53);
-        k ^ (k >> 33)
-    }
     let data = name.to_ascii_lowercase().into_bytes();
     let (mut h1, mut h2) = (0u64, 0u64);
     let blocks = data.len() / 16;

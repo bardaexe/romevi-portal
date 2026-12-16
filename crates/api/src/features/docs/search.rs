@@ -12,6 +12,8 @@ use super::model::{Docs, Native};
 use super::render::signature;
 
 impl Docs {
+    /// Guides (by part), reference entries and natives matching a query, best first; only
+    /// guides for `audience` and entries of `kind` when given.
     pub fn search(
         &self,
         query: &str,
@@ -23,91 +25,110 @@ impl Docs {
         if q.is_empty() {
             return Vec::new();
         }
-        let words: Vec<&str> = q.split_whitespace().collect();
         let wants =
             |k: &str| kind.is_none_or(|want| want == k || (want == "guide" && k == "section"));
         let mut hits = Vec::new();
         if wants("guide") {
-            for part in &self.parts {
-                let guide = &self.guides[part.guide];
-                if let Some(a) = audience
-                    && guide.audience != a
-                    && guide.audience != "all"
-                {
-                    continue;
-                }
-                let (title, detail, k) = if part.heading.is_empty() {
-                    (&guide.title, &guide.description, "guide")
-                } else {
-                    (&part.heading, &guide.title, "section")
-                };
-                let score = score_text(&q, &words, title, detail, &part.text);
-                if score > 0.0 {
-                    let url = if part.anchor.is_empty() {
-                        guide.url()
-                    } else {
-                        format!("{}#{}", guide.url(), part.anchor)
-                    };
-                    hits.push(Hit {
-                        id: format!(
-                            "page:{}",
-                            if guide.path.is_empty() {
-                                "index"
-                            } else {
-                                &guide.path
-                            }
-                        ),
-                        kind: k.to_owned(),
-                        title: if k == "section" {
-                            format!("{} › {}", guide.title, part.heading)
-                        } else {
-                            guide.title.clone()
-                        },
-                        url,
-                        snippet: snippet(&part.text, &words, detail),
-                        score: score + if k == "guide" { 40.0 } else { 12.0 },
-                    });
-                }
-            }
+            hits.extend(self.guide_hits(&q, audience));
         }
         if audience.is_none_or(|a| a == "developers" || a == "owners") {
-            // `Player:SetHealth` and `Player.SetHealth` find the same entry.
-            let qn = q.replace(':', ".");
-            let wn: Vec<&str> = qn.split_whitespace().collect();
-            for e in &self.entries {
-                if !wants(&e.kind) {
-                    continue;
-                }
-                let title = e.name.replace(':', ".");
-                let score = score_text(&qn, &wn, &title, &e.summary, &e.text);
-                if score > 0.0 {
-                    hits.push(Hit {
-                        id: e.id.clone(),
-                        kind: e.kind.clone(),
-                        title: e.name.clone(),
-                        url: ref_url(&e.id),
-                        snippet: e.summary.replace('`', ""),
-                        score: score + 25.0,
-                    });
-                }
-            }
+            hits.extend(self.entry_hits(&q, &wants));
             if wants("native") {
-                for n in self.search_natives(query, None, false, limit) {
-                    let n = &self.natives[n.0];
-                    hits.push(Hit {
-                        id: format!("ref:native/{}", n.name),
-                        kind: "native".to_owned(),
-                        title: n.name.clone(),
-                        url: format!("{SITE}/natives/{}", n.name),
-                        snippet: format!("Native.{} · {} · {}", n.domain, n.hash, signature(n)),
-                        score: n_score(n, &q, &words) + 8.0,
-                    });
-                }
+                hits.extend(self.native_hits(query, &q, limit));
             }
         }
         hits.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.title.cmp(&b.title)));
         hits.truncate(limit);
         hits
+    }
+
+    /// The guides' parts that match: a guide by its title, a section by its heading.
+    fn guide_hits(&self, q: &str, audience: Option<&str>) -> Vec<Hit> {
+        let words: Vec<&str> = q.split_whitespace().collect();
+        let mut hits = Vec::new();
+        for part in &self.parts {
+            let guide = &self.guides[part.guide];
+            if let Some(a) = audience
+                && guide.audience != a
+                && guide.audience != "all"
+            {
+                continue;
+            }
+            let (title, detail, k) = if part.heading.is_empty() {
+                (&guide.title, &guide.description, "guide")
+            } else {
+                (&part.heading, &guide.title, "section")
+            };
+            let score = score_text(q, &words, title, detail, &part.text);
+            if score <= 0.0 {
+                continue;
+            }
+            let url = if part.anchor.is_empty() {
+                guide.url()
+            } else {
+                format!("{}#{}", guide.url(), part.anchor)
+            };
+            let path = if guide.path.is_empty() {
+                "index"
+            } else {
+                &guide.path
+            };
+            hits.push(Hit {
+                id: format!("page:{path}"),
+                kind: k.to_owned(),
+                title: if k == "section" {
+                    format!("{} › {}", guide.title, part.heading)
+                } else {
+                    guide.title.clone()
+                },
+                url,
+                snippet: snippet(&part.text, &words, detail),
+                score: score + if k == "guide" { 40.0 } else { 12.0 },
+            });
+        }
+        hits
+    }
+
+    /// The reference entries of the kinds wanted that match. `Player:SetHealth` and
+    /// `Player.SetHealth` find the same entry.
+    fn entry_hits(&self, q: &str, wants: &dyn Fn(&str) -> bool) -> Vec<Hit> {
+        let qn = q.replace(':', ".");
+        let wn: Vec<&str> = qn.split_whitespace().collect();
+        self.entries
+            .iter()
+            .filter(|e| wants(&e.kind))
+            .filter_map(|e| {
+                let title = e.name.replace(':', ".");
+                let score = score_text(&qn, &wn, &title, &e.summary, &e.text);
+                (score > 0.0).then(|| Hit {
+                    id: e.id.clone(),
+                    kind: e.kind.clone(),
+                    title: e.name.clone(),
+                    url: ref_url(&e.id),
+                    snippet: e.summary.replace('`', ""),
+                    score: score + 25.0,
+                })
+            })
+            .collect()
+    }
+
+    /// The natives that match, as hits.
+    fn native_hits(&self, query: &str, q: &str, limit: usize) -> Vec<Hit> {
+        let words: Vec<&str> = q.split_whitespace().collect();
+        self.search_natives(query, None, false, limit)
+            .into_iter()
+            .map(|(i, _)| {
+                let n = &self.natives[i];
+                Hit {
+                    id: format!("ref:native/{}", n.name),
+                    kind: "native".to_owned(),
+                    title: n.name.clone(),
+                    url: format!("{SITE}/natives/{}", n.name),
+                    snippet: format!("Native.{} · {} · {}", n.domain, n.hash, signature(n)),
+                    score: n_score(n, q, &words) + 8.0,
+                }
+            })
+            .collect()
     }
 
     /// Natives matching a query (name, older name, words, or a hash prefix), best first.

@@ -59,6 +59,24 @@ const SEEN_FOR_MS: i64 = 3_600_000;
 const PUTS_AT_ONCE: usize = 8;
 
 /// A player's telemetry prefix in the bucket.
+/// A flush's day (`2026-12-16`, its files' partition) and time stamp (`20261216T093000Z`).
+fn file_times(now: OffsetDateTime) -> (String, String) {
+    let day = format!(
+        "{:04}-{:02}-{:02}",
+        now.year(),
+        u8::from(now.month()),
+        now.day()
+    );
+    let stamp = format!(
+        "{day}T{:02}{:02}{:02}Z",
+        now.hour(),
+        now.minute(),
+        now.second()
+    )
+    .replace('-', "");
+    (day, stamp)
+}
+
 pub fn prefix(account: Uuid) -> String {
     format!("telemetry/v1/account={account}/")
 }
@@ -227,56 +245,19 @@ impl Telemetry {
     /// could not be stored go back to the buffer for the next flush.
     pub async fn flush(&self) -> anyhow::Result<Flushed> {
         let _one = self.0.flushing.lock().await;
-        let taken: Vec<Pending> = {
-            let mut b = self.0.buffer.lock().unwrap_or_else(|e| e.into_inner());
-            let old = now_ms() - SEEN_FOR_MS;
-            b.seen.retain(|_, at| *at > old);
-            b.cost = 0;
-            b.queue.drain(..).collect()
-        };
+        let taken = self.take();
         let mut done = Flushed::default();
         if taken.is_empty() {
             return Ok(done);
         }
-        // Accounts deleted since their batches came (on any instance) are not written.
-        let accounts: Vec<Uuid> = taken
-            .iter()
-            .map(|p| p.account)
-            .collect::<HashSet<_>>()
-            .into_iter()
-            .collect();
-        let live: HashSet<Uuid> = match store::live_accounts(&self.0.db, &accounts).await {
-            Ok(ids) => ids.into_iter().collect(),
-            Err(error) => {
+        let groups = match self.by_player_and_server(taken, &mut done).await {
+            Ok(groups) => groups,
+            Err((taken, error)) => {
                 self.requeue(taken);
                 return Err(error.into());
             }
         };
-        let mut groups: BTreeMap<(Uuid, Uuid), Vec<Pending>> = BTreeMap::new();
-        for p in taken {
-            if live.contains(&p.account) {
-                groups
-                    .entry((p.account, p.batch.header.server))
-                    .or_default()
-                    .push(p);
-            } else {
-                done.orphaned += 1;
-            }
-        }
-        let now = OffsetDateTime::now_utc();
-        let day = format!(
-            "{:04}-{:02}-{:02}",
-            now.year(),
-            u8::from(now.month()),
-            now.day()
-        );
-        let stamp = format!(
-            "{day}T{:02}{:02}{:02}Z",
-            now.hour(),
-            now.minute(),
-            now.second()
-        )
-        .replace('-', "");
+        let (day, stamp) = file_times(OffsetDateTime::now_utc());
         let results: Vec<(Vec<Pending>, anyhow::Result<()>)> =
             futures::stream::iter(groups.into_iter().map(|((account, server), batches)| {
                 let n = self.0.files.fetch_add(1, Ordering::Relaxed);
@@ -290,6 +271,52 @@ impl Telemetry {
             .buffer_unordered(PUTS_AT_ONCE)
             .collect()
             .await;
+        self.count(results, &mut done);
+        Ok(done)
+    }
+
+    /// Everything buffered, the buffer emptied; the duplicate guard forgets what is old.
+    fn take(&self) -> Vec<Pending> {
+        let mut b = self.0.buffer.lock().unwrap_or_else(|e| e.into_inner());
+        let old = now_ms() - SEEN_FOR_MS;
+        b.seen.retain(|_, at| *at > old);
+        b.cost = 0;
+        b.queue.drain(..).collect()
+    }
+
+    /// The batches by player and server. Accounts deleted since their batches came (on any
+    /// instance) are not written: counted as orphaned. On a database error, the batches back.
+    async fn by_player_and_server(
+        &self,
+        taken: Vec<Pending>,
+        done: &mut Flushed,
+    ) -> Result<BTreeMap<(Uuid, Uuid), Vec<Pending>>, (Vec<Pending>, sqlx::Error)> {
+        let accounts: Vec<Uuid> = taken
+            .iter()
+            .map(|p| p.account)
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        let live: HashSet<Uuid> = match store::live_accounts(&self.0.db, &accounts).await {
+            Ok(ids) => ids.into_iter().collect(),
+            Err(error) => return Err((taken, error)),
+        };
+        let mut groups: BTreeMap<(Uuid, Uuid), Vec<Pending>> = BTreeMap::new();
+        for p in taken {
+            if live.contains(&p.account) {
+                groups
+                    .entry((p.account, p.batch.header.server))
+                    .or_default()
+                    .push(p);
+            } else {
+                done.orphaned += 1;
+            }
+        }
+        Ok(groups)
+    }
+
+    /// Counts what was stored; what was not goes back to the buffer, oldest first.
+    fn count(&self, results: Vec<(Vec<Pending>, anyhow::Result<()>)>, done: &mut Flushed) {
         let mut failed = Vec::new();
         for (batches, result) in results {
             match result {
@@ -319,7 +346,6 @@ impl Telemetry {
                 "telemetry flushed"
             );
         }
-        Ok(done)
     }
 
     async fn store_file(

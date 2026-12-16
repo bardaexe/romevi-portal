@@ -65,11 +65,20 @@ pub fn is_tag(tag: &str) -> bool {
 /// The page colour transparent parts of a photo are laid on (JPEG has no transparency).
 const MATTE: [u8; 3] = [0x0b, 0x09, 0x10];
 
+const UNREADABLE: &str = "that file is not a picture we can read (use PNG, JPEG, WebP or GIF)";
+const TOO_LARGE: &str = "that picture is too large (at most 8192 pixels a side)";
+
 /// The picture in `shape`, turned upright (a phone photo's orientation). Err: why the file is
 /// not a usable picture.
 pub fn normalize(bytes: &[u8], shape: Shape) -> Result<Vec<u8>, &'static str> {
-    const UNREADABLE: &str = "that file is not a picture we can read (use PNG, JPEG, WebP or GIF)";
-    const TOO_LARGE: &str = "that picture is too large (at most 8192 pixels a side)";
+    let picture = decode(bytes)?;
+    let resized =
+        crop(&picture, shape).resize_exact(shape.width, shape.height, FilterType::Lanczos3);
+    encode(&resized, shape.encoding)
+}
+
+/// The picture, upright, if it is a PNG, JPEG, WebP or GIF of at most [`MAX_SIDE`] a side.
+fn decode(bytes: &[u8]) -> Result<DynamicImage, &'static str> {
     let format = image::guess_format(bytes).map_err(|_| UNREADABLE)?;
     if !matches!(
         format,
@@ -94,8 +103,11 @@ pub fn normalize(bytes: &[u8], shape: Shape) -> Result<Vec<u8>, &'static str> {
         .unwrap_or(image::metadata::Orientation::NoTransforms);
     let mut picture = DynamicImage::from_decoder(decoder).map_err(|_| UNREADABLE)?;
     picture.apply_orientation(orientation);
+    Ok(picture)
+}
 
-    // The largest centred crop with the shape's aspect ratio.
+/// The largest centred crop with the shape's aspect ratio.
+fn crop(picture: &DynamicImage, shape: Shape) -> DynamicImage {
     let (w, h) = (u64::from(picture.width()), u64::from(picture.height()));
     let (sw, sh) = (u64::from(shape.width), u64::from(shape.height));
     let (cw, ch) = if w * sh > h * sw {
@@ -104,22 +116,24 @@ pub fn normalize(bytes: &[u8], shape: Shape) -> Result<Vec<u8>, &'static str> {
         (w, w * sh / sw)
     };
     let (cw, ch) = (cw.max(1) as u32, ch.max(1) as u32);
-    let cropped = picture.crop_imm(
+    picture.crop_imm(
         (picture.width() - cw) / 2,
         (picture.height() - ch) / 2,
         cw,
         ch,
-    );
-    let resized = cropped.resize_exact(shape.width, shape.height, FilterType::Lanczos3);
+    )
+}
 
+/// The picture as a PNG, or as a JPEG laid on the page colour.
+fn encode(picture: &DynamicImage, encoding: Encoding) -> Result<Vec<u8>, &'static str> {
     let mut out = Vec::new();
-    match shape.encoding {
-        Encoding::Png => resized
+    match encoding {
+        Encoding::Png => picture
             .to_rgba8()
             .write_to(&mut Cursor::new(&mut out), ImageFormat::Png)
             .map_err(|_| UNREADABLE)?,
         Encoding::Jpeg(quality) => {
-            let rgba = resized.to_rgba8();
+            let rgba = picture.to_rgba8();
             let flat = RgbImage::from_fn(rgba.width(), rgba.height(), |x, y| {
                 let [r, g, b, a] = rgba.get_pixel(x, y).0;
                 let over = |c: u8, m: u8| {

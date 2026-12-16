@@ -154,77 +154,126 @@ fn telemetry_from_env() -> Option<TelemetryConfig> {
     }
 }
 
+/// `PORTAL_PUBLIC_URL`: required, and https in production.
+fn public_url_from_env(production: bool) -> anyhow::Result<Url> {
+    let public_url: Url = var("PORTAL_PUBLIC_URL")
+        .context("PORTAL_PUBLIC_URL is required")?
+        .trim_end_matches('/')
+        .parse()
+        .context("PORTAL_PUBLIC_URL is not a URL")?;
+    if production && public_url.scheme() != "https" {
+        bail!("PORTAL_PUBLIC_URL must be https in production");
+    }
+    Ok(public_url)
+}
+
+/// An S3 bucket (`PORTAL_S3_*`), required in production; else a folder.
+fn storage_from_env(production: bool) -> anyhow::Result<StorageConfig> {
+    Ok(match var("PORTAL_S3_BUCKET") {
+        Some(bucket) => StorageConfig::S3 {
+            endpoint: var("PORTAL_S3_ENDPOINT")
+                .context("PORTAL_S3_ENDPOINT is required with a bucket")?,
+            bucket,
+            region: var("PORTAL_S3_REGION").unwrap_or_else(|| "auto".into()),
+            access_key_id: var("PORTAL_S3_ACCESS_KEY_ID")
+                .context("PORTAL_S3_ACCESS_KEY_ID is required")?,
+            secret_access_key: secret("PORTAL_S3_SECRET_ACCESS_KEY")
+                .context("PORTAL_S3_SECRET_ACCESS_KEY is required")?,
+        },
+        None if production => bail!("PORTAL_S3_BUCKET is required in production"),
+        None => StorageConfig::Local(
+            var("PORTAL_STORAGE_DIR")
+                .unwrap_or_else(|| "./storage".into())
+                .into(),
+        ),
+    })
+}
+
+/// Cloudflare's email service: both variables or neither.
+fn cloudflare_email_from_env() -> anyhow::Result<Option<(String, Zeroizing<String>)>> {
+    match (
+        var("PORTAL_CLOUDFLARE_ACCOUNT_ID"),
+        secret("PORTAL_CLOUDFLARE_EMAIL_TOKEN"),
+    ) {
+        (Some(account), Some(token)) => {
+            if account.len() != 32 || !account.bytes().all(|b| b.is_ascii_hexdigit()) {
+                bail!("PORTAL_CLOUDFLARE_ACCOUNT_ID must be the 32-character account ID");
+            }
+            Ok(Some((account, token)))
+        }
+        (None, None) => Ok(None),
+        _ => bail!(
+            "set both PORTAL_CLOUDFLARE_ACCOUNT_ID and PORTAL_CLOUDFLARE_EMAIL_TOKEN, or neither"
+        ),
+    }
+}
+
+/// A docs checkout (`PORTAL_DOCS_DIR`), else the docs site (`PORTAL_DOCS_URL`, else
+/// [`DOCS_URL`]).
+fn docs_from_env() -> anyhow::Result<DocsConfig> {
+    Ok(match var("PORTAL_DOCS_DIR") {
+        Some(dir) => DocsConfig::Dir(dir.into()),
+        None => DocsConfig::Url(
+            var("PORTAL_DOCS_URL")
+                .as_deref()
+                .unwrap_or(DOCS_URL)
+                .trim_end_matches('/')
+                .parse()
+                .context("PORTAL_DOCS_URL is not a URL")?,
+        ),
+    })
+}
+
+/// Stream Chat: both the key and the secret, or neither.
+fn stream_from_env() -> anyhow::Result<Option<StreamConfig>> {
+    match (
+        var("PORTAL_STREAM_API_KEY"),
+        secret("PORTAL_STREAM_API_SECRET"),
+    ) {
+        (Some(api_key), Some(api_secret)) => Ok(Some(StreamConfig {
+            api_key,
+            api_secret,
+            base_url: var("PORTAL_STREAM_BASE_URL")
+                .unwrap_or_else(|| "https://chat.stream-io-api.com".into())
+                .trim_end_matches('/')
+                .to_owned(),
+        })),
+        (None, None) => Ok(None),
+        _ => bail!("set both PORTAL_STREAM_API_KEY and PORTAL_STREAM_API_SECRET, or neither"),
+    }
+}
+
+/// A number from the environment, or `default` when it is not set.
+fn number_from_env<T: std::str::FromStr>(name: &str, default: T) -> anyhow::Result<T>
+where
+    T::Err: std::error::Error + Send + Sync + 'static,
+{
+    Ok(var(name)
+        .map(|v| v.parse())
+        .transpose()
+        .context(name.to_owned())?
+        .unwrap_or(default))
+}
+
 impl Config {
     pub fn from_env() -> anyhow::Result<Self> {
         let production = var("PORTAL_ENV").as_deref() != Some("development");
-        let public_url: Url = var("PORTAL_PUBLIC_URL")
-            .context("PORTAL_PUBLIC_URL is required")?
-            .trim_end_matches('/')
-            .parse()
-            .context("PORTAL_PUBLIC_URL is not a URL")?;
-        if production && public_url.scheme() != "https" {
-            bail!("PORTAL_PUBLIC_URL must be https in production");
-        }
-        let storage = match var("PORTAL_S3_BUCKET") {
-            Some(bucket) => StorageConfig::S3 {
-                endpoint: var("PORTAL_S3_ENDPOINT")
-                    .context("PORTAL_S3_ENDPOINT is required with a bucket")?,
-                bucket,
-                region: var("PORTAL_S3_REGION").unwrap_or_else(|| "auto".into()),
-                access_key_id: var("PORTAL_S3_ACCESS_KEY_ID")
-                    .context("PORTAL_S3_ACCESS_KEY_ID is required")?,
-                secret_access_key: secret("PORTAL_S3_SECRET_ACCESS_KEY")
-                    .context("PORTAL_S3_SECRET_ACCESS_KEY is required")?,
-            },
-            None if production => bail!("PORTAL_S3_BUCKET is required in production"),
-            None => StorageConfig::Local(
-                var("PORTAL_STORAGE_DIR")
-                    .unwrap_or_else(|| "./storage".into())
-                    .into(),
-            ),
-        };
+        let public_url = public_url_from_env(production)?;
+        let storage = storage_from_env(production)?;
         let telemetry = telemetry_from_env();
         let api_url: Option<Url> = var("PORTAL_API_URL")
             .map(|v| v.trim_end_matches('/').parse())
             .transpose()
             .context("PORTAL_API_URL is not a URL")?;
         let smtp_url = secret("PORTAL_SMTP_URL");
-        let cloudflare_email = match (
-            var("PORTAL_CLOUDFLARE_ACCOUNT_ID"),
-            secret("PORTAL_CLOUDFLARE_EMAIL_TOKEN"),
-        ) {
-            (Some(account), Some(token)) => {
-                if account.len() != 32 || !account.bytes().all(|b| b.is_ascii_hexdigit()) {
-                    bail!("PORTAL_CLOUDFLARE_ACCOUNT_ID must be the 32-character account ID");
-                }
-                Some((account, token))
-            }
-            (None, None) => None,
-            _ => bail!(
-                "set both PORTAL_CLOUDFLARE_ACCOUNT_ID and PORTAL_CLOUDFLARE_EMAIL_TOKEN, or neither"
-            ),
-        };
+        let cloudflare_email = cloudflare_email_from_env()?;
         if production && smtp_url.is_none() && cloudflare_email.is_none() {
             bail!(
                 "PORTAL_SMTP_URL or PORTAL_CLOUDFLARE_ACCOUNT_ID with PORTAL_CLOUDFLARE_EMAIL_TOKEN is required in production"
             );
         }
-        let docs = match var("PORTAL_DOCS_DIR") {
-            Some(dir) => DocsConfig::Dir(dir.into()),
-            None => DocsConfig::Url(
-                var("PORTAL_DOCS_URL")
-                    .as_deref()
-                    .unwrap_or(DOCS_URL)
-                    .trim_end_matches('/')
-                    .parse()
-                    .context("PORTAL_DOCS_URL is not a URL")?,
-            ),
-        };
-        let session_days: u64 = var("PORTAL_SESSION_DAYS")
-            .map(|v| v.parse())
-            .transpose()
-            .context("PORTAL_SESSION_DAYS")?
-            .unwrap_or(30);
+        let docs = docs_from_env()?;
+        let session_days: u64 = number_from_env("PORTAL_SESSION_DAYS", 30)?;
         Ok(Self {
             bind: var("PORTAL_BIND")
                 .unwrap_or_else(|| "0.0.0.0:8080".into())
@@ -232,11 +281,7 @@ impl Config {
                 .context("PORTAL_BIND")?,
             database_url: secret("PORTAL_DATABASE_URL")
                 .context("PORTAL_DATABASE_URL is required")?,
-            database_max_connections: var("PORTAL_DATABASE_MAX_CONNECTIONS")
-                .map(|v| v.parse())
-                .transpose()
-                .context("PORTAL_DATABASE_MAX_CONNECTIONS")?
-                .unwrap_or(20),
+            database_max_connections: number_from_env("PORTAL_DATABASE_MAX_CONNECTIONS", 20)?,
             public_url,
             client_ip_header: var("PORTAL_CLIENT_IP_HEADER").map(|h| h.to_ascii_lowercase()),
             proxy_secret: match secret("PORTAL_PROXY_SECRET") {
@@ -254,23 +299,7 @@ impl Config {
             telemetry,
             api_url,
             release_token: secret("PORTAL_RELEASE_TOKEN"),
-            stream: match (
-                var("PORTAL_STREAM_API_KEY"),
-                secret("PORTAL_STREAM_API_SECRET"),
-            ) {
-                (Some(api_key), Some(api_secret)) => Some(StreamConfig {
-                    api_key,
-                    api_secret,
-                    base_url: var("PORTAL_STREAM_BASE_URL")
-                        .unwrap_or_else(|| "https://chat.stream-io-api.com".into())
-                        .trim_end_matches('/')
-                        .to_owned(),
-                }),
-                (None, None) => None,
-                _ => {
-                    bail!("set both PORTAL_STREAM_API_KEY and PORTAL_STREAM_API_SECRET, or neither")
-                }
-            },
+            stream: stream_from_env()?,
             docs,
             production,
         })

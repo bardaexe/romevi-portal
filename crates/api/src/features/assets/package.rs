@@ -57,7 +57,19 @@ fn junk(path: &str) -> bool {
     })
 }
 
+/// Checks an upload and repacks the resource's own files, sorted, at the top of the zip.
 pub fn package(upload: &[u8]) -> Result<Packaged, PackageError> {
+    let mut files = unpack(upload)?;
+    strip_top_folder(&mut files)?;
+    repack(files)
+}
+
+fn corrupt(e: impl std::fmt::Display) -> PackageError {
+    PackageError::Corrupt(e.to_string())
+}
+
+/// Every file of the zip but the junk, each and all within the size limits.
+fn unpack(upload: &[u8]) -> Result<Vec<(String, Vec<u8>)>, PackageError> {
     let mut archive = ZipArchive::new(Cursor::new(upload)).map_err(|_| PackageError::NotZip)?;
     if archive.len() > MAX_ENTRIES {
         return Err(PackageError::TooManyEntries);
@@ -65,9 +77,7 @@ pub fn package(upload: &[u8]) -> Result<Packaged, PackageError> {
     let mut files: Vec<(String, Vec<u8>)> = Vec::new();
     let mut total = 0u64;
     for i in 0..archive.len() {
-        let mut entry = archive
-            .by_index(i)
-            .map_err(|e| PackageError::Corrupt(e.to_string()))?;
+        let mut entry = archive.by_index(i).map_err(corrupt)?;
         let raw_name = entry.name().to_owned();
         if entry.is_dir() {
             continue;
@@ -87,7 +97,7 @@ pub fn package(upload: &[u8]) -> Result<Packaged, PackageError> {
         (&mut entry)
             .take(MAX_FILE_BYTES + 1)
             .read_to_end(&mut bytes)
-            .map_err(|e| PackageError::Corrupt(e.to_string()))?;
+            .map_err(corrupt)?;
         if bytes.len() as u64 > MAX_FILE_BYTES {
             return Err(PackageError::TooLarge(path));
         }
@@ -97,26 +107,35 @@ pub fn package(upload: &[u8]) -> Result<Packaged, PackageError> {
         }
         files.push((path, bytes));
     }
+    Ok(files)
+}
 
-    // Zipping a folder puts everything under its name: accept that and strip it.
-    if !files.iter().any(|(p, _)| p == MANIFEST) {
-        let top = files
-            .first()
-            .and_then(|(p, _)| p.split_once('/'))
-            .map(|(t, _)| format!("{t}/"));
-        match top {
-            Some(top)
-                if files.iter().all(|(p, _)| p.starts_with(&top))
-                    && files.iter().any(|(p, _)| *p == format!("{top}{MANIFEST}")) =>
-            {
-                for (p, _) in &mut files {
-                    *p = p[top.len()..].to_owned();
-                }
-            }
-            _ => return Err(PackageError::NoManifest),
-        }
+/// Zipping a folder puts everything under its name: accept that and strip it. Without a
+/// manifest at the top either way, the upload is refused.
+fn strip_top_folder(files: &mut [(String, Vec<u8>)]) -> Result<(), PackageError> {
+    if files.iter().any(|(p, _)| p == MANIFEST) {
+        return Ok(());
     }
+    let top = files
+        .first()
+        .and_then(|(p, _)| p.split_once('/'))
+        .map(|(t, _)| format!("{t}/"));
+    match top {
+        Some(top)
+            if files.iter().all(|(p, _)| p.starts_with(&top))
+                && files.iter().any(|(p, _)| *p == format!("{top}{MANIFEST}")) =>
+        {
+            for (p, _) in files.iter_mut() {
+                *p = p[top.len()..].to_owned();
+            }
+            Ok(())
+        }
+        _ => Err(PackageError::NoManifest),
+    }
+}
 
+/// The files in path order in a new zip, scripts checked to be text, with their listing.
+fn repack(mut files: Vec<(String, Vec<u8>)>) -> Result<Packaged, PackageError> {
     let mut out = ZipWriter::new(Cursor::new(Vec::new()));
     let options = SimpleFileOptions::default()
         .compression_method(CompressionMethod::Deflated)
@@ -127,19 +146,14 @@ pub fn package(upload: &[u8]) -> Result<Packaged, PackageError> {
         if path.to_ascii_lowercase().ends_with(".lua") {
             std::str::from_utf8(&bytes).map_err(|_| PackageError::NotText(path.clone()))?;
         }
-        out.start_file(path.as_str(), options)
-            .map_err(|e| PackageError::Corrupt(e.to_string()))?;
-        out.write_all(&bytes)
-            .map_err(|e| PackageError::Corrupt(e.to_string()))?;
+        out.start_file(path.as_str(), options).map_err(corrupt)?;
+        out.write_all(&bytes).map_err(corrupt)?;
         listing.push(FileEntry {
             path,
             size: bytes.len() as u64,
         });
     }
-    let zip = out
-        .finish()
-        .map_err(|e| PackageError::Corrupt(e.to_string()))?
-        .into_inner();
+    let zip = out.finish().map_err(corrupt)?.into_inner();
     Ok(Packaged {
         zip,
         files: listing,

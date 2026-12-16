@@ -62,9 +62,9 @@ EDGES: dict[str, set[str]] = {
 # Top-level modules the rules do not check yet: none since the move.
 LEGACY: set[str] = set()
 
-# File sizes are checked since the move; function sizes once they are split (P6).
+# File and function sizes are checked; test files (`tests.rs`, `tests/`) are not.
 CHECK_FILE_SIZES = True
-CHECK_FUNCTION_SIZES = False
+CHECK_FUNCTION_SIZES = True
 FILE_TARGET = 400
 FILE_LIMIT = 600
 FUNCTION_LIMIT = 60
@@ -73,8 +73,14 @@ FILE_EXCEPTIONS = {
     "features/telemetry/wire.rs",
     "features/reachability/quic.rs",
 }
-# Functions allowed past FUNCTION_LIMIT (path, function name).
-FUNCTION_EXCEPTIONS: set[tuple[str, str]] = set()
+# Functions allowed past FUNCTION_LIMIT (path, function name): one arm per record kind of the
+# telemetry format, which read best side by side.
+FUNCTION_EXCEPTIONS: set[tuple[str, str]] = {
+    ("features/telemetry/wire.rs", "read_record"),
+    ("features/telemetry/wire.rs", "check"),
+    ("features/telemetry/wire.rs", "record"),
+    ("features/telemetry/file.rs", "row"),
+}
 
 SQL = re.compile(r"\bsqlx::query(?:_as|_scalar)?(?:_with)?\b|\bquery(?:_as|_scalar)\s*::\s*<")
 SQL_ALLOWED = re.compile(r"(^|/)store(\.rs|/)|^identity/|^platform/signing\.rs$|^app/")
@@ -321,6 +327,8 @@ def main() -> int:
                 line = code.count("\n", 0, m.start()) + 1
                 errors.append(f"{rel}:{line}: SQL outside a store file")
         if src_layer in LEGACY:
+            continue
+        if rel.endswith("/tests.rs") or "/tests/" in rel:
             continue
         lines, tests_at = body_lines(code)
         size = (tests_at - 1) if tests_at else lines

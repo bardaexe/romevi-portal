@@ -76,6 +76,29 @@ fn type_matches(value: &Value, ty: &str) -> bool {
 /// The subset of JSON Schema the bench schema uses, walked in the schema's own key order.
 fn walk(schema: &Value, value: &Value, path: &str) -> Result<(), Refusal> {
     let at = if path.is_empty() { "(root)" } else { path };
+    check_value(schema, value, path, at)?;
+    let num = |key: &str| schema.get(key).and_then(Value::as_f64);
+    match value {
+        Value::Null | Value::Bool(_) => Ok(()),
+        Value::Number(n) => {
+            let x = n.as_f64().unwrap_or(f64::NAN);
+            if !x.is_finite()
+                || num("minimum").is_some_and(|m| x < m)
+                || num("exclusiveMinimum").is_some_and(|m| x <= m)
+                || num("maximum").is_some_and(|m| x > m)
+            {
+                return refuse("range", format!("{at} is out of range"));
+            }
+            Ok(())
+        }
+        Value::String(s) => walk_string(schema, s, at),
+        Value::Array(items) => walk_array(schema, items, path, at),
+        Value::Object(map) => walk_object(schema, map, path, at),
+    }
+}
+
+/// `const`, `enum` and `type`, whatever the value.
+fn check_value(schema: &Value, value: &Value, path: &str, at: &str) -> Result<(), Refusal> {
     if let Some(constant) = schema.get("const")
         && value != constant
     {
@@ -99,89 +122,85 @@ fn walk(schema: &Value, value: &Value, path: &str) -> Result<(), Refusal> {
             return refuse("type", format!("{at} must be {}", types.join(" or ")));
         }
     }
+    Ok(())
+}
+
+fn walk_string(schema: &Value, s: &str, at: &str) -> Result<(), Refusal> {
     let num = |key: &str| schema.get(key).and_then(Value::as_f64);
-    match value {
-        Value::Null | Value::Bool(_) => {}
-        Value::Number(n) => {
-            let x = n.as_f64().unwrap_or(f64::NAN);
-            if !x.is_finite()
-                || num("minimum").is_some_and(|m| x < m)
-                || num("exclusiveMinimum").is_some_and(|m| x <= m)
-                || num("maximum").is_some_and(|m| x > m)
-            {
-                return refuse("range", format!("{at} is out of range"));
-            }
+    let length = s.chars().count() as f64;
+    if num("minLength").is_some_and(|m| length < m) {
+        return refuse("range", format!("{at} is too short"));
+    }
+    if num("maxLength").is_some_and(|m| length > m) {
+        return refuse("range", format!("{at} is too long"));
+    }
+    if let Some(source) = schema.get("pattern").and_then(Value::as_str)
+        && !pattern(source).is_some_and(|re| re.is_match(s))
+    {
+        return refuse("range", format!("{at} is not in the allowed form"));
+    }
+    Ok(())
+}
+
+fn walk_array(schema: &Value, items: &[Value], path: &str, at: &str) -> Result<(), Refusal> {
+    let num = |key: &str| schema.get(key).and_then(Value::as_f64);
+    let count = items.len() as f64;
+    if num("minItems").is_some_and(|m| count < m) || num("maxItems").is_some_and(|m| count > m) {
+        return refuse("range", format!("{at} has the wrong number of items"));
+    }
+    if let Some(item) = schema.get("items") {
+        for (i, v) in items.iter().enumerate() {
+            walk(item, v, &format!("{path}[{i}]"))?;
         }
-        Value::String(s) => {
-            let length = s.chars().count() as f64;
-            if num("minLength").is_some_and(|m| length < m) {
-                return refuse("range", format!("{at} is too short"));
-            }
-            if num("maxLength").is_some_and(|m| length > m) {
-                return refuse("range", format!("{at} is too long"));
-            }
-            if let Some(source) = schema.get("pattern").and_then(Value::as_str)
-                && !pattern(source).is_some_and(|re| re.is_match(s))
-            {
-                return refuse("range", format!("{at} is not in the allowed form"));
-            }
+    }
+    Ok(())
+}
+
+/// The required fields first, then the defined ones, each once; no others where the schema
+/// says so.
+fn walk_object(
+    schema: &Value,
+    map: &serde_json::Map<String, Value>,
+    path: &str,
+    at: &str,
+) -> Result<(), Refusal> {
+    let required: Vec<&str> = schema
+        .get("required")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    if let Some(key) = required.iter().find(|key| !map.contains_key(**key)) {
+        let dot = if path.is_empty() { "" } else { "." };
+        return refuse("missing-field", format!("{path}{dot}{key} is missing"));
+    }
+    let properties = schema.get("properties").and_then(Value::as_object);
+    if schema.get("additionalProperties") == Some(&Value::Bool(false))
+        && map
+            .keys()
+            .any(|k| !properties.is_some_and(|p| p.contains_key(k)))
+    {
+        return refuse(
+            "unknown-field",
+            format!("{at} has a field that bench-v2 does not define"),
+        );
+    }
+    let mut walked = BTreeSet::new();
+    let defined = properties
+        .into_iter()
+        .flat_map(|p| p.keys().map(String::as_str));
+    for key in required.iter().copied().chain(defined) {
+        if !walked.insert(key) {
+            continue;
         }
-        Value::Array(items) => {
-            let count = items.len() as f64;
-            if num("minItems").is_some_and(|m| count < m)
-                || num("maxItems").is_some_and(|m| count > m)
-            {
-                return refuse("range", format!("{at} has the wrong number of items"));
-            }
-            if let Some(item) = schema.get("items") {
-                for (i, v) in items.iter().enumerate() {
-                    walk(item, v, &format!("{path}[{i}]"))?;
-                }
-            }
-        }
-        Value::Object(map) => {
-            let required: Vec<&str> = schema
-                .get("required")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .collect();
-            for key in &required {
-                if !map.contains_key(*key) {
-                    let dot = if path.is_empty() { "" } else { "." };
-                    return refuse("missing-field", format!("{path}{dot}{key} is missing"));
-                }
-            }
-            let properties = schema.get("properties").and_then(Value::as_object);
-            if schema.get("additionalProperties") == Some(&Value::Bool(false))
-                && map
-                    .keys()
-                    .any(|k| !properties.is_some_and(|p| p.contains_key(k)))
-            {
-                return refuse(
-                    "unknown-field",
-                    format!("{at} has a field that bench-v2 does not define"),
-                );
-            }
-            let mut walked = BTreeSet::new();
-            for key in required.iter().copied().chain(
-                properties
-                    .into_iter()
-                    .flat_map(|p| p.keys().map(String::as_str)),
-            ) {
-                if !walked.insert(key) {
-                    continue;
-                }
-                if let (Some(sub), Some(v)) = (properties.and_then(|p| p.get(key)), map.get(key)) {
-                    let inner = if path.is_empty() {
-                        key.to_owned()
-                    } else {
-                        format!("{path}.{key}")
-                    };
-                    walk(sub, v, &inner)?;
-                }
-            }
+        if let (Some(sub), Some(v)) = (properties.and_then(|p| p.get(key)), map.get(key)) {
+            let inner = if path.is_empty() {
+                key.to_owned()
+            } else {
+                format!("{path}.{key}")
+            };
+            walk(sub, v, &inner)?;
         }
     }
     Ok(())
@@ -221,36 +240,52 @@ pub fn validate(v: &Value) -> Result<(), Refusal> {
         return refuse("version", format!("v must be {VERSION}"));
     }
     walk(schema(), v, "")?;
+    if v["fps"].is_object() {
+        check_fps(v)?;
+    }
+    check_memory(v)?;
+    check_telemetry(v)?;
+    if !v["run"].is_null() && v["os"] != "macos" {
+        return refuse("runner-os", "run is set but os is not macos");
+    }
+    Ok(())
+}
+
+/// The frame rates agree with each other and with the session.
+fn check_fps(v: &Value) -> Result<(), Refusal> {
     let f = |k: &str| v["fps"][k].as_f64().unwrap_or(0.0);
     let len = v["len"].as_f64().unwrap_or(0.0);
-    if v["fps"].is_object() {
-        if f("p1") > f("p5") || f("p5") > f("med") {
-            return refuse("lows-order", "fps.p1 <= fps.p5 <= fps.med does not hold");
-        }
-        let bands: Vec<f64> = v["fps"]["bands"]
-            .as_array()
-            .map(|b| b.iter().filter_map(Value::as_f64).collect())
-            .unwrap_or_default();
-        let sum: f64 = bands.iter().sum();
-        if !(99.0..=101.0).contains(&sum) {
-            return refuse("bands-sum", format!("fps.bands sum to {sum}"));
-        }
-        let (min, max) = avg_bounds(&bands);
-        if f("avg") < min - ROUNDING
-            || f("avg") > max + ROUNDING
-            || f("avg") < f("p1") * 0.99 - ROUNDING
-        {
-            return refuse("avg-bounds", "fps.avg is outside what the bands allow");
-        }
-        if f("t1") < f("t0") || f("t1") > len + 1.0 {
-            return refuse("reading-window", "fps.t0 / fps.t1 do not fit the session");
-        }
-        if let Some(iv) = v["fps"]["iv"].as_f64()
-            && f("n") > 2.0 * (f("t1") - f("t0") + 1.0) / iv + 2.0
-        {
-            return refuse("reading-count", "fps.n is too high for the reading window");
-        }
+    if f("p1") > f("p5") || f("p5") > f("med") {
+        return refuse("lows-order", "fps.p1 <= fps.p5 <= fps.med does not hold");
     }
+    let bands: Vec<f64> = v["fps"]["bands"]
+        .as_array()
+        .map(|b| b.iter().filter_map(Value::as_f64).collect())
+        .unwrap_or_default();
+    let sum: f64 = bands.iter().sum();
+    if !(99.0..=101.0).contains(&sum) {
+        return refuse("bands-sum", format!("fps.bands sum to {sum}"));
+    }
+    let (min, max) = avg_bounds(&bands);
+    if f("avg") < min - ROUNDING
+        || f("avg") > max + ROUNDING
+        || f("avg") < f("p1") * 0.99 - ROUNDING
+    {
+        return refuse("avg-bounds", "fps.avg is outside what the bands allow");
+    }
+    if f("t1") < f("t0") || f("t1") > len + 1.0 {
+        return refuse("reading-window", "fps.t0 / fps.t1 do not fit the session");
+    }
+    if let Some(iv) = v["fps"]["iv"].as_f64()
+        && f("n") > 2.0 * (f("t1") - f("t0") + 1.0) / iv + 2.0
+    {
+        return refuse("reading-count", "fps.n is too high for the reading window");
+    }
+    Ok(())
+}
+
+/// The memory used fits the memory the machine has.
+fn check_memory(v: &Value) -> Result<(), Refusal> {
     if v["mem"]["ram"]
         .as_f64()
         .is_some_and(|r| r > v["ram"].as_f64().unwrap_or(0.0) + 8.0)
@@ -263,16 +298,20 @@ pub fn validate(v: &Value) -> Result<(), Refusal> {
     {
         return refuse("mem-vram", "mem.vram is above vram + 0.5 GB");
     }
+    Ok(())
+}
+
+/// The game's counts fit the readings and the session.
+fn check_telemetry(v: &Value) -> Result<(), Refusal> {
+    let n = v["fps"]["n"].as_f64().unwrap_or(0.0);
+    let len = v["len"].as_f64().unwrap_or(0.0);
     if let Some(dips) = v["tel"]["dips"].as_f64()
-        && ((!v["fps"].is_object() && dips > 0.0) || (v["fps"].is_object() && dips > f("n")))
+        && ((!v["fps"].is_object() && dips > 0.0) || (v["fps"].is_object() && dips > n))
     {
         return refuse("tel-counts", "tel.dips does not fit the readings");
     }
     if v["tel"]["ttff"].as_f64().is_some_and(|t| t > len + 1.0) {
         return refuse("tel-counts", "tel.ttff is after the end of the session");
-    }
-    if !v["run"].is_null() && v["os"] != "macos" {
-        return refuse("runner-os", "run is set but os is not macos");
     }
     Ok(())
 }
