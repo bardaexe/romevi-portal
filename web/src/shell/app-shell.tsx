@@ -9,16 +9,13 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router';
 import { toast } from 'sonner';
 import { Wordmark } from '@/ui/brand';
-import { FriendsPanel, useIncomingCount } from '@/components/friends/friends-panel';
 import { Spinner } from '@/ui/spinner';
-import { resendConfirmation } from '@/features/session';
+import { ChatProvider, useChat, useUnreadMessages } from '@/features/chat';
+import { FriendsPanel, useIncomingCount } from '@/features/friends';
+import { PENDING_AUTHORIZE, resendConfirmation, useMe, type User } from '@/features/session';
 import { cn } from '@/lib/cn';
 import { PAGE_COLUMN } from '@/lib/layout';
-import { useMe } from '@/lib/queries';
 import { areas, currentArea, type Area, type Section } from './nav';
-import { PENDING_AUTHORIZE } from '@/lib/oauth';
-import type { User } from '@/lib/types';
-import { ChatProvider, useChat, useUnreadMessages } from '@/lib/chat';
 
 /*
  * One navbar across the top: the wordmark on the left, a tracked uppercase nav of areas on the

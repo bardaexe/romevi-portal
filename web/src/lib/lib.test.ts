@@ -3,7 +3,6 @@
 
 import { describe, expect, it } from 'vitest';
 import { ago, bytes, device, limit, price } from './format';
-import { reach } from './reachable';
 import { emailError, passwordError, usernameError } from './validate';
 
 describe('format', () => {
@@ -66,30 +65,5 @@ describe('server pages', () => {
     for (const none of ['', 'eu-west', 'D', '<b>']) expect(countryName(none), none).toBeNull();
     expect(flagUrl('de')).toMatch(/DE\.svg/);
     expect(flagUrl('ZZ')).toBeNull();
-  });
-});
-
-describe('reachability', () => {
-  it('online servers the portal could not reach say so', () => {
-    expect(reach({ online: false, reachable: false, probe_error: null })).toBe('offline');
-    expect(reach({ online: false, reachable: false, probe_error: 'refused' })).toBe('offline');
-    expect(reach({ online: true, reachable: false, probe_error: null })).toBe('checking');
-    expect(reach({ online: true, reachable: false, probe_error: 'timed out' })).toBe('unreachable');
-    expect(reach({ online: true, reachable: true, probe_error: null })).toBe('reachable');
-    expect(reach({ online: true, reachable: true, probe_error: 'timed out' })).toBe('reachable');
-  });
-});
-
-describe('profile sharing', () => {
-  it('says what a server gets and may not ask for again', async () => {
-    const { PROFILE_FIELDS, shareSummary } = await import('./sharing');
-    expect(PROFILE_FIELDS.map(([f]) => f)).toEqual(['avatar', 'username', 'nickname', 'email', 'about']);
-    expect(shareSummary({})).toBe('Gets nothing from your profile.');
-    expect(shareSummary({ nickname: 'shared' })).toBe('Gets your nickname.');
-    expect(shareSummary({ email: 'shared', avatar: 'shared', about: 'refused' })).toBe('Gets your picture and email address.');
-    expect(shareSummary({ nickname: 'shared', avatar: 'never', email: 'never', about: 'never' })).toBe(
-      "Gets your nickname. Won't ask again for your picture, email address and about text.",
-    );
-    expect(shareSummary({ username: 'refused', about: 'never' })).toBe("Gets nothing from your profile. Won't ask again for your about text.");
   });
 });

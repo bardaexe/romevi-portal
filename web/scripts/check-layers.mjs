@@ -34,11 +34,6 @@ const SHELL_FOR_FEATURES = ['shell/page-header', 'shell/auth-card'];
 /** lib/ files the ui/ layer may use. */
 const LIB_FOR_UI = ['lib/cn', 'lib/regions'];
 
-/**
- * Files still waiting for their feature folder: they may import anything, and anything may
- * import them. Emptied as the refactor moves them (W2).
- */
-const LEGACY = [/^src\/pages\//, /^src\/components\//, /^src\/lib\/(types|queries|chat|oauth|reachable|sharing)\.tsx?$/];
 
 /** Size targets: lines in a .tsx file, and in one component (a top-level function). */
 const MAX_TSX_LINES = 300;
@@ -80,14 +75,14 @@ function imports(path, text) {
     const spec = m[1] ?? m[2] ?? m[3];
     const dynamic = m[3] !== undefined;
     const to = target(path, spec);
-    if (to) out.push({ spec, to, dynamic, line: text.slice(0, m.index).split('\n').length });
+    const at = m.index + m[0].search(/\S/);
+    if (to) out.push({ spec, to, dynamic, line: text.slice(0, at).split('\n').length });
   }
   return out;
 }
 
 /** Which layer a file is in: [layer, feature name]. */
 function layer(file) {
-  if (LEGACY.some((r) => r.test(file))) return ['legacy'];
   if (file.startsWith('shared/')) return ['shared'];
   if (file.startsWith('api/')) return ['api'];
   const m = /^src\/([^/]+)(?:\/([^/]+))?/.exec(file);
@@ -104,7 +99,6 @@ function allowed(file, to) {
   const [from, feature] = layer(file);
   const [into, intoFeature] = layer(to);
   if (into === 'outside' && !to.startsWith('src/') && !to.startsWith('shared/')) return true; // ../LICENSES and the like
-  if (from === 'legacy' || into === 'legacy') return true;
   switch (from) {
     case 'app':
       return true;
@@ -131,7 +125,7 @@ function allowed(file, to) {
 /** The API is called from a feature's api.ts only (and lib/api.ts, which is the client). */
 const REQUEST = /\b(?:api\.(?:get|post|put|patch|delete)\s*[<(]|upload\s*[<(]|request\s*<)/;
 function requestsAllowed(file) {
-  return /^src\/features\/[^/]+\/api\.tsx?$/.test(file) || file === 'src/lib/api.ts' || layer(file)[0] === 'legacy';
+  return /^src\/features\/[^/]+\/api\.tsx?$/.test(file) || file === 'src/lib/api.ts';
 }
 
 /** Top-level functions whose name starts with a capital (components) and their length. */
@@ -161,7 +155,7 @@ for (const root of ROOTS) {
         if (REQUEST.test(l) && !/^\s*(\/\/|\*)/.test(l)) problems.push(`${file}:${i + 1}: requests to the API belong in the feature's api.ts`);
       });
     }
-    if (SIZE_CHECKS && layer(file)[0] !== 'legacy' && file.endsWith('.tsx') && !file.endsWith('.test.tsx')) {
+    if (SIZE_CHECKS && file.endsWith('.tsx') && !file.endsWith('.test.tsx')) {
       const count = text.split('\n').length;
       if (count > MAX_TSX_LINES) problems.push(`${file}: ${count} lines (at most ${MAX_TSX_LINES})`);
       for (const c of components(text)) {

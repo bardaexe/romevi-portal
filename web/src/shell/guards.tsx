@@ -4,7 +4,7 @@
 import type { ReactNode } from 'react';
 import { ShieldOff } from 'lucide-react';
 import { Empty } from '@/ui/empty';
-import { hasRole, useMe } from '@/lib/queries';
+import { hasRole, useMe } from '@/features/session';
 
 export function RequireRole({ role, children }: { role: 'support' | 'admin'; children: ReactNode }) {
   const { data: user } = useMe();

@@ -1,8 +1,7 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-import { hasRole } from '@/lib/queries';
-import type { User } from '@/lib/types';
+import { hasRole, type User } from '@/features/session';
 
 /*
  * The portal's navigation, in one place. Every way of moving around is drawn from this list:

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 import { describe, expect, it } from 'vitest';
-import type { User } from '@/lib/types';
+import type { User } from '@/features/session';
 import { areas, currentArea, matches } from './nav';
 
 const person = (roles: User['roles']) => ({ roles }) as User;

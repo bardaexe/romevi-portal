@@ -3,7 +3,7 @@
 
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import { Wordmark } from '@/ui/brand';
-import { useMe } from '@/lib/queries';
+import { useMe } from '@/features/session';
 
 /**
  * Sign-in pages, dressed as the launcher's update screen: the ground colour, the Vice City
