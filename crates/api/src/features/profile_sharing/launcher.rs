@@ -94,11 +94,15 @@ pub async fn answer(
         return Err(if known { settled() } else { ApiError::NotFound });
     };
     if !body.dismiss {
-        for (field, decision) in decisions(&user, &body, &ask) {
-            // "Don't ask again" leaves what the player shares with the server as it is.
-            let keep_shared = decision == "never" && !ask.iter().any(|a| a == field);
-            store::decide(&mut tx, user.id, server, field, decision, keep_shared).await?;
-        }
+        // "Don't ask again" leaves what the player shares with the server as it is.
+        let decided: Vec<(&str, &str, bool)> = decisions(&user, &body, &ask)
+            .into_iter()
+            .map(|(field, decision)| {
+                let keep_shared = decision == "never" && !ask.iter().any(|a| a == field);
+                (field, decision, keep_shared)
+            })
+            .collect();
+        store::decide(&mut tx, user.id, server, &decided).await?;
     }
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)

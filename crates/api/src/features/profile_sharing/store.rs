@@ -191,25 +191,30 @@ pub async fn request_exists(db: &mut PgConnection, id: Uuid, user: Uuid) -> sqlx
     .await
 }
 
-/// Stores a decision. `keep_shared`: a field the player shares stays shared.
+/// Records the player's decisions for the server in one statement: (field, decision, keep
+/// shared), each field once. Keep shared: a `shared` decision stays as it is.
 pub async fn decide(
     db: &mut PgConnection,
     user: Uuid,
     server: Uuid,
-    field: &str,
-    decision: &str,
-    keep_shared: bool,
+    decisions: &[(&str, &str, bool)],
 ) -> sqlx::Result<()> {
+    let fields: Vec<&str> = decisions.iter().map(|d| d.0).collect();
+    let chosen: Vec<&str> = decisions.iter().map(|d| d.1).collect();
+    let keep_shared: Vec<bool> = decisions.iter().map(|d| d.2).collect();
     sqlx::query(
-        "INSERT INTO profile_shares (user_id, server_id, field, decision) VALUES ($1, $2, $3, $4) \
-         ON CONFLICT (user_id, server_id, field) DO UPDATE SET decision = EXCLUDED.decision, decided_at = now() \
-         WHERE NOT ($5 AND profile_shares.decision = 'shared')",
+        "INSERT INTO profile_shares (user_id, server_id, field, decision) \
+         SELECT $1, $2, d.field, d.decision \
+         FROM unnest($3::text[], $4::text[], $5::bool[]) AS d (field, decision, keep_shared) \
+         WHERE NOT (d.keep_shared AND EXISTS (SELECT 1 FROM profile_shares s WHERE s.user_id = $1 \
+             AND s.server_id = $2 AND s.field = d.field AND s.decision = 'shared')) \
+         ON CONFLICT (user_id, server_id, field) DO UPDATE SET decision = EXCLUDED.decision, decided_at = now()",
     )
     .bind(user)
     .bind(server)
-    .bind(field)
-    .bind(decision)
-    .bind(keep_shared)
+    .bind(&fields)
+    .bind(&chosen)
+    .bind(&keep_shared)
     .execute(db)
     .await?;
     Ok(())
