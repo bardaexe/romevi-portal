@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI. All rights reserved.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! The published aggregate, built from the stored contributions. Deterministic: the same
 //! contributions and date give the same JSON.

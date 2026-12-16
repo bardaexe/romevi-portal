@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI. All rights reserved.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! Profile pictures. Whatever is uploaded is decoded and drawn again as a 256×256 PNG: no
 //! metadata (camera, location) and nothing else from the original file survives, and every

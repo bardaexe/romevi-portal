@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI. All rights reserved.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! The portal's own OAuth 2.0 authorization server. Other ROME VI programs (the launcher first)
 //! sign in to an account through it; the portal itself signs in with nothing but passwords.
