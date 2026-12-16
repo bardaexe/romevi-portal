@@ -138,55 +138,11 @@ function View({ profile }: { profile: Profile }) {
         </Section>
 
         <Section title="Servers" count={profile.servers?.length}>
-          {profile.servers === null ? (
-            <Hidden profile={profile} what="their servers" />
-          ) : profile.servers.length === 0 ? (
-            <p className="text-body text-fg-4">No listed servers.</p>
-          ) : (
-            <ul className="-mx-2 flex flex-col">
-              {profile.servers.map((s) => (
-                <li key={s.id}>
-                  <Link to={`/browse/${s.id}`} className="flex items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-fill-1">
-                    <ServerIcon name={s.name} url={s.icon_url} />
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-2">
-                        <span className="truncate font-medium text-fg">{s.name}</span>
-                        {s.region && <Country code={s.region} nameless className="shrink-0" />}
-                      </span>
-                      {s.description && <span className="block truncate text-secondary text-fg-3">{s.description}</span>}
-                    </span>
-                    <span className="tabular-nums inline-flex shrink-0 items-center gap-1.5 text-secondary text-fg-3">
-                      <LiveDot live={s.online} />
-                      {s.online ? `${s.players ?? 0} / ${s.max_players ?? 0}` : 'Offline'}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
+          <ProfileServers profile={profile} />
         </Section>
 
         <Section title="Assets" count={profile.assets?.length}>
-          {profile.assets === null ? (
-            <Hidden profile={profile} what="their assets" />
-          ) : profile.assets.length === 0 ? (
-            <p className="text-body text-fg-4">No assets yet.</p>
-          ) : (
-            <ul className="flex flex-col divide-y divide-line">
-              {profile.assets.map((a) => (
-                <li key={a.id} className="flex items-center gap-3 py-2.5">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-md bg-fill-2 text-fg-3">
-                    <Box className="size-4" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-mono text-secondary text-fg">{a.name}</span>
-                    {a.description && <span className="block truncate text-secondary text-fg-3">{a.description}</span>}
-                  </span>
-                  <span className="shrink-0 text-caption text-fg-4">Updated {date(a.updated_at)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
+          <ProfileAssets profile={profile} />
         </Section>
       </div>
 
@@ -231,5 +187,59 @@ function Hidden({ profile, what }: { profile: Profile; what: string }) {
       <EyeOff className="size-4 shrink-0" aria-hidden />
       {profile.nickname} keeps {what} private.
     </p>
+  );
+}
+
+/** Their listed servers, each a link to its page; or that they keep them private. */
+function ProfileServers({ profile }: { profile: Profile }) {
+  return profile.servers === null ? (
+    <Hidden profile={profile} what="their servers" />
+  ) : profile.servers.length === 0 ? (
+    <p className="text-body text-fg-4">No listed servers.</p>
+  ) : (
+    <ul className="-mx-2 flex flex-col">
+      {profile.servers.map((s) => (
+        <li key={s.id}>
+          <Link to={`/browse/${s.id}`} className="flex items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-fill-1">
+            <ServerIcon name={s.name} url={s.icon_url} />
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-2">
+                <span className="truncate font-medium text-fg">{s.name}</span>
+                {s.region && <Country code={s.region} nameless className="shrink-0" />}
+              </span>
+              {s.description && <span className="block truncate text-secondary text-fg-3">{s.description}</span>}
+            </span>
+            <span className="tabular-nums inline-flex shrink-0 items-center gap-1.5 text-secondary text-fg-3">
+              <LiveDot live={s.online} />
+              {s.online ? `${s.players ?? 0} / ${s.max_players ?? 0}` : 'Offline'}
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Their assets; or that they keep them private. */
+function ProfileAssets({ profile }: { profile: Profile }) {
+  return profile.assets === null ? (
+    <Hidden profile={profile} what="their assets" />
+  ) : profile.assets.length === 0 ? (
+    <p className="text-body text-fg-4">No assets yet.</p>
+  ) : (
+    <ul className="flex flex-col divide-y divide-line">
+      {profile.assets.map((a) => (
+        <li key={a.id} className="flex items-center gap-3 py-2.5">
+          <span className="grid size-9 shrink-0 place-items-center rounded-md bg-fill-2 text-fg-3">
+            <Box className="size-4" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-mono text-secondary text-fg">{a.name}</span>
+            {a.description && <span className="block truncate text-secondary text-fg-3">{a.description}</span>}
+          </span>
+          <span className="shrink-0 text-caption text-fg-4">Updated {date(a.updated_at)}</span>
+        </li>
+      ))}
+    </ul>
   );
 }

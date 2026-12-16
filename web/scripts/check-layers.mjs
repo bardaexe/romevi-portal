@@ -38,7 +38,7 @@ const LIB_FOR_UI = ['lib/cn', 'lib/regions'];
 /** Size targets: lines in a .tsx file, and in one component (a top-level function). */
 const MAX_TSX_LINES = 300;
 const MAX_COMPONENT_LINES = 150;
-const SIZE_CHECKS = false;
+const SIZE_CHECKS = true;
 
 function files(dir) {
   const out = [];

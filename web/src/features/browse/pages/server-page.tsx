@@ -2,10 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 import NumberFlow from '@number-flow/react';
-import { ArrowLeft, ArrowUpRight, Check, Flag, Globe, Link2, Play } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { ArrowLeft, Flag, Globe } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { toast } from 'sonner';
 import { Badge, LiveDot } from '@/ui/badge';
 import { Button } from '@/ui/button';
 import { Card } from '@/ui/card';
@@ -15,11 +14,13 @@ import { Picture, ServerIcon } from '@/ui/picture';
 import { Skeleton } from '@/ui/skeleton';
 import { cn } from '@/lib/cn';
 import { ago } from '@/lib/format';
-import { countryName, webLink } from '@/lib/regions';
+import { countryName } from '@/lib/regions';
 import { useTitle } from '@/lib/use-title';
 import { UserName } from '@/features/profiles';
 import { ReportDialog } from '@/features/reports';
 import { useServerPage, type ServerPage as Page } from '../api';
+import { ConnectButton, CopyLink } from '../components/connect';
+import { DetailValue, Stat } from '../components/stats';
 
 /*
  * A server's page, as its owner set it in Manage servers. Its banner loads only here, never in the list,
@@ -173,85 +174,3 @@ function View({ server }: { server: Page }) {
   );
 }
 
-function Stat({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
-  return (
-    <div className={cn('min-w-0', wide && 'col-span-2')}>
-      <dt className="text-caption text-fg-3">{label}</dt>
-      <dd className="tabular-nums mt-1 truncate text-body text-fg">{children}</dd>
-    </div>
-  );
-}
-
-/** A web address becomes a link that leaves the portal; anything else stays text. */
-function DetailValue({ value }: { value: string }) {
-  const href = webLink(value);
-  if (!href) return <>{value}</>;
-  return (
-    <a href={href} target="_blank" rel="noopener noreferrer nofollow ugc" className="inline-flex max-w-full items-center gap-1 text-accent-fg hover:underline">
-      <span className="truncate">{value}</span>
-      <ArrowUpRight className="size-3.5 shrink-0" aria-hidden />
-    </a>
-  );
-}
-
-/**
- * Opens the server in the ROME VI launcher (`romevi://connect/<server id>`). If nothing takes the
- * link (no launcher installed), the page is still in front a moment later: say where to get it.
- */
-function ConnectButton({ server }: { server: Page }) {
-  return (
-    <Button
-      variant="primary"
-      size="lg"
-      className="w-full"
-      disabled={!server.online}
-      onClick={() => {
-        let left = false;
-        const away = () => {
-          left = true;
-        };
-        window.addEventListener('blur', away, { once: true });
-        window.location.href = `romevi://connect/${encodeURIComponent(server.id)}`;
-        window.setTimeout(() => {
-          window.removeEventListener('blur', away);
-          if (!left && document.visibilityState === 'visible') {
-            toast('Did the launcher not open?', {
-              description: 'Connecting needs the ROME VI launcher on this computer.',
-              action: { label: 'Get it', onClick: () => window.location.assign('/downloads') },
-            });
-          }
-        }, 1500);
-      }}
-    >
-      <Play className="size-[18px] fill-current" /> {server.online ? 'Connect' : 'Offline'}
-    </Button>
-  );
-}
-
-function CopyLink({ id }: { id: string }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 1600);
-    return () => clearTimeout(t);
-  }, [copied]);
-  return (
-    <Button
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(`${window.location.origin}/browse/${id}`);
-          setCopied(true);
-        } catch {
-          toast.error('Copying failed. Copy the address from the address bar.');
-        }
-      }}
-    >
-      {/* Cross-fade with a slight blur, like the portal's other copy buttons. */}
-      <span className="relative size-4">
-        <Link2 className={cn('absolute inset-0 size-4 transition-[opacity,filter,scale] duration-200 ease-out', copied && 'scale-75 opacity-0 blur-[2px]')} />
-        <Check className={cn('absolute inset-0 size-4 text-ok transition-[opacity,filter,scale] duration-200 ease-out', !copied && 'scale-75 opacity-0 blur-[2px]')} />
-      </span>
-      {copied ? 'Copied' : 'Copy URL'}
-    </Button>
-  );
-}

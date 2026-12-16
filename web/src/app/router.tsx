@@ -57,7 +57,7 @@ export const routes: RouteObject[] = [
       page('/subscription', () => import('@/features/plans/pages/subscription').then((m) => ({ Component: m.SubscriptionPage }))),
       page('/support', () => import('@/features/support/pages/support').then((m) => ({ Component: m.SupportPage }))),
       page('/support/:id', () => import('@/features/support/pages/ticket').then((m) => ({ Component: m.TicketPage }))),
-      page('/profile', () => import('@/features/account/pages/account').then((m) => ({ Component: m.ProfileSettingsPage }))),
+      page('/profile', () => import('@/features/account/pages/profile-settings').then((m) => ({ Component: m.ProfileSettingsPage }))),
       page('/u/:key', () => import('@/features/profiles/pages/profile').then((m) => ({ Component: m.ProfilePage }))),
       page('/account', () => import('@/features/account/pages/account').then((m) => ({ Component: m.AccountPage }))),
       staff('/staff/tickets', 'support', () => import('@/features/support/pages/staff-tickets').then((m) => ({ Component: m.StaffTicketsPage }))),

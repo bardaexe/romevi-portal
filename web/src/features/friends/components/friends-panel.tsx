@@ -2,22 +2,18 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronDown, Ellipsis, Flag, Gamepad2, MessageSquare, MessageSquarePlus, Search, ShieldBan, UserMinus, UserPlus, Users, X } from 'lucide-react';
-import { useRef, useState, type ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router';
-import { toast } from 'sonner';
-import { Avatar } from '@/ui/avatar';
+import { Users } from 'lucide-react';
+import { useState } from 'react';
 import { Confirm } from '@/ui/dialog';
-import { Menu, MenuItem, MenuSeparator } from '@/ui/menu';
-import { ServerIcon } from '@/ui/picture';
-import { Spinner } from '@/ui/spinner';
-import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { sentence, toastFailure } from '@/lib/feedback';
-import { NewGroup, startDirect, Thread, title, useChat, type Conversation } from '@/features/chat';
-import { UserName } from '@/features/profiles';
+import { NewGroup, Thread, title, useChat } from '@/features/chat';
 import { ReportDialog, type ReportKind } from '@/features/reports';
-import { acceptFriend, block, friendKeys, removeFriend, requestFriend, unblock, useFriends, type Friend, type Friends, type Person } from '../api';
+import { friendKeys, useFriends, type Friend, type Friends, type Person } from '../api';
+import { AddFriend } from './add-friend';
+import { FriendActions } from './friend-actions';
+import { ListHeader } from './list-header';
+import { GroupRow, Label, Row, Where } from './rows';
+import { ACTIONS, Blocked, Requests, Sent, type Act } from './sections';
 
 /*
  * The friends list: the rows are the sidebar's profile row (avatar, name, a quiet line under it),
@@ -27,92 +23,7 @@ import { acceptFriend, block, friendKeys, removeFriend, requestFriend, unblock, 
  * conversation in the panel's place, and its back arrow returns to the list.
  */
 
-const iconButton =
-  'pressable grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-fg-3 hover:bg-fill-3 hover:text-fg disabled:pointer-events-none disabled:opacity-45 pointer-coarse:size-10 [&_svg]:size-3.5';
-
-function Label({ children, count }: { children: ReactNode; count?: number }) {
-  return (
-    <div className="flex items-baseline gap-1.5 pt-5 pb-1.5 pl-[22px] text-[11px] leading-[16px] font-semibold tracking-[0.12em] text-fg-4 uppercase">
-      {children}
-      {count !== undefined && <span className="tabular-nums tracking-normal">{count}</span>}
-    </div>
-  );
-}
-
-/** One person: the sidebar profile row, with actions at its end. */
-function Row({ person, below, actions, dim, online }: { person: Person; below?: ReactNode; actions?: ReactNode; dim?: boolean; online?: boolean }) {
-  return (
-    <li className="group/row relative flex h-[52px] items-center gap-3 pr-[14px] pl-4">
-      <span aria-hidden className="absolute inset-y-[4px] right-[10px] left-[10px] rounded-lg transition-colors duration-150 group-hover/row:bg-fill-1 group-focus-within/row:bg-fill-1" />
-      <span className="relative ml-[2px] shrink-0">
-        <Avatar name={person.nickname} url={person.avatar_url} className={cn(dim && 'opacity-60')} />
-        {online && <span role="img" aria-label="Online" className="absolute -right-[3px] -bottom-[3px] size-[11px] rounded-full bg-ok ring-[2.5px] ring-page" />}
-      </span>
-      <span className="relative min-w-0 flex-1">
-        <UserName user={person.id} className={cn('block truncate text-body font-semibold', dim ? 'text-fg-2' : 'text-fg')}>
-          {person.nickname}
-        </UserName>
-        <span className="block truncate text-[12px] leading-[16px] text-fg-3">{below ?? `@${person.username}`}</span>
-      </span>
-      {actions && <span className="relative flex shrink-0 items-center gap-0.5">{actions}</span>}
-    </li>
-  );
-}
-
-function Unread({ count }: { count: number }) {
-  if (!count) return null;
-  return (
-    <span className="tabular-nums grid h-[18px] min-w-[18px] place-items-center rounded-full bg-accent px-1.5 text-[11px] font-semibold text-white" aria-label={`${count} unread`}>
-      {count > 99 ? '99+' : count}
-    </span>
-  );
-}
-
-/** A group conversation: its name, what was said last, how much waits unread. */
-function GroupRow({ c, me, onOpen }: { c: Conversation; me: string | null; onOpen: () => void }) {
-  const last = c.last ? `${c.last.user.id === me ? 'You' : c.last.user.name}: ${c.last.text}` : `${c.members.length} ${c.members.length === 1 ? 'person' : 'people'}`;
-  return (
-    <li className="group/row relative flex h-[52px] items-center gap-3 pr-[14px] pl-4">
-      <span aria-hidden className="absolute inset-y-[4px] right-[10px] left-[10px] rounded-lg transition-colors duration-150 group-hover/row:bg-fill-1 group-focus-within/row:bg-fill-1" />
-      <span className="relative ml-[2px] grid size-8 shrink-0 place-items-center rounded-md bg-accent-soft text-accent-fg">
-        <Users className="size-4" />
-      </span>
-      <button className="relative min-w-0 flex-1 cursor-pointer text-left after:absolute after:inset-[-10px] focus-visible:outline-none" onClick={onOpen}>
-        <span className={cn('block truncate text-body font-semibold', c.unread ? 'text-fg' : 'text-fg-2')}>{title(c, me)}</span>
-        <span className="block truncate text-[12px] leading-[16px] text-fg-3">{last}</span>
-      </button>
-      <span className="relative shrink-0">
-        <Unread count={c.unread} />
-      </span>
-    </li>
-  );
-}
-
-/** Where a friend plays: the server's icon and name, a link to its page. */
-function Where({ friend }: { friend: Friend }) {
-  if (friend.server) {
-    return (
-      <Link to={`/browse/${friend.server.id}`} className="inline-flex max-w-full items-center gap-1.5 text-fg-2 hover:text-fg">
-        <ServerIcon name={friend.server.name} url={friend.server.icon_url} size="xs" />
-        <span className="truncate">{friend.server.name}</span>
-      </Link>
-    );
-  }
-  if (friend.playing) {
-    return (
-      <span className="inline-flex items-center gap-1.5 text-fg-2">
-        <Gamepad2 className="size-3.5 text-ok" aria-hidden /> On a private server
-      </span>
-    );
-  }
-  return null;
-}
-
 type Pending = { kind: 'remove' | 'block'; person: Person } | null;
-
-/** What a row's buttons do to a person, by name. */
-const ACTIONS = { accept: acceptFriend, remove: removeFriend, block, unblock };
-type Act = { action: keyof typeof ACTIONS; id: string };
 
 /** Whether a person matches the search: their nickname or username contains it. */
 function matching<T extends Person>(people: T[], query: string): T[] {
@@ -140,44 +51,19 @@ function FriendsList({ className, onClose }: { className?: string; onClose?: () 
   const friends = useFriends();
   const queryClient = useQueryClient();
   const [adding, setAdding] = useState(false);
-  const [username, setUsername] = useState('');
-  const [addError, setAddError] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending>(null);
   const [reporting, setReporting] = useState<{ kind: ReportKind; id: string; name: string } | null>(null);
-  const [showBlocked, setShowBlocked] = useState(false);
   const [query, setQuery] = useState('');
-  const input = useRef<HTMLInputElement>(null);
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: friendKeys.friends });
-  const add = useMutation({
-    mutationFn: requestFriend,
-    onSuccess: (r, name) => {
-      toast.success(r.status === 'friends' ? `You and @${name.replace(/^@/, '')} are friends now.` : `Friend request sent to @${name.replace(/^@/, '')}.`);
-      setUsername('');
-      setAdding(false);
-      refresh();
-    },
-    onError: (e) => setAddError(e instanceof ApiError ? sentence(e.message) : 'That did not work. Try again.'),
-  });
   const act = useMutation({
     mutationFn: ({ action, id }: Act) => ACTIONS[action](id),
     onSuccess: () => {
       setPending(null);
-      refresh();
+      void queryClient.invalidateQueries({ queryKey: friendKeys.friends });
     },
   });
   const busy = (action: Act['action'], id: string) => act.isPending && act.variables?.action === action && act.variables.id === id;
-  const navigate = useNavigate();
-  const messages = chat.status === 'ready' || chat.status === 'connecting';
-  const direct = (f: Person) => chat.conversations.find((c) => c.kind === 'direct' && c.members.some((m) => m.id === f.id));
-  const message = useMutation({
-    mutationFn: (user: string) => {
-      const known = chat.conversations.find((c) => c.kind === 'direct' && c.members.some((m) => m.id === user));
-      return known ? Promise.resolve({ id: known.id }) : startDirect(user);
-    },
-    onSuccess: (r) => chat.show(r.id),
-    onError: toastFailure,
-  });
+  const acting = { act: act.mutate, busy };
 
   const all: Friends | undefined = friends.data;
   const searching = query.trim().replace(/^@/, '') !== '';
@@ -196,136 +82,23 @@ function FriendsList({ className, onClose }: { className?: string; onClose?: () 
 
   const groups = chat.conversations.filter((c) => c.kind === 'group' && (!searching || title(c, chat.me).toLowerCase().includes(query.trim().toLowerCase())));
 
-  const friendActions = (f: Friend) => (
-    <>
-      {messages && (
-        <button className={cn(iconButton, 'relative')} aria-label={`Message ${f.nickname}`} title="Message" disabled={message.isPending && message.variables === f.id} onClick={() => message.mutate(f.id)}>
-          {message.isPending && message.variables === f.id ? <Spinner className="size-3.5" /> : <MessageSquare />}
-          {!!direct(f)?.unread && <span aria-hidden className="absolute top-1 right-1 size-2 rounded-full bg-accent ring-2 ring-page" />}
-        </button>
-      )}
-      {friendMenu(f)}
-    </>
-  );
-
-  const friendMenu = (f: Friend) => (
-    <Menu
-      align="end"
-      trigger={
-        <button
-          className={cn(iconButton, 'opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100 data-[popup-open]:opacity-100 [@media(hover:none)]:opacity-100')}
-          aria-label={`Actions for ${f.nickname}`}
-        >
-          <Ellipsis />
-        </button>
-      }
-    >
-      <MenuItem onClick={() => navigate(`/u/${f.username}`)}>
-        <Users className="size-4 text-fg-3" /> View profile
-      </MenuItem>
-      <MenuSeparator />
-      <MenuItem onClick={() => setPending({ kind: 'remove', person: f })}>
-        <UserMinus className="size-4 text-fg-3" /> Remove friend
-      </MenuItem>
-      <MenuItem onClick={() => setPending({ kind: 'block', person: f })}>
-        <ShieldBan className="size-4 text-fg-3" /> Block
-      </MenuItem>
-      <MenuSeparator />
-      <MenuItem danger onClick={() => setReporting({ kind: 'player', id: f.id, name: f.nickname })}>
-        <Flag className="size-4" /> Report
-      </MenuItem>
-    </Menu>
+  const actions = (f: Friend) => (
+    <FriendActions friend={f} onRemove={() => setPending({ kind: 'remove', person: f })} onBlock={() => setPending({ kind: 'block', person: f })} onReport={() => setReporting({ kind: 'player', id: f.id, name: f.nickname })} />
   );
 
   return (
     <div className={cn('flex min-h-0 flex-col', className)}>
-      <div className="flex shrink-0 items-center justify-between gap-1 pt-[18px] pr-[14px] pl-[22px]">
-        <h2 className="text-[11px] leading-[16px] font-semibold tracking-[0.12em] text-fg-4 uppercase">Friends</h2>
-        <span className="flex-1" />
-        {chat.status === 'ready' && (
-          <button className={cn(iconButton, 'size-8 [&_svg]:size-4')} aria-label="New group" title="New group" onClick={() => setGrouping(true)}>
-            <MessageSquarePlus />
-          </button>
-        )}
-        <button
-          className={cn(iconButton, 'size-8 [&_svg]:size-4', adding && 'bg-fill-2 text-fg')}
-          aria-label="Add a friend"
-          aria-expanded={adding}
-          onClick={() => {
-            setAdding((a) => !a);
-            setAddError(null);
-            requestAnimationFrame(() => input.current?.focus());
-          }}
-        >
-          <UserPlus />
-        </button>
-        {onClose && (
-          <button className={cn(iconButton, 'size-8 [&_svg]:size-4')} aria-label="Close friends" onClick={onClose}>
-            <X />
-          </button>
-        )}
-      </div>
-
-      {everyone > 0 && (
-        <div className="px-[14px] pt-3">
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-fg-4" aria-hidden />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape' && query) {
-                  e.stopPropagation();
-                  setQuery('');
-                }
-              }}
-              placeholder="Search friends"
-              aria-label="Search friends"
-              autoComplete="off"
-              spellCheck={false}
-              className="h-8 w-full rounded-md border border-transparent bg-fill-1 pr-2.5 pl-8 text-secondary text-fg placeholder:text-fg-4 transition-colors duration-150 hover:bg-fill-2 focus-visible:border-accent/60 focus-visible:bg-fill-2 focus-visible:ring-2 focus-visible:ring-accent/25 focus-visible:outline-none [&::-webkit-search-cancel-button]:hidden"
-            />
-          </div>
-        </div>
-      )}
-
-      {adding && (
-        <form
-          className="px-[14px] pt-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const name = username.trim();
-            if (name) add.mutate(name);
-          }}
-        >
-          <div className="flex items-center gap-1 rounded-md border border-line bg-fill-1 py-0.5 pr-0.5 pl-2.5 focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/25">
-            <span className="text-body text-fg-4">@</span>
-            <input
-              ref={input}
-              value={username}
-              onChange={(e) => {
-                setUsername(e.target.value);
-                setAddError(null);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') setAdding(false);
-              }}
-              placeholder="username"
-              aria-label="Username to add"
-              aria-invalid={addError ? true : undefined}
-              maxLength={21}
-              autoComplete="off"
-              spellCheck={false}
-              className="h-8 min-w-0 flex-1 bg-transparent text-body text-fg placeholder:text-fg-4 focus:outline-none"
-            />
-            <button type="submit" className={cn(iconButton, 'text-accent-fg')} disabled={!username.trim() || add.isPending} aria-label="Send friend request">
-              {add.isPending ? <Spinner className="size-3.5" /> : <UserPlus />}
-            </button>
-          </div>
-          <p className={cn('pt-1.5 pl-0.5 text-caption', addError ? 'text-bad' : 'text-fg-4')}>{addError ?? 'Their username, as on their profile.'}</p>
-        </form>
-      )}
+      <ListHeader
+        canGroup={chat.status === 'ready'}
+        onGroup={() => setGrouping(true)}
+        adding={adding}
+        onAdding={() => setAdding((a) => !a)}
+        onClose={onClose}
+        search={everyone > 0}
+        query={query}
+        onQuery={setQuery}
+      />
+      <AddFriend open={adding} onClose={() => setAdding(false)} />
 
       <div className="min-h-0 flex-1 overflow-y-auto pb-4">
         {friends.isPending ? (
@@ -341,30 +114,7 @@ function FriendsList({ className, onClose }: { className?: string; onClose?: () 
           <p className="px-[22px] pt-5 text-secondary text-fg-3">Your friends could not be loaded.</p>
         ) : (
           <>
-            {data.incoming.length > 0 && (
-              <section aria-label="Friend requests">
-                <Label count={data.incoming.length}>Requests</Label>
-                <ul>
-                  {data.incoming.map((p) => (
-                    <Row
-                      key={p.id}
-                      person={p}
-                      below="Wants to be friends"
-                      actions={
-                        <>
-                          <button className={cn(iconButton, 'text-ok hover:text-ok')} aria-label={`Accept ${p.nickname}`} disabled={busy('accept', p.id)} onClick={() => act.mutate({ action: 'accept', id: p.id })}>
-                            <Check />
-                          </button>
-                          <button className={iconButton} aria-label={`Decline ${p.nickname}`} disabled={busy('remove', p.id)} onClick={() => act.mutate({ action: 'remove', id: p.id })}>
-                            <X />
-                          </button>
-                        </>
-                      }
-                    />
-                  ))}
-                </ul>
-              </section>
-            )}
+            <Requests people={data.incoming} {...acting} />
 
             {groups.length > 0 && (
               <section aria-label="Groups">
@@ -382,7 +132,7 @@ function FriendsList({ className, onClose }: { className?: string; onClose?: () 
                 <Label count={playing.length}>Playing</Label>
                 <ul>
                   {playing.map((f) => (
-                    <Row key={f.id} person={f} online below={<Where friend={f} />} actions={friendActions(f)} />
+                    <Row key={f.id} person={f} online below={<Where friend={f} />} actions={actions(f)} />
                   ))}
                 </ul>
               </section>
@@ -393,7 +143,7 @@ function FriendsList({ className, onClose }: { className?: string; onClose?: () 
                 <Label count={resting.length}>{playing.length ? 'Not playing' : 'Friends'}</Label>
                 <ul>
                   {resting.map((f) => (
-                    <Row key={f.id} person={f} online={f.online} dim={!f.online} below={f.online ? 'Online' : undefined} actions={friendActions(f)} />
+                    <Row key={f.id} person={f} online={f.online} dim={!f.online} below={f.online ? 'Online' : undefined} actions={actions(f)} />
                   ))}
                 </ul>
               </section>
@@ -409,59 +159,8 @@ function FriendsList({ className, onClose }: { className?: string; onClose?: () 
               </div>
             )}
 
-            {data.outgoing.length > 0 && (
-              <section aria-label="Requests you sent">
-                <Label count={data.outgoing.length}>Sent</Label>
-                <ul>
-                  {data.outgoing.map((p) => (
-                    <Row
-                      key={p.id}
-                      person={p}
-                      dim
-                      below="Request sent"
-                      actions={
-                        <button className={iconButton} aria-label={`Cancel the request to ${p.nickname}`} disabled={busy('remove', p.id)} onClick={() => act.mutate({ action: 'remove', id: p.id })}>
-                          <X />
-                        </button>
-                      }
-                    />
-                  ))}
-                </ul>
-              </section>
-            )}
-
-            {data.blocked.length > 0 && (
-              <section aria-label="Blocked">
-                <button
-                  className="flex w-full cursor-pointer items-center gap-1.5 pt-5 pb-1.5 pl-[22px] text-[11px] leading-[16px] font-semibold tracking-[0.12em] text-fg-4 uppercase hover:text-fg-3"
-                  aria-expanded={showBlocked || searching}
-                  onClick={() => setShowBlocked((s) => !s)}
-                >
-                  Blocked <span className="tabular-nums tracking-normal">{data.blocked.length}</span>
-                  <ChevronDown className={cn('size-3 transition-transform duration-200 ease-out', (showBlocked || searching) && 'rotate-180')} />
-                </button>
-                {(showBlocked || searching) && (
-                  <ul>
-                    {data.blocked.map((p) => (
-                      <Row
-                        key={p.id}
-                        person={p}
-                        dim
-                        actions={
-                          <button
-                            className="pressable h-7 cursor-pointer rounded-md px-2 text-caption text-fg-3 hover:bg-fill-3 hover:text-fg"
-                            disabled={busy('unblock', p.id)}
-                            onClick={() => act.mutate({ action: 'unblock', id: p.id })}
-                          >
-                            Unblock
-                          </button>
-                        }
-                      />
-                    ))}
-                  </ul>
-                )}
-              </section>
-            )}
+            <Sent people={data.outgoing} {...acting} />
+            <Blocked people={data.blocked} searching={searching} {...acting} />
           </>
         )}
       </div>
@@ -489,4 +188,3 @@ function FriendsList({ className, onClose }: { className?: string; onClose?: () 
     </div>
   );
 }
-

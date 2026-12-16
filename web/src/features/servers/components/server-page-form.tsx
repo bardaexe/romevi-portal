@@ -9,6 +9,7 @@ import { Button } from '@/ui/button';
 import { Field, Input, Textarea } from '@/ui/input';
 import { ServerIcon } from '@/ui/picture';
 import { ApiError } from '@/lib/api';
+import { PICTURE_TYPES, pictureProblem } from '@/lib/pictures';
 import { countriesByName, flagUrl } from '@/lib/regions';
 import { removePicture, serverKeys, uploadPicture, type Detail, type Server } from '../api';
 
@@ -116,8 +117,6 @@ export function PageForm({ value, onChange }: { value: PageFields; onChange: (v:
   );
 }
 
-const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
-const PICTURE_MAX = 4 * 1024 * 1024;
 
 /** The server's logo and banner, each uploaded or removed on its own. */
 export function PagePictures({ server }: { server: Server }) {
@@ -152,8 +151,8 @@ function PictureRow({ server, kind, label, hint }: { server: Server; kind: 'icon
   });
   const choose = (file: File | undefined) => {
     if (!file) return;
-    if (!PICTURE_TYPES.includes(file.type)) return toast.error('Choose a PNG, JPEG, WebP or GIF picture.');
-    if (file.size > PICTURE_MAX) return toast.error('That picture is over 4 MB. Choose a smaller one.');
+    const problem = pictureProblem(file);
+    if (problem) return toast.error(problem);
     change.mutate(file);
   };
   return (

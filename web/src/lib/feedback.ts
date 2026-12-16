@@ -14,3 +14,8 @@ export function sentence(message: string) {
 export function toastFailure(e: unknown) {
   toast.error(e instanceof ApiError ? sentence(e.message) : 'That did not work. Try again.');
 }
+
+/** A failed request as a toast: the API's message as it is, or `fallback`. */
+export function toastError(e: unknown, fallback: string) {
+  toast.error(e instanceof ApiError ? e.message : fallback);
+}

@@ -69,6 +69,20 @@ export function conversation(entry: Raw, me: string): Conversation {
   };
 }
 
+/**
+ * The list after a new message in conversation `id`: its last message and time change, and it
+ * counts as unread unless it is yours or the conversation is open.
+ */
+export function withMessage(list: Conversation[], id: string, m: ChatMessage, me: string, open: string | null): Conversation[] {
+  return list
+    .map((x) => {
+      if (x.id !== id) return x;
+      const mine = m.user.id === me;
+      return { ...x, last: m, at: m.created_at, unread: mine || open === id ? 0 : x.unread + 1 };
+    })
+    .sort(byRecent);
+}
+
 export const byRecent = (a: Conversation, b: Conversation) => b.at.localeCompare(a.at);
 
 /** A conversation's title as you see it: the group's name, or the other person. */

@@ -7,7 +7,7 @@ import type { StreamChat } from 'stream-chat';
 import { ApiError } from '@/lib/api';
 import { ticketsChanged } from '@/features/support';
 import { chatToken, markRead as markReadOnServer, type ChatToken } from './api';
-import { byRecent, chatMessage, conversation, type Conversation, type Raw } from './stream';
+import { byRecent, chatMessage, conversation, withMessage, type Conversation, type Raw } from './stream';
 
 /*
  * Messages and live updates. The portal's API decides who talks to whom and sends every message;
@@ -43,6 +43,37 @@ interface ChatContextValue {
 }
 
 const ChatContext = createContext<ChatContextValue | null>(null);
+
+/**
+ * Signs in to Stream with a token from the portal, and asks the portal for a new one whenever
+ * Stream wants it. 'off' when the portal has no Stream keys; null when the page went away first.
+ */
+async function connect(cancelled: () => boolean, made: (c: StreamChat) => void): Promise<{ client: StreamChat; first: ChatToken } | 'off' | 'error' | null> {
+  let first: ChatToken;
+  try {
+    first = await chatToken();
+  } catch (e) {
+    return e instanceof ApiError && e.status === 503 ? 'off' : 'error';
+  }
+  const { StreamChat } = await import('stream-chat');
+  if (cancelled()) return null;
+  const c = new StreamChat(first.api_key);
+  made(c);
+  let initial: string | null = first.token;
+  try {
+    await c.connectUser({ id: first.user_id }, async () => {
+      if (initial) {
+        const t = initial;
+        initial = null;
+        return t;
+      }
+      return (await chatToken()).token;
+    });
+  } catch {
+    return 'error';
+  }
+  return { client: c, first };
+}
 
 export function ChatProvider({ userId, children }: { userId: string; children: ReactNode }) {
   const queryClient = useQueryClient();
@@ -87,35 +118,17 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
     let unsubscribe: (() => void) | undefined;
     setStatus('connecting');
     (async () => {
-      let first: ChatToken;
-      try {
-        first = await chatToken();
-      } catch (e) {
-        if (!cancelled) setStatus(e instanceof ApiError && e.status === 503 ? 'off' : 'error');
-        return;
-      }
-      const { StreamChat } = await import('stream-chat');
-      if (cancelled) return;
-      const c = new StreamChat(first.api_key);
-      made = c;
-      let initial: string | null = first.token;
-      try {
-        await c.connectUser({ id: first.user_id }, async () => {
-          if (initial) {
-            const t = initial;
-            initial = null;
-            return t;
-          }
-          return (await chatToken()).token;
-        });
-      } catch {
-        if (!cancelled) setStatus('error');
+      const done = await connect(() => cancelled, (c) => (made = c));
+      if (done === null) return;
+      if (typeof done === 'string') {
+        if (!cancelled) setStatus(done);
         return;
       }
       if (cancelled) {
-        void c.disconnectUser();
+        void done.client.disconnectUser();
         return;
       }
+      const { client: c, first } = done;
       unsubscribe = c.on((event: Raw) => {
         for (const l of listeners.current) l(event);
         switch (event.type) {
@@ -127,16 +140,10 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
             if (!event.message || event.message.type === 'system') break;
             const m = chatMessage(event.message);
             let known = false;
-            setConversations((list) =>
-              list
-                .map((x) => {
-                  if (x.id !== id) return x;
-                  known = true;
-                  const mine = m.user.id === userId;
-                  return { ...x, last: m, at: m.created_at, unread: mine || open.current === id ? 0 : x.unread + 1 };
-                })
-                .sort(byRecent),
-            );
+            setConversations((list) => {
+              known = list.some((x) => x.id === id);
+              return withMessage(list, id, m, userId, open.current);
+            });
             if (!known) scheduleReload();
             break;
           }
