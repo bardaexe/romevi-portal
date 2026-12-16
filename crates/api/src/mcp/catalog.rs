@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI and the ROME VI contributors.
-// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
 
 //! The game catalog, as the docs site's `content/catalog` holds it (`docs::Content`): a list
 //! per kind in `catalog.json` (vehicles, weapons, weapon specs, peds, clothing, the blip and

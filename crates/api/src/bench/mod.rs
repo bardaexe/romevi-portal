@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI and the ROME VI contributors.
-// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
 
 //! The community benchmark: one measured play session per submission (`bench-v2`), sent by the
 //! launcher for a signed-in account, and the public aggregate built from everyone's.

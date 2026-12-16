@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI and the ROME VI contributors.
-// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
 
 //! Messages and live updates through Stream Chat (getstream.io). The portal runs where no
 //! connection stays open, so Stream holds the browsers' sockets; the portal stays in charge.

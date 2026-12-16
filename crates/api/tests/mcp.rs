@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI and the ROME VI contributors.
-// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
 
 //! The docs' MCP server over real HTTP, as a client sees it: initialize, list the tools, call
 //! some, list and read a resource, get a prompt. (Through the whole router, with its CSRF

@@ -78,16 +78,11 @@ the owner's page says why when it cannot). See [docs/api.md](docs/api.md#game-se
 
 ## License
 
-The portal, its website and its API, is free software: you can redistribute it and/or modify it
-under the terms of the GNU General Public License as published by the Free Software Foundation,
-either version 3 of the License, or (at your option) any later version. See `LICENSE`. The names
-"ROME VI" and "Rage Online Modding Engine VI" and the ROME VI logos are not covered by the GPL:
-see `TRADEMARKS.md`. `LICENSE-EXCEPTION.md` adds a permission under section 7 of the GPL to combine
-the website with the two non-free libraries it uses (Stream's chat library and Vercel BotID). The
-website's Licenses page (`/licenses`) says where the source of every
-part of ROME VI is. Contributions: `CONTRIBUTING.md`.
+The website (`web/`) and the release scripts are source-available, not open source: they are
+under the ROME VI Source-Available License 1.0 (`LICENSES/ROMEVI-1.0.md`). The API, its database
+migrations, deployment files and docs are private: no license is granted for them. `LICENSE`
+is the exact list; `NOTICE.md` lists the fonts and libraries and their terms, and the website's
+Licenses page (`/licenses`) says what every part of ROME VI is licensed under and where the
+source of each build is. Contributions: `CONTRIBUTING.md`.
 
-## Credits
-
-`NOTICE.md` credits the fonts, libraries and services the portal is built with; the Licenses page
-credits everyone whose work is in ROME VI. Game names, pictures and marks belong to their owners.
+"ROME VI" and its logos are not licensed. Game names, pictures and marks belong to their owners.

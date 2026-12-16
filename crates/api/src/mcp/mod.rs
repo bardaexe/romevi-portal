@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI and the ROME VI contributors.
-// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
 
 //! The documentation's MCP server at `/mcp`: read-only, no sign-in, Streamable HTTP
 //! (`rmcp`, the official SDK), stateless so any instance answers any request. Tools search and

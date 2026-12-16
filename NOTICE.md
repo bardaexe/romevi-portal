@@ -1,17 +1,8 @@
 # Notices and credits
 
-Copyright (c) 2026 ROME VI and the ROME VI contributors.
-
-The ROME VI portal, the website (`web/`) and the API (`crates/`, `migrations/`, `deploy/`,
-`docs/`), is free software under the GNU General Public License, version 3 or later (`LICENSE`).
-Its source is at https://github.com/bardaexe/romevi-portal. This file credits what the portal is
-built with that is not ROME VI's own work, and the website's Licenses page (`/licenses`) credits
-everyone whose work is in any part of ROME VI.
-
-## Credits
-
-The portal's code is ROME VI's own; it takes no code from other projects. It is built with the
-fonts, libraries and services below, under their own licenses.
+The ROME VI portal: the website (`web/`) is under the ROME VI Source-Available License 1.0; the
+API (`crates/`, `migrations/`, `deploy/`, `docs/`) is private (see `LICENSE`). This page lists
+what the website is built with that is not ROME VI's own work.
 
 ## Fonts
 
@@ -25,11 +16,8 @@ Installed from npm (Fontsource) and served with the website.
 
 ## Libraries under their vendors' own terms
 
-These are not free software. They are installed from npm when the website is built and are not
-part of this repository; their terms bind whoever builds and runs the website. The GPL does not
-cover them, and a copy of the website you share is under the GPL only for the code of this
-repository. `LICENSE-EXCEPTION.md` gives the additional permission (GPL section 7) to combine
-the website with them.
+These are not open source. They are installed from npm when the website is built and are not
+part of this repository; their terms bind whoever builds and runs the website.
 
 | Library | Vendor | Terms |
 |---|---|---|
@@ -50,6 +38,5 @@ Lightning CSS under the Mozilla Public License 2.0) are under their own licenses
 
 ## Names and pictures
 
-The names "ROME VI" and "Rage Online Modding Engine VI" and the ROME VI logos and artwork are
-not covered by the GPL: see `TRADEMARKS.md`. Game names, pictures and marks belong to their
-owners.
+"ROME VI" and its logos are not licensed by `LICENSE`. Game names, pictures and marks belong
+to their owners.

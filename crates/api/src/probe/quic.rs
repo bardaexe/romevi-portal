@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI and the ROME VI contributors.
-// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
 
 //! The probe of session protocol 17 servers: QUIC on the server's UDP port, ALPN `romevi/1`,
 //! TLS 1.3 with the server key the server reported pinned, then `PUBLIC 1` on a stream.

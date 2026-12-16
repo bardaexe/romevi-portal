@@ -1,12 +1,11 @@
 # Copyright (c) 2026 ROME VI and the ROME VI contributors.
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 #
-# Which license each file of this repository is under, in the form scripts/check-licenses.py
-# reads. Everything (the website, the API, its migrations, deployment files and docs) is under
-# the GNU General Public License, version 3 or later (the root LICENSE). A third-party file kept
-# whole under its own license would get a [[paths]] rule here.
+# Which license each file of this repository is under: the root LICENSE in a form
+# scripts/check-licenses.py reads. The first [[paths]] rule that matches a file gives its
+# license; every other file is under `default`. Change this file and the root LICENSE together.
 
-default = "GPL-3.0-or-later"
+default = "LicenseRef-ROMEVI-1.0"
 copyright = "Copyright (c) 2026 ROME VI and the ROME VI contributors."
 
 # Files with these extensions carry an SPDX-License-Identifier line in their first lines. Other
@@ -14,5 +13,11 @@ copyright = "Copyright (c) 2026 ROME VI and the ROME VI contributors."
 headers = ["rs", "ts", "tsx", "js", "mjs", "py", "sh", "css", "html", "sql"]
 
 # Generated files, and the database migrations: sqlx keeps a checksum of each applied migration,
-# so they never change (the root LICENSE covers them).
+# so they never change (LICENSE section 3 covers them).
 skip = ["scripts/__pycache__/**", "migrations/**"]
+
+# The portal API and what runs it: private, no license (LICENSE section 3).
+[[paths]]
+license = "LicenseRef-ROMEVI-Proprietary"
+copyright = "Copyright (c) 2026 ROME VI. All rights reserved."
+match = ["crates/**", "migrations/**", "deploy/**", "docs/**"]

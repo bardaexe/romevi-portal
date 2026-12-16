@@ -1,5 +1,5 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 /// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
@@ -17,6 +17,8 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    // The licenses page shows ../LICENSES/ROMEVI-1.0.md (imported ?raw).
+    fs: { allow: ['.', '../LICENSES'] },
     proxy: { '/api': { target: 'http://127.0.0.1:8080' } },
   },
   build: {
