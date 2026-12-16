@@ -63,7 +63,7 @@ export function useSessions() {
 }
 
 export function useLaunchers() {
-  return useQuery({ queryKey: accountKeys.launchers, queryFn: ({ signal }) => api.get<LauncherSignIn[]>('/launcher/signins', signal) });
+  return useQuery({ queryKey: accountKeys.launchers, queryFn: ({ signal }) => api.get<LauncherSignIn[]>('/account/launchers', signal) });
 }
 
 export function useBenchSessions() {
@@ -121,7 +121,7 @@ export function endOtherSessions() {
 }
 
 export function endLauncher(id: string) {
-  return api.delete(`/launcher/signins/${id}`);
+  return api.delete(`/account/launchers/${id}`);
 }
 
 export function removeBenchSessions() {
