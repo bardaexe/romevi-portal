@@ -1,0 +1,180 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
+//! The catalog's kinds and entries, as `catalog.json` holds them.
+
+use serde_json::{Map, Value};
+
+use super::objects::ObjectNames;
+
+/// The kind whose entries are names only (`objects.txt`).
+pub const OBJECTS: &str = "objects";
+/// The kinds the website lists as rows of names, 100 a page (`rows: 'names'` in
+/// romevi-docs' `src/docs/catalog-kinds.ts`): the objects, and clothing, which has no pictures.
+const NAME_ROWS: [&str; 2] = [OBJECTS, "clothing"];
+/// Rows per page: 60 cards (2, 3 and 4 columns), 100 names.
+pub const CARDS_PAGE: usize = 60;
+pub const NAMES_PAGE: usize = 100;
+/// The most rows one page may ask for.
+pub const MOST_PAGE: usize = 100;
+/// The longest query, class or character accepted.
+pub const LONGEST: usize = 64;
+
+/// The fields a list shows of an entry, in the website's order (`catalogRow` in
+/// romevi-docs' `docs-build/generate.ts`).
+const ROW_FIELDS: [&str; 8] = [
+    "name",
+    "hash",
+    "joaat",
+    "display_name",
+    "class",
+    "character",
+    "image",
+    "swatch",
+];
+
+pub struct CatalogItem {
+    /// The entry in full, as `catalog.json` has it.
+    pub value: Value,
+    /// The fields a list shows.
+    pub(super) row: Value,
+    pub(super) name: Option<String>,
+    pub(super) name_lower: String,
+    pub(super) display_lower: String,
+    /// Both hashes, lower case with `0x`.
+    pub(super) hashes: [String; 2],
+    pub(super) class: Option<String>,
+    pub(super) character: Option<String>,
+    pub(super) image: bool,
+    /// Name, display name, class and both hashes, lower case: what a query is found in.
+    pub(super) text: String,
+}
+
+impl CatalogItem {
+    fn new(value: Value) -> Self {
+        let field = |k: &str| value.get(k).and_then(Value::as_str).map(str::to_owned);
+        let name = field("name");
+        let row = Value::Object(
+            ROW_FIELDS
+                .iter()
+                .filter_map(|k| {
+                    let v = value.get(*k)?;
+                    // The name stays, null for an entry known by its key only.
+                    (*k == "name" || !v.is_null()).then(|| ((*k).to_owned(), v.clone()))
+                })
+                .collect::<Map<_, _>>(),
+        );
+        let text = ["name", "display_name", "class", "hash", "joaat"]
+            .iter()
+            .filter_map(|k| value.get(*k).and_then(Value::as_str))
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase();
+        Self {
+            row,
+            name_lower: name.as_deref().unwrap_or_default().to_lowercase(),
+            display_lower: field("display_name").unwrap_or_default().to_lowercase(),
+            hashes: [
+                field("hash").unwrap_or_default().to_lowercase(),
+                field("joaat").unwrap_or_default().to_lowercase(),
+            ],
+            class: field("class"),
+            character: field("character"),
+            image: field("image").is_some(),
+            text,
+            name,
+            value,
+        }
+    }
+
+    /// Its name as the kind's order sorts it: one without a name last.
+    pub(super) fn sort_name(&self) -> &str {
+        self.name.as_deref().unwrap_or("~")
+    }
+
+    /// The part of its address after `/catalog/<kind>/`: its name, or its key.
+    pub fn slug(&self) -> String {
+        self.name.clone().unwrap_or_else(|| {
+            self.value
+                .get("hash")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        })
+    }
+}
+
+pub struct CatalogKind {
+    pub name: String,
+    pub items: Vec<CatalogItem>,
+}
+
+pub struct Catalog {
+    pub game_build: String,
+    pub kinds: Vec<CatalogKind>,
+    pub objects: ObjectNames,
+}
+
+impl Catalog {
+    /// Reads `catalog.json` and the object names (with any keys that are not the names'
+    /// hashes). Every list in `catalog.json` is a kind.
+    pub fn parse(
+        catalog: &str,
+        objects: Option<&str>,
+        object_keys: Option<&str>,
+    ) -> Option<Catalog> {
+        let data: Value = serde_json::from_str(catalog).ok()?;
+        let kinds = data
+            .as_object()?
+            .iter()
+            .filter_map(|(name, list)| {
+                let items: Vec<CatalogItem> = list
+                    .as_array()?
+                    .iter()
+                    .cloned()
+                    .map(CatalogItem::new)
+                    .collect();
+                (!items.is_empty()).then(|| CatalogKind {
+                    name: name.clone(),
+                    items,
+                })
+            })
+            .collect();
+        let odd = object_keys
+            .and_then(|k| serde_json::from_str(k).ok())
+            .unwrap_or_default();
+        Some(Catalog {
+            game_build: data
+                .get("game_build")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned(),
+            kinds,
+            objects: objects
+                .map(|o| ObjectNames::new(o, odd))
+                .unwrap_or_default(),
+        })
+    }
+
+    /// Every kind, by name, objects last.
+    pub fn kind_names(&self) -> Vec<&str> {
+        let mut out: Vec<&str> = self.kinds.iter().map(|k| k.name.as_str()).collect();
+        if !self.objects.is_empty() {
+            out.push(OBJECTS);
+        }
+        out
+    }
+
+    pub fn kind(&self, name: &str) -> Option<&CatalogKind> {
+        self.kinds.iter().find(|k| k.name == name)
+    }
+
+    /// The rows a page of the kind holds when none are asked for.
+    pub fn page_size(kind: &str) -> usize {
+        if NAME_ROWS.contains(&kind) {
+            NAMES_PAGE
+        } else {
+            CARDS_PAGE
+        }
+    }
+}

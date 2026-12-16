@@ -1,19 +1,33 @@
 // Copyright (c) 2026 ROME VI. All rights reserved.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
 
+//! `AppState`: everything a request can reach, built in one place.
+
 use std::ops::Deref;
 use std::sync::Arc;
 use std::time::Duration;
 
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
+use tokio::sync::Semaphore;
+use uuid::Uuid;
 
-use crate::config::Config;
-use crate::limits::Limits;
-use crate::mail::Mailer;
-use crate::names::NameFilter;
-use crate::routes::public::ListCache;
-use crate::storage::Storage;
+use crate::features::accounts::{self, NameFilter};
+use crate::features::bench;
+use crate::features::chat::Chat;
+use crate::features::docs::Library;
+use crate::features::friends;
+use crate::features::hosting;
+use crate::features::listing::ListCache;
+use crate::features::reachability::{self, Endpoints};
+use crate::features::telemetry::Telemetry;
+use crate::identity::session;
+use crate::platform::config::Config;
+use crate::platform::limits::Limits;
+use crate::platform::mail::Mailer;
+use crate::platform::recent::Recent;
+use crate::platform::signing::Signer;
+use crate::platform::storage::Storage;
 
 /// Everything a request can reach. Cheap to clone.
 #[derive(Clone)]
@@ -27,18 +41,27 @@ pub struct Inner {
     pub storage: Storage,
     pub mailer: Mailer,
     pub server_list: ListCache,
-    /// Slots for reachability probes (`crate::probe`), shared by the loop and new sessions.
-    pub probes: tokio::sync::Semaphore,
+    /// Slots for reachability probes (`features::reachability`), shared by the loop and new
+    /// sessions.
+    pub probes: Semaphore,
     /// The probe's QUIC client endpoints (protocol 17 servers), made on first use.
-    pub quic: crate::probe::Endpoints,
+    pub quic: Endpoints,
     /// The benchmark aggregate as served.
-    pub bench: crate::routes::bench::Cache,
+    pub bench: bench::Cache,
     /// Signs server join tickets.
-    pub signer: crate::signing::Signer,
+    pub signer: Signer,
     /// Messages and live updates; None when Stream is not configured.
-    pub chat: Option<crate::chat::Chat>,
+    pub chat: Option<Chat>,
+    /// The documentation in use, for the MCP server and the catalog search.
+    pub docs: Library,
     /// Player telemetry's buffer and bucket; None when it is not configured.
-    pub telemetry: Option<crate::telemetry::Telemetry>,
+    pub telemetry: Option<Telemetry>,
+    /// Sessions whose use was recorded lately (`identity::session`).
+    pub sessions_touched: Recent<Uuid>,
+    /// Accounts whose sign of life was recorded lately (`features::friends`).
+    pub friends_seen: Recent<Uuid>,
+    /// The players each lease reported lately, by (server, instance) (`features::hosting`).
+    pub presence_written: Recent<(Uuid, Uuid), u64>,
 }
 
 impl Deref for AppState {
@@ -54,67 +77,86 @@ impl AppState {
         Self(Arc::new(inner))
     }
 
-    /// Connects, migrates and starts the background work.
+    /// Connects, migrates and builds the state. The housekeeping is started by `app::serve`.
     pub async fn start(config: Config) -> anyhow::Result<Self> {
-        let db = PgPoolOptions::new()
-            .max_connections(config.database_max_connections)
-            .acquire_timeout(Duration::from_secs(5))
-            .connect(&config.database_url)
-            .await?;
+        let db = connect(&config).await?;
         crate::MIGRATOR.run(&db).await?;
-        let mailer = match (&config.cloudflare_email, &config.smtp_url) {
-            (Some((account, token)), _) => {
-                Mailer::cloudflare(account, token, config.mail_from.clone())?
-            }
-            (None, Some(url)) => Mailer::smtp(url, config.mail_from.clone())?,
-            (None, None) => Mailer::Log,
-        };
+        let mailer = mailer(&config)?;
         Self::with(config, db, mailer).await
     }
 
-    /// Builds the state around an existing pool (tests pass their own mailer).
+    /// Builds the state around an existing pool (tests pass their own mailer) and starts the
+    /// features' background work.
     pub async fn with(config: Config, db: PgPool, mailer: Mailer) -> anyhow::Result<Self> {
         let names = Arc::new(NameFilter::empty());
         names.reload(&db).await?;
-        let signer = crate::signing::Signer::load(&db).await?;
-        let chat = config
-            .stream
-            .as_ref()
-            .map(crate::chat::Chat::new)
-            .transpose()?;
-        if let Some(chat) = chat.clone() {
+        let state = Self::new(Inner {
+            signer: Signer::load(&db).await?,
+            chat: chat(&config)?,
+            telemetry: telemetry(&config, &db)?,
+            storage: Storage::new(&config.storage)?,
+            names: names.clone(),
+            limits: Limits::new(),
+            mailer,
+            server_list: ListCache::default(),
+            probes: Semaphore::new(reachability::IN_FLIGHT),
+            quic: Default::default(),
+            bench: Default::default(),
+            docs: Default::default(),
+            sessions_touched: session::touched(),
+            friends_seen: friends::seen(),
+            presence_written: hosting::presence_written(),
+            config,
+            db,
+        });
+        state.start_background(names);
+        Ok(state)
+    }
+
+    /// Stream's setup, the telemetry buffer, the name filter's updates and the probe loop.
+    fn start_background(&self, names: Arc<NameFilter>) {
+        if let Some(chat) = self.chat.clone() {
             tokio::spawn(async move {
                 if let Err(error) = chat.setup().await {
                     tracing::error!(error = ?error, "could not set up Stream; messages may not work");
                 }
             });
         }
-        let telemetry = config
-            .telemetry
-            .as_ref()
-            .map(|t| crate::telemetry::Telemetry::new(t, db.clone()))
-            .transpose()?;
-        if let Some(telemetry) = telemetry.clone() {
+        if let Some(telemetry) = self.telemetry.clone() {
             tokio::spawn(telemetry.run());
         }
-        let state = Self::new(Inner {
-            telemetry,
-            chat,
-            signer,
-            storage: Storage::new(&config.storage)?,
-            names: names.clone(),
-            limits: Limits::new(),
-            mailer,
-            server_list: ListCache::default(),
-            probes: tokio::sync::Semaphore::new(crate::probe::IN_FLIGHT),
-            quic: Default::default(),
-            bench: Default::default(),
-            config,
-            db: db.clone(),
-        });
-        tokio::spawn(crate::names::follow(names, db));
-        tokio::spawn(crate::jobs::run(state.clone()));
-        tokio::spawn(crate::probe::run(state.clone()));
-        Ok(state)
+        tokio::spawn(accounts::follow(names, self.db.clone()));
+        tokio::spawn(reachability::run(self.clone()));
     }
+}
+
+async fn connect(config: &Config) -> sqlx::Result<PgPool> {
+    PgPoolOptions::new()
+        .max_connections(config.database_max_connections)
+        .acquire_timeout(Duration::from_secs(5))
+        .connect(&config.database_url)
+        .await
+}
+
+/// Cloudflare's email service when configured, else SMTP, else the log.
+fn mailer(config: &Config) -> anyhow::Result<Mailer> {
+    Ok(match (&config.cloudflare_email, &config.smtp_url) {
+        (Some((account, token)), _) => {
+            Mailer::cloudflare(account, token, config.mail_from.clone())?
+        }
+        (None, Some(url)) => Mailer::smtp(url, config.mail_from.clone())?,
+        (None, None) => Mailer::Log,
+    })
+}
+
+fn chat(config: &Config) -> anyhow::Result<Option<Chat>> {
+    config.stream.as_ref().map(Chat::new).transpose()
+}
+
+fn telemetry(config: &Config, db: &PgPool) -> anyhow::Result<Option<Telemetry>> {
+    config
+        .telemetry
+        .as_ref()
+        .map(|t| Telemetry::new(t, db.clone()))
+        .transpose()
 }

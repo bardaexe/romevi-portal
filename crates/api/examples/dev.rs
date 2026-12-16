@@ -44,14 +44,15 @@ async fn main() -> anyhow::Result<()> {
     }
     let url = pg.settings().url("portal");
 
-    let mut config = romevi_portal_api::config::Config::for_tests(url);
+    let mut config = romevi_portal_api::platform::config::Config::for_tests(url);
     config.public_url = "http://localhost:5173".parse()?;
     config.bind = "127.0.0.1:8080".parse()?;
-    config.storage = romevi_portal_api::config::StorageConfig::Local(root.join("dev-storage"));
+    config.storage =
+        romevi_portal_api::platform::config::StorageConfig::Local(root.join("dev-storage"));
     config.release_token = Some(zeroize::Zeroizing::new("dev-release-token".into()));
     config.database_max_connections = 10;
     if let Some(dir) = std::env::var_os("PORTAL_DOCS_DIR") {
-        config.docs = romevi_portal_api::config::DocsConfig::Dir(dir.into());
+        config.docs = romevi_portal_api::platform::config::DocsConfig::Dir(dir.into());
     }
     let result = romevi_portal_api::serve(config).await;
     pg.stop().await?;

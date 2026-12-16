@@ -1,0 +1,47 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
+//! Downloads: the launcher, the client builds and the dedicated server, per channel and system.
+//! The dev channel is for the developer role: it is not listed and its files are not served to
+//! anyone else. Files live in storage (R2).
+//!
+//! Reading is open to the browser session and to the launcher's access token (`MaybeViewer`), so
+//! the launcher installs each channel's newest client from here under the same rule. The token is
+//! accepted by these reads only, as by `features::launcher`.
+//!
+//! Release tooling, with the release token (`Authorization: Bearer …`): asks for an upload link
+//! (`POST /releases/uploads`), sends the file straight to storage with it, then registers the
+//! release. Registration checks the file is there.
+
+mod downloads;
+mod model;
+mod publish;
+mod store;
+
+use axum::Router;
+use axum::routing::{delete, get, post};
+
+use crate::platform::http::csrf::Exempt;
+use crate::state::AppState;
+
+/// Release tooling authenticates with its release token.
+pub const CSRF_EXEMPT: &[Exempt] = &[Exempt::Prefix("/api/v1/releases")];
+
+const CHANNELS: [&str; 4] = ["release", "beta", "alpha", "dev"];
+const PRODUCTS: [&str; 4] = ["launcher", "build", "client", "server"];
+const PLATFORMS: [&str; 4] = ["windows", "linux", "macos", "any"];
+
+/// `/downloads` and `/releases`.
+pub fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/downloads", get(downloads::latest))
+        .route("/downloads/history", get(downloads::history))
+        .route("/downloads/{id}", get(downloads::link))
+        .route("/downloads/{id}/file", get(downloads::file))
+        .route("/releases", get(publish::builds).post(publish::register))
+        .route("/releases/uploads", post(publish::upload_link))
+        .route(
+            "/releases/{id}",
+            delete(publish::unregister).patch(publish::edit),
+        )
+}

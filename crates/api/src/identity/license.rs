@@ -1,0 +1,98 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
+//! A game server's license key: `Authorization: License romevi_sk_…`. The portal keeps only its
+//! SHA-256; a rotated key stops at once (it is looked up on every request, never cached).
+
+use axum::extract::FromRequestParts;
+use axum::http::header;
+use axum::http::request::Parts;
+use governor::DefaultKeyedRateLimiter;
+use uuid::Uuid;
+
+use crate::platform::crypto;
+use crate::platform::error::{ApiError, ApiResult};
+use crate::platform::limits::check;
+use crate::state::AppState;
+
+/// License keys start with this.
+pub const LICENSE_PREFIX: &str = "romevi_sk_";
+
+/// The server a license key belongs to.
+pub struct License {
+    pub server_id: Uuid,
+    /// The account that owns the server: always an admin on it.
+    pub owner_id: Uuid,
+    pub max_slots: Option<i32>,
+}
+
+impl FromRequestParts<AppState> for License {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        Self::checked(parts, state, &state.limits.game).await
+    }
+}
+
+/// The key the request carries, if it is shaped like one.
+fn presented(parts: &Parts) -> ApiResult<&str> {
+    let value = parts
+        .headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .ok_or_else(|| {
+            ApiError::denied(
+                "license_missing",
+                "send the license key: Authorization: License <key>",
+            )
+        })?;
+    value
+        .strip_prefix("License ")
+        .or_else(|| value.strip_prefix("Bearer "))
+        .map(str::trim)
+        .filter(|k| k.starts_with(LICENSE_PREFIX) && k.len() <= 96)
+        .ok_or_else(|| ApiError::denied("license_invalid", "that is not a ROME VI license key"))
+}
+
+impl License {
+    /// The license the request carries, counted against `limiter` (by the key's hash).
+    pub async fn checked(
+        parts: &Parts,
+        state: &AppState,
+        limiter: &DefaultKeyedRateLimiter<Vec<u8>>,
+    ) -> ApiResult<Self> {
+        let hash = crypto::sha256(presented(parts)?.as_bytes());
+        check(limiter, &hash.to_vec())?;
+        let row: Option<(Uuid, Uuid, Option<i32>, bool)> = sqlx::query_as(
+            "SELECT s.id, s.owner_id, p.max_slots, u.disabled_at IS NOT NULL FROM servers s JOIN users u ON u.id = s.owner_id \
+             JOIN plans p ON p.id = u.plan_id WHERE s.license_hash = $1",
+        )
+        .bind(&hash[..])
+        .fetch_optional(&state.db)
+        .await?;
+        match row {
+            Some((server_id, owner_id, max_slots, false)) => Ok(License {
+                server_id,
+                owner_id,
+                max_slots,
+            }),
+            Some((_, _, _, true)) => Err(ApiError::Forbidden(
+                "the account that owns this license is disabled",
+            )),
+            None => Err(ApiError::denied(
+                "license_invalid",
+                "this license key is unknown or was rotated",
+            )),
+        }
+    }
+}
+
+/// A new key: the key (shown once), its SHA-256 (kept) and the prefix it is recognised by.
+pub fn new_key() -> (String, [u8; 32], String) {
+    let (key, hash) = crypto::token(LICENSE_PREFIX);
+    let prefix = format!("{}…", &key[..LICENSE_PREFIX.len() + 6]);
+    (key, hash, prefix)
+}

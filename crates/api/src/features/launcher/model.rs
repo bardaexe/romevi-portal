@@ -1,0 +1,69 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
+//! What the launcher's endpoints read and answer.
+
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::identity::User;
+
+#[derive(Serialize)]
+pub struct LauncherUser {
+    id: Uuid,
+    username: String,
+    nickname: String,
+    roles: Vec<String>,
+    /// A confirmed email: needed to share benchmark sessions.
+    trusted: bool,
+    /// The profile picture, on the portal (a path: put the portal's address before it).
+    avatar_url: Option<String>,
+}
+
+impl From<&User> for LauncherUser {
+    fn from(u: &User) -> Self {
+        Self {
+            id: u.id,
+            username: u.username.clone(),
+            nickname: u.nickname.clone(),
+            roles: u.roles.clone(),
+            trusted: u.trusted(),
+            avatar_url: u.avatar_url.clone(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub struct JoinRequest {
+    /// The game server's sign-in key (64 hex), as the server publishes it.
+    pub audience: String,
+    /// The server's portal id, when the player chose a listed server: their play session there
+    /// starts, so the server may ask for their profile (`profile_sharing`). Older launchers
+    /// leave it out.
+    #[serde(default)]
+    pub server: Option<Uuid>,
+}
+
+#[derive(Serialize)]
+pub struct JoinTicket {
+    pub ticket: String,
+    pub expires_in: i64,
+    /// With `server`: the server key (64 hex) of that server's live lease, listed or not, read
+    /// now; the launcher and the game connect with it pinned. Null without `server`, while the
+    /// server is not running, and for older servers.
+    pub key: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct ProblemReport {
+    pub subject: String,
+    pub body: String,
+}
+
+#[derive(Serialize)]
+pub struct ReportSent {
+    pub id: Uuid,
+    pub number: i64,
+    /// The ticket's page on the portal, where staff answer.
+    pub url: String,
+}

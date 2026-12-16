@@ -270,7 +270,7 @@ before compression:
 0090  00 00                                             …direction
 ```
 
-The portal's own encoder (`crates/api/src/telemetry/wire.rs`, module `encode`) writes exactly
+The portal's own encoder (`crates/api/src/features/telemetry/wire.rs`, module `encode`) writes exactly
 this; its tests and the API tests send batches built with it.
 
 ### Changing the format

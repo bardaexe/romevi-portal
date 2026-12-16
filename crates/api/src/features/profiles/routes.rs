@@ -1,0 +1,143 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
+//! The profile handler.
+
+use axum::Json;
+use axum::extract::{Path, State};
+use uuid::Uuid;
+
+use super::model::{Profile, Relation, Row, Standing};
+use super::store::{self, Key};
+use crate::features::listing::Kind;
+use crate::identity::{MaybeAuth, User, role};
+use crate::platform::error::{ApiError, ApiResult};
+use crate::state::AppState;
+
+/// Whether a part set to `audience` shows to this viewer.
+pub(super) fn shows(audience: &str, me: bool, friends: bool, blocked_by_them: bool) -> bool {
+    if me {
+        return true;
+    }
+    if blocked_by_them {
+        return false;
+    }
+    match audience {
+        "everyone" => true,
+        "friends" => friends,
+        _ => false,
+    }
+}
+
+fn key(text: &str) -> Key {
+    match text.parse::<Uuid>() {
+        Ok(id) => Key::Id(id),
+        Err(_) => Key::Username(text.trim().trim_start_matches('@').to_lowercase()),
+    }
+}
+
+async fn standing(state: &AppState, viewer: Option<&User>, them: Uuid) -> ApiResult<Standing> {
+    let standing = match viewer {
+        None => Standing {
+            me: false,
+            friend: "none",
+            i_blocked: false,
+            they_blocked: false,
+        },
+        Some(v) if v.id == them => Standing {
+            me: true,
+            friend: "none",
+            i_blocked: false,
+            they_blocked: false,
+        },
+        Some(v) => {
+            let (friend, i_blocked, they_blocked) = store::standing(&state.db, v.id, them).await?;
+            let friend = match friend.as_str() {
+                "friends" => "friends",
+                "outgoing" => "outgoing",
+                "incoming" => "incoming",
+                _ => "none",
+            };
+            Standing {
+                me: false,
+                friend,
+                i_blocked,
+                they_blocked,
+            }
+        }
+    };
+    Ok(standing)
+}
+
+fn relation(state: &AppState, row: &Row, s: &Standing) -> Relation {
+    let blocked_either = s.i_blocked || s.they_blocked;
+    let open = !s.me && !blocked_either;
+    Relation {
+        me: s.me,
+        friend: s.friend,
+        blocked: s.i_blocked,
+        can_request: open
+            && (s.friend == "incoming"
+                || (s.friend == "none" && row.friend_requests == "everyone")),
+        can_message: open
+            && s.friend == "friends"
+            && row.messages != "nobody"
+            && state.chat.is_some(),
+    }
+}
+
+/// `key`: a user id or a username (with or without `@`).
+pub async fn profile(
+    State(state): State<AppState>,
+    MaybeAuth(viewer): MaybeAuth,
+    Path(text): Path<String>,
+) -> ApiResult<Json<Profile>> {
+    let row = store::person(&state.db, key(&text))
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    // The viewer's standing and the lists that could be shown, read together; a list is kept
+    // only once the standing says it shows.
+    let me = viewer.as_ref().is_some_and(|v| v.id == row.id);
+    let could_show = |audience: &str| {
+        me || audience == "everyone" || (audience == "friends" && viewer.is_some())
+    };
+    let servers = async {
+        if !could_show(&row.show_servers) {
+            return Ok(None);
+        }
+        let mut list = store::servers(&state.db, row.id).await?;
+        for s in &mut list {
+            s.icon_url = s.icon.as_deref().map(|tag| Kind::Icon.url(s.id, tag));
+        }
+        Ok::<_, ApiError>(Some(list))
+    };
+    let assets = async {
+        if !could_show(&row.show_assets) {
+            return Ok(None);
+        }
+        Ok::<_, ApiError>(Some(store::assets(&state.db, row.id).await?))
+    };
+    let (s, servers, assets) =
+        tokio::try_join!(standing(&state, viewer.as_ref(), row.id), servers, assets)?;
+    let show = |audience: &str| shows(audience, s.me, s.friend == "friends", s.they_blocked);
+    let about = show(&row.show_about).then(|| row.about.clone());
+    let servers = servers.filter(|_| show(&row.show_servers));
+    let assets = assets.filter(|_| show(&row.show_assets));
+    let relation = viewer.as_ref().map(|_| relation(&state, &row, &s));
+    let staff = row
+        .roles
+        .iter()
+        .any(|r| r == role::SUPPORT || r == role::ADMIN);
+    Ok(Json(Profile {
+        id: row.id,
+        username: row.username,
+        nickname: row.nickname,
+        avatar_url: row.avatar_url,
+        joined: row.created_at,
+        staff,
+        about,
+        servers,
+        assets,
+        relation,
+    }))
+}

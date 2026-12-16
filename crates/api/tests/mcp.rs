@@ -16,11 +16,14 @@ async fn serve() -> String {
     let dir = std::env::var_os("PORTAL_DOCS_DIR")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| concat!(env!("CARGO_MANIFEST_DIR"), "/../../../romevi-docs").into());
-    tokio::task::spawn_blocking(move || romevi_portal_api::mcp::docs::load_dir(&dir))
+    let docs = romevi_portal_api::features::docs::Library::default();
+    let loading = docs.clone();
+    tokio::task::spawn_blocking(move || loading.load_dir(&dir))
         .await
         .unwrap()
         .expect("romevi-docs checked out beside romevi-portal, or PORTAL_DOCS_DIR");
-    let app = Router::new().route_service("/mcp", romevi_portal_api::mcp::service());
+    let app =
+        Router::new().route_service("/mcp", romevi_portal_api::features::docs::mcp_service(docs));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -193,16 +196,34 @@ async fn mcp_over_http() {
     assert!(read["contents"][0]["text"].as_str().unwrap().len() > 200);
 
     let prompts = c.rpc("prompts/list", json!({})).await;
-    assert_eq!(prompts["prompts"].as_array().unwrap().len(), 2);
+    let mut names: Vec<&str> = prompts["prompts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["name"].as_str().unwrap())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, ["port_resource", "write_resource"]);
     let prompt = c
         .rpc(
             "prompts/get",
-            json!({ "name": "port_fivem_resource", "arguments": { "resource": "fx_version 'cerulean'" } }),
+            json!({ "name": "port_resource", "arguments": { "resource": "fx_version 'cerulean'" } }),
         )
         .await;
     let text = prompt["messages"][0]["content"]["text"].as_str().unwrap();
     assert!(text.contains("fx_version 'cerulean'"));
     assert!(text.contains("player.Native.<Domain>.<NAME>"), "{text}");
+    // The prompt's own words name no other platform; the porting guide it quotes may.
+    let own = text.split("The porting guide (").next().unwrap();
+    assert!(!own.contains("FiveM"), "{own}");
+    // The first name still answers, unlisted.
+    let old = c
+        .rpc(
+            "prompts/get",
+            json!({ "name": "port_fivem_resource", "arguments": { "resource": "fx_version 'cerulean'" } }),
+        )
+        .await;
+    assert_eq!(old["messages"], prompt["messages"]);
     let prompt = c
         .rpc(
             "prompts/get",

@@ -29,7 +29,7 @@ A player sees and removes what they shared on the website's Account page (or fro
 
 ## The payload
 
-`bench-v2`, a compact JSON object: [crates/api/src/bench/bench-v2.schema.json](../crates/api/src/bench/bench-v2.schema.json),
+`bench-v2`, a compact JSON object: [crates/api/src/features/bench/bench-v2.schema.json](../crates/api/src/features/bench/bench-v2.schema.json),
 also served at `GET /api/v1/bench/schema`. Every key is required (`null` where a value is unknown
 and the type allows it) and no other key is allowed.
 
@@ -78,14 +78,14 @@ a newer one under the same key replaces the older, and the answer says `replaced
 
 ## How the numbers are made
 
-`crates/api/src/bench/aggregate.rs`, rebuilt at most every five minutes (and at once after a
+`crates/api/src/features/bench/aggregate.rs`, rebuilt at most every five minutes (and at once after a
 change on that instance).
 
 - **Rows**: channel → build → configuration (`rt`, `up`, `fg`, `run`, `os`; `null` is its own
   value) → GPU class. Each build also carries the newest `version` its sessions named.
-- **GPU class**: the normalised model (`crates/api/src/bench/gpu.rs`, checked against
+- **GPU class**: the normalised model (`crates/api/src/features/bench/gpu.rs`, checked against
   `tests/bench/gpu-normalise.json`) plus " class". A model with fewer than 2 accounts in a build
-  and configuration is shown under its tier from `crates/api/src/bench/gpu-tiers.json` instead;
+  and configuration is shown under its tier from `crates/api/src/features/bench/gpu-tiers.json` instead;
   a model without a tier keeps its own row. `tiers` is published so the launcher rolls up the
   same way.
 - **One vote per account**: within a row each account counts once (its most recent

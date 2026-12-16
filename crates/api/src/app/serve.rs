@@ -1,0 +1,61 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
+//! Serving: the state and its background work, the docs, the listener, and a graceful end.
+
+use std::time::Duration;
+
+use crate::features::docs;
+use crate::platform::config::Config;
+use crate::state::AppState;
+
+/// Serves the API on `config.bind` until Ctrl-C or SIGTERM, then drains.
+pub async fn serve(config: Config) -> anyhow::Result<()> {
+    let bind = config.bind;
+    let docs_from = config.docs.clone();
+    let state = AppState::start(config).await?;
+    tokio::spawn(super::jobs::run(state.clone()));
+    // The docs the MCP server and the catalog search answer from: the first load is waited for
+    // (briefly), then they are kept current in the background.
+    docs::start(docs_from, state.docs.clone()).await;
+    let app = super::router(state.clone());
+    let listener = tokio::net::TcpListener::bind(bind).await?;
+    tracing::info!(%bind, "portal API listening");
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown())
+    .await?;
+    flush_telemetry(&state).await;
+    Ok(())
+}
+
+/// What telemetry is still in memory goes to the bucket before the process ends.
+async fn flush_telemetry(state: &AppState) {
+    let Some(telemetry) = &state.telemetry else {
+        return;
+    };
+    match tokio::time::timeout(Duration::from_secs(20), telemetry.flush()).await {
+        Ok(Ok(_)) => {}
+        Ok(Err(error)) => tracing::warn!(error = %error, "the last telemetry flush failed"),
+        Err(_) => tracing::warn!("the last telemetry flush took too long"),
+    }
+}
+
+async fn shutdown() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let term = async {
+        if let Ok(mut s) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        {
+            s.recv().await;
+        }
+    };
+    #[cfg(not(unix))]
+    let term = std::future::pending::<()>();
+    tokio::select! { _ = ctrl_c => {}, _ = term => {} }
+    tracing::info!("shutting down");
+}
