@@ -4,7 +4,7 @@
 // The website's proxy to the portal API (a Vercel Function). vercel.json sends `/api/*` and
 // `/.well-known/oauth-authorization-server` here with the original path in `__romevi_path`.
 //
-// - Sign-up, sign-in and the other forms in src/lib/protected-routes.ts pass Vercel BotID first.
+// - Sign-up, sign-in and the other forms in shared/protected-routes.ts pass Vercel BotID first.
 // - The API is told the visitor's address (`X-ROMEVI-Client-IP`), which it believes only with
 //   the shared secret (`X-ROMEVI-Proxy`), so its per-address limits keep working.
 // - Big bodies (asset uploads, launcher downloads) don't fit a Function: vercel.json rewrites
@@ -13,7 +13,7 @@
 // Environment (Vercel project settings): PORTAL_API_ORIGIN (default https://api.romevi.net) and
 // PORTAL_PROXY_SECRET (the API's PORTAL_PROXY_SECRET).
 import { checkBotId } from 'botid/server';
-import { isProtected } from '../src/lib/protected-routes.js';
+import { isProtected } from '../shared/protected-routes.js';
 
 const PATH_PARAM = '__romevi_path';
 const HOP_BY_HOP = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'host', 'content-length'];

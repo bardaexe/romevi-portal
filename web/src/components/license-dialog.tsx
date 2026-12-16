@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 import { KeyRound, TriangleAlert } from 'lucide-react';
-import { Button } from './ui/button';
-import { CodeLine } from './ui/copy';
-import { Dialog } from './ui/dialog';
+import { Button } from '@/ui/button';
+import { CodeLine } from '@/ui/copy';
+import { Dialog } from '@/ui/dialog';
 
 export function serverCfg(key: string) {
   return `set license_key "${key}"\nset portal_url "${window.location.origin}"`;

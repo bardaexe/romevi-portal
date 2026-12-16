@@ -3,7 +3,7 @@
 
 import type { ReactNode } from 'react';
 import { ShieldOff } from 'lucide-react';
-import { Empty } from '@/components/ui/empty';
+import { Empty } from '@/ui/empty';
 import { hasRole, useMe } from '@/lib/queries';
 
 export function RequireRole({ role, children }: { role: 'support' | 'admin'; children: ReactNode }) {

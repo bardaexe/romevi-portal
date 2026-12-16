@@ -3,13 +3,13 @@
 
 import { useMutation } from '@tanstack/react-query';
 import { Download, Gamepad2, Hammer, MonitorDown, Server } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { CopyButton } from '@/components/ui/copy';
-import { Empty } from '@/components/ui/empty';
-import { SkeletonRows } from '@/components/ui/skeleton';
-import { PageHeader } from '@/layouts/app-shell';
+import { Badge } from '@/ui/badge';
+import { Button } from '@/ui/button';
+import { Card } from '@/ui/card';
+import { CopyButton } from '@/ui/copy';
+import { Empty } from '@/ui/empty';
+import { SkeletonRows } from '@/ui/skeleton';
+import { PageHeader } from '@/shell/page-header';
 import { api } from '@/lib/api';
 import { bytes, date } from '@/lib/format';
 import { useDownloads } from '@/lib/queries';

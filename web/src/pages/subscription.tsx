@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 import { Check } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardBody, CardHeader } from '@/components/ui/card';
-import { Meter } from '@/components/ui/meter';
-import { Skeleton } from '@/components/ui/skeleton';
-import { PageHeader } from '@/layouts/app-shell';
+import { Badge } from '@/ui/badge';
+import { Button } from '@/ui/button';
+import { Card, CardBody, CardHeader } from '@/ui/card';
+import { Meter } from '@/ui/meter';
+import { Skeleton } from '@/ui/skeleton';
+import { PageHeader } from '@/shell/page-header';
 import { bytes, limit, price } from '@/lib/format';
 import { usePlans, useSubscription } from '@/lib/queries';
 import type { Plan } from '@/lib/types';

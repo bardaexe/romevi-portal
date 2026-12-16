@@ -1,18 +1,18 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-import { RequireRole } from '@/layouts/guards';
+import { RequireRole } from '@/shell/guards';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
 import { useState } from 'react';
-import { Avatar } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { SkeletonRows } from '@/components/ui/skeleton';
-import { Checkbox, Switch } from '@/components/ui/switch';
-import { PageHeader } from '@/layouts/app-shell';
+import { Avatar } from '@/ui/avatar';
+import { Badge } from '@/ui/badge';
+import { Button } from '@/ui/button';
+import { Card } from '@/ui/card';
+import { Input } from '@/ui/input';
+import { SkeletonRows } from '@/ui/skeleton';
+import { Checkbox, Switch } from '@/ui/switch';
+import { PageHeader } from '@/shell/page-header';
 import { api } from '@/lib/api';
 import { date } from '@/lib/format';
 import { useAdminUsers, useMe, usePlans } from '@/lib/queries';

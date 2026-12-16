@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 import { useState } from 'react';
-import { Field, Input } from './ui/input';
-import { Switch } from './ui/switch';
+import { Field, Input } from '@/ui/input';
+import { Switch } from '@/ui/switch';
 
 /** The server's name in the list and whether it is listed; the rest of its page is in
  * server-page-form.tsx. */

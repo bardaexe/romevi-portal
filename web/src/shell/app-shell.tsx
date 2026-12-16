@@ -1,17 +1,17 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-import { Avatar } from '@/components/ui/avatar';
+import { Avatar } from '@/ui/avatar';
 import { Dialog } from '@base-ui/react/dialog';
 import { useMutation } from '@tanstack/react-query';
 import { Menu as MenuIcon, Users, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router';
 import { toast } from 'sonner';
-import { Wordmark } from '@/components/brand';
+import { Wordmark } from '@/ui/brand';
 import { FriendsPanel, useIncomingCount } from '@/components/friends/friends-panel';
-import { Spinner } from '@/components/ui/spinner';
-import { api } from '@/lib/api';
+import { Spinner } from '@/ui/spinner';
+import { resendConfirmation } from '@/features/session';
 import { cn } from '@/lib/cn';
 import { PAGE_COLUMN } from '@/lib/layout';
 import { useMe } from '@/lib/queries';
@@ -280,7 +280,7 @@ function MobileBar({ user, list, area }: { user: User; list: Area[]; area: Area 
 
 function VerifyBanner({ user }: { user: User }) {
   const resend = useMutation({
-    mutationFn: () => api.post('/auth/email/resend'),
+    mutationFn: resendConfirmation,
     onSuccess: () => toast.success(`We sent a new link to ${user.email}.`),
   });
   if (user.email_verified_at) return null;
@@ -357,19 +357,6 @@ function Shell({ user, pending: isPending = false }: { user: User | null; pendin
           </div>
         </main>
       </div>
-    </div>
-  );
-}
-
-/** A page's header: Schibsted Grotesk 20/28, a quiet line under it, an action on the right. */
-export function PageHeader({ title, description, action }: { title: string; description?: ReactNode; action?: ReactNode }) {
-  return (
-    <div className="mb-8 flex flex-col gap-4 pt-10 sm:flex-row sm:items-end sm:justify-between">
-      <div className="min-w-0">
-        <h1 className="font-display text-section font-semibold text-fg">{title}</h1>
-        {description && <p className="mt-1 max-w-[680px] text-secondary text-fg-3">{description}</p>}
-      </div>
-      {action && <div className="flex shrink-0 gap-2">{action}</div>}
     </div>
   );
 }

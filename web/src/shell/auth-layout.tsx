@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
-import { Wordmark } from '@/components/brand';
+import { Wordmark } from '@/ui/brand';
 import { useMe } from '@/lib/queries';
 
 /**
@@ -42,16 +42,6 @@ export function AuthLayout() {
           </Link>
         </div>
       </div>
-    </div>
-  );
-}
-
-export function AuthCard({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
-  return (
-    <div className="glass rounded-xl bg-glass-solid px-6 pt-6 pb-6 sm:px-7">
-      <h1 className="font-display text-section font-semibold tracking-[-0.01em] text-fg">{title}</h1>
-      {subtitle && <p className="mt-1.5 text-body text-fg-2">{subtitle}</p>}
-      <div className="mt-6">{children}</div>
     </div>
   );
 }

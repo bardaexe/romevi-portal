@@ -1,13 +1,13 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-import { RequireRole } from '@/layouts/guards';
+import { RequireRole } from '@/shell/guards';
 import { Inbox } from 'lucide-react';
 import { useState } from 'react';
-import { Card } from '@/components/ui/card';
-import { Empty } from '@/components/ui/empty';
-import { SkeletonRows } from '@/components/ui/skeleton';
-import { PageHeader } from '@/layouts/app-shell';
+import { Card } from '@/ui/card';
+import { Empty } from '@/ui/empty';
+import { SkeletonRows } from '@/ui/skeleton';
+import { PageHeader } from '@/shell/page-header';
 import { cn } from '@/lib/cn';
 import { useStaffTickets } from '@/lib/queries';
 import { useTitle } from '@/lib/use-title';

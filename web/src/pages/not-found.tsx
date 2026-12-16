@@ -3,8 +3,8 @@
 
 import { Compass } from 'lucide-react';
 import { Link } from 'react-router';
-import { buttonClass } from '@/components/ui/button';
-import { Empty } from '@/components/ui/empty';
+import { buttonClass } from '@/ui/button';
+import { Empty } from '@/ui/empty';
 import { useTitle } from '@/lib/use-title';
 
 export function NotFoundPage() {

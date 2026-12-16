@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { useEffect } from 'react';
 import { Link, useLocation } from 'react-router';
 import romeviLicense from '../../../LICENSES/ROMEVI-1.0.md?raw';
-import { Wordmark } from '@/components/brand';
+import { Wordmark } from '@/ui/brand';
 import { READABLE } from '@/lib/layout';
 import { useTitle } from '@/lib/use-title';
 

@@ -4,9 +4,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { Button } from '@/components/ui/button';
-import { Field, Input } from '@/components/ui/input';
-import { AuthCard } from '@/layouts/auth-layout';
+import { Button } from '@/ui/button';
+import { Field, Input } from '@/ui/input';
+import { AuthCard } from '@/shell/auth-card';
 import { api, ApiError } from '@/lib/api';
 import { keys } from '@/lib/queries';
 import type { User } from '@/lib/types';

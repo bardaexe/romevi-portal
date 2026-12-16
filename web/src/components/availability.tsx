@@ -6,7 +6,7 @@ import { Check, X } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useDebounced } from '@/lib/use-debounced';
-import { Spinner } from './ui/spinner';
+import { Spinner } from '@/ui/spinner';
 
 /**
  * Whether a username or email is free, as the person types. The API answers from bloom filters

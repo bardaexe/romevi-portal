@@ -4,9 +4,9 @@
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useId, useState } from 'react';
 import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
-import { Dialog } from '@/components/ui/dialog';
-import { Field, Textarea } from '@/components/ui/input';
+import { Button } from '@/ui/button';
+import { Dialog } from '@/ui/dialog';
+import { Field, Textarea } from '@/ui/input';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 

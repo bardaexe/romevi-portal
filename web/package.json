@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "node scripts/third-party-notices.mjs public/THIRD-PARTY-LICENSES.txt && tsc -b && vite build",
     "typecheck": "tsc -b",
+    "lint:layers": "node scripts/check-layers.mjs",
     "test": "vitest run",
     "preview": "vite preview",
     "notices": "node scripts/third-party-notices.mjs public/THIRD-PARTY-LICENSES.txt"
