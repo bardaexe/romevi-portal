@@ -7,13 +7,12 @@
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
 pub mod app;
-pub mod avatar;
 pub mod bench;
 pub mod chat;
+pub mod features;
 pub mod identity;
 pub mod jobs;
 pub mod mcp;
-pub mod names;
 pub mod package;
 pub mod platform;
 pub mod probe;
@@ -37,6 +36,7 @@ use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
 
 use crate::app::middleware;
+use crate::features::{accounts, launcher, oauth};
 use crate::platform::error::ApiError;
 use crate::platform::http::api_headers;
 use crate::routes::*;
@@ -49,13 +49,16 @@ const BODY_LIMIT: usize = 64 * 1024;
 
 pub fn router(state: AppState) -> Router {
     let api = Router::new()
-        .nest("/auth", auth::routes())
+        .nest("/auth", accounts::auth_routes())
         .nest("/oauth", oauth::routes())
-        .nest("/account", account::routes())
+        .nest(
+            "/account",
+            accounts::account_routes().merge(profiles::account_routes()),
+        )
         .nest("/servers", servers::routes())
         .nest("/assets", assets::routes())
         .nest("/game", game::routes())
-        .nest("/launcher", launcher::routes())
+        .nest("/launcher", launcher_routes())
         .nest("/bench", routes::bench::routes())
         .nest("/public", public::routes())
         .nest("/catalog", catalog::routes())
@@ -82,7 +85,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/health", get(health))
         .route(
             "/.well-known/oauth-authorization-server",
-            get(oauth::metadata),
+            get(features::oauth::metadata),
         )
         .layer(from_fn_with_state(state.clone(), middleware::csrf))
         .layer(from_fn_with_state(state.clone(), middleware::client_ip))
@@ -103,6 +106,15 @@ pub fn router(state: AppState) -> Router {
         .layer(SetRequestIdLayer::new(request_id, MakeRequestUuid))
         .layer(CatchPanicLayer::new())
         .with_state(state)
+}
+
+/// `/launcher`: the launcher's own endpoints, and the features it reaches with its token.
+fn launcher_routes() -> Router<AppState> {
+    launcher::routes()
+        .nest("/signins", accounts::launcher_signin_routes())
+        .nest("/friends", friends::routes())
+        .merge(routes::telemetry::launcher_routes())
+        .merge(profiles::launcher_routes())
 }
 
 /// Serves the API on `config.bind` until Ctrl-C or SIGTERM, then drains.

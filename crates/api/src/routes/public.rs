@@ -316,7 +316,7 @@ async fn avatar(
     State(state): State<AppState>,
     Path((user, tag)): Path<(Uuid, String)>,
 ) -> ApiResult<Response> {
-    if !crate::avatar::is_tag(&tag) {
+    if !crate::features::accounts::avatar::is_tag(&tag) {
         return Err(ApiError::NotFound);
     }
     let current: Option<Option<String>> =
@@ -329,7 +329,7 @@ async fn avatar(
     }
     let png = state
         .storage
-        .get(&crate::avatar::key(user, &tag))
+        .get(&crate::features::accounts::avatar::key(user, &tag))
         .await
         .map_err(|_| ApiError::NotFound)?;
     Ok(immutable_picture("image/png", png))

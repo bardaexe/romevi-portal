@@ -13,4 +13,5 @@ pub mod mail;
 pub mod picture;
 pub mod signing;
 pub mod storage;
+pub mod upload;
 pub mod validate;

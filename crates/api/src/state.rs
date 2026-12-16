@@ -8,7 +8,7 @@ use std::time::Duration;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 
-use crate::names::NameFilter;
+use crate::features::accounts::NameFilter;
 use crate::platform::config::Config;
 use crate::platform::limits::Limits;
 use crate::platform::mail::Mailer;
@@ -112,7 +112,7 @@ impl AppState {
             config,
             db: db.clone(),
         });
-        tokio::spawn(crate::names::follow(names, db));
+        tokio::spawn(crate::features::accounts::follow(names, db));
         tokio::spawn(crate::jobs::run(state.clone()));
         tokio::spawn(crate::probe::run(state.clone()));
         Ok(state)

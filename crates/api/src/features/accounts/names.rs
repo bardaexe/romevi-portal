@@ -20,6 +20,8 @@ use std::time::Duration;
 use sqlx::PgPool;
 use sqlx::postgres::PgListener;
 
+use super::store;
+
 pub struct Bloom {
     bits: Vec<u64>,
     hashes: u32,
@@ -119,18 +121,13 @@ impl NameFilter {
     /// Rebuilds both filters from the table, sized for twice the current count.
     pub async fn reload(&self, db: &PgPool) -> anyhow::Result<()> {
         use futures::TryStreamExt;
-        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM users")
-            .fetch_one(db)
-            .await?;
+        let count = store::user_count(db).await?;
         let capacity = (count as usize).saturating_mul(2).max(100_000);
         let mut fresh = Filters {
             usernames: Bloom::new(capacity),
             emails: Bloom::new(capacity),
         };
-        let mut rows = sqlx::query_as::<_, (String, Option<String>)>(
-            "SELECT lower(username::text), lower(email::text) FROM users",
-        )
-        .fetch(db);
+        let mut rows = std::pin::pin!(store::all_names(db));
         while let Some((username, email)) = rows.try_next().await? {
             fresh.usernames.insert(&username);
             if let Some(email) = email {

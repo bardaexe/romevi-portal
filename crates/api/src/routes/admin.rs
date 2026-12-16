@@ -166,7 +166,7 @@ async fn update_user(
             .await?;
     }
     tx.commit().await?;
-    crate::routes::account::forget_avatar(&state, id, removed_avatar);
+    crate::features::accounts::forget_avatar(&state, id, removed_avatar);
     state.server_list.invalidate().await;
     audit(
         &state,
