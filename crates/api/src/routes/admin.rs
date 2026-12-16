@@ -12,10 +12,11 @@ use serde_json::json;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::error::{ApiError, ApiResult};
-use crate::http::ClientIp;
+use crate::identity::user::AVATAR_URL_SQL;
+use crate::identity::{Auth, audit, role};
+use crate::platform::error::{ApiError, ApiResult};
+use crate::platform::http::ClientIp;
 use crate::routes::plans::Plan;
-use crate::session::{self, Auth, role};
 use crate::state::AppState;
 
 pub fn routes() -> Router<AppState> {
@@ -66,13 +67,13 @@ async fn users(
                 )
             });
     Ok(Json(
-        sqlx::query_as::<_, AdminUser>(
+        sqlx::query_as::<_, AdminUser>(&format!(
             "SELECT u.id, u.username::text AS username, u.email::text AS email, u.nickname, u.roles, u.plan_id, \
              u.disabled_at IS NOT NULL AS disabled, (SELECT count(*) FROM servers s WHERE s.owner_id = u.id) AS servers, \
-             CASE WHEN u.avatar IS NULL THEN NULL ELSE '/api/v1/public/avatars/' || u.id::text || '/' || u.avatar END AS avatar_url, u.created_at \
+             {AVATAR_URL_SQL} AS avatar_url, u.created_at \
              FROM users u WHERE $1::text IS NULL OR u.username::text ILIKE $1 OR u.email::text ILIKE $1 OR u.nickname ILIKE $1 \
              ORDER BY u.created_at DESC LIMIT 100 OFFSET $2",
-        )
+        ))
         .bind(pattern)
         .bind(q.offset.max(0))
         .fetch_all(&state.db)
@@ -167,7 +168,7 @@ async fn update_user(
     tx.commit().await?;
     crate::routes::account::forget_avatar(&state, id, removed_avatar);
     state.server_list.invalidate().await;
-    session::audit(
+    audit(
         &state,
         Some(admin.id),
         Some(ip),
@@ -231,7 +232,7 @@ async fn upsert_plan(
         sqlx::Error::Database(d) if d.is_check_violation() => ApiError::bad("invalid_plan", "check the plan's id and limits"),
         _ => e.into(),
     })?;
-    session::audit(
+    audit(
         &state,
         Some(admin.id),
         Some(ip),

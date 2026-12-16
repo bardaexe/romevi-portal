@@ -8,7 +8,7 @@
 //!
 //! The account page lists and ends the launcher sign-ins (grants) with the browser session.
 //!
-//! `POST /join` gives the launcher a join ticket for one game server (`crate::signing`): the
+//! `POST /join` gives the launcher a join ticket for one game server (`crate::platform::signing`): the
 //! server checks the portal's signature and signs the player in, and never sees a token that
 //! works on the portal.
 //!
@@ -27,10 +27,8 @@
 //! `POST /reports` sends a problem report the player read in the launcher (its log, with names
 //! and folders removed there) to support, as a bug ticket they follow on the portal.
 
-use axum::extract::{FromRequestParts, Path, State};
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::http::header::HeaderMap;
-use axum::http::request::Parts;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
@@ -38,12 +36,11 @@ use serde_json::json;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::error::{ApiError, ApiResult};
-use crate::http::ClientIp;
-use crate::limits::check;
-use crate::routes::oauth::{self, SCOPE_LAUNCHER};
-use crate::session::{Auth, User};
-use crate::signing::{TICKET_SECONDS, ticket_id};
+use crate::identity::{Auth, LauncherAuth, User};
+use crate::platform::error::{ApiError, ApiResult};
+use crate::platform::http::ClientIp;
+use crate::platform::limits::check;
+use crate::platform::signing::{TICKET_SECONDS, ticket_id};
 use crate::state::AppState;
 
 pub fn routes() -> Router<AppState> {
@@ -56,33 +53,6 @@ pub fn routes() -> Router<AppState> {
         .nest("/friends", crate::routes::friends::routes())
         .merge(crate::routes::telemetry::launcher_routes())
         .merge(crate::routes::profiles::launcher_routes())
-}
-
-/// A launcher signed in for this user (an access token with the `launcher` scope); 401 otherwise.
-/// `session_id` is the grant's id.
-pub struct LauncherAuth(pub User);
-
-/// The launcher's access token, if the request carries one.
-pub fn bearer(headers: &HeaderMap) -> Option<&str> {
-    oauth::bearer(headers)
-}
-
-pub async fn load(headers: &HeaderMap, state: &AppState) -> ApiResult<Option<User>> {
-    oauth::user_for(headers, state, SCOPE_LAUNCHER).await
-}
-
-impl FromRequestParts<AppState> for LauncherAuth {
-    type Rejection = ApiError;
-
-    async fn from_request_parts(
-        parts: &mut Parts,
-        state: &AppState,
-    ) -> Result<Self, Self::Rejection> {
-        load(&parts.headers, state)
-            .await?
-            .map(LauncherAuth)
-            .ok_or(ApiError::Unauthorized)
-    }
 }
 
 #[derive(Serialize)]

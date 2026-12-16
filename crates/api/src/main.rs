@@ -5,8 +5,8 @@
 //! set-plan <username> <plan>]`
 
 use anyhow::{Context, bail};
-use romevi_portal_api::config::Config;
-use romevi_portal_api::session::role;
+use romevi_portal_api::identity::role;
+use romevi_portal_api::platform::config::Config;
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main]

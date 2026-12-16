@@ -35,10 +35,10 @@ use sqlx::PgPool;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::config::TelemetryConfig;
+use crate::platform::config::TelemetryConfig;
 use wire::Batch;
 
-/// The token's `typ`: see `crate::signing`.
+/// The token's `typ`: see `crate::platform::signing`.
 pub const TOKEN_TYPE: &str = "romevi-telemetry+jwt";
 /// The token's `aud`: only the telemetry endpoint takes it.
 pub const TOKEN_AUDIENCE: &str = "romevi-telemetry";

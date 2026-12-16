@@ -27,11 +27,13 @@ pub async fn env_adjusted(
     let mut config = Config::for_tests(pg.settings().url(name));
     adjust(&mut config);
     config.client_ip_header = Some("x-real-ip".into());
-    config.stream = stream.map(|base_url| romevi_portal_api::config::StreamConfig {
-        api_key: "test-key".into(),
-        api_secret: "test-secret".to_owned().into(),
-        base_url,
-    });
+    config.stream = stream.map(
+        |base_url| romevi_portal_api::platform::config::StreamConfig {
+            api_key: "test-key".into(),
+            api_secret: "test-secret".to_owned().into(),
+            base_url,
+        },
+    );
     let db = sqlx::PgPool::connect(&config.database_url).await.unwrap();
     romevi_portal_api::MIGRATOR.run(&db).await.unwrap();
     let mail = Arc::new(Mutex::new(Vec::new()));

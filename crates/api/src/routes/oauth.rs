@@ -40,16 +40,16 @@ use serde_json::json;
 use subtle::ConstantTimeEq;
 use uuid::Uuid;
 
-use crate::crypto;
-use crate::error::{ApiError, ApiResult};
-use crate::http::ClientIp;
-use crate::limits::check;
-use crate::session::{self, Auth, USER_COLUMNS, User};
+use crate::identity::launcher_token::{ACCESS_PREFIX, SCOPE_LAUNCHER};
+use crate::identity::{Auth, USER_COLUMNS, User, audit};
+use crate::platform::crypto;
+use crate::platform::error::{ApiError, ApiResult};
+use crate::platform::http::ClientIp;
+use crate::platform::limits::check;
 use crate::state::AppState;
 
-/// Access tokens start with this, refresh tokens with [`REFRESH_PREFIX`], so a leaked one is
+/// Refresh tokens start with this (access tokens with [`ACCESS_PREFIX`]), so a leaked one is
 /// recognisable (and scannable).
-pub const ACCESS_PREFIX: &str = "romevi_at_";
 pub const REFRESH_PREFIX: &str = "romevi_rt_";
 pub const ACCESS_SECONDS: i64 = 3600;
 /// A grant lapses after this long without its refresh token being used.
@@ -57,10 +57,6 @@ pub const GRANT_IDLE_DAYS: i64 = 90;
 const CODE_SECONDS: i64 = 300;
 /// The most grants one account keeps per client (one per signed-in device); the oldest goes.
 const MAX_GRANTS: i64 = 20;
-
-/// What a client may ask for. `launcher`: who the person is, their benchmark sessions, and later
-/// joining servers as them.
-pub const SCOPE_LAUNCHER: &str = "launcher";
 
 /// A registered client. All are public clients (RFC 6749 §2.1): programs on people's computers
 /// cannot keep a secret, so PKCE is what binds a code to the program that asked for it.
@@ -90,7 +86,7 @@ pub fn routes() -> Router<AppState> {
         .route("/jwks", get(jwks))
 }
 
-/// The keys server join tickets are signed with (RFC 7517; see `crate::signing`).
+/// The keys server join tickets are signed with (RFC 7517; see `crate::platform::signing`).
 async fn jwks(State(state): State<AppState>) -> Response {
     let mut response = Json(state.signer.jwks()).into_response();
     response.headers_mut().insert(
@@ -582,7 +578,7 @@ async fn exchange_code(
     .await?;
     let access_token = access_token(&mut *tx, grant).await?;
     tx.commit().await?;
-    session::audit(
+    audit(
         state,
         Some(user.id),
         Some(ip),
@@ -639,7 +635,7 @@ async fn refresh(
         .await?;
         tx.commit().await?;
         if let Some(user_id) = ended {
-            session::audit(
+            audit(
                 state,
                 Some(user_id),
                 None,
@@ -691,41 +687,6 @@ async fn revoke(
     Ok(StatusCode::OK)
 }
 
-// ---- Using an access token -----------------------------------------------------------------
-
-/// The access token in `Authorization: Bearer …`, if the request carries one.
-pub fn bearer(headers: &axum::http::HeaderMap) -> Option<&str> {
-    headers
-        .get(header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "))
-        .map(str::trim)
-        .filter(|t| t.starts_with(ACCESS_PREFIX) && t.len() <= 128)
-}
-
-/// The person an access token speaks for, if it is live and was granted `scope`. `session_id`
-/// is the grant's id.
-pub async fn user_for(
-    headers: &axum::http::HeaderMap,
-    state: &AppState,
-    scope: &str,
-) -> ApiResult<Option<User>> {
-    let Some(token) = bearer(headers) else {
-        return Ok(None);
-    };
-    let hash = crypto::sha256(token.as_bytes());
-    Ok(sqlx::query_as::<_, User>(&format!(
-        "SELECT {USER_COLUMNS}, g.id AS session_id FROM oauth_access_tokens a \
-         JOIN oauth_grants g ON g.id = a.grant_id JOIN users u ON u.id = g.user_id \
-         WHERE a.token_hash = $1 AND a.expires_at > now() AND g.expires_at > now() AND u.disabled_at IS NULL \
-         AND $2 = ANY(string_to_array(g.scope, ' '))"
-    ))
-    .bind(&hash[..])
-    .bind(scope)
-    .fetch_optional(&state.db)
-    .await?)
-}
-
 #[cfg(test)]
 mod tests {
     #[test]
@@ -750,7 +711,10 @@ mod tests {
     fn every_client_has_a_known_scope() {
         for c in super::CLIENTS {
             assert!(
-                !c.scopes.is_empty() && c.scopes.iter().all(|s| *s == super::SCOPE_LAUNCHER),
+                !c.scopes.is_empty()
+                    && c.scopes
+                        .iter()
+                        .all(|s| *s == crate::identity::launcher_token::SCOPE_LAUNCHER),
                 "{}",
                 c.id
             );

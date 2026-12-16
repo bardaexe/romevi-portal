@@ -19,18 +19,17 @@ use serde_json::json;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::crypto;
-use crate::error::{ApiError, ApiResult};
-use crate::http::ClientIp;
-use crate::limits::check;
-use crate::picture;
+use crate::identity::license::LICENSE_PREFIX;
+use crate::identity::{Auth, audit};
+use crate::platform::crypto;
+use crate::platform::error::{ApiError, ApiResult};
+use crate::platform::http::ClientIp;
+use crate::platform::limits::check;
+use crate::platform::picture;
+use crate::platform::validate;
 use crate::routes::plans::{plan_for_update, within};
 use crate::server_page::{self, Detail, Kind};
-use crate::session::{self, Auth};
 use crate::state::AppState;
-use crate::validate;
-
-pub const LICENSE_PREFIX: &str = "romevi_sk_";
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -198,7 +197,7 @@ async fn create(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    session::audit(
+    audit(
         &state,
         Some(user.id),
         Some(ip),
@@ -295,7 +294,7 @@ async fn remove(
         return Err(ApiError::NotFound);
     }
     state.server_list.invalidate().await;
-    session::audit(
+    audit(
         &state,
         Some(user.id),
         Some(ip),
@@ -335,7 +334,7 @@ async fn rotate(
         .await?;
     tx.commit().await?;
     state.server_list.invalidate().await;
-    session::audit(
+    audit(
         &state,
         Some(user.id),
         Some(ip),

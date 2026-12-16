@@ -11,11 +11,11 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::error::{ApiError, ApiResult};
-use crate::limits::check;
-use crate::session::{Auth, User, role};
+use crate::identity::{Auth, User, role};
+use crate::platform::error::{ApiError, ApiResult};
+use crate::platform::limits::check;
+use crate::platform::validate;
 use crate::state::AppState;
-use crate::validate;
 
 const OPEN_LIMIT: i64 = 5;
 const CATEGORIES: [&str; 6] = ["account", "billing", "server", "asset", "bug", "other"];

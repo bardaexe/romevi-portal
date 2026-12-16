@@ -114,7 +114,7 @@ pub async fn assets_reach_only_their_servers(env: &Env) {
     assert_eq!(response.status(), StatusCode::OK);
     let package = response.into_body().collect().await.unwrap().to_bytes();
     assert_eq!(
-        hex::encode(romevi_portal_api::crypto::sha256(&package)),
+        hex::encode(romevi_portal_api::platform::crypto::sha256(&package)),
         list.body[0]["sha256"].as_str().unwrap()
     );
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(package.to_vec())).unwrap();

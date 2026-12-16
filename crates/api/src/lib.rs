@@ -6,36 +6,29 @@
 
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
+pub mod app;
 pub mod avatar;
 pub mod bench;
 pub mod chat;
-pub mod config;
-pub mod crypto;
-pub mod error;
-pub mod http;
+pub mod identity;
 pub mod jobs;
-pub mod limits;
-pub mod mail;
 pub mod mcp;
 pub mod names;
 pub mod package;
-pub mod picture;
+pub mod platform;
 pub mod probe;
 pub mod routes;
 pub mod server_page;
-pub mod session;
-pub mod signing;
 pub mod state;
-pub mod storage;
 pub mod telemetry;
-pub mod validate;
 
 use std::time::Duration;
 
+use axum::Router;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{StatusCode, header};
+use axum::middleware::{from_fn, from_fn_with_state};
 use axum::routing::get;
-use axum::{Router, middleware};
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::compression::CompressionLayer;
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
@@ -43,7 +36,9 @@ use tower_http::sensitive_headers::SetSensitiveHeadersLayer;
 use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
 
-use crate::error::ApiError;
+use crate::app::middleware;
+use crate::platform::error::ApiError;
+use crate::platform::http::api_headers;
 use crate::routes::*;
 use crate::state::AppState;
 
@@ -76,13 +71,9 @@ pub fn router(state: AppState) -> Router {
         .fallback(|| async { ApiError::NotFound });
 
     // The docs' MCP server: public, read-only, rate-limited on its own too.
-    let mcp =
-        Router::new()
-            .route_service("/mcp", mcp::service())
-            .layer(middleware::from_fn_with_state(
-                state.clone(),
-                http::mcp_limit,
-            ));
+    let mcp = Router::new()
+        .route_service("/mcp", mcp::service())
+        .layer(from_fn_with_state(state.clone(), middleware::mcp_limit));
 
     let request_id = header::HeaderName::from_static("x-request-id");
     Router::new()
@@ -93,12 +84,9 @@ pub fn router(state: AppState) -> Router {
             "/.well-known/oauth-authorization-server",
             get(oauth::metadata),
         )
-        .layer(middleware::from_fn_with_state(state.clone(), http::csrf))
-        .layer(middleware::from_fn_with_state(
-            state.clone(),
-            http::client_ip,
-        ))
-        .layer(middleware::from_fn(http::api_headers))
+        .layer(from_fn_with_state(state.clone(), middleware::csrf))
+        .layer(from_fn_with_state(state.clone(), middleware::client_ip))
+        .layer(from_fn(api_headers))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
@@ -118,7 +106,7 @@ pub fn router(state: AppState) -> Router {
 }
 
 /// Serves the API on `config.bind` until Ctrl-C or SIGTERM, then drains.
-pub async fn serve(config: config::Config) -> anyhow::Result<()> {
+pub async fn serve(config: platform::config::Config) -> anyhow::Result<()> {
     let bind = config.bind;
     let docs = config.docs.clone();
     let state = AppState::start(config).await?;

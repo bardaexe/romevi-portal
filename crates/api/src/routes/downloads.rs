@@ -5,7 +5,7 @@
 //! The dev channel is for the developer role: it is not listed and its files are not served to
 //! anyone else. Files live in storage (R2).
 //!
-//! Reading is open to the browser session and to the launcher's access token (`Viewer`), so the
+//! Reading is open to the browser session and to the launcher's access token (`MaybeViewer`), so the
 //! launcher installs each channel's newest client from here under the same rule. The token is
 //! accepted by these reads only, as by `routes::launcher`.
 //!
@@ -15,10 +15,9 @@
 
 use std::time::Duration;
 
-use axum::extract::{FromRequestParts, Path, Query, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::http::header::{self, HeaderValue};
-use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get};
 use axum::{Json, Router};
@@ -26,9 +25,8 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::crypto;
-use crate::error::{ApiError, ApiResult, is_unique};
-use crate::session::{MaybeAuth, User, role};
+use crate::identity::{MaybeViewer, ReleaseTool, role};
+use crate::platform::error::{ApiError, ApiResult, is_unique};
 use crate::state::AppState;
 
 pub fn routes() -> Router<AppState> {
@@ -63,33 +61,7 @@ struct Release {
 
 const SELECT: &str = "SELECT id, product, channel, platform, version, file_name, size, encode(sha256, 'hex') AS sha256, notes, published_at FROM releases";
 
-/// Who reads the Downloads: the browser session's user, else the launcher's (its access token),
-/// else no one (the public channels only).
-struct Viewer(Option<User>);
-
-impl FromRequestParts<AppState> for Viewer {
-    type Rejection = ApiError;
-
-    async fn from_request_parts(
-        parts: &mut Parts,
-        state: &AppState,
-    ) -> Result<Self, Self::Rejection> {
-        if let MaybeAuth(Some(user)) = MaybeAuth::from_request_parts(parts, state).await? {
-            return Ok(Viewer(Some(user)));
-        }
-        if crate::routes::launcher::bearer(&parts.headers).is_none() {
-            return Ok(Viewer(None));
-        }
-        // A token that is not (or no longer) a launcher's is refused, so the launcher signs in again
-        // rather than silently losing the Dev channel.
-        match crate::routes::launcher::load(&parts.headers, state).await? {
-            Some(user) => Ok(Viewer(Some(user))),
-            None => Err(ApiError::Unauthorized),
-        }
-    }
-}
-
-fn channels_for(user: &Viewer) -> Vec<&'static str> {
+fn channels_for(user: &MaybeViewer) -> Vec<&'static str> {
     let developer = user.0.as_ref().is_some_and(|u| u.has_role(role::DEVELOPER));
     CHANNELS
         .into_iter()
@@ -98,7 +70,7 @@ fn channels_for(user: &Viewer) -> Vec<&'static str> {
 }
 
 /// The newest release of each product on each channel and system the caller may see.
-async fn latest(State(state): State<AppState>, user: Viewer) -> ApiResult<Json<Vec<Release>>> {
+async fn latest(State(state): State<AppState>, user: MaybeViewer) -> ApiResult<Json<Vec<Release>>> {
     let channels = channels_for(&user);
     Ok(Json(
         sqlx::query_as::<_, Release>(&format!(
@@ -120,7 +92,7 @@ struct HistoryQuery {
 
 async fn history(
     State(state): State<AppState>,
-    user: Viewer,
+    user: MaybeViewer,
     Query(q): Query<HistoryQuery>,
 ) -> ApiResult<Json<Vec<Release>>> {
     if !channels_for(&user).contains(&q.channel.as_str()) {
@@ -139,7 +111,7 @@ async fn history(
     ))
 }
 
-async fn visible(state: &AppState, user: &Viewer, id: Uuid) -> ApiResult<(String, String)> {
+async fn visible(state: &AppState, user: &MaybeViewer, id: Uuid) -> ApiResult<(String, String)> {
     let channels = channels_for(user);
     sqlx::query_as::<_, (String, String)>(
         "SELECT storage_key, file_name FROM releases WHERE id = $1 AND channel = ANY($2)",
@@ -158,7 +130,7 @@ struct Link {
 
 async fn link(
     State(state): State<AppState>,
-    user: Viewer,
+    user: MaybeViewer,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<Link>> {
     let (key, _) = visible(&state, &user, id).await?;
@@ -176,7 +148,7 @@ async fn link(
 /// The file through the API, when storage cannot sign URLs (development).
 async fn file(
     State(state): State<AppState>,
-    user: Viewer,
+    user: MaybeViewer,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Response> {
     let (key, file_name) = visible(&state, &user, id).await?;
@@ -199,38 +171,6 @@ async fn file(
         bytes,
     )
         .into_response())
-}
-
-/// Release tooling, by `Authorization: Bearer <PORTAL_RELEASE_TOKEN>`.
-struct ReleaseTool;
-
-impl FromRequestParts<AppState> for ReleaseTool {
-    type Rejection = ApiError;
-
-    async fn from_request_parts(
-        parts: &mut Parts,
-        state: &AppState,
-    ) -> Result<Self, Self::Rejection> {
-        let expected = state
-            .config
-            .release_token
-            .as_ref()
-            .ok_or(ApiError::Unavailable("release registration"))?;
-        let given = parts
-            .headers
-            .get(header::AUTHORIZATION)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.strip_prefix("Bearer "))
-            .unwrap_or_default();
-        if crypto::same(
-            &crypto::sha256(given.as_bytes()),
-            &crypto::sha256(expected.as_bytes()),
-        ) {
-            Ok(ReleaseTool)
-        } else {
-            Err(ApiError::Unauthorized)
-        }
-    }
 }
 
 #[derive(Deserialize)]

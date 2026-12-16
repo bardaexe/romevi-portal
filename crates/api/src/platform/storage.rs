@@ -18,7 +18,7 @@ use object_store::path::Path;
 use object_store::signer::Signer;
 use object_store::{ObjectStore, PutPayload};
 
-use crate::config::StorageConfig;
+use crate::platform::config::StorageConfig;
 
 #[derive(Clone)]
 pub struct Storage {

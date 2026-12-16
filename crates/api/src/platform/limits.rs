@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use governor::{DefaultKeyedRateLimiter, Quota, RateLimiter};
 
-use crate::error::{ApiError, ApiResult};
+use crate::platform::error::{ApiError, ApiResult};
 
 fn quota(per: Duration, burst: u32) -> Quota {
     Quota::with_period(per)

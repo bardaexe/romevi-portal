@@ -23,11 +23,11 @@ use axum::{Json, Router};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-use crate::error::{ApiError, ApiResult};
-use crate::http::ClientIp;
-use crate::limits;
 use crate::mcp::catalog::{Catalog, Filter, LONGEST, MOST_PAGE};
 use crate::mcp::docs::{self, Docs};
+use crate::platform::error::{ApiError, ApiResult};
+use crate::platform::http::ClientIp;
+use crate::platform::limits;
 use crate::state::AppState;
 
 pub fn routes() -> Router<AppState> {

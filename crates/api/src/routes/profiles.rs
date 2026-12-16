@@ -41,11 +41,13 @@ use serde_json::{Map, Value};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::error::{ApiError, ApiResult};
-use crate::limits::check;
-use crate::routes::game::{License, require_lease};
-use crate::routes::launcher::LauncherAuth;
-use crate::session::Auth;
+use crate::identity::Auth;
+use crate::identity::LauncherAuth;
+use crate::identity::License;
+use crate::identity::user::AVATAR_URL_SQL;
+use crate::platform::error::{ApiError, ApiResult};
+use crate::platform::limits::check;
+use crate::routes::game::require_lease;
 use crate::state::AppState;
 
 /// The fields a server may ask for, in the order they are shown.
@@ -130,11 +132,10 @@ struct Person {
 }
 
 async fn person(state: &AppState, user: Uuid) -> ApiResult<Person> {
-    sqlx::query_as::<_, Person>(
-        "SELECT username, nickname, email, email_verified_at IS NOT NULL AS email_verified, \
-         CASE WHEN avatar IS NULL THEN NULL ELSE '/api/v1/public/avatars/' || id::text || '/' || avatar END AS avatar_path, \
-         about FROM users WHERE id = $1",
-    )
+    sqlx::query_as::<_, Person>(&format!(
+        "SELECT u.username, u.nickname, u.email, u.email_verified_at IS NOT NULL AS email_verified, \
+         {AVATAR_URL_SQL} AS avatar_path, u.about FROM users u WHERE u.id = $1",
+    ))
     .bind(user)
     .fetch_optional(&state.db)
     .await?

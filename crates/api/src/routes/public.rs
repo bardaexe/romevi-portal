@@ -24,7 +24,7 @@ use time::OffsetDateTime;
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
-use crate::error::{ApiError, ApiResult};
+use crate::platform::error::{ApiError, ApiResult};
 use crate::probe::LISTED;
 use crate::server_page::Kind;
 use crate::state::AppState;
@@ -242,7 +242,7 @@ async fn picture(
     Path((id, kind, tag)): Path<(Uuid, String, String)>,
 ) -> ApiResult<Response> {
     let kind = Kind::parse(&kind).ok_or(ApiError::NotFound)?;
-    if !crate::picture::is_tag(&tag) {
+    if !crate::platform::picture::is_tag(&tag) {
         return Err(ApiError::NotFound);
     }
     let current: Option<Option<String>> = sqlx::query_scalar(

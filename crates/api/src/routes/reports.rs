@@ -13,12 +13,12 @@ use serde_json::json;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::error::{ApiError, ApiResult};
-use crate::http::ClientIp;
-use crate::limits::check;
-use crate::session::{self, Auth, role};
+use crate::identity::{Auth, User, audit, role};
+use crate::platform::error::{ApiError, ApiResult};
+use crate::platform::http::ClientIp;
+use crate::platform::limits::check;
+use crate::platform::validate;
 use crate::state::AppState;
-use crate::validate;
 
 pub const PLAYER_REASONS: &[&str] = &[
     "cheating",
@@ -104,7 +104,7 @@ async fn report(
     .bind(&details)
     .execute(&state.db)
     .await?;
-    session::audit(
+    audit(
         &state,
         Some(me.id),
         Some(ip),
@@ -138,7 +138,7 @@ struct StaffQuery {
     closed: bool,
 }
 
-fn require_staff(user: &session::User) -> ApiResult<()> {
+fn require_staff(user: &User) -> ApiResult<()> {
     if user.has_role(role::SUPPORT) {
         Ok(())
     } else {
@@ -186,7 +186,7 @@ async fn close(
     if closed == 0 {
         return Err(ApiError::NotFound);
     }
-    session::audit(
+    audit(
         &state,
         Some(me.id),
         Some(ip),

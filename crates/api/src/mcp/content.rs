@@ -24,7 +24,7 @@ use tokio::sync::oneshot;
 use url::Url;
 
 use super::docs::{self, Docs};
-use crate::config::DocsConfig;
+use crate::platform::config::DocsConfig;
 
 /// How often the docs site is asked for its version once the docs are loaded.
 const POLL: Duration = Duration::from_secs(5 * 60);

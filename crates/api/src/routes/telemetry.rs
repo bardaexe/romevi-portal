@@ -25,10 +25,10 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::error::{ApiError, ApiResult};
-use crate::http::ClientIp;
-use crate::limits::check;
-use crate::routes::launcher::LauncherAuth;
+use crate::identity::LauncherAuth;
+use crate::platform::error::{ApiError, ApiResult};
+use crate::platform::http::ClientIp;
+use crate::platform::limits::check;
 use crate::state::AppState;
 use crate::telemetry::{
     self, Accepted, CONTENT_TYPE, MAX_BODY, MAX_PAYLOAD, TOKEN_AUDIENCE, TOKEN_SECONDS, TOKEN_TYPE,

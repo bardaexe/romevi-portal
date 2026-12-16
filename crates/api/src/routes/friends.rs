@@ -9,36 +9,18 @@
 //!
 //! The launcher reaches the same routes under `/launcher/friends` with its token.
 
-use axum::extract::{FromRequestParts, Path, State};
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::http::request::Parts;
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::error::{ApiError, ApiResult};
-use crate::limits::check;
+use crate::identity::Viewer;
+use crate::platform::error::{ApiError, ApiResult};
+use crate::platform::limits::check;
 use crate::server_page::Kind;
-use crate::session::{MaybeAuth, User};
 use crate::state::AppState;
-
-/// Signed in to the portal, or the launcher with its token.
-pub struct Me(pub User);
-
-impl FromRequestParts<AppState> for Me {
-    type Rejection = ApiError;
-
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
-        if let MaybeAuth(Some(user)) = MaybeAuth::from_request_parts(parts, state).await? {
-            return Ok(Me(user));
-        }
-        crate::routes::launcher::load(&parts.headers, state)
-            .await?
-            .map(Me)
-            .ok_or(ApiError::Unauthorized)
-    }
-}
 
 /// Friends and requests sent, together.
 const MAX_FRIENDS: i64 = 500;
@@ -52,7 +34,7 @@ pub fn routes() -> Router<AppState> {
         .route("/{user}/block", put(block).delete(unblock))
 }
 
-pub const AVATAR_URL: &str = "CASE WHEN u.avatar IS NULL THEN NULL ELSE '/api/v1/public/avatars/' || u.id::text || '/' || u.avatar END";
+pub use crate::identity::user::AVATAR_URL_SQL as AVATAR_URL;
 
 #[derive(Serialize, sqlx::FromRow)]
 pub struct Person {
@@ -114,7 +96,7 @@ async fn people(state: &AppState, sql: &str, me: Uuid) -> ApiResult<Vec<Person>>
 /// How long after it last read its friends list an account still shows as online.
 const ONLINE_FOR: &str = "3 minutes";
 
-async fn list(State(state): State<AppState>, Me(me): Me) -> ApiResult<Json<Friends>> {
+async fn list(State(state): State<AppState>, Viewer(me): Viewer) -> ApiResult<Json<Friends>> {
     // Reading the list is the sign of life: the portal and the launcher read it every 30 s.
     // At most one write a minute per account.
     sqlx::query(
@@ -217,7 +199,7 @@ struct RequestState {
 
 async fn request(
     State(state): State<AppState>,
-    Me(me): Me,
+    Viewer(me): Viewer,
     Json(body): Json<NewRequest>,
 ) -> ApiResult<Json<RequestState>> {
     check(&state.limits.friend_requests, &me.id)?;
@@ -315,7 +297,7 @@ async fn request(
 
 async fn accept(
     State(state): State<AppState>,
-    Me(me): Me,
+    Viewer(me): Viewer,
     Path(them): Path<Uuid>,
 ) -> ApiResult<StatusCode> {
     let accepted = sqlx::query(
@@ -335,7 +317,7 @@ async fn accept(
 /// Unfriends, declines their request or withdraws yours: whatever is between the two of you.
 async fn remove(
     State(state): State<AppState>,
-    Me(me): Me,
+    Viewer(me): Viewer,
     Path(them): Path<Uuid>,
 ) -> ApiResult<StatusCode> {
     sqlx::query(
@@ -350,7 +332,7 @@ async fn remove(
 
 async fn block(
     State(state): State<AppState>,
-    Me(me): Me,
+    Viewer(me): Viewer,
     Path(them): Path<Uuid>,
 ) -> ApiResult<StatusCode> {
     if them == me.id {
@@ -384,7 +366,7 @@ async fn block(
 
 async fn unblock(
     State(state): State<AppState>,
-    Me(me): Me,
+    Viewer(me): Viewer,
     Path(them): Path<Uuid>,
 ) -> ApiResult<StatusCode> {
     sqlx::query("DELETE FROM blocks WHERE blocker_id = $1 AND blocked_id = $2")

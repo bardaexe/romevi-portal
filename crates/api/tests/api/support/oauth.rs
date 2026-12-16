@@ -58,8 +58,9 @@ pub async fn approved_code(browser: &mut Client<'_>, challenge: &str) -> String 
 /// PKCE over loopback) and returns its access and refresh tokens.
 pub async fn launcher_tokens(env: &Env, browser: &mut Client<'_>, ip: &str) -> (String, String) {
     let verifier = format!("v{}", "0123456789".repeat(5));
-    let challenge = base64::engine::general_purpose::URL_SAFE_NO_PAD
-        .encode(romevi_portal_api::crypto::sha256(verifier.as_bytes()));
+    let challenge = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(
+        romevi_portal_api::platform::crypto::sha256(verifier.as_bytes()),
+    );
     let code = approved_code(browser, &challenge).await;
     let mut launcher = Client::new(env, ip);
     let exchange = [

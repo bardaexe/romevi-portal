@@ -1,0 +1,26 @@
+// Copyright (c) 2026 ROME VI. All rights reserved.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+
+//! Who is asking. Each way to be someone lives here, apart from the features that accept it:
+//!
+//! - a browser session (cookie): [`Auth`], [`MaybeAuth`];
+//! - the launcher (OAuth access token): [`LauncherAuth`];
+//! - either of the two: [`Viewer`], [`MaybeViewer`];
+//! - a game server (license key): [`License`];
+//! - release tooling (release token): [`ReleaseTool`].
+
+pub mod audit;
+pub mod launcher_token;
+pub mod license;
+pub mod release_token;
+pub mod session;
+pub mod user;
+pub mod viewer;
+
+pub use audit::audit;
+pub use launcher_token::LauncherAuth;
+pub use license::License;
+pub use release_token::ReleaseTool;
+pub use session::{Auth, MaybeAuth};
+pub use user::{Privacy, USER_COLUMNS, User, role};
+pub use viewer::{MaybeViewer, Viewer};

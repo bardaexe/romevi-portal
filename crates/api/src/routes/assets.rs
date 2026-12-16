@@ -16,15 +16,15 @@ use serde_json::json;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::crypto;
-use crate::error::{ApiError, ApiResult, is_unique};
-use crate::http::ClientIp;
-use crate::limits::check;
+use crate::identity::{Auth, audit};
 use crate::package::{self, FileEntry};
+use crate::platform::crypto;
+use crate::platform::error::{ApiError, ApiResult, is_unique};
+use crate::platform::http::ClientIp;
+use crate::platform::limits::check;
+use crate::platform::validate;
 use crate::routes::plans::{plan_for_update, plan_of, within};
-use crate::session::{self, Auth};
 use crate::state::AppState;
-use crate::validate;
 
 /// Uploads above this never reach the handler, whatever the plan.
 pub const UPLOAD_CAP: usize = 64 * 1024 * 1024;
@@ -161,7 +161,7 @@ async fn create(
             }
         })?;
     tx.commit().await?;
-    session::audit(
+    audit(
         &state,
         Some(user.id),
         Some(ip),
@@ -233,7 +233,7 @@ async fn remove(
         return Err(ApiError::NotFound);
     }
     delete_later(&state, keys);
-    session::audit(
+    audit(
         &state,
         Some(user.id),
         Some(ip),
@@ -430,7 +430,7 @@ async fn upload(
         }
     };
     delete_later(&state, old);
-    session::audit(
+    audit(
         &state,
         Some(user.id),
         Some(ip),
@@ -490,7 +490,7 @@ async fn update_version(
         } else {
             "asset.version_restored"
         };
-        session::audit(
+        audit(
             &state,
             Some(user.id),
             Some(ip),

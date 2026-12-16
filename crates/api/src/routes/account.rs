@@ -15,14 +15,14 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use crate::avatar;
-use crate::crypto;
-use crate::error::{ApiError, ApiResult};
-use crate::http::{self, ClientIp};
-use crate::limits::check;
+use crate::identity::{Auth, Privacy, User, audit, session};
+use crate::platform::crypto;
+use crate::platform::error::{ApiError, ApiResult};
+use crate::platform::http::{self, ClientIp};
+use crate::platform::limits::check;
+use crate::platform::validate;
 use crate::routes::auth::{self as auth_routes, taken};
-use crate::session::{self, Auth, Privacy, User};
 use crate::state::AppState;
-use crate::validate;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -165,7 +165,7 @@ async fn set_avatar(
     .await?;
     forget_avatar(&state, user.id, old);
     crate::chat::profile_changed(&state, user.id);
-    let avatar_url = Some(format!("/api/v1/public/avatars/{}/{tag}", user.id));
+    let avatar_url = Some(crate::identity::user::avatar_path(user.id, &tag));
     Ok(Json(User {
         avatar: Some(tag),
         avatar_url,
@@ -254,7 +254,7 @@ async fn change_email(
     .map_err(taken)?;
     state.names.add(None, Some(&email));
     auth_routes::send_verification(&state, user.id, &email).await?;
-    session::audit(&state, Some(user.id), Some(ip), "email.changed", json!({})).await;
+    audit(&state, Some(user.id), Some(ip), "email.changed", json!({})).await;
     Ok(Json(auth_routes::user_by_id(&state, user.id).await?))
 }
 
@@ -291,7 +291,7 @@ async fn change_password(
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
-    session::audit(
+    audit(
         &state,
         Some(user.id),
         Some(ip),
@@ -410,7 +410,7 @@ async fn delete_account(
         .bind(user.id)
         .execute(&state.db)
         .await?;
-    session::audit(
+    audit(
         &state,
         None,
         Some(ip),

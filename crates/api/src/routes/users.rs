@@ -14,9 +14,10 @@ use serde::Serialize;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::error::{ApiError, ApiResult};
+use crate::identity::user::AVATAR_URL_SQL;
+use crate::identity::{MaybeAuth, role};
+use crate::platform::error::{ApiError, ApiResult};
 use crate::server_page::Kind;
-use crate::session::{MaybeAuth, role};
 use crate::state::AppState;
 
 pub fn routes() -> Router<AppState> {
@@ -117,10 +118,9 @@ async fn profile(
     Path(key): Path<String>,
 ) -> ApiResult<Json<Profile>> {
     let select = format!(
-        "SELECT u.id, u.username::text AS username, u.nickname, {}, u.roles, u.created_at, u.about, \
+        "SELECT u.id, u.username::text AS username, u.nickname, {AVATAR_URL_SQL} AS avatar_url, u.roles, u.created_at, u.about, \
          u.show_about, u.show_servers, u.show_assets, u.friend_requests, u.messages \
-         FROM users u WHERE u.disabled_at IS NULL AND ",
-        "CASE WHEN u.avatar IS NULL THEN NULL ELSE '/api/v1/public/avatars/' || u.id::text || '/' || u.avatar END AS avatar_url"
+         FROM users u WHERE u.disabled_at IS NULL AND "
     );
     let row = match key.parse::<Uuid>() {
         Ok(id) => {

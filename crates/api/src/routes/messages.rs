@@ -22,12 +22,12 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::chat::{CHANNEL_TYPE, Chat, MAX_MESSAGE, chat_users};
-use crate::error::{ApiError, ApiResult};
-use crate::limits::check;
+use crate::identity::Auth;
+use crate::platform::error::{ApiError, ApiResult};
+use crate::platform::limits::check;
+use crate::platform::validate;
 use crate::routes::friends::{AVATAR_URL, Person};
-use crate::session::Auth;
 use crate::state::AppState;
-use crate::validate;
 
 /// People in one group, its owner included.
 pub const MAX_GROUP: usize = 25;

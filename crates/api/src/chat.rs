@@ -30,7 +30,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-use crate::config::StreamConfig;
+use crate::identity::user;
+use crate::platform::config::StreamConfig;
 use crate::state::AppState;
 
 /// Every conversation is a channel of this type.
@@ -355,11 +356,7 @@ pub async fn chat_users(state: &AppState, ids: &[Uuid]) -> anyhow::Result<Vec<Ch
         .map(|(id, name, avatar)| ChatUser {
             id: id.to_string(),
             name,
-            image: avatar.map(|tag| {
-                state
-                    .config
-                    .link(&format!("/api/v1/public/avatars/{id}/{tag}"))
-            }),
+            image: avatar.map(|tag| state.config.link(&user::avatar_path(id, &tag))),
             role: "user",
         })
         .collect())

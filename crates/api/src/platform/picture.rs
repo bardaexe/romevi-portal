@@ -49,7 +49,7 @@ impl Shape {
 
 /// A fresh tag for a new picture (16 hex).
 pub fn tag() -> String {
-    crate::crypto::random_bytes::<8>()
+    crate::platform::crypto::random_bytes::<8>()
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect()

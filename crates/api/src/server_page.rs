@@ -9,9 +9,9 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::error::{ApiError, ApiResult};
-use crate::picture::{Encoding, Shape};
-use crate::validate;
+use crate::platform::error::{ApiError, ApiResult};
+use crate::platform::picture::{Encoding, Shape};
+use crate::platform::validate;
 
 /// The pictures of a page, each at one size so a page costs the same to load whatever was sent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]

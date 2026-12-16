@@ -16,8 +16,8 @@ use axum::body::Body;
 use axum::http::{HeaderValue, Method, Request, StatusCode};
 use axum::response::Response;
 use postgresql_embedded::PostgreSQL;
-use romevi_portal_api::config::Config;
-use romevi_portal_api::mail::Mailer;
+use romevi_portal_api::platform::config::Config;
+use romevi_portal_api::platform::mail::Mailer;
 use romevi_portal_api::state::AppState;
 use tower::ServiceExt;
 

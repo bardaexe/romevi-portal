@@ -36,24 +36,21 @@
 //! **Assets.** A server with a live lease downloads the newest version of each asset assigned to
 //! it, a zip it checks against the SHA-256 listed here.
 
-use axum::extract::{FromRequestParts, Path, State};
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::http::header::{self, HeaderValue};
-use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::crypto;
-use crate::error::{ApiError, ApiResult};
-use crate::http::ClientIp;
-use crate::limits::check;
+use crate::identity::License;
+use crate::platform::error::{ApiError, ApiResult};
+use crate::platform::http::ClientIp;
+use crate::platform::validate;
 use crate::probe;
-use crate::routes::servers::LICENSE_PREFIX;
 use crate::state::AppState;
-use crate::validate;
 
 pub const LEASE_SECONDS: i64 = 90;
 pub const HEARTBEAT_SECONDS: i64 = 30;
@@ -66,76 +63,6 @@ pub fn routes() -> Router<AppState> {
         .route("/assets", get(assets))
         .route("/assets/{version}/package", get(asset_package))
         .merge(crate::routes::profiles::game_routes())
-}
-
-/// The server a license key belongs to.
-pub struct License {
-    pub server_id: Uuid,
-    /// The account that owns the server: always an admin on it.
-    pub owner_id: Uuid,
-    pub max_slots: Option<i32>,
-}
-
-impl FromRequestParts<AppState> for License {
-    type Rejection = ApiError;
-
-    async fn from_request_parts(
-        parts: &mut Parts,
-        state: &AppState,
-    ) -> Result<Self, Self::Rejection> {
-        Self::checked(parts, state, &state.limits.game).await
-    }
-}
-
-impl License {
-    /// The license the request carries, counted against `limiter` (by the key's hash).
-    pub(crate) async fn checked(
-        parts: &Parts,
-        state: &AppState,
-        limiter: &governor::DefaultKeyedRateLimiter<Vec<u8>>,
-    ) -> Result<Self, ApiError> {
-        let value = parts
-            .headers
-            .get(header::AUTHORIZATION)
-            .and_then(|v| v.to_str().ok())
-            .ok_or_else(|| {
-                ApiError::denied(
-                    "license_missing",
-                    "send the license key: Authorization: License <key>",
-                )
-            })?;
-        let key = value
-            .strip_prefix("License ")
-            .or_else(|| value.strip_prefix("Bearer "))
-            .map(str::trim)
-            .filter(|k| k.starts_with(LICENSE_PREFIX) && k.len() <= 96)
-            .ok_or_else(|| {
-                ApiError::denied("license_invalid", "that is not a ROME VI license key")
-            })?;
-        let hash = crypto::sha256(key.as_bytes());
-        check(limiter, &hash.to_vec())?;
-        let row: Option<(Uuid, Uuid, Option<i32>, bool)> = sqlx::query_as(
-            "SELECT s.id, s.owner_id, p.max_slots, u.disabled_at IS NOT NULL FROM servers s JOIN users u ON u.id = s.owner_id \
-             JOIN plans p ON p.id = u.plan_id WHERE s.license_hash = $1",
-        )
-        .bind(&hash[..])
-        .fetch_optional(&state.db)
-        .await?;
-        match row {
-            Some((server_id, owner_id, max_slots, false)) => Ok(License {
-                server_id,
-                owner_id,
-                max_slots,
-            }),
-            Some((_, _, _, true)) => Err(ApiError::Forbidden(
-                "the account that owns this license is disabled",
-            )),
-            None => Err(ApiError::denied(
-                "license_invalid",
-                "this license key is unknown or was rotated",
-            )),
-        }
-    }
 }
 
 #[derive(Deserialize)]

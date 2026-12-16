@@ -4,7 +4,7 @@
 //! Input rules, shared by every route that takes the same kind of value. Each returns the value
 //! normalised (trimmed, lowercased where case does not matter) or a 400 naming the field.
 
-use crate::error::{ApiError, ApiResult};
+use crate::platform::error::{ApiError, ApiResult};
 
 pub fn username(value: &str) -> ApiResult<String> {
     let v = value.trim().to_lowercase();

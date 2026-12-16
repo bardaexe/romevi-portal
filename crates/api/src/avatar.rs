@@ -7,7 +7,7 @@
 
 use uuid::Uuid;
 
-use crate::picture::{self, Encoding, Shape};
+use crate::platform::picture::{self, Encoding, Shape};
 
 /// The side of the square picture, in pixels.
 pub const SIZE: u32 = 256;

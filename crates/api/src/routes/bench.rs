@@ -21,10 +21,10 @@ use tokio::sync::Mutex;
 use uuid::Uuid;
 
 use crate::bench::{self, aggregate};
-use crate::error::{ApiError, ApiResult};
-use crate::limits::check;
-use crate::routes::launcher::{self, LauncherAuth};
-use crate::session::{self, Auth, MaybeAuth, User, role};
+use crate::identity::{Auth, MaybeAuth, User, audit, role};
+use crate::identity::{LauncherAuth, launcher_token};
+use crate::platform::error::{ApiError, ApiResult};
+use crate::platform::limits::check;
 use crate::state::AppState;
 
 /// An account must be at least this old to share sessions: one vote per account only means
@@ -72,7 +72,10 @@ impl Cache {
         let records = records(state, None).await?;
         let (agg, _) = aggregate::build(&records, if developer { &ALL } else { &PUBLIC }, today());
         let body = Bytes::from(serde_json::to_vec(&agg).map_err(|e| ApiError::Internal(e.into()))?);
-        let etag = format!("\"{}\"", hex::encode(&crate::crypto::sha256(&body)[..12]));
+        let etag = format!(
+            "\"{}\"",
+            hex::encode(&crate::platform::crypto::sha256(&body)[..12])
+        );
         let served = Arc::new(Served { body, etag });
         *slot = Some((Instant::now(), served.clone()));
         Ok(served)
@@ -226,7 +229,7 @@ async fn submit(
 
 /// The aggregate. Public and cacheable; a developer's launcher (by its token) also sees Dev.
 async fn published(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Response> {
-    let developer = launcher::load(&headers, &state)
+    let developer = launcher_token::load(&headers, &state)
         .await?
         .is_some_and(|u| u.has_role(role::DEVELOPER));
     let served = state.bench.get(&state, developer).await?;
@@ -278,7 +281,7 @@ async fn schema() -> Response {
 async fn either(state: &AppState, browser: Option<User>, headers: &HeaderMap) -> ApiResult<User> {
     match browser {
         Some(user) => Ok(user),
-        None => launcher::load(headers, state)
+        None => launcher_token::load(headers, state)
             .await?
             .ok_or(ApiError::Unauthorized),
     }
@@ -328,7 +331,7 @@ async fn delete_mine(
         .await?
         .rows_affected();
     state.bench.invalidate().await;
-    session::audit(
+    audit(
         &state,
         Some(user.id),
         None,
@@ -365,7 +368,7 @@ async fn exclude(
         .rows_affected();
     tx.commit().await?;
     state.bench.invalidate().await;
-    session::audit(
+    audit(
         &state,
         Some(admin.id),
         None,
@@ -386,7 +389,7 @@ async fn include(
         .bind(user_id)
         .execute(&state.db)
         .await?;
-    session::audit(
+    audit(
         &state,
         Some(admin.id),
         None,

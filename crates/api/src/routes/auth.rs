@@ -13,14 +13,14 @@ use serde_json::json;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-use crate::crypto;
-use crate::error::{ApiError, ApiResult, is_unique};
-use crate::http::{self, ClientIp};
-use crate::limits::check;
-use crate::mail::{self, Mail};
-use crate::session::{self, Auth, MaybeAuth, USER_COLUMNS, User};
+use crate::identity::{Auth, MaybeAuth, USER_COLUMNS, User, audit, session};
+use crate::platform::crypto;
+use crate::platform::error::{ApiError, ApiResult, is_unique};
+use crate::platform::http::{self, ClientIp};
+use crate::platform::limits::check;
+use crate::platform::mail::{self, Mail};
+use crate::platform::validate;
 use crate::state::AppState;
-use crate::validate;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -102,7 +102,7 @@ async fn register(
         .map_err(taken)?;
     state.names.add(Some(&username), Some(&email));
     send_verification(&state, id, &email).await?;
-    session::audit(
+    audit(
         &state,
         Some(id),
         Some(ip),
@@ -153,7 +153,7 @@ async fn login(
     // Always verify against something, so a missing account is as slow as a wrong password.
     let ok = crypto::verify_password(body.password, hash).await?;
     let (Some(id), true) = (id, ok) else {
-        session::audit(&state, id, Some(ip), "login.failed", json!({})).await;
+        audit(&state, id, Some(ip), "login.failed", json!({})).await;
         return Err(ApiError::denied(
             "invalid_credentials",
             "wrong username, email or password",
@@ -165,7 +165,7 @@ async fn login(
         ));
     }
     let cookie = session::start(&state, id, ip, &headers).await?;
-    session::audit(
+    audit(
         &state,
         Some(id),
         Some(ip),
@@ -316,7 +316,7 @@ async fn verify_email(
         ));
     }
     tx.commit().await?;
-    session::audit(&state, Some(user_id), Some(ip), "email.verified", json!({})).await;
+    audit(&state, Some(user_id), Some(ip), "email.verified", json!({})).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -381,7 +381,7 @@ async fn forgot_password(
             subject,
             body,
         });
-        session::audit(
+        audit(
             &state,
             Some(user_id),
             Some(ip),
@@ -448,6 +448,6 @@ async fn reset_password(
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
-    session::audit(&state, Some(user_id), Some(ip), "password.reset", json!({})).await;
+    audit(&state, Some(user_id), Some(ip), "password.reset", json!({})).await;
     Ok(StatusCode::NO_CONTENT)
 }
