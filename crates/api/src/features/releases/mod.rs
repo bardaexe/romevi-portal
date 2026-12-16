@@ -18,10 +18,10 @@ mod model;
 mod publish;
 mod store;
 
-use crate::platform::http::csrf::Exempt;
 use axum::Router;
 use axum::routing::{delete, get, post};
 
+use crate::platform::http::csrf::Exempt;
 use crate::state::AppState;
 
 /// Release tooling authenticates with its release token.

@@ -30,10 +30,10 @@ mod model;
 mod routes;
 mod store;
 
-use crate::platform::http::csrf::Exempt;
 use axum::Router;
 use axum::routing::{get, post};
 
+use crate::platform::http::csrf::Exempt;
 use crate::state::AppState;
 
 /// The launcher's own paths, with its token.

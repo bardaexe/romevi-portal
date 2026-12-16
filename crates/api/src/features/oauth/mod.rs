@@ -35,10 +35,10 @@ mod revoke;
 mod store;
 mod token;
 
-use crate::platform::http::csrf::Exempt;
 use axum::Router;
 use axum::routing::{get, post};
 
+use crate::platform::http::csrf::Exempt;
 use crate::state::AppState;
 
 pub use metadata::metadata;
