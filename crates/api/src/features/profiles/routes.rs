@@ -95,23 +95,34 @@ pub async fn profile(
     let row = store::person(&state.db, key(&text))
         .await?
         .ok_or(ApiError::NotFound)?;
-    let s = standing(&state, viewer.as_ref(), row.id).await?;
+    // The viewer's standing and the lists that could be shown, read together; a list is kept
+    // only once the standing says it shows.
+    let me = viewer.as_ref().is_some_and(|v| v.id == row.id);
+    let could_show = |audience: &str| {
+        me || audience == "everyone" || (audience == "friends" && viewer.is_some())
+    };
+    let servers = async {
+        if !could_show(&row.show_servers) {
+            return Ok(None);
+        }
+        let mut list = store::servers(&state.db, row.id).await?;
+        for s in &mut list {
+            s.icon_url = s.icon.as_deref().map(|tag| Kind::Icon.url(s.id, tag));
+        }
+        Ok::<_, ApiError>(Some(list))
+    };
+    let assets = async {
+        if !could_show(&row.show_assets) {
+            return Ok(None);
+        }
+        Ok::<_, ApiError>(Some(store::assets(&state.db, row.id).await?))
+    };
+    let (s, servers, assets) =
+        tokio::try_join!(standing(&state, viewer.as_ref(), row.id), servers, assets)?;
     let show = |audience: &str| shows(audience, s.me, s.friend == "friends", s.they_blocked);
     let about = show(&row.show_about).then(|| row.about.clone());
-    let servers = match show(&row.show_servers) {
-        true => {
-            let mut list = store::servers(&state.db, row.id).await?;
-            for s in &mut list {
-                s.icon_url = s.icon.as_deref().map(|tag| Kind::Icon.url(s.id, tag));
-            }
-            Some(list)
-        }
-        false => None,
-    };
-    let assets = match show(&row.show_assets) {
-        true => Some(store::assets(&state.db, row.id).await?),
-        false => None,
-    };
+    let servers = servers.filter(|_| show(&row.show_servers));
+    let assets = assets.filter(|_| show(&row.show_assets));
     let relation = viewer.as_ref().map(|_| relation(&state, &row, &s));
     let staff = row
         .roles
