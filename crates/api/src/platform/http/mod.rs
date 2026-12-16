@@ -11,4 +11,4 @@ pub mod headers;
 
 pub use client_ip::ClientIp;
 pub use cookies::{clear_cookie, cookie, set_cookie};
-pub use headers::{api_headers, user_agent};
+pub use headers::{api_headers, immutable_picture, user_agent};

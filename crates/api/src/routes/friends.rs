@@ -16,10 +16,10 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::features::listing::Kind;
 use crate::identity::Viewer;
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::limits::check;
-use crate::server_page::Kind;
 use crate::state::AppState;
 
 /// Friends and requests sent, together.

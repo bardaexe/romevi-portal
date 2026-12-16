@@ -365,3 +365,13 @@ pub fn all_names(db: &PgPool) -> impl Stream<Item = sqlx::Result<(String, Option
     )
     .fetch(db)
 }
+
+/// The tag of an enabled account's profile picture, if it has one.
+pub async fn avatar_tag(db: &PgPool, user: Uuid) -> sqlx::Result<Option<String>> {
+    let current: Option<Option<String>> =
+        sqlx::query_scalar("SELECT avatar FROM users WHERE id = $1 AND disabled_at IS NULL")
+            .bind(user)
+            .fetch_optional(db)
+            .await?;
+    Ok(current.flatten())
+}

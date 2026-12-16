@@ -133,7 +133,7 @@ pub async fn server_keys(env: &Env) {
         .post("/api/v1/game/session", session("17", Some(&new_key)))
         .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
-    env.state.server_list.invalidate().await;
+    romevi_portal_api::features::listing::changed(&env.state).await;
     let mine = owner.get(&path).await.body;
     assert_eq!(
         (

@@ -288,7 +288,7 @@ pub(super) mod tests {
 
     /// What a fake server does with `PUBLIC 1`.
     #[derive(Clone, Copy)]
-    pub(in crate::probe) enum Answer {
+    pub(in crate::features::reachability) enum Answer {
         /// Writes these bytes.
         Line(&'static [u8]),
         /// Says nothing (the connection stays up).
@@ -296,7 +296,7 @@ pub(super) mod tests {
     }
 
     /// A fake protocol 17 server on loopback: QUIC with an Ed25519 certificate.
-    pub(in crate::probe) struct Fake {
+    pub(in crate::features::reachability) struct Fake {
         pub address: SocketAddr,
         /// Its key's fingerprint, as it would report it to the portal.
         pub key: [u8; 32],

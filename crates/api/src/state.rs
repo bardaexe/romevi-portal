@@ -9,11 +9,11 @@ use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 
 use crate::features::accounts::NameFilter;
+use crate::features::listing::ListCache;
 use crate::platform::config::Config;
 use crate::platform::limits::Limits;
 use crate::platform::mail::Mailer;
 use crate::platform::storage::Storage;
-use crate::routes::public::ListCache;
 
 /// Everything a request can reach. Cheap to clone.
 #[derive(Clone)]
@@ -27,10 +27,10 @@ pub struct Inner {
     pub storage: Storage,
     pub mailer: Mailer,
     pub server_list: ListCache,
-    /// Slots for reachability probes (`crate::probe`), shared by the loop and new sessions.
+    /// Slots for reachability probes (`crate::features::reachability`), shared by the loop and new sessions.
     pub probes: tokio::sync::Semaphore,
     /// The probe's QUIC client endpoints (protocol 17 servers), made on first use.
-    pub quic: crate::probe::Endpoints,
+    pub quic: crate::features::reachability::Endpoints,
     /// The benchmark aggregate as served.
     pub bench: crate::routes::bench::Cache,
     /// Signs server join tickets.
@@ -106,7 +106,7 @@ impl AppState {
             limits: Limits::new(),
             mailer,
             server_list: ListCache::default(),
-            probes: tokio::sync::Semaphore::new(crate::probe::IN_FLIGHT),
+            probes: tokio::sync::Semaphore::new(crate::features::reachability::IN_FLIGHT),
             quic: Default::default(),
             bench: Default::default(),
             config,
@@ -114,7 +114,7 @@ impl AppState {
         });
         tokio::spawn(crate::features::accounts::follow(names, db));
         tokio::spawn(crate::jobs::run(state.clone()));
-        tokio::spawn(crate::probe::run(state.clone()));
+        tokio::spawn(crate::features::reachability::run(state.clone()));
         Ok(state)
     }
 }

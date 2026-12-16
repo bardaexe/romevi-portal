@@ -62,16 +62,12 @@ EDGES: dict[str, set[str]] = {
 # Top-level modules the rules do not check yet (they are being moved into the layers).
 LEGACY: set[str] = {
     "root",
-    "avatar",
     "bench",
     "chat",
     "jobs",
     "mcp",
-    "names",
     "package",
-    "probe",
     "routes",
-    "server_page",
     "telemetry",
 }
 
@@ -174,18 +170,39 @@ def expand_use(tree: str) -> list[str]:
     return out
 
 
+def inline_modules(code: str) -> list[tuple[int, int, str]]:
+    """(start, end, name) of every `mod name { ... }` written inside the file."""
+    out = []
+    for m in re.finditer(r"\bmod\s+(\w+)\s*\{", code):
+        depth, j = 0, m.end() - 1
+        while j < len(code):
+            if code[j] == "{":
+                depth += 1
+            elif code[j] == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            j += 1
+        out.append((m.start(), j, m.group(1)))
+    return out
+
+
 def paths_in(code: str, here: list[str]) -> list[tuple[int, list[str]]]:
     """Every crate path the code names, made absolute, with its line."""
     found: list[tuple[int, list[str]]] = []
+    inline = inline_modules(code)
 
-    def absolute(path: str) -> list[str] | None:
+    def module_at(pos: int) -> list[str]:
+        return here + [name for start, end, name in inline if start < pos < end]
+
+    def absolute(path: str, pos: int) -> list[str] | None:
         segs = [s for s in path.split("::") if s]
         if not segs:
             return None
         if segs[0] == "crate":
             return segs[1:]
         if segs[0] in ("super", "self"):
-            base = list(here)
+            base = module_at(pos)
             while segs and segs[0] in ("super", "self"):
                 if segs.pop(0) == "super":
                     base = base[:-1]
@@ -195,13 +212,14 @@ def paths_in(code: str, here: list[str]) -> list[tuple[int, list[str]]]:
     for m in re.finditer(r"\buse\s+((?:crate|super|self)::[^;]*);", code):
         line = code.count("\n", 0, m.start()) + 1
         for p in expand_use(m.group(1)):
-            a = absolute(p)
+            a = absolute(p, m.start())
             if a:
                 found.append((line, a))
-    without_uses = re.sub(r"\buse\s+[^;]*;", lambda m: "\n" * m.group(0).count("\n"), code)
+    # Blanked rather than removed, so that positions stay those of `code`.
+    without_uses = re.sub(r"\buse\s+[^;]*;", lambda m: re.sub(r"[^\n]", " ", m.group(0)), code)
     for m in re.finditer(r"\b(crate|super)((?:::[A-Za-z_][A-Za-z0-9_]*)+)", without_uses):
         line = without_uses.count("\n", 0, m.start()) + 1
-        a = absolute(m.group(1) + m.group(2))
+        a = absolute(m.group(1) + m.group(2), m.start())
         if a:
             found.append((line, a))
     return found

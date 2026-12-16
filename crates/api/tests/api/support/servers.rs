@@ -57,7 +57,7 @@ pub async fn reached(env: &Env, server_id: &str, seconds: i64) {
     .execute(&env.state.db)
     .await
     .unwrap();
-    env.state.server_list.invalidate().await;
+    romevi_portal_api::features::listing::changed(&env.state).await;
 }
 
 /// A server with a license, started by its game server; answers (game client, instance, server id).

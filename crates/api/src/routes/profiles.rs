@@ -41,13 +41,13 @@ use serde_json::{Map, Value};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::features::hosting::require_lease;
 use crate::identity::Auth;
 use crate::identity::LauncherAuth;
 use crate::identity::License;
 use crate::identity::user::AVATAR_URL_SQL;
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::limits::check;
-use crate::routes::game::require_lease;
 use crate::state::AppState;
 
 /// The fields a server may ask for, in the order they are shown.

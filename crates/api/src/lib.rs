@@ -15,9 +15,7 @@ pub mod jobs;
 pub mod mcp;
 pub mod package;
 pub mod platform;
-pub mod probe;
 pub mod routes;
-pub mod server_page;
 pub mod state;
 pub mod telemetry;
 
@@ -36,7 +34,7 @@ use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
 
 use crate::app::middleware;
-use crate::features::{accounts, launcher, oauth};
+use crate::features::{accounts, hosted_assets, hosting, launcher, listing, oauth};
 use crate::platform::error::ApiError;
 use crate::platform::http::api_headers;
 use crate::routes::*;
@@ -55,12 +53,15 @@ pub fn router(state: AppState) -> Router {
             "/account",
             accounts::account_routes().merge(profiles::account_routes()),
         )
-        .nest("/servers", servers::routes())
+        .nest("/servers", features::servers::routes())
         .nest("/assets", assets::routes())
-        .nest("/game", game::routes())
+        .nest("/game", game_routes())
         .nest("/launcher", launcher_routes())
         .nest("/bench", routes::bench::routes())
-        .nest("/public", public::routes())
+        .nest(
+            "/public",
+            listing::routes().merge(accounts::public_routes()),
+        )
         .nest("/catalog", catalog::routes())
         .nest("/support", support::routes())
         .nest("/friends", friends::routes())
@@ -106,6 +107,13 @@ pub fn router(state: AppState) -> Router {
         .layer(SetRequestIdLayer::new(request_id, MakeRequestUuid))
         .layer(CatchPanicLayer::new())
         .with_state(state)
+}
+
+/// `/game`: what a game server calls with its license key.
+fn game_routes() -> Router<AppState> {
+    hosting::routes()
+        .merge(hosted_assets::routes())
+        .merge(profiles::game_routes())
 }
 
 /// `/launcher`: the launcher's own endpoints, and the features it reaches with its token.

@@ -14,10 +14,10 @@ use serde::Serialize;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::features::listing::Kind;
 use crate::identity::user::AVATAR_URL_SQL;
 use crate::identity::{MaybeAuth, role};
 use crate::platform::error::{ApiError, ApiResult};
-use crate::server_page::Kind;
 use crate::state::AppState;
 
 pub fn routes() -> Router<AppState> {
@@ -178,7 +178,7 @@ async fn profile(
              FROM servers s LEFT JOIN server_leases l ON l.server_id = s.id \
              WHERE s.owner_id = $1 AND s.listed \
              ORDER BY coalesce({LISTED}, false) DESC, s.upvotes DESC, s.created_at LIMIT 50",
-            LISTED = crate::probe::LISTED
+            LISTED = crate::features::reachability::LISTED
         ))
         .bind(row.id)
         .fetch_all(&state.db)

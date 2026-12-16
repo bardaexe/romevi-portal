@@ -42,3 +42,37 @@ pub fn user_agent(headers: &HeaderMap) -> Option<String> {
         .and_then(|v| v.to_str().ok())
         .map(|v| v.chars().take(256).collect())
 }
+
+/// A picture's answer: never sniffed as anything else, never run as a document. Public, so other
+/// origins may show it: the ROME VI launcher's window shows server pictures and avatars from its
+/// own origin, and `same-origin` (the API's default) made its webview refuse them.
+pub fn immutable_picture(
+    content_type: &'static str,
+    bytes: bytes::Bytes,
+) -> axum::response::Response {
+    use axum::http::header::{self, HeaderValue};
+    use axum::response::IntoResponse;
+    (
+        [
+            (header::CONTENT_TYPE, HeaderValue::from_static(content_type)),
+            (
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("public, max-age=31536000, immutable"),
+            ),
+            (
+                header::X_CONTENT_TYPE_OPTIONS,
+                HeaderValue::from_static("nosniff"),
+            ),
+            (
+                header::CONTENT_SECURITY_POLICY,
+                HeaderValue::from_static("default-src 'none'; sandbox; frame-ancestors 'none'"),
+            ),
+            (
+                header::HeaderName::from_static("cross-origin-resource-policy"),
+                HeaderValue::from_static("cross-origin"),
+            ),
+        ],
+        bytes,
+    )
+        .into_response()
+}

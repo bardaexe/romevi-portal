@@ -9,6 +9,7 @@ pub mod avatar;
 mod model;
 pub mod names;
 mod profile;
+mod public;
 mod security;
 mod signin;
 mod signup;
@@ -54,6 +55,11 @@ pub fn account_routes() -> Router<AppState> {
         .route("/sessions/{id}", delete(security::end_session))
         .route("/sessions/others", delete(security::end_other_sessions))
         .route("/", delete(security::delete_account))
+}
+
+/// The part of `/public` that is accounts': profile pictures.
+pub fn public_routes() -> Router<AppState> {
+    Router::new().route("/avatars/{user}/{tag}", get(public::avatar))
 }
 
 /// The account page's list of launcher sign-ins (browser session): `GET` and `DELETE /{id}`,

@@ -6,7 +6,7 @@ use crate::support::*;
 /// The probe's claims and results, on a database no API instance runs against (so no probe loop
 /// claims anything meanwhile).
 pub async fn probe_claims(pg: &PostgreSQL) {
-    use romevi_portal_api::probe::{Due, claim, record};
+    use romevi_portal_api::features::reachability::{Due, claim, record};
     use uuid::Uuid;
     pg.create_database("claims").await.unwrap();
     let db = sqlx::PgPool::connect(&pg.settings().url("claims"))
