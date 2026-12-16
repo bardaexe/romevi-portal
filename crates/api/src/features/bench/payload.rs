@@ -1,23 +1,18 @@
 // Copyright (c) 2026 ROME VI. All rights reserved.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
 
-//! The community benchmark: one measured play session per submission (`bench-v2`), sent by the
-//! launcher for a signed-in account, and the public aggregate built from everyone's.
-//!
-//! This module holds what does not need the database: the payload checks ([`validate_text`]),
-//! the GPU naming ([`gpu`]) and the aggregate ([`aggregate`]). The routes are in
-//! `routes/bench.rs`; the rules are written out in `docs/bench.md`.
+//! The benchmark payload's checks ([`validate_text`]) and the key a session is kept under
+//! ([`contribution_key`]).
 //!
 //! The checks are the launcher's (src-tauri/src/bench.rs) and run in the same order on the same
 //! shared fixtures (`tests/bench/`), so a payload the launcher offers is one the portal takes.
-
-pub mod aggregate;
-pub mod gpu;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, OnceLock};
 
 use serde_json::Value;
+
+use super::gpu;
 
 /// The payload's schema version.
 pub const VERSION: u64 = 2;

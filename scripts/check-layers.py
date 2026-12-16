@@ -62,11 +62,9 @@ EDGES: dict[str, set[str]] = {
 # Top-level modules the rules do not check yet (they are being moved into the layers).
 LEGACY: set[str] = {
     "root",
-    "bench",
     "jobs",
     "mcp",
     "routes",
-    "telemetry",
 }
 
 # Size limits are switched on once the code is moved (P5) and split (P6).

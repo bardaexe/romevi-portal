@@ -181,7 +181,7 @@ async fn remove_account(state: &AppState, user: &User) -> ApiResult<()> {
     store::delete_user(&state.db, user.id).await?;
     forget_avatar(state, user.id, user.avatar.clone());
     crate::features::chat::account_deleted(state, user.id, conversations);
-    crate::routes::telemetry::account_deleted(state, user.id);
+    crate::features::telemetry::account_deleted(state, user.id);
     delete_files_later(state, files);
     Ok(())
 }

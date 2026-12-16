@@ -17,9 +17,6 @@
 //! flush could not store go back to the front of the queue, so an unreachable bucket costs the
 //! oldest data, never unbounded memory and never a slow request.
 
-pub mod file;
-pub mod wire;
-
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -35,8 +32,10 @@ use sqlx::PgPool;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::file;
+use super::store;
+use super::wire::Batch;
 use crate::platform::config::TelemetryConfig;
-use wire::Batch;
 
 /// The token's `typ`: see `crate::platform::signing`.
 pub const TOKEN_TYPE: &str = "romevi-telemetry+jwt";
@@ -246,18 +245,13 @@ impl Telemetry {
             .collect::<HashSet<_>>()
             .into_iter()
             .collect();
-        let live: HashSet<Uuid> =
-            match sqlx::query_scalar::<_, Uuid>("SELECT id FROM users WHERE id = ANY($1)")
-                .bind(&accounts)
-                .fetch_all(&self.0.db)
-                .await
-            {
-                Ok(ids) => ids.into_iter().collect(),
-                Err(error) => {
-                    self.requeue(taken);
-                    return Err(error.into());
-                }
-            };
+        let live: HashSet<Uuid> = match store::live_accounts(&self.0.db, &accounts).await {
+            Ok(ids) => ids.into_iter().collect(),
+            Err(error) => {
+                self.requeue(taken);
+                return Err(error.into());
+            }
+        };
         let mut groups: BTreeMap<(Uuid, Uuid), Vec<Pending>> = BTreeMap::new();
         for p in taken {
             if live.contains(&p.account) {
@@ -418,7 +412,7 @@ impl Telemetry {
     }
 
     /// Flushes every [`FLUSH_EVERY`], or sooner when the buffer is half full. Runs for the life
-    /// of the process; `crate::serve` flushes once more on shutdown.
+    /// of the process; the server flushes once more on shutdown.
     pub async fn run(self) {
         let mut tick = tokio::time::interval(FLUSH_EVERY);
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -437,7 +431,7 @@ impl Telemetry {
 
 #[cfg(test)]
 mod tests {
-    use super::wire::{self, Batch, EntityKind, Header, Record};
+    use super::super::wire::{self, Batch, EntityKind, Header, Record};
     use super::*;
 
     pub(crate) fn sample(server: Uuid, session: Uuid, seq: u32) -> Batch {

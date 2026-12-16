@@ -32,13 +32,13 @@ pub struct Inner {
     /// The probe's QUIC client endpoints (protocol 17 servers), made on first use.
     pub quic: crate::features::reachability::Endpoints,
     /// The benchmark aggregate as served.
-    pub bench: crate::routes::bench::Cache,
+    pub bench: crate::features::bench::Cache,
     /// Signs server join tickets.
     pub signer: crate::platform::signing::Signer,
     /// Messages and live updates; None when Stream is not configured.
     pub chat: Option<crate::features::chat::Chat>,
     /// Player telemetry's buffer and bucket; None when it is not configured.
-    pub telemetry: Option<crate::telemetry::Telemetry>,
+    pub telemetry: Option<crate::features::telemetry::Telemetry>,
 }
 
 impl Deref for AppState {
@@ -92,7 +92,7 @@ impl AppState {
         let telemetry = config
             .telemetry
             .as_ref()
-            .map(|t| crate::telemetry::Telemetry::new(t, db.clone()))
+            .map(|t| crate::features::telemetry::Telemetry::new(t, db.clone()))
             .transpose()?;
         if let Some(telemetry) = telemetry.clone() {
             tokio::spawn(telemetry.run());

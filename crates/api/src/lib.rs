@@ -7,7 +7,6 @@
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
 pub mod app;
-pub mod bench;
 pub mod features;
 pub mod identity;
 pub mod jobs;
@@ -15,7 +14,6 @@ pub mod mcp;
 pub mod platform;
 pub mod routes;
 pub mod state;
-pub mod telemetry;
 
 use std::time::Duration;
 
@@ -32,7 +30,9 @@ use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
 
 use crate::app::middleware;
-use crate::features::{accounts, hosted_assets, hosting, launcher, listing, oauth};
+use crate::features::{
+    accounts, hosted_assets, hosting, launcher, listing, oauth, profile_sharing, telemetry,
+};
 use crate::platform::error::ApiError;
 use crate::platform::http::api_headers;
 use crate::routes::*;
@@ -49,13 +49,13 @@ pub fn router(state: AppState) -> Router {
         .nest("/oauth", oauth::routes())
         .nest(
             "/account",
-            accounts::account_routes().merge(profiles::account_routes()),
+            accounts::account_routes().merge(profile_sharing::account_routes()),
         )
         .nest("/servers", features::servers::routes())
         .nest("/assets", features::assets::routes())
         .nest("/game", game_routes())
         .nest("/launcher", launcher_routes())
-        .nest("/bench", routes::bench::routes())
+        .nest("/bench", features::bench::routes())
         .nest(
             "/public",
             listing::routes().merge(accounts::public_routes()),
@@ -67,7 +67,7 @@ pub fn router(state: AppState) -> Router {
         .nest("/users", features::profiles::routes())
         .nest("/reports", features::reports::routes())
         .nest("/admin", features::admin::routes())
-        .nest("/telemetry", routes::telemetry::routes())
+        .nest("/telemetry", telemetry::routes())
         .merge(features::plans::routes())
         .merge(features::releases::routes())
         .fallback(|| async { ApiError::NotFound });
@@ -111,7 +111,7 @@ pub fn router(state: AppState) -> Router {
 fn game_routes() -> Router<AppState> {
     hosting::routes()
         .merge(hosted_assets::routes())
-        .merge(profiles::game_routes())
+        .merge(profile_sharing::game_routes())
 }
 
 /// `/launcher`: the launcher's own endpoints, and the features it reaches with its token.
@@ -119,8 +119,8 @@ fn launcher_routes() -> Router<AppState> {
     launcher::routes()
         .nest("/signins", accounts::launcher_signin_routes())
         .nest("/friends", features::friends::routes())
-        .merge(routes::telemetry::launcher_routes())
-        .merge(profiles::launcher_routes())
+        .merge(telemetry::launcher_routes())
+        .merge(profile_sharing::launcher_routes())
 }
 
 /// Serves the API on `config.bind` until Ctrl-C or SIGTERM, then drains.

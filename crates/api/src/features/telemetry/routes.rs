@@ -1,52 +1,31 @@
 // Copyright (c) 2026 ROME VI. All rights reserved.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
 
-//! Player telemetry (`crate::telemetry`, `docs/telemetry.md`).
-//!
-//! - `POST /launcher/telemetry {server}` (launcher access token) → a telemetry token for the
-//!   signed-in player on one server: Ed25519-signed by the portal, an hour long, good for
-//!   nothing but sending that player's telemetry. The launcher hands it to the game it started.
-//! - `POST /telemetry/batches` (`Authorization: Bearer <telemetry token>`, a zstd-compressed
-//!   batch) → `202`. Checked and buffered; never waits on storage.
-//!
-//! Without the `TELEMETRY_S3_*` configuration both answer `503 telemetry_disabled`.
+//! The telemetry handlers: the launcher's token request, and the game's batches.
 
 use std::time::Duration;
 
+use axum::Json;
 use axum::body::Bytes;
+use axum::extract::State;
 use axum::extract::rejection::BytesRejection;
-use axum::extract::{DefaultBodyLimit, State};
 use axum::http::StatusCode;
 use axum::http::header::{self, HeaderMap};
-use axum::routing::post;
-use axum::{Json, Router};
-use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::buffer::{
+    self, Accepted, CONTENT_TYPE, MAX_BODY, MAX_PAYLOAD, TOKEN_AUDIENCE, TOKEN_SECONDS, TOKEN_TYPE,
+    Telemetry,
+};
+use super::model::{TelemetryToken, TokenRequest};
+use super::{store, wire};
 use crate::identity::LauncherAuth;
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::http::ClientIp;
 use crate::platform::limits::check;
 use crate::state::AppState;
-use crate::telemetry::{
-    self, Accepted, CONTENT_TYPE, MAX_BODY, MAX_PAYLOAD, TOKEN_AUDIENCE, TOKEN_SECONDS, TOKEN_TYPE,
-    Telemetry, wire,
-};
-
-pub fn routes() -> Router<AppState> {
-    Router::new().route(
-        "/batches",
-        // Room for the body itself; its own limit is checked with a clear answer.
-        post(ingest).layer(DefaultBodyLimit::max(MAX_BODY + 1)),
-    )
-}
-
-/// The launcher's route, under `/launcher`.
-pub fn launcher_routes() -> Router<AppState> {
-    Router::new().route("/telemetry", post(token))
-}
 
 /// How early a batch's clock may say it was made, and how late.
 const PAST_MS: i64 = 2 * 86_400_000;
@@ -61,22 +40,8 @@ fn enabled(state: &AppState) -> ApiResult<&Telemetry> {
     })
 }
 
-#[derive(Deserialize)]
-struct TokenRequest {
-    /// The game server's portal id.
-    server: Uuid,
-}
-
-#[derive(Serialize)]
-struct TelemetryToken {
-    token: String,
-    expires_in: i64,
-    /// Where the game sends batches.
-    url: String,
-}
-
 /// A telemetry token for the signed-in player on `server`.
-async fn token(
+pub async fn token(
     State(state): State<AppState>,
     LauncherAuth(user): LauncherAuth,
     ip: ClientIp,
@@ -84,11 +49,7 @@ async fn token(
 ) -> ApiResult<Json<TelemetryToken>> {
     enabled(&state)?;
     check(&state.limits.oauth, &ip.0)?;
-    let known: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM servers WHERE id = $1)")
-        .bind(body.server)
-        .fetch_one(&state.db)
-        .await?;
-    if !known {
+    if !store::server_exists(&state.db, body.server).await? {
         return Err(ApiError::bad("unknown_server", "no server has this id"));
     }
     let now = OffsetDateTime::now_utc().unix_timestamp();
@@ -135,7 +96,7 @@ fn holder(state: &AppState, headers: &HeaderMap) -> ApiResult<(Uuid, Uuid)> {
 }
 
 /// One batch from a player's game: checked, buffered, answered at once.
-async fn ingest(
+pub async fn ingest(
     State(state): State<AppState>,
     headers: HeaderMap,
     body: Result<Bytes, BytesRejection>,
@@ -217,7 +178,7 @@ async fn forget(telemetry: &Telemetry, account: Uuid) -> anyhow::Result<()> {
         match telemetry.forget_account(account).await {
             Ok(files) => {
                 if files > 0 {
-                    tracing::info!(%account, files, prefix = telemetry::prefix(account), "deleted a player's telemetry");
+                    tracing::info!(%account, files, prefix = buffer::prefix(account), "deleted a player's telemetry");
                 }
                 return Ok(());
             }

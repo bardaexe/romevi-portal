@@ -3,7 +3,7 @@
 
 use crate::support::*;
 
-use romevi_portal_api::telemetry::wire::{self, Batch, EntityKind, Header, Record};
+use romevi_portal_api::features::telemetry::wire::{self, Batch, EntityKind, Header, Record};
 
 pub fn telemetry_batch(server: uuid::Uuid, session: uuid::Uuid, seq: u32) -> Batch {
     let now = time::OffsetDateTime::now_utc().unix_timestamp() as u64 * 1000;
@@ -312,7 +312,7 @@ pub async fn telemetry(env: &Env) {
 
 /// The bucket unreachable: batches stay in memory up to the cap, then the oldest go.
 pub async fn telemetry_unreachable(env: &Env) {
-    use romevi_portal_api::telemetry::Telemetry;
+    use romevi_portal_api::features::telemetry::Telemetry;
     let mut owner = verified(env, "10.9.1.1", "down_owner", "down@example.com").await;
     let (_server, _, server_id) = running_server(env, &mut owner).await;
     let server: uuid::Uuid = server_id.parse().unwrap();

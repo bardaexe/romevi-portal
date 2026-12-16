@@ -72,7 +72,7 @@ pub async fn join(
     let audience = audience(&body.audience)?;
     let mut key = None;
     if let Some(server) = body.server {
-        crate::routes::profiles::joined(&state, user.id, server).await?;
+        crate::features::profile_sharing::joined(&state, user.id, server).await?;
         key = store::server_key(&state.db, server).await?;
     }
     let claims = ticket_claims(&state, &user, &audience, key.as_deref());
