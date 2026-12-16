@@ -91,7 +91,8 @@ pub async fn seconds_left(db: &PgPool, server_id: Uuid) -> sqlx::Result<i64> {
     .unwrap_or(0))
 }
 
-/// Renews the instance's live lease with the players it reports; whether it still held it.
+/// Renews the instance's live lease with the players it reports and, when it still held it,
+/// records the hour's peak (as [`record_peak`]); whether it still held it. One statement.
 pub async fn renew(
     db: &PgPool,
     server_id: Uuid,
@@ -99,20 +100,25 @@ pub async fn renew(
     players: (i32, i32),
     seconds: i64,
 ) -> sqlx::Result<bool> {
-    let renewed = sqlx::query(
-        "UPDATE server_leases SET players = $3, max_players = $4, heartbeat_at = now(), \
-         expires_at = now() + make_interval(secs => $5) \
-         WHERE server_id = $1 AND instance_id = $2 AND expires_at > now()",
+    sqlx::query_scalar(
+        "WITH renewed AS ( \
+             UPDATE server_leases SET players = $3, max_players = $4, heartbeat_at = now(), \
+                 expires_at = now() + make_interval(secs => $5) \
+             WHERE server_id = $1 AND instance_id = $2 AND expires_at > now() \
+             RETURNING server_id), \
+         peak AS ( \
+             INSERT INTO server_player_hours (server_id, hour, peak) \
+             SELECT server_id, date_trunc('hour', now()), $3 FROM renewed \
+             ON CONFLICT (server_id, hour) DO UPDATE SET peak = greatest(server_player_hours.peak, EXCLUDED.peak)) \
+         SELECT EXISTS (SELECT 1 FROM renewed)",
     )
     .bind(server_id)
     .bind(instance)
     .bind(players.0)
     .bind(players.1)
     .bind(seconds as f64)
-    .execute(db)
-    .await?
-    .rows_affected();
-    Ok(renewed > 0)
+    .fetch_one(db)
+    .await
 }
 
 /// The most players this hour; the 24-hour peak is the largest of the last 24 hours.

@@ -92,6 +92,7 @@ async fn api() {
     let quiet = env(&pg, "quiet").await;
     sessions_are_touched_once(&quiet).await;
     the_friends_list_reads_once(&quiet).await;
+    heartbeats_write_presence_when_it_changes(&quiet).await;
     let (stream, calls) = fake_stream().await;
     profiles_and_messages(&env_with(&pg, "messages", Some(stream)).await, &calls).await;
 

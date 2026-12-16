@@ -37,13 +37,16 @@ mod model;
 mod routes;
 mod store;
 
-use crate::platform::http::csrf::Exempt;
+use std::time::Duration;
+
 use axum::Router;
 use axum::http::HeaderMap;
 use axum::routing::post;
 use uuid::Uuid;
 
 use crate::platform::error::{ApiError, ApiResult};
+use crate::platform::http::csrf::Exempt;
+use crate::platform::recent::Recent;
 use crate::state::AppState;
 
 pub use store::CLEANUP;
@@ -54,6 +57,13 @@ pub const CSRF_EXEMPT: &[Exempt] = &[Exempt::Prefix("/api/v1/game/")];
 
 pub const LEASE_SECONDS: i64 = 90;
 pub const HEARTBEAT_SECONDS: i64 = 30;
+
+/// The players each lease reported lately, for `AppState`. An unchanged list is written again
+/// after 45 s, so with a heartbeat every 30 s a playing account's row is never more than a
+/// minute old (friends' "playing" allows 90 s).
+pub fn presence_written() -> Recent<(Uuid, Uuid), u64> {
+    Recent::new(Duration::from_secs(45), 10_000)
+}
 
 /// The session part of `/game`.
 pub fn routes() -> Router<AppState> {

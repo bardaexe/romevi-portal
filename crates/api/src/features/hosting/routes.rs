@@ -3,6 +3,9 @@
 
 //! The game server's session handlers.
 
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -97,6 +100,10 @@ pub async fn start_session(
         return Err(in_use(&state, license.server_id).await?);
     }
     store::record_peak(&state.db, license.server_id, new.players).await?;
+    // A new lease reports its players afresh.
+    state
+        .presence_written
+        .forget(&(license.server_id, new.instance_id));
     listing::changed(&state).await;
     // Claimed for a probe above (`probed_at`): check now, so a new server is listed in seconds.
     let due = reachability::Due {
@@ -131,7 +138,6 @@ pub async fn heartbeat(
             "this server no longer holds the license; start a new session",
         ));
     }
-    store::record_peak(&state.db, license.server_id, players).await?;
     if let Some(accounts) = body.accounts {
         // No more than the seats it has; anything that is not an account id is ignored.
         let ids: Vec<Uuid> = accounts
@@ -139,9 +145,26 @@ pub async fn heartbeat(
             .filter_map(|a| a.parse().ok())
             .take(usize::try_from(max_players).unwrap_or(0))
             .collect();
-        store::record_presence(&state.db, license.server_id, &ids).await?;
+        presence(&state, (license.server_id, body.instance_id), ids).await?;
     }
     Ok(lease(&license, max_players))
+}
+
+/// Records who plays on the server, unless this lease reported the same players lately: the
+/// rows' `seen_at` still renews in time for friends' "playing" (90 s).
+async fn presence(state: &AppState, lease: (Uuid, Uuid), mut ids: Vec<Uuid>) -> ApiResult<()> {
+    ids.sort_unstable();
+    ids.dedup();
+    let mut hasher = DefaultHasher::new();
+    ids.hash(&mut hasher);
+    if !state.presence_written.due(lease, hasher.finish()) {
+        return Ok(());
+    }
+    let written = store::record_presence(&state.db, lease.0, &ids).await;
+    if written.is_err() {
+        state.presence_written.forget(&lease);
+    }
+    Ok(written?)
 }
 
 /// A clean shutdown: frees the license at once.
@@ -151,6 +174,9 @@ pub async fn release(
     Json(body): Json<Release>,
 ) -> ApiResult<StatusCode> {
     store::release(&state.db, license.server_id, body.instance_id).await?;
+    state
+        .presence_written
+        .forget(&(license.server_id, body.instance_id));
     listing::changed(&state).await;
     Ok(StatusCode::NO_CONTENT)
 }

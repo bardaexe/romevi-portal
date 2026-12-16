@@ -126,3 +126,53 @@ pub async fn the_friends_list_reads_once(env: &Env) {
             .unwrap()
     );
 }
+
+/// O3: a heartbeat renews the lease and the hour's peak in one statement, and writes the
+/// players only when they changed (or the last write is 45 s old).
+pub async fn heartbeats_write_presence_when_it_changes(env: &Env) {
+    let db = &env.state.db;
+    let mut owner = verified(env, "10.0.12.6", "quiet_host", "quiet_host@example.com").await;
+    let mut one = verified(env, "10.0.12.7", "quiet_one", "quiet_one@example.com").await;
+    let mut two = verified(env, "10.0.12.8", "quiet_two", "quiet_two@example.com").await;
+    let (one_id, two_id) = (id_of(&mut one).await, id_of(&mut two).await);
+    let (mut game, instance, server_id) = running_server(env, &mut owner).await;
+    let beat = |players: i64, accounts: Vec<&str>| json!({ "instance_id": instance, "players": players, "max_players": 8, "accounts": accounts });
+    let r = game
+        .post("/api/v1/game/heartbeat", beat(5, vec![&one_id]))
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let peak: i32 =
+        sqlx::query_scalar("SELECT max(peak) FROM server_player_hours WHERE server_id = $1::uuid")
+            .bind(&server_id)
+            .fetch_one(db)
+            .await
+            .unwrap();
+    assert_eq!(peak, 5, "the heartbeat records the hour's peak");
+
+    let fresh =
+        "SELECT count(*) FROM server_presence WHERE seen_at > now() - interval '30 seconds'";
+    let count = |sql: &'static str| async move {
+        sqlx::query_scalar::<_, i64>(sql)
+            .fetch_one(db)
+            .await
+            .unwrap()
+    };
+    assert_eq!(count(fresh).await, 1);
+    let back = "UPDATE server_presence SET seen_at = now() - interval '40 seconds'";
+    sqlx::query(back).execute(db).await.unwrap();
+    // The same players again: not written.
+    game.post("/api/v1/game/heartbeat", beat(5, vec![&one_id]))
+        .await;
+    assert_eq!(
+        count(fresh).await,
+        0,
+        "an unchanged list inside 45 s is not written"
+    );
+    // Someone joined: written, both rows fresh.
+    game.post("/api/v1/game/heartbeat", beat(6, vec![&two_id, &one_id]))
+        .await;
+    assert_eq!(count(fresh).await, 2);
+    // Ended: nobody plays there any more.
+    game.post("/api/v1/game/heartbeat", beat(0, vec![])).await;
+    assert_eq!(count("SELECT count(*) FROM server_presence").await, 0);
+}

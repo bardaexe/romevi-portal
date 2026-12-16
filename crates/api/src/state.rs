@@ -17,6 +17,7 @@ use crate::features::bench;
 use crate::features::chat::Chat;
 use crate::features::docs::Library;
 use crate::features::friends;
+use crate::features::hosting;
 use crate::features::listing::ListCache;
 use crate::features::reachability::{self, Endpoints};
 use crate::features::telemetry::Telemetry;
@@ -59,6 +60,8 @@ pub struct Inner {
     pub sessions_touched: Recent<Uuid>,
     /// Accounts whose sign of life was recorded lately (`features::friends`).
     pub friends_seen: Recent<Uuid>,
+    /// The players each lease reported lately, by (server, instance) (`features::hosting`).
+    pub presence_written: Recent<(Uuid, Uuid), u64>,
 }
 
 impl Deref for AppState {
@@ -102,6 +105,7 @@ impl AppState {
             docs: Default::default(),
             sessions_touched: session::touched(),
             friends_seen: friends::seen(),
+            presence_written: hosting::presence_written(),
             config,
             db,
         });
