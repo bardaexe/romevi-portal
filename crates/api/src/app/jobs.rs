@@ -10,7 +10,7 @@
 
 use std::time::Duration;
 
-use crate::features::{accounts, hosting, invites, oauth, profile_sharing, reports};
+use crate::features::{accounts, hosting, oauth, profile_sharing, punches, reports};
 use crate::identity::{audit, session};
 use crate::state::AppState;
 
@@ -21,7 +21,7 @@ const STEPS: &[&[(&str, &str)]] = &[
     accounts::CLEANUP,
     oauth::CLEANUP,
     hosting::CLEANUP,
-    invites::CLEANUP,
+    punches::CLEANUP,
     profile_sharing::CLEANUP,
     reports::CLEANUP,
 ];
@@ -80,7 +80,8 @@ mod tests {
     #[test]
     fn every_step_is_a_delete_with_a_name() {
         let steps = due(0);
-        assert_eq!(steps.len(), 12, "the twelve steps of before the move");
+        // The twelve steps of before the move, and the punches'.
+        assert_eq!(steps.len(), 13);
         for (name, sql) in steps {
             assert!(!name.is_empty());
             assert!(sql.starts_with("DELETE FROM "), "{name}: {sql}");

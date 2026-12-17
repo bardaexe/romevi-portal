@@ -52,8 +52,8 @@ take no cookie.
 
 Per address: every request, sign-in/up/reset, availability checks. Per account: sign-in attempts
 (slows distributed guessing). Per email address: emails sent. Per license: game API. Per user:
-uploads, support messages, benchmark sessions, telemetry batches and punches; per address and per
-user, invite codes tried. Per address, looser: OAuth approvals, token
+uploads, support messages, benchmark sessions, telemetry batches and punches. Per address,
+looser: OAuth approvals, token
 exchanges and revocations. Limits are kept in memory per instance (GCRA).
 
 ## License keys
@@ -95,27 +95,22 @@ minute plus once per new session (sessions are rate-limited per license). `ROMEV
 in the API's environment writes the probe's TLS secrets to that file (NSS key log format, for
 Wireshark); it is off unless set, and logs a warning when on.
 
-## Invites and punches
-
-Invite codes are 60 random bits from the OS (12 Crockford base32 characters), shown once and
-stored as SHA-256; they expire (24 hours by default, a week at most), a server has at most 20
-live, and its owner can end them all at once. Tries are rate-limited per address and per player,
-and every failure (unknown, expired, revoked, server gone) is the same 404, so at that pace
-guessing one of the live codes is hopeless.
+## Punches
 
 The portal introduces a player and a server for hole punching, and is careful with addresses:
 
-- A server learns a player's address only when that player resolved one of its codes and their
-  game then asked to join it, and only the address the game is seen at outside. The player
-  learns the server's public address and port, which they connect to anyway.
+- A server learns a player's address only when that player's game asks to join it, and only the
+  address the game is seen at outside. The player learns the server's public address and port,
+  which they connect to anyway.
+- Only servers in the public list get punches.
 - The address a player asks to be knocked on must be public, and the request's own IP when it is
   the same family, so a player cannot have a server send datagrams to someone else. A server
   sends at most a few small datagrams per punch; punches are limited per player, at most 64 wait
   per server, and each lives a minute and is served once.
-- The portal sends nothing over UDP itself and never stores a player's address beyond the
+- The portal sends nothing over UDP for punches and never stores a player's address beyond the
   punch's minute (and its cleanup).
-- `home` servers have no codes and get no punches; only `everyone` servers are listed.
-
+- A server is listed without the probe reaching it only while its heartbeats name the port its
+  router shows outside, which the server checks with two STUN servers.
 
 Uploads are untrusted: entry count, per-file and total sizes are capped while unpacking (declared
 sizes are ignored), paths must stay inside the resource, links are refused, Lua files must be

@@ -18,8 +18,8 @@ use crate::features::chat::Chat;
 use crate::features::docs::Library;
 use crate::features::friends;
 use crate::features::hosting;
-use crate::features::invites;
 use crate::features::listing::ListCache;
+use crate::features::punches;
 use crate::features::reachability::{self, Endpoints};
 use crate::features::telemetry::Telemetry;
 use crate::identity::session;
@@ -66,8 +66,8 @@ pub struct Inner {
     pub friends_seen: Recent<Uuid>,
     /// The players each lease reported lately, by (server, instance) (`features::hosting`).
     pub presence_written: Recent<(Uuid, Uuid), u64>,
-    /// The servers waiting on this instance for punches (`features::invites`).
-    pub punch_waiters: invites::Waiters,
+    /// The servers waiting on this instance for punches (`features::punches`).
+    pub punch_waiters: punches::Waiters,
 }
 
 impl Deref for AppState {

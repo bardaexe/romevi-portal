@@ -7,13 +7,13 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::model::{Listing, ServerPage};
-use crate::features::reachability::LISTED;
+use crate::features::reachability::{LISTED, PLAYER_PORT, PUNCH};
 
 /// Every listed server players can reach now, busiest first.
 pub async fn listed(db: &PgPool) -> sqlx::Result<Vec<Listing>> {
     sqlx::query_as::<_, Listing>(&format!(
         "SELECT s.id, s.name AS name, s.description, s.tags, u.nickname AS owner, s.owner_id, s.region, host(l.address) AS address, \
-         l.port, l.players, l.max_players, l.game_mode, l.version, encode(l.transport_key, 'hex') AS key, s.upvotes, l.started_at AS online_since, s.pictures -> 'icon' ->> 'tag' AS icon \
+         {PLAYER_PORT} AS port, {PUNCH} AS punch, l.players, l.max_players, l.game_mode, l.version, encode(l.transport_key, 'hex') AS key, s.upvotes, l.started_at AS online_since, s.pictures -> 'icon' ->> 'tag' AS icon \
          FROM server_leases l JOIN servers s ON s.id = l.server_id JOIN users u ON u.id = s.owner_id \
          WHERE {LISTED} AND s.listed AND u.disabled_at IS NULL \
          ORDER BY l.players DESC, s.upvotes DESC, l.started_at LIMIT 5000",
@@ -28,7 +28,8 @@ pub async fn page(db: &PgPool, id: Uuid) -> sqlx::Result<Option<ServerPage>> {
         "SELECT s.id, s.name AS name, u.nickname AS owner, s.owner_id, s.description, s.tags, s.region, \
          s.details, s.upvotes, s.pictures, coalesce({LISTED}, false) AS online, \
          CASE WHEN {LISTED} THEN host(l.address) END AS address, \
-         CASE WHEN {LISTED} THEN l.port END AS port, \
+         CASE WHEN {LISTED} THEN {PLAYER_PORT} END AS port, \
+         CASE WHEN {LISTED} THEN {PUNCH} END AS punch, \
          CASE WHEN {LISTED} THEN l.players END AS players, \
          CASE WHEN {LISTED} THEN l.max_players END AS max_players, \
          CASE WHEN {LISTED} THEN l.version END AS version, \

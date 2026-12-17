@@ -24,10 +24,6 @@ pub struct StartSession {
     /// servers must send it; older ones have none.
     #[serde(default)]
     pub key: Option<String>,
-    /// Who the server lets in (`home`, `friends`, `everyone`); older servers leave it out
-    /// (`everyone`).
-    #[serde(default)]
-    pub reach: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -51,11 +47,8 @@ pub struct Heartbeat {
     /// The portal accounts playing now; absent from older servers (presence is left alone).
     #[serde(default)]
     pub accounts: Option<Vec<String>>,
-    /// Who the server lets in, as with the session; left out, it stays as it was.
-    #[serde(default)]
-    pub reach: Option<String>,
-    /// The UDP port the server's router gives its socket outside, once it knows it (STUN);
-    /// left out, it stays as it was.
+    /// The UDP port the server's router gives its socket outside, when players can punch
+    /// through that router (two STUN servers saw it the same); left out, there is none.
     #[serde(default)]
     pub outside_port: Option<u16>,
 }

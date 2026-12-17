@@ -86,7 +86,8 @@ servers older than session protocol 17.
 ## Public — `/public` (no sign-in)
 
 `GET /public/servers?q=&tag=&offset=&limit=` → `{total, servers: [...]}` (online, reachable
-and listed, busiest first; cached 5 s) · `GET /public/servers/{id}` · `GET /public/stats` → `{servers, players}` ·
+(by the probe, or by punching through the server's router: `punch: true`) and listed, busiest
+first; cached 5 s) · `GET /public/servers/{id}` · `GET /public/stats` → `{servers, players}` ·
 `GET /public/avatars/{user id}/{tag}` → the profile picture (PNG; 404 once replaced or removed).
 
 Each listing has `icon_url` (or null), the only picture the list carries, `region`: the
@@ -97,7 +98,7 @@ than session protocol 17 ([Server keys](#server-keys)).
 `GET /public/servers/{id}/page` → a listed server's page, online or not (online here, as in the
 list and on profiles, means players can reach it): `{id, name, owner,
 description, tags, region, details: [{label, value}], upvotes, online, address, port, players,
-max_players, version, key, online_since, peak_24h, icon_url, banner_url}` (cached 5 s; `address`
+max_players, version, key, punch, online_since, peak_24h, icon_url, banner_url}` (cached 5 s; `address`
 to `online_since` are null while it is not online). `GET
 /public/servers/{id}/pictures/{icon|banner}/{tag}` → the picture (icon, the server's logo: PNG
 192×192; banner: JPEG 1500×300), cached for a year, `nosniff` and a sandboxing CSP; 404 once replaced or unlisted.
@@ -180,16 +181,14 @@ All with `Authorization: License <key>`.
 
 | Method | Path | |
 | --- | --- | --- |
-| POST | `/game/session` | `{instance_id, port, hostname, game_mode, version, players, max_players, key, reach?}` → `{server_id, lease_seconds, heartbeat_seconds, max_players, owner_id}` (`owner_id`: the owning account, whom the server makes an admin; `key`: the server key, see [Server keys](#server-keys)); `409 license_in_use` while another instance holds the key; `400 invalid_key` for a key that is not 64 hex digits, or none from a protocol 17 server |
-| POST | `/game/heartbeat` | `{instance_id, players, max_players, accounts?, reach?, outside_port?}` every `heartbeat_seconds`; `accounts`: the portal account ids playing now; `reach`, `outside_port`: see [Invites and punches](#invites-and-punches) (left out, they stay as they were); `409 lease_lost` means start a new session |
+| POST | `/game/session` | `{instance_id, port, hostname, game_mode, version, players, max_players, key}` → `{server_id, lease_seconds, heartbeat_seconds, max_players, owner_id}` (`owner_id`: the owning account, whom the server makes an admin; `key`: the server key, see [Server keys](#server-keys)); `409 license_in_use` while another instance holds the key; `400 invalid_key` for a key that is not 64 hex digits, or none from a protocol 17 server |
+| POST | `/game/heartbeat` | `{instance_id, players, max_players, accounts?, outside_port?}` every `heartbeat_seconds`; `accounts`: the portal account ids playing now; `outside_port`: see [Punching through a router](#punching-through-a-router) (left out, there is none); `409 lease_lost` means start a new session |
 | POST | `/game/release` | `{instance_id}` on shutdown |
 | GET | `/game/assets` | header `X-ROMEVI-Instance`; the newest version of each assigned asset |
 | GET | `/game/assets/{version_id}/package` | header `X-ROMEVI-Instance`; the package zip (or a redirect to a five-minute storage link) |
 | POST | `/game/profiles` | a player's profile fields, as they decided ([Profile sharing](#profile-sharing)) |
 | POST | `/game/profiles/poll` | the answers to profile prompts ([Profile sharing](#profile-sharing)) |
-| POST | `/game/invites` | `{instance_id, hours?}` → `201 {code, expires_at}` ([Invites and punches](#invites-and-punches)) |
-| POST | `/game/invites/revoke` | `{instance_id}` → `{revoked}` |
-| GET | `/game/punches?wait=` | header `X-ROMEVI-Instance` → `{punches: [{id, address}]}` |
+| GET | `/game/punches?wait=` | header `X-ROMEVI-Instance` → `{punches: [{id, address}]}` ([Punching through a router](#punching-through-a-router)) |
 
 A `page` that older servers send with their session is ignored: the owner sets the page in the
 portal (see Servers).
@@ -237,24 +236,17 @@ Private, loopback, link-local, shared (CGNAT, `100.64.0.0/10`), multicast, unspe
 documentation and other special-purpose addresses, IPv4 and IPv6, are never contacted: such a
 server is never listed, and its owner sees `private address`.
 
-### Invites and punches
+### Punching through a router
 
-For a server whose router forwards no port. `reach` (with the session and heartbeats) says who
-the server lets in, from its `sv_reach`: `home` (its own network only), `friends` (invite codes)
-or `everyone` (the public list and invite codes); left out by older servers, it counts as
-`everyone`. Only `everyone` servers are listed and online on their public page; any other value
-is `400 invalid_reach`.
-
-`outside_port` (heartbeat) is the UDP port the server's router gives its game socket outside, as
-a STUN server told the server (it asks one every 20 seconds from that socket, which also keeps the
-router's way open). A new session forgets it until the next heartbeat says it.
-
-`POST /game/invites {instance_id, hours?}` makes a code for the owner to hand out: 12 characters
-of Crockford base32 (60 random bits), shown as `XXXX-XXXX-XXXX`, once; the portal keeps only its
-SHA-256. `hours` is 1 to 168 (24 when left out; `400 invalid_hours` else). A server has at most 20
-live codes (`409 too_many_invites`); a `home` server gets none (`403 reach_home`); the instance
-must hold the lease (`409 lease_lost`). `POST /game/invites/revoke {instance_id}` ends all of the
-server's live codes and says how many.
+For a server whose router forwards no port. `outside_port` (heartbeat) is the UDP port the
+server's router gives its game socket outside: the server asks two STUN servers, one after the
+other, every 20 seconds from that socket (which also keeps the router's way open), and names the
+port only when both saw the same one, so the router keeps one port for every address and players
+can punch through it. Each heartbeat says it again or leaves it out (none); a new session starts
+without. A server with one is listed and online on its public page even when the probe does not
+reach it: then the list and the page give `port` as that port and `punch: true`, and the
+launcher punches before it connects (see
+[Joining through a router](#joining-through-a-router)).
 
 `GET /game/punches?wait=15` (header `X-ROMEVI-Instance`) answers with the punches waiting for the
 server, each once: `{punches: [{id, address: "ip:port"}]}` (IPv6 as `[ip]:port`, at most 32 per
@@ -358,26 +350,17 @@ one. A server takes a ticket only if the signature checks against
 server key. The signing key is made on the
 first start and kept in the database (`signing_keys`); nothing needs configuring.
 
-### Joining by invite code
+### Joining through a router
 
-`POST /launcher/invites/resolve {code}` (launcher) → `{server_id, name, address, port, punch, key,
-stun, expires_at}`. `code` is read leniently (any case; dashes and spaces ignored; `I` and `L` read
-as `1`, `O` as `0`). A code that is unknown, expired or revoked, or whose server is not running,
-runs as `home`, has no server key or belongs to a disabled account is the same `404 not_found`.
-Tries are limited by address and by player (`429 rate_limited`). A good code lets the player ask
-that server for punches for 12 hours.
-
-`address` and `port` are where to connect; `name` is the server's name on the portal; `key` is
-its server key, to pin. `punch` is true when the portal has not reached the server lately: then
-`port` is the server's port outside (`outside_port`, when known) and the launcher punches before
-it connects. `stun` names STUN servers (`host:port`) to ask.
+A listed server with `punch: true` is behind a router that forwards no port
+([Punching through a router](#punching-through-a-router)); `port` is its port outside.
 
 `POST /launcher/punches {server_id, address}` (launcher) → `202 {punch_id}`. `address` is
 `ip:port`, where the player's game socket is seen outside, as a STUN server told it from that very
 socket. It must be public, with a port, and when it is the same family (IPv4 or IPv6) as the
-request, its IP must be the request's (`400 invalid_address`). The player must have resolved a
-code of that server lately and the server must run and not be `home` (`403 not_invited`). Limited
-per player; at most 64 punches wait for one server (`429 rate_limited`). A punch lives a minute.
+request, its IP must be the request's (`400 invalid_address`). The server must be in the public
+list now (`403 not_listed`). Limited per player; at most 64 punches wait for one server
+(`429 rate_limited`). A punch lives a minute.
 
 Then the launcher (and the game, from its own socket) connects; QUIC repeats its first packets
 until the server's knock has opened the server's router, a second or so.

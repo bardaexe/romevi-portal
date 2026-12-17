@@ -36,18 +36,6 @@ fn clamp_players(players: i32, max: i32, slots: Option<i32>) -> (i32, i32) {
     (players.clamp(0, max), max)
 }
 
-/// Who a server lets in, as it says (`home`, `friends` or `everyone`), checked.
-fn reach(given: Option<&str>) -> ApiResult<Option<String>> {
-    match given {
-        None => Ok(None),
-        Some(reach @ ("home" | "friends" | "everyone")) => Ok(Some(reach.to_owned())),
-        Some(_) => Err(ApiError::bad(
-            "invalid_reach",
-            "reach must be home, friends or everyone",
-        )),
-    }
-}
-
 fn short(value: &str, max: usize) -> ApiResult<String> {
     validate::text(value, "invalid_field", 0, max)
 }
@@ -105,7 +93,6 @@ fn new_lease(license: &License, ip: ClientIp, body: &StartSession) -> ApiResult<
         max_players,
         seconds: LEASE_SECONDS,
         key,
-        reach: reach(body.reach.as_deref())?,
     })
 }
 
@@ -144,15 +131,12 @@ pub async fn heartbeat(
 ) -> ApiResult<Json<Lease>> {
     let (players, max_players) = clamp_players(body.players, body.max_players, license.max_slots);
     let seats = (players, max_players);
-    let reached = store::Reached {
-        reach: reach(body.reach.as_deref())?,
-        outside_port: body.outside_port.filter(|port| *port != 0).map(i32::from),
-    };
+    let outside_port = body.outside_port.filter(|port| *port != 0).map(i32::from);
     if !store::renew(
         &state.db,
         (license.server_id, body.instance_id),
         seats,
-        &reached,
+        outside_port,
         LEASE_SECONDS,
     )
     .await?
