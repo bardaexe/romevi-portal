@@ -20,7 +20,7 @@ export function PrivacyPage() {
       updated={UPDATED}
       intro={
         <>
-          ROME VI (Rage Online Modding Engine VI) is a multiplayer mod: this portal, the launcher and the game client are made by the ROME VI
+          ROME VI (Runtime Online Modding Engine VI) is a multiplayer mod: this portal, the launcher and the game client are made by the ROME VI
           team. This page says what they record about you, why, where it is kept and for how long.
         </>
       }

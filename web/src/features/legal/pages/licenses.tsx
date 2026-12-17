@@ -106,7 +106,7 @@ export function LicensesPage() {
       updated={UPDATED}
       intro={
         <>
-          ROME VI (Rage Online Modding Engine VI) is made of several programs. Its own code is source-available under the ROME VI
+          ROME VI (Runtime Online Modding Engine VI) is made of several programs. Its own code is source-available under the ROME VI
           Source-Available License; the parts that come from free software stay free software under the GNU General Public License. This page
           says which is which, where the source of each build is, and whose work ROME VI is built on.
         </>
@@ -164,7 +164,7 @@ export function LicensesPage() {
         <ol className="list-decimal space-y-2 pl-5">
           <li>The credits in the source files, in NOTICE.md and on the About or Licenses screen are kept in every copy.</li>
           <li>A changed version is marked as changed and as not coming from the ROME VI project.</li>
-          <li>No right is given to the names "ROME VI" and "Rage Online Modding Engine VI" or the ROME VI logos.</li>
+          <li>No right is given to the names "ROME VI" and "Runtime Online Modding Engine VI" or the ROME VI logos.</li>
           <li>Logos, icons, backdrops and other brand artwork are not under the GPL; all rights in them are reserved.</li>
         </ol>
       </Section>

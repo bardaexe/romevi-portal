@@ -1,4 +1,4 @@
-# ROME VI Portal (Rage Online Modding Engine VI)
+# ROME VI Portal (Runtime Online Modding Engine VI)
 
 The website and API where ROME VI players and server owners manage their account, servers,
 license keys, scripts (assets), subscription, downloads and support tickets. The launcher and
