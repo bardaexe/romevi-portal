@@ -243,7 +243,7 @@ server's router gives its game socket outside: the server asks two STUN servers,
 other, every 20 seconds from that socket (which also keeps the router's way open), and names the
 port only when both saw the same one, so the router keeps one port for every address and players
 can punch through it. Each heartbeat says it again or leaves it out (none); a new session starts
-without. A server with one is listed and online on its public page even when the probe does not
+without. It is taken only from a heartbeat that comes from a public address. A server with one is listed and online on its public page even when the probe does not
 reach it: then the list and the page give `port` as that port and `punch: true`, and the
 launcher punches before it connects (see
 [Joining through a router](#joining-through-a-router)).

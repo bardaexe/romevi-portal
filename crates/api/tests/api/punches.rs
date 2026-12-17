@@ -5,6 +5,8 @@ use crate::support::*;
 
 /// Where the joining player's launcher is: a public address, so its punches are taken.
 const PLAYER_IP: &str = "93.184.216.34";
+/// Where the game server's heartbeats come from when it is seen at a public address.
+const SERVER_IP: &str = "93.184.216.40";
 
 /// The server's waiting punches, held open up to `wait` seconds.
 async fn punches(game: &mut Client<'_>, instance: uuid::Uuid, wait: u64) -> Answer {
@@ -65,8 +67,20 @@ pub async fn punches_for_listed_servers(env: &Env) {
         .await;
     assert_eq!(response.code(), "not_listed");
 
-    // Behind a router players can punch through: listed at the port outside, with punch.
+    // A port outside named from an address that is not public is not taken.
     let response = heartbeat(&mut game, instance, json!({ "outside_port": 61000 })).await;
+    assert_eq!(response.status, StatusCode::OK, "{}", response.body);
+    assert!(in_list(env, &server_id).await.is_none());
+
+    // Behind a router players can punch through: listed at the port outside, with punch.
+    let mut seen_outside = Client::new(env, SERVER_IP);
+    seen_outside.auth = game.auth.clone();
+    let response = heartbeat(
+        &mut seen_outside,
+        instance,
+        json!({ "outside_port": 61000 }),
+    )
+    .await;
     assert_eq!(response.status, StatusCode::OK, "{}", response.body);
     let listed = in_list(env, &server_id)
         .await
