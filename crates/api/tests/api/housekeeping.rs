@@ -1,11 +1,11 @@
-// Copyright (c) 2026 ROME VI. All rights reserved.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 use crate::support::*;
 use romevi_portal_api::app::jobs::{SLOW_EVERY, sweep};
 
 /// O4: every step's delete runs against the real schema, those keeping data for days only every
-/// fifteen minutes, and the tables they read have their indexes (migration 0019).
+/// fifteen minutes, and the tables they read have their indexes (migrations 0019 and 0020).
 pub async fn housekeeping(env: &Env) {
     let db = &env.state.db;
     for index in [

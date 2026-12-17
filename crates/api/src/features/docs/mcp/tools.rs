@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI. All rights reserved.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! The tools: search and read the guides, the reference, the natives and the catalog.
 
@@ -31,7 +31,7 @@ pub struct SearchDocsArgs {
     pub query: String,
     /// Only guides for: owners, developers or players.
     pub audience: Option<String>,
-    /// Only one kind: guide, class, function, method, property, hook, shape, reason, global, page, event, command, setting, convar, manifest, ace, principal or native.
+    /// Only one kind: guide, class, function, method, property, hook, shape, reason, global, page, command, setting, convar, manifest, ace, principal or native.
     pub kind: Option<String>,
     /// How many results, at most 50 (default 15).
     pub limit: Option<u32>,
@@ -51,7 +51,7 @@ pub struct GetReferenceArgs {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct ListReferenceArgs {
-    /// class, function, method, property, hook, shape, reason, global, page, event, command, setting, convar, manifest, ace or principal. For natives use list_namespaces and search_natives.
+    /// class, function, method, property, hook, shape, reason, global, page, command, setting, convar, manifest, ace or principal. For natives use list_namespaces and search_natives.
     pub kind: String,
 }
 
@@ -168,7 +168,7 @@ impl DocsServer {
     }
 
     #[tool(
-        description = "Get one reference entry by its id. A class or a group (ref:class/Player, ref:class/Thread) comes with every member: properties, functions, methods and hooks, each with its signature, description and example, and what it builds on. A member (ref:function/Player.Get, ref:method/Player:SetHealth, ref:property/Player.Name, ref:hook/Player.OnDied) comes with its signature, parameters, results and examples. Also shapes, reasons, events, commands, settings, manifest keys, ACEs and natives (ref:native/GET_ENTITY_COORDS). A readable summary, then the entry as JSON (a class: the summary only).",
+        description = "Get one reference entry by its id. A class or a group (ref:class/Player, ref:class/Thread) comes with every member: properties, functions, methods and hooks, each with its signature, description and example, and what it builds on. A member (ref:function/Player.Get, ref:method/Player:SetHealth, ref:property/Player.Name, ref:hook/Player.OnDied) comes with its signature, parameters, results and examples. Also shapes, reasons, commands, settings, manifest keys, ACEs and natives (ref:native/GET_ENTITY_COORDS). An id that was renamed finds the entry that took its place. A readable summary, then the entry as JSON (a class: the summary only).",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     pub fn get_reference(
@@ -186,7 +186,11 @@ impl DocsServer {
             return Self::native_text(&docs, native);
         }
         if let Some(entry) = docs.entry(&id) {
-            return Ok(Self::entry_text(&docs, entry));
+            let text = Self::entry_text(&docs, entry);
+            return Ok(match docs.renamed(&id) {
+                Some(new_id) => format!("{id} is an older id of {new_id}.\n\n{text}"),
+                None => text,
+            });
         }
         // A bare name, or an id of the wrong kind: the one entry of that name, or the native.
         let name = raw.strip_prefix("ref:").map_or(raw, |rest| {
@@ -209,7 +213,7 @@ impl DocsServer {
     }
 
     #[tool(
-        description = "List every reference entry of a kind with its id and summary: class (classes, groups and value types), function, method, property, hook (each with its signature), shape, reason, global, page (the page's Nui object), event, command, setting, convar, manifest, ace or principal.",
+        description = "List every reference entry of a kind with its id and summary: class (classes, groups and value types), function, method, property, hook (each with its signature), shape, reason, global, page (the page's Nui object), command, setting, convar, manifest, ace or principal.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     pub fn list_reference(
@@ -227,7 +231,6 @@ impl DocsServer {
             "reasons" => "reason",
             "globals" => "global",
             "pages" => "page",
-            "events" => "event",
             "commands" => "command",
             "settings" => "setting",
             "convars" => "convar",

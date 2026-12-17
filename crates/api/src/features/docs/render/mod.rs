@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI. All rights reserved.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! The reference, readable: what the website's pages say about a native, a class, a member or
 //! another entry, in Markdown, for the MCP server's answers.

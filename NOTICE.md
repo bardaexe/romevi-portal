@@ -1,8 +1,16 @@
 # Notices and credits
 
-The ROME VI portal: the website (`web/`) is under the ROME VI Source-Available License 1.0; the
-API (`crates/`, `migrations/`, `deploy/`, `docs/`) is private (see `LICENSE`). This page lists
-what the website is built with that is not ROME VI's own work.
+Copyright (c) 2026 ROME VI and the ROME VI contributors.
+
+The ROME VI portal, the website (`web/`) and the API (`crates/`, `migrations/`, `deploy/`,
+`docs/`), is under the ROME VI Source-Available License 1.0 (see `LICENSE`). This file credits
+what the portal is built with that is not ROME VI's own work; the website's Licenses page
+(`/licenses`) credits everyone whose work is in any part of ROME VI.
+
+## Credits
+
+The portal's code is ROME VI's own; it takes no code from other projects. It is built with the
+fonts, libraries and services below, under their own licenses.
 
 ## Fonts
 

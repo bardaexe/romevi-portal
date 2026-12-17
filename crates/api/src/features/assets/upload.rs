@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI. All rights reserved.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! A new version: the upload is read within the plan's size, packaged ([`super::package`]),
 //! stored, then numbered.

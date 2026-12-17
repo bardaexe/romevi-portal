@@ -574,9 +574,9 @@ still finds it.
 
 | Tool | Arguments | Returns |
 | --- | --- | --- |
-| `search_docs` | `query`, `audience?` (owners, developers, players), `kind?` (guide, function, event, command, setting, manifest, class, native…), `limit?` | Ranked results: id (`page:<path>` or `ref:<kind>/<name>`), title, page address, snippet |
+| `search_docs` | `query`, `audience?` (owners, developers, players), `kind?` (guide, function, hook, command, setting, manifest, class, native…), `limit?` | Ranked results: id (`page:<path>` or `ref:<kind>/<name>`), title, page address, snippet |
 | `get_page` | `path` (`owners/install`; `index`) | The guide's Markdown with its front matter |
-| `get_reference` | `id` (`ref:function/SpawnPlayer`, or a bare name) | A readable summary, then the entry as JSON |
+| `get_reference` | `id` (`ref:function/Player.Get`, or a bare name; an id that is gone finds the entry that took its place, from the docs' aliases) | A readable summary, then the entry as JSON |
 | `list_reference` | `kind` | Every entry of the kind: id, summary, status |
 | `search_natives` | `query`, `namespace?`, `documented_only?`, `limit?` | Name, hash, namespace, confidence, signature |
 | `get_native` | `name_or_hash` | Signature, how a script calls it, examples, then JSON |

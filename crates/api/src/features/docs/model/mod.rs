@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI. All rights reserved.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! The documentation parsed: the guides with their parts, the reference's entries, the natives,
 //! and the catalog, with the lookups by path, id and name. [`Docs::from_content`] reads each part
@@ -26,6 +26,8 @@ pub struct Docs {
     pub(super) parts: Vec<Part>,
     pub entries: Vec<Entry>,
     by_id: HashMap<String, usize>,
+    /// Reference ids that are gone, each with the id that took its place.
+    aliases: HashMap<String, String>,
     pub natives: Vec<Native>,
     native_by_name: HashMap<String, usize>,
     native_by_hash: HashMap<String, usize>,
@@ -70,6 +72,7 @@ impl Docs {
             parts,
             entries,
             by_id,
+            aliases: reference::aliases(content.aliases.as_deref()),
             natives,
             native_by_name,
             native_by_hash,
@@ -160,7 +163,7 @@ mod tests {
         assert!(docs.entries.len() > 300, "entries: {}", docs.entries.len());
         assert!(docs.natives.len() > 5000, "natives: {}", docs.natives.len());
         assert!(docs.namespaces().len() > 40);
-        // Every kind of schema 2 has entries, and the old ones are gone.
+        // Every kind has entries, and the old ones are gone.
         for kind in KINDS {
             assert!(
                 docs.entries.iter().any(|entry| entry.kind == kind),
@@ -180,6 +183,33 @@ mod tests {
         assert_eq!(
             (native.namespace.as_str(), native.domain.as_str()),
             ("ENTITY", "Entity")
+        );
+    }
+
+    #[test]
+    fn a_gone_id_finds_the_entry_that_took_its_place() {
+        let content = Content {
+            reference: Some(
+                r#"{"schema": 3, "commands": [{"id": "ref:command/sv_hostname", "summary": "The name."}]}"#
+                    .to_owned(),
+            ),
+            aliases: Some(
+                r#"{"aliases": {"ref:command/hostname": "ref:command/sv_hostname", "ref:command/gone": "ref:command/missing"}}"#
+                    .to_owned(),
+            ),
+            ..Content::default()
+        };
+        let docs = Docs::from_content(&content);
+        let entry = docs.entry("ref:command/hostname").expect("by its alias");
+        assert_eq!(entry.id, "ref:command/sv_hostname");
+        assert_eq!(
+            docs.renamed("ref:command/hostname"),
+            Some("ref:command/sv_hostname")
+        );
+        assert_eq!(docs.renamed("ref:command/sv_hostname"), None);
+        assert!(
+            docs.entry("ref:command/gone").is_none(),
+            "an alias to nothing"
         );
     }
 

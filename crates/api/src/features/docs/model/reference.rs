@@ -1,8 +1,9 @@
-// Copyright (c) 2026 ROME VI. All rights reserved.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-//! The reference (`romevi-api.json`, schema version 2): classes and groups with their members,
-//! and the entries of the other kinds, by id and by name.
+//! The reference (`romevi-api.json`, schema version 3; version 2 is still read): classes and
+//! groups with their members, and the entries of the other kinds, by id and by name; and the
+//! aliases of the ids that are gone (`shared/reference-aliases.json`).
 
 use std::collections::HashMap;
 
@@ -11,7 +12,7 @@ use serde_json::{Value, json};
 use super::{Docs, text_of};
 
 /// A reference entry other than a native: a class, one of its members, or an entry of another
-/// kind (shape, event, command, setting...).
+/// kind (shape, command, setting...).
 pub struct Entry {
     pub id: String,
     pub kind: String,
@@ -26,7 +27,7 @@ pub struct Entry {
 }
 
 /// The kinds of the reference, in the order `list_reference` names them.
-pub const KINDS: [&str; 16] = [
+pub const KINDS: [&str; 15] = [
     "class",
     "function",
     "method",
@@ -36,7 +37,6 @@ pub const KINDS: [&str; 16] = [
     "reason",
     "global",
     "page",
-    "event",
     "command",
     "setting",
     "convar",
@@ -65,7 +65,9 @@ fn public(value: &Value) -> Value {
     }
 }
 
-/// The other kinds' lists, after the classes.
+/// The other kinds' lists, after the classes. `events` is only in schema 2 (schema 3 made its
+/// entries hooks and packets): read when there, so that an older docs site still answers
+/// `ref:event/...`, but not one of [`KINDS`].
 const OTHER_KEYS: [&str; 11] = [
     "shapes",
     "reasons",
@@ -116,6 +118,16 @@ fn array<'a>(value: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
         .flatten()
 }
 
+/// The aliases file's `aliases` object (old id -> new id); none when it is missing or unreadable.
+pub fn aliases(text: Option<&str>) -> HashMap<String, String> {
+    text.and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+        .and_then(|file| file.get("aliases").and_then(Value::as_object).cloned())
+        .into_iter()
+        .flatten()
+        .filter_map(|(old, new)| new.as_str().map(|new| (old, new.to_owned())))
+        .collect()
+}
+
 /// Every entry other than a native, each class followed by its members, and the index by id.
 pub fn read(reference: &Value) -> (Vec<Entry>, HashMap<String, usize>) {
     let mut entries = Vec::new();
@@ -138,8 +150,22 @@ pub fn read(reference: &Value) -> (Vec<Entry>, HashMap<String, usize>) {
 }
 
 impl Docs {
+    /// The entry of an id, or of the id that took its place when the id is gone.
     pub fn entry(&self, id: &str) -> Option<&Entry> {
-        self.by_id.get(id).map(|&i| &self.entries[i])
+        let current = self.by_id.get(id).or_else(|| {
+            self.aliases
+                .get(id)
+                .and_then(|new_id| self.by_id.get(new_id))
+        });
+        current.map(|&i| &self.entries[i])
+    }
+
+    /// The id that took the place of `id`, when `id` is gone and has an alias.
+    pub fn renamed(&self, id: &str) -> Option<&str> {
+        if self.by_id.contains_key(id) {
+            return None;
+        }
+        self.aliases.get(id).map(String::as_str)
     }
 
     /// The entries a bare name means: `Player`, `Player.Get`, `player:SetHealth` (a dot or a
@@ -189,5 +215,16 @@ mod tests {
             public(&value),
             json!({ "id": "ref:class/X", "methods": [{ "id": "ref:method/X:Y" }] })
         );
+    }
+
+    #[test]
+    fn aliases_are_read_and_bad_files_give_none() {
+        let read = aliases(Some(
+            r#"{"about": "x", "aliases": {"ref:command/hostname": "ref:command/sv_hostname", "bad": 1}}"#,
+        ));
+        assert_eq!(read.len(), 1);
+        assert_eq!(read["ref:command/hostname"], "ref:command/sv_hostname");
+        assert!(aliases(None).is_empty());
+        assert!(aliases(Some("not json")).is_empty());
     }
 }

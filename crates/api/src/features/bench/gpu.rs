@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI. All rights reserved.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! A GPU's model as the aggregate files it: "NVIDIA GeForce RTX 4070 SUPER" is "RTX 4070 Super".
 //! The launcher applies the same steps (checked against `tests/bench/gpu-normalise.json` on

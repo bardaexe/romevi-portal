@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI. All rights reserved.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! Tools that know no feature, no user and no route: configuration, errors, cryptography,
 //! checks, rate limits, skipped writes, storage, mail, signing, pictures and request plumbing.

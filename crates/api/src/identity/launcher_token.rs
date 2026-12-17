@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI. All rights reserved.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! The launcher's access token: `Authorization: Bearer romevi_at_…`, issued by the portal's
 //! OAuth 2.0 server (`features::oauth`) with the `launcher` scope. Only the launcher's own

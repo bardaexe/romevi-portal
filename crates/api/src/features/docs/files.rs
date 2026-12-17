@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI. All rights reserved.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! The documentation's files as they are: what the docs site's content file holds, and what a
 //! romevi-docs checkout holds on disk.
@@ -32,6 +32,10 @@ pub struct Content {
     pub objects: Option<String>,
     /// `content/catalog/objects-keys.json`.
     pub object_keys: Option<String>,
+    /// `shared/reference-aliases.json`: the reference ids that are gone, each with the id that
+    /// took its place (`{"aliases": {"<old id>": "<new id>"}}`). Missing before the docs site
+    /// sent it (reference schema 2).
+    pub aliases: Option<String>,
 }
 
 /// Every `.md` file under `base`, by its path under `base` with `/`, in path order, its line
@@ -81,7 +85,8 @@ fn optional(path: &Path) -> anyhow::Result<Option<String>> {
 impl Content {
     /// Reads a romevi-docs checkout: `content/site/**.md`, `content/nav.json`,
     /// `content/romevi-api.json`, `content/SOURCE.json`, `content/catalog/catalog.json`,
-    /// `content/catalog/objects.txt`, `content/catalog/objects-keys.json` and `pages/*.md`.
+    /// `content/catalog/objects.txt`, `content/catalog/objects-keys.json`, `pages/*.md` and
+    /// `shared/reference-aliases.json`.
     pub fn read_dir(directory: &Path) -> anyhow::Result<Content> {
         let content = directory.join("content");
         if !content.is_dir() {
@@ -102,6 +107,7 @@ impl Content {
         result.catalog = optional(&catalog.join("catalog.json"))?;
         result.objects = optional(&catalog.join("objects.txt"))?;
         result.object_keys = optional(&catalog.join("objects-keys.json"))?;
+        result.aliases = optional(&directory.join("shared").join("reference-aliases.json"))?;
         Ok(result)
     }
 }

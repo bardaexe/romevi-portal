@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI. All rights reserved.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! Search, ranked like the website's (romevi-docs' `src/docs/search.ts`): the whole query as a
 //! title, then as its start, then inside it, then every word somewhere, title words counting

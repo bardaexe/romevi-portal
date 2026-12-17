@@ -1,16 +1,17 @@
--- Copyright (c) 2026 ROME VI. All rights reserved.
--- SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+-- no-transaction
+-- Copyright (c) 2026 ROME VI and the ROME VI contributors.
+-- SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 --
--- Indexes for the housekeeping deletes (the API's `app::jobs`), which otherwise read these tables
--- whole: each delete finds its expired rows by the column indexed here.
+-- The index for the audit log's housekeeping delete (the API's `app::jobs`), which otherwise
+-- reads the whole table to find the rows older than 400 days.
 --
--- Before deploying: these are plain CREATE INDEX statements, run in the migration's transaction,
--- and each blocks writes to its table while it builds. Check how large `audit_log` is (the
--- largest of the four); if building its index would hold sign-ins and other audited actions too
--- long, create it by hand first with CREATE INDEX CONCURRENTLY under the same name, and this
--- migration then leaves it as it is.
+-- `audit_log` grows with every sign-in and audited action, so its index is built CONCURRENTLY:
+-- sign-ins and other writes go on while it builds. CREATE INDEX CONCURRENTLY cannot run in a
+-- transaction or beside another statement, so this migration runs outside sqlx's transaction
+-- (the first line above, which sqlx reads, must stay first) and holds this one statement. The
+-- small tables' indexes are in 0020.
+--
+-- If a build is interrupted, PostgreSQL keeps an invalid index under this name and the next run
+-- skips it (IF NOT EXISTS): drop it with DROP INDEX CONCURRENTLY audit_log_created and restart.
 
-CREATE INDEX IF NOT EXISTS audit_log_created ON audit_log (created_at);
-CREATE INDEX IF NOT EXISTS email_tokens_expires ON email_tokens (expires_at);
-CREATE INDEX IF NOT EXISTS profile_requests_expires ON profile_requests (expires_at);
-CREATE INDEX IF NOT EXISTS reports_closed ON reports (closed_at) WHERE closed_at IS NOT NULL;
+CREATE INDEX CONCURRENTLY IF NOT EXISTS audit_log_created ON audit_log (created_at);

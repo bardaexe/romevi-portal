@@ -4,37 +4,30 @@ Copyright (c) 2026 ROME VI and the ROME VI contributors. All rights reserved.
 
 1. Main license
 
-   Except as stated below, the files in this repository (the portal website in web/, and the
-   release scripts in scripts/) are licensed under the ROME VI Source-Available License,
-   version 1.0 (LICENSES/ROMEVI-1.0.md). They are source-available, not open source.
+   Except as stated below, the files in this repository (the portal website in web/, the
+   portal API in crates/ with its database migrations in migrations/, its deployment files in
+   deploy/ and its docs in docs/, and the release scripts in scripts/) are licensed under the
+   ROME VI Source-Available License, version 1.0 (LICENSES/ROMEVI-1.0.md). They are
+   source-available, not open source.
 
 2. Files under the GNU General Public License
 
    None.
 
-3. Private files: no license
-
-   The portal API and what runs it are private and confidential. No license is granted for
-   them, and they will move to a private repository:
-
-     Cargo.toml, Cargo.lock, crates/, migrations/, deploy/, docs/, .railwayignore
-
-   Copyright (c) 2026 ROME VI. All rights reserved. Do not copy, publish or share any part of
-   them.
-
-4. Other licenses
+3. Other licenses
 
    Fonts, installed from npm and served with the website: Inter and Schibsted Grotesk (SIL Open
    Font License 1.1, LICENSES/OFL-1.1.txt); Yellowtail (Apache License 2.0,
    LICENSES/Apache-2.0.txt).
 
-5. Third-party software
+4. Third-party software
 
    NOTICE.md lists the libraries the website is built with. The full list, with each license
    text, is made at build time (web/scripts/third-party-notices.mjs) and served at
-   /THIRD-PARTY-LICENSES.txt.
+   /THIRD-PARTY-LICENSES.txt. The Rust packages the API is built with keep their own licenses
+   (Cargo.lock lists them).
 
-6. Names and pictures
+5. Names and pictures
 
    "ROME VI" and its logos are not licensed by the above. Game names, pictures and marks
    belong to their owners.

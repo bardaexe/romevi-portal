@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI. All rights reserved.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! The server: who it is, what it can do, and its HTTP service.
 
@@ -35,8 +35,8 @@ player.Native.<Domain>.<NAME>(...) from the server (sent, returns nothing) and \
 player.Native.Await.<Domain>.<NAME>(...) from the server in a thread (waits for the result). Where a class has a \
 method for something, use it rather than a native.\n\n\
 This server answers from ROME VI's documentation: guides for server owners, script developers and players; the \
-reference (classes and groups with their functions, methods, properties and hooks; shapes; events; commands; \
-settings; manifest keys; ACEs); GTA VI's natives; and the game catalog. Search with search_docs, then read with \
+reference (classes and groups with their functions, methods, properties and hooks; shapes; commands; settings; \
+manifest keys; ACEs); GTA VI's natives; and the game catalog. Search with search_docs, then read with \
 get_page, get_reference or get_native. Reference ids look like ref:class/Player, ref:function/Player.Get, \
 ref:method/Player:SetHealth, ref:property/Player.Name, ref:hook/Player.OnDied and ref:native/GET_ENTITY_HEALTH; \
 guides cite them as Markdown links. get_reference of a class gives every member with its example. A name that is \

@@ -13,11 +13,5 @@ copyright = "Copyright (c) 2026 ROME VI and the ROME VI contributors."
 headers = ["rs", "ts", "tsx", "js", "mjs", "py", "sh", "css", "html", "sql"]
 
 # Generated files, and the database migrations: sqlx keeps a checksum of each applied migration,
-# so they never change (LICENSE section 3 covers them).
+# so they never change (the root LICENSE covers them, under the main license).
 skip = ["scripts/__pycache__/**", "migrations/**"]
-
-# The portal API and what runs it: private, no license (LICENSE section 3).
-[[paths]]
-license = "LicenseRef-ROMEVI-Proprietary"
-copyright = "Copyright (c) 2026 ROME VI. All rights reserved."
-match = ["crates/**", "migrations/**", "deploy/**", "docs/**"]

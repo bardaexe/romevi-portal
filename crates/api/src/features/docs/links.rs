@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI. All rights reserved.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! Addresses and names: the docs site's addresses of guides, reference entries and natives, as
 //! the website makes them, and the names a query may be written as.
@@ -157,8 +157,8 @@ mod tests {
             "6-let-a-resource-stop-and-start-other-resources"
         );
         assert_eq!(
-            ref_url("ref:event/romevi:playerDied"),
-            "https://docs.romevi.net/reference/event/romevi:playerDied"
+            ref_url("ref:command/sv_hostname"),
+            "https://docs.romevi.net/reference/command/sv_hostname"
         );
         assert_eq!(
             ref_url("ref:class/Player"),

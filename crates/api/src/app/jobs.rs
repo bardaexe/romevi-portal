@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI. All rights reserved.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! Housekeeping on every instance: every feature's `CLEANUP` steps, then the rate limits' and
 //! the skipped writes' shrink. Each step is an idempotent delete, so instances running it at the
@@ -51,9 +51,11 @@ fn due(tick: u64) -> Vec<(&'static str, &'static str)> {
 pub async fn run(state: AppState) {
     let mut tick = tokio::time::interval(Duration::from_secs(60));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    for minute in 0u64.. {
+    let mut minute: u64 = 0;
+    loop {
         tick.tick().await;
         sweep(&state, minute).await;
+        minute = minute.wrapping_add(1);
     }
 }
 

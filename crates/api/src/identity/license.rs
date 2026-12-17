@@ -1,5 +1,5 @@
-// Copyright (c) 2026 ROME VI. All rights reserved.
-// SPDX-License-Identifier: LicenseRef-ROMEVI-Proprietary
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! A game server's license key: `Authorization: License romevi_sk_…`. The portal keeps only its
 //! SHA-256; a rotated key stops at once (it is looked up on every request, never cached).
