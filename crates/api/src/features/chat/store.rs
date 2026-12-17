@@ -186,3 +186,11 @@ pub async fn conversations_of(db: &PgPool, me: Uuid) -> sqlx::Result<Vec<(Uuid, 
     .fetch_all(db)
     .await
 }
+
+/// Whether `me` is in any conversation: the launcher's list skips Stream when not.
+pub async fn in_any(db: &PgPool, me: Uuid) -> sqlx::Result<bool> {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM conversation_members WHERE user_id = $1)")
+        .bind(me)
+        .fetch_one(db)
+        .await
+}

@@ -305,6 +305,55 @@ impl Chat {
         Ok(answer.get("message").cloned().unwrap_or(Value::Null))
     }
 
+    /// The channels `user` is in, the most recently active first, each with its last
+    /// `messages`, its members and `user`'s read state: Stream's own answer, read in `inbox.rs`.
+    pub async fn query_channels(
+        &self,
+        user: Uuid,
+        limit: usize,
+        messages: usize,
+    ) -> anyhow::Result<Value> {
+        self.call(
+            Method::POST,
+            "/api/v2/chat/channels",
+            &[],
+            Some(json!({
+                "filter_conditions": { "type": CHANNEL_TYPE, "members": { "$in": [user.to_string()] } },
+                "sort": [{ "field": "last_message_at", "direction": -1 }],
+                "limit": limit,
+                "message_limit": messages,
+                "state": true,
+                "watch": false,
+                "presence": false,
+                "user_id": user.to_string(),
+            })),
+        )
+        .await
+    }
+
+    /// One channel as `user` sees it: its latest `messages`, its members and `user`'s read state.
+    /// The channel must exist (the portal checked the membership first).
+    pub async fn query_channel(
+        &self,
+        id: Uuid,
+        user: Uuid,
+        messages: usize,
+    ) -> anyhow::Result<Value> {
+        self.call(
+            Method::POST,
+            &format!("{}/query", Self::channel(id)),
+            &[],
+            Some(json!({
+                "state": true,
+                "watch": false,
+                "presence": false,
+                "messages": { "limit": messages },
+                "user_id": user.to_string(),
+            })),
+        )
+        .await
+    }
+
     pub async fn mark_read(&self, id: Uuid, user: Uuid) -> anyhow::Result<()> {
         self.call(
             Method::POST,

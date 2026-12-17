@@ -50,6 +50,9 @@ pub struct Limits {
     pub messages: DefaultKeyedRateLimiter<uuid::Uuid>,
     /// Conversations started and groups changed, per person.
     pub conversations: DefaultKeyedRateLimiter<uuid::Uuid>,
+    /// The launcher's conversation reads, per person: each one asks Stream. The launcher reads
+    /// its list every minute and an open conversation every ten seconds.
+    pub inbox: DefaultKeyedRateLimiter<uuid::Uuid>,
     /// OAuth approvals, token exchanges and revocations, by address. Looser than `auth`: codes
     /// and tokens are 256-bit random (nothing to guess), and many launchers behind one address
     /// refresh every hour.
@@ -83,6 +86,7 @@ impl Limits {
             reports: RateLimiter::keyed(quota(Duration::from_secs(60), 5)),
             messages: RateLimiter::keyed(quota(Duration::from_secs(1), 20)),
             conversations: RateLimiter::keyed(quota(Duration::from_secs(10), 20)),
+            inbox: RateLimiter::keyed(quota(Duration::from_secs(2), 30)),
             oauth: RateLimiter::keyed(quota(Duration::from_secs(1), 60)),
             telemetry: RateLimiter::keyed(quota(Duration::from_secs(15), 8)),
             profiles: RateLimiter::keyed(quota(Duration::from_millis(50), 120)),
@@ -107,6 +111,7 @@ impl Limits {
         self.reports.retain_recent();
         self.messages.retain_recent();
         self.conversations.retain_recent();
+        self.inbox.retain_recent();
         self.oauth.retain_recent();
         self.telemetry.retain_recent();
         self.profiles.retain_recent();

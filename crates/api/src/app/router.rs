@@ -118,6 +118,8 @@ fn launcher_routes() -> Router<AppState> {
     launcher::routes()
         .nest("/signins", accounts::launcher_signin_routes())
         .nest("/friends", friends::routes())
+        .nest("/chat", chat::launcher_routes())
+        .nest("/support", support::launcher_routes())
         .merge(telemetry::launcher_routes())
         .merge(profile_sharing::launcher_routes())
 }

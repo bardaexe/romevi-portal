@@ -410,6 +410,104 @@ pub async fn profiles_and_messages(env: &Env, calls: &StreamCalls) {
             .status,
         StatusCode::UNAUTHORIZED
     );
+
+    launcher_conversations(env, calls, &mut launcher, &mut ana, &mut dan, &direct).await;
+}
+
+/// The launcher reads its conversations through the portal, which asks Stream as the player, and
+/// writes and marks read with the browser's checks. `direct`: ana's conversation with ben, who
+/// is no longer her friend.
+async fn launcher_conversations(
+    env: &Env,
+    calls: &StreamCalls,
+    launcher: &mut Client<'_>,
+    ana: &mut Client<'_>,
+    dan: &mut Client<'_>,
+    direct: &str,
+) {
+    let ana_id = id_of(ana).await;
+    let inbox = launcher.get("/api/v1/launcher/chat/conversations").await;
+    assert_eq!(inbox.status, StatusCode::OK, "{}", inbox.body);
+    assert_eq!(
+        inbox.body,
+        json!({ "conversations": [], "unread": 0 }),
+        "the fake Stream answers no channels"
+    );
+    let asked = stream_calls(calls, "POST", "/api/v2/chat/channels");
+    let asked = asked.last().unwrap();
+    assert_eq!(asked["user_id"], json!(ana_id));
+    assert_eq!(
+        asked["filter_conditions"],
+        json!({ "type": "romevi", "members": { "$in": [ana_id] } })
+    );
+
+    let path = format!("/api/v1/launcher/chat/conversations/{direct}");
+    let thread = launcher.get(&path).await;
+    assert_eq!(thread.status, StatusCode::OK, "{}", thread.body);
+    assert_eq!(
+        (
+            &thread.body["kind"],
+            &thread.body["can_send"],
+            &thread.body["messages"]
+        ),
+        (&json!("direct"), &json!(false), &json!([]))
+    );
+    let read = stream_calls(
+        calls,
+        "POST",
+        &format!("/api/v2/chat/channels/romevi/{direct}/query"),
+    );
+    assert_eq!(read.last().unwrap()["user_id"], json!(ana_id));
+    assert_eq!(
+        launcher
+            .post(&format!("{path}/messages"), json!({ "text": "hi again" }))
+            .await
+            .code(),
+        "not_friends",
+        "the same checks as the browser"
+    );
+    assert_eq!(
+        launcher
+            .post(&format!("{path}/read"), json!({}))
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+
+    // A conversation with a friend: the launcher writes in it.
+    let cat_id = ana.get("/api/v1/friends").await.body["friends"][0]["id"].clone();
+    let with_cat = ana
+        .post("/api/v1/chat/direct", json!({ "user": cat_id }))
+        .await;
+    let with_cat = with_cat.body["id"].as_str().unwrap().to_owned();
+    let response = launcher
+        .post(
+            &format!("/api/v1/launcher/chat/conversations/{with_cat}/messages"),
+            json!({ "text": "from the launcher" }),
+        )
+        .await;
+    assert_eq!(response.status, StatusCode::CREATED, "{}", response.body);
+    let sent = stream_calls(
+        calls,
+        "POST",
+        &format!("/api/v2/chat/channels/romevi/{with_cat}/message"),
+    );
+    assert_eq!(sent[0]["message"]["text"], "from the launcher");
+
+    // Someone in no conversation: Stream is not asked. Strangers' conversations do not exist.
+    let (dan_access, _) = launcher_tokens(env, dan, "10.0.12.7").await;
+    let mut dan_launcher = Client::new(env, "10.0.12.7");
+    dan_launcher.auth = Some(format!("Bearer {dan_access}"));
+    let before = stream_calls(calls, "POST", "/api/v2/chat/channels").len();
+    let inbox = dan_launcher
+        .get("/api/v1/launcher/chat/conversations")
+        .await;
+    assert_eq!(inbox.body["conversations"], json!([]), "{}", inbox.body);
+    assert_eq!(
+        stream_calls(calls, "POST", "/api/v2/chat/channels").len(),
+        before
+    );
+    assert_eq!(dan_launcher.get(&path).await.status, StatusCode::NOT_FOUND);
 }
 
 // ---- Telemetry ------------------------------------------------------------------------------

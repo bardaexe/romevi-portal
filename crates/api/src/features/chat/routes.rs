@@ -237,16 +237,24 @@ pub async fn send(
     Path(id): Path<Uuid>,
     Json(body): Json<NewMessage>,
 ) -> ApiResult<(StatusCode, Json<Value>)> {
-    let chat = chat(&state)?;
-    check(&state.limits.messages, &me.id)?;
-    let conversation = member_of(&state, me.id, id).await?;
+    send_as(&state, me.id, id, &body.text).await
+}
+
+/// `me` writes `text` in conversation `id`, after the same checks wherever it comes from (the
+/// browser or the launcher). Answers `201 {id}`.
+pub(super) async fn send_as(
+    state: &AppState,
+    me: Uuid,
+    id: Uuid,
+    text: &str,
+) -> ApiResult<(StatusCode, Json<Value>)> {
+    let chat = chat(state)?;
+    check(&state.limits.messages, &me)?;
+    let conversation = member_of(state, me, id).await?;
     if conversation.kind == "direct" {
         let members = store::members(&state.db, id).await?;
-        let other: Vec<Uuid> = members
-            .into_iter()
-            .filter(|member| *member != me.id)
-            .collect();
-        let found = store::standing(&state.db, me.id, &other).await?;
+        let other: Vec<Uuid> = members.into_iter().filter(|member| *member != me).collect();
+        let found = store::standing(&state.db, me, &other).await?;
         let standing = found
             .first()
             .ok_or_else(|| ApiError::refused("cannot_message", "you can't message this player"))?;
@@ -254,8 +262,8 @@ pub async fn send(
             return Err(no);
         }
     }
-    let text = validate::text(&body.text, "invalid_message", 1, MAX_MESSAGE)?;
-    let message = chat.send_message(id, me.id, &text).await?;
+    let text = validate::text(text, "invalid_message", 1, MAX_MESSAGE)?;
+    let message = chat.send_message(id, me, &text).await?;
     let id = message.get("id").cloned().unwrap_or(Value::Null);
     Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
 }
@@ -265,8 +273,14 @@ pub async fn read(
     Auth(me): Auth,
     Path(id): Path<Uuid>,
 ) -> ApiResult<StatusCode> {
-    let chat = chat(&state)?;
-    member_of(&state, me.id, id).await?;
-    chat.mark_read(id, me.id).await?;
+    read_as(&state, me.id, id).await
+}
+
+/// Marks conversation `id` read for `me` (a member), in Stream: the portal and the launcher
+/// show the same unread counts.
+pub(super) async fn read_as(state: &AppState, me: Uuid, id: Uuid) -> ApiResult<StatusCode> {
+    let chat = chat(state)?;
+    member_of(state, me, id).await?;
+    chat.mark_read(id, me).await?;
     Ok(StatusCode::NO_CONTENT)
 }

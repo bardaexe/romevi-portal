@@ -150,6 +150,18 @@ members `read-channel` and `read-channel-members`, nothing else to anyone). With
 | POST | `/chat/conversations/{id}/messages` | `{text}` (1 to 2000 characters) → `201 {id}`; direct messages are checked every time (`not_friends`, `cannot_message`) |
 | POST | `/chat/conversations/{id}/read` | marks it read for you |
 
+The launcher has no Stream connection: it reads through the portal with its token (`401`
+otherwise), and the portal asks Stream server-side as the player, so both show Stream's own unread
+counts. Reads are limited per player (each asks Stream); an account in no conversation is answered
+without asking Stream.
+
+| Method | Path | |
+| --- | --- | --- |
+| GET | `/launcher/chat/conversations` | `{conversations: [{id, kind, name, owner_id, members: [{id, name, image}], last: {id, text, user, created_at} \| null, at, unread}], unread}`: the 30 most recent, newest first; `unread` adds them up |
+| GET | `/launcher/chat/conversations/{id}` | as `GET /chat/conversations/{id}`, with `messages` (the latest 50, oldest first; Stream's notes and deleted messages left out) and `unread` |
+| POST | `/launcher/chat/conversations/{id}/messages` | as `POST /chat/conversations/{id}/messages` |
+| POST | `/launcher/chat/conversations/{id}/read` | as `POST /chat/conversations/{id}/read` |
+
 Support tickets stay in the portal: when one is opened, answered or closed, its owner and the
 support staff get a Stream event `ticket_updated` `{ticket}` (no content), and their pages fetch it
 again. Deleting an account deletes its direct conversations and the groups it owns, and removes it
@@ -288,6 +300,10 @@ per client.
 ticket in the player's name, with the report they read in the launcher (its log, names and
 folders removed there). `url` is the ticket's page on the portal, where staff answer. The same
 limits as `POST /support/tickets` apply.
+
+The launcher reads the player's tickets with its token: `GET /launcher/support/tickets` and `GET
+/launcher/support/tickets/{id}` answer as `GET /support/tickets` and `GET /support/tickets/{id}`.
+A ticket whose `status` is `answered` waits for the player; they answer on its page.
 
 ### Joining a game server
 

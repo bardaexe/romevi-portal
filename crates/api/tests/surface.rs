@@ -136,6 +136,12 @@ const SURFACE: &[(&str, &str)] = &[
     ("POST", "/api/v1/launcher/friends/{id}/accept"),
     ("PUT", "/api/v1/launcher/friends/{id}/block"),
     ("DELETE", "/api/v1/launcher/friends/{id}/block"),
+    ("GET", "/api/v1/launcher/chat/conversations"),
+    ("GET", "/api/v1/launcher/chat/conversations/{id}"),
+    ("POST", "/api/v1/launcher/chat/conversations/{id}/messages"),
+    ("POST", "/api/v1/launcher/chat/conversations/{id}/read"),
+    ("GET", "/api/v1/launcher/support/tickets"),
+    ("GET", "/api/v1/launcher/support/tickets/{id}"),
     // The game's telemetry.
     ("POST", "/api/v1/telemetry/batches"),
     // Benchmarks.

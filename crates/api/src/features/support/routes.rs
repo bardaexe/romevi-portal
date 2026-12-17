@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::model::{NewTicket, Reply, StaffQuery, Ticket, TicketDetail};
 use super::store;
-use crate::identity::{Auth, User, role};
+use crate::identity::{Auth, LauncherAuth, User, role};
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::limits::check;
 use crate::platform::validate;
@@ -28,6 +28,24 @@ const CATEGORIES: [&str; 6] = ["account", "billing", "server", "asset", "bug", "
 
 pub async fn mine(State(state): State<AppState>, Auth(user): Auth) -> ApiResult<Json<Vec<Ticket>>> {
     Ok(Json(store::mine(&state.db, user.id).await?))
+}
+
+/// `GET /launcher/support/tickets`: the player's tickets, as `GET /support/tickets`.
+pub async fn launcher_mine(
+    State(state): State<AppState>,
+    LauncherAuth(user): LauncherAuth,
+) -> ApiResult<Json<Vec<Ticket>>> {
+    Ok(Json(store::mine(&state.db, user.id).await?))
+}
+
+/// `GET /launcher/support/tickets/{id}`: one ticket with its messages, as
+/// `GET /support/tickets/{id}`.
+pub async fn launcher_one(
+    State(state): State<AppState>,
+    LauncherAuth(user): LauncherAuth,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<TicketDetail>> {
+    Ok(Json(detail(&state, &user, id).await?))
 }
 
 pub async fn open(

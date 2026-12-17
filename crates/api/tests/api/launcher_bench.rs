@@ -306,6 +306,43 @@ pub async fn launcher_and_bench(env: &Env) {
         "== Installing\nERROR: disk full"
     );
 
+    // The launcher reads the player's tickets and their messages with its token.
+    let id = ticket.body["id"].as_str().unwrap().to_owned();
+    let mine = launcher.get("/api/v1/launcher/support/tickets").await;
+    assert_eq!(mine.status, StatusCode::OK, "{}", mine.body);
+    assert_eq!(
+        (mine.body[0]["id"].as_str(), mine.body[0]["status"].as_str()),
+        (Some(id.as_str()), Some("open"))
+    );
+    let one = launcher
+        .get(&format!("/api/v1/launcher/support/tickets/{id}"))
+        .await;
+    assert_eq!(one.body["messages"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        launcher
+            .get("/api/v1/launcher/support/tickets/00000000-0000-0000-0000-000000000000")
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    for path in [
+        "/api/v1/launcher/support/tickets",
+        "/api/v1/launcher/chat/conversations",
+    ] {
+        assert_eq!(anon.get(path).await.status, StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            browser.get(path).await.status,
+            StatusCode::UNAUTHORIZED,
+            "the launcher's paths take no browser session"
+        );
+    }
+    // Without Stream there are no conversations to read.
+    let response = launcher.get("/api/v1/launcher/chat/conversations").await;
+    assert_eq!(
+        (response.status, response.code()),
+        (StatusCode::SERVICE_UNAVAILABLE, "unavailable")
+    );
+
     // Refreshing rotates the refresh token; the new access token works.
     let response = launcher
         .form(

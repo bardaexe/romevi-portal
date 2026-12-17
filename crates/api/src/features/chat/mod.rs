@@ -20,9 +20,14 @@
 //! - Support tickets stay in the portal's database. When one changes, its owner and the support
 //!   staff get a `ticket_updated` event naming it, with no content, and their pages fetch it again
 //!   through the API ([`ticket_changed`]).
+//! - The launcher has no Stream connection: under `/launcher/chat` ([`launcher_routes`], its
+//!   access token) it reads its conversations through the portal, which asks Stream
+//!   server-side as the player, and writes and marks read through the same checks.
 
 mod events;
 mod groups;
+mod inbox;
+mod launcher;
 mod model;
 mod routes;
 mod store;
@@ -51,4 +56,13 @@ pub fn routes() -> Router<AppState> {
         .route("/conversations/{id}", get(routes::one))
         .route("/conversations/{id}/messages", post(routes::send))
         .route("/conversations/{id}/read", post(routes::read))
+}
+
+/// `/launcher/chat`: the launcher's conversations, with its token.
+pub fn launcher_routes() -> Router<AppState> {
+    Router::new()
+        .route("/conversations", get(launcher::conversations))
+        .route("/conversations/{id}", get(launcher::thread))
+        .route("/conversations/{id}/messages", post(launcher::send))
+        .route("/conversations/{id}/read", post(launcher::read))
 }
