@@ -12,6 +12,7 @@ pub mod docs;
 pub mod friends;
 pub mod hosted_assets;
 pub mod hosting;
+pub mod invites;
 pub mod launcher;
 pub mod listing;
 pub mod oauth;

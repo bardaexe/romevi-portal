@@ -57,9 +57,16 @@ const ANSWER: &[u8] = b"SERVER 1 ";
 /// The first session protocol on QUIC, with a server key.
 pub const QUIC_PROTOCOL: u32 = 17;
 
-/// The SQL condition (on the lease `l`) under which a server is online for players: a live lease
-/// whose last successful probe is under three minutes old.
-pub const LISTED: &str = "(l.expires_at > now() AND l.reachable_at > now() - interval '3 minutes')";
+/// The SQL condition (on the lease `l`) under which a server is reached from outside: a live
+/// lease whose last successful probe is under three minutes old.
+pub const REACHED: &str =
+    "(l.expires_at > now() AND l.reachable_at > now() - interval '3 minutes')";
+
+/// The SQL condition (on the lease `l`) under which a server is online for players: reached, and
+/// open to everyone (`sv_reach everyone`, or an older server that does not say). A `home` or
+/// `friends` server is never online in the list or on its public page.
+pub const LISTED: &str = "(l.expires_at > now() AND l.reachable_at > now() - interval '3 minutes' \
+    AND coalesce(l.reach, 'everyone') = 'everyone')";
 
 pub const PRIVATE: &str = "private address";
 pub const TIMED_OUT: &str = "timed out";

@@ -10,7 +10,7 @@
 
 use std::time::Duration;
 
-use crate::features::{accounts, hosting, oauth, profile_sharing, reports};
+use crate::features::{accounts, hosting, invites, oauth, profile_sharing, reports};
 use crate::identity::{audit, session};
 use crate::state::AppState;
 
@@ -21,6 +21,7 @@ const STEPS: &[&[(&str, &str)]] = &[
     accounts::CLEANUP,
     oauth::CLEANUP,
     hosting::CLEANUP,
+    invites::CLEANUP,
     profile_sharing::CLEANUP,
     reports::CLEANUP,
 ];

@@ -68,6 +68,12 @@ pub struct Limits {
     /// The docs' catalog search, by address: a page turn is the page and five loaded ahead, and
     /// a reader may turn several pages a second.
     pub catalog: DefaultKeyedRateLimiter<IpAddr>,
+    /// Invite codes tried, by address: with 60-bit codes, guessing gets nowhere at this pace.
+    pub invite_tries: DefaultKeyedRateLimiter<IpAddr>,
+    /// Invite codes tried, by player, from anywhere.
+    pub invite_tries_by_player: DefaultKeyedRateLimiter<uuid::Uuid>,
+    /// Punches asked, by player: a join asks one or two.
+    pub punches: DefaultKeyedRateLimiter<uuid::Uuid>,
 }
 
 impl Limits {
@@ -93,6 +99,9 @@ impl Limits {
             profile_answers: RateLimiter::keyed(quota(Duration::from_millis(500), 20)),
             mcp: RateLimiter::keyed(quota(Duration::from_millis(500), 60)),
             catalog: RateLimiter::keyed(quota(Duration::from_millis(50), 60)),
+            invite_tries: RateLimiter::keyed(quota(Duration::from_secs(6), 10)),
+            invite_tries_by_player: RateLimiter::keyed(quota(Duration::from_secs(6), 10)),
+            punches: RateLimiter::keyed(quota(Duration::from_secs(2), 10)),
         }
     }
 
@@ -118,6 +127,9 @@ impl Limits {
         self.profile_answers.retain_recent();
         self.mcp.retain_recent();
         self.catalog.retain_recent();
+        self.invite_tries.retain_recent();
+        self.invite_tries_by_player.retain_recent();
+        self.punches.retain_recent();
     }
 }
 

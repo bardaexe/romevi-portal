@@ -27,6 +27,11 @@
 //! and banner) is set by its owner in the portal (`servers`). A page an older server still sends
 //! from server.cfg is ignored.
 //!
+//! **Reach.** A server says who it lets in (`reach`: `home`, `friends` or `everyone`, from its
+//! `sv_reach`) with its session and heartbeats, and the port its router gives it outside
+//! (`outside_port`, heartbeats) once it knows it; only `everyone` servers are listed. Invite codes
+//! and punches for the others are `invites`.
+//!
 //! **Presence.** Each heartbeat names the portal accounts playing, so their friends see which
 //! server they are on, and records the hour's most players for the 24-hour peak.
 //!
