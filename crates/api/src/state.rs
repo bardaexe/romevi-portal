@@ -26,6 +26,7 @@ use crate::identity::session;
 use crate::platform::config::Config;
 use crate::platform::limits::Limits;
 use crate::platform::mail::Mailer;
+use crate::platform::notices::Notices;
 use crate::platform::recent::Recent;
 use crate::platform::signing::Signer;
 use crate::platform::storage::Storage;
@@ -45,6 +46,9 @@ pub struct Inner {
     pub storage: Storage,
     pub mailer: Mailer,
     pub server_list: ListCache,
+    /// The database's notifications on this instance (`platform::notices`): whether they
+    /// arrive now, and how often the connection was made.
+    pub notices: Arc<Notices>,
     /// Slots for reachability probes (`features::reachability`), shared by the loop and new
     /// sessions.
     pub probes: Semaphore,
@@ -105,6 +109,7 @@ impl AppState {
             limits: Limits::new(),
             mailer,
             server_list: ListCache::default(),
+            notices: Arc::new(Notices::new()),
             probes: Semaphore::new(reachability::IN_FLIGHT),
             quic: Default::default(),
             bench: Default::default(),
@@ -120,7 +125,8 @@ impl AppState {
         Ok(state)
     }
 
-    /// Stream's setup, the telemetry buffer, the name filter's updates and the probe loop.
+    /// Stream's setup, the telemetry buffer, the notifications (the name filter's updates), the
+    /// name filter's regular rebuild and the probe loop.
     fn start_background(&self, names: Arc<NameFilter>) {
         if let Some(chat) = self.chat.clone() {
             tokio::spawn(async move {
@@ -132,7 +138,9 @@ impl AppState {
         if let Some(telemetry) = self.telemetry.clone() {
             tokio::spawn(telemetry.run());
         }
-        tokio::spawn(accounts::follow(names, self.db.clone()));
+        let subscriptions = vec![accounts::subscription(names.clone(), self.db.clone())];
+        tokio::spawn(self.notices.clone().run(self.db.clone(), subscriptions));
+        tokio::spawn(accounts::rebuild_regularly(names, self.db.clone()));
         tokio::spawn(reachability::run(self.clone()));
     }
 }

@@ -169,3 +169,21 @@ pub async fn accounts(env: &Env) {
         .await;
     assert_eq!(response.status, StatusCode::OK, "{}", response.body);
 }
+
+/// A name taken through one instance shows as maybe taken on another at once: the sign-up's
+/// notification reaches every instance's filter.
+pub async fn names_reach_every_instance(env: &Env) {
+    let other = second_instance(env).await;
+    env.state.notices.ready().await;
+    other.state.notices.ready().await;
+    register(env, "10.0.0.31", "everywhere_name", "everywhere@example.com").await;
+    let names = &other.state.names;
+    assert!(
+        eventually(move || async move {
+            names.may_have_username("everywhere_name")
+                && names.may_have_email("everywhere@example.com")
+        })
+        .await,
+        "the other instance heard of the new name"
+    );
+}

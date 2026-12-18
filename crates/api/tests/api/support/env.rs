@@ -54,6 +54,46 @@ pub async fn env_adjusted(
     }
 }
 
+/// Another API instance beside `env`'s: the same configuration and database (already migrated),
+/// its own pool, caches and notification connection, as a second instance in production.
+pub async fn second_instance(env: &Env) -> Env {
+    let config = env.state.config.clone();
+    let db = sqlx::PgPool::connect(&config.database_url).await.unwrap();
+    let mail = Arc::new(Mutex::new(Vec::new()));
+    let state = AppState::with(config, db, Mailer::Memory(mail.clone()))
+        .await
+        .unwrap();
+    if let Some(docs) = DOCS.get() {
+        state.docs.set(docs.clone());
+    }
+    Env {
+        app: romevi_portal_api::router(state.clone()),
+        state,
+        mail,
+    }
+}
+
+/// Waits until a condition holds, asking again every [`POLL_EVERY`], at most [`POLL_TRIES`]
+/// times; false if it never did.
+pub async fn eventually<F, Fut>(mut condition: F) -> bool
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = bool>,
+{
+    for _ in 0..POLL_TRIES {
+        if condition().await {
+            return true;
+        }
+        tokio::time::sleep(POLL_EVERY).await;
+    }
+    false
+}
+
+/// How long [`eventually`] waits between two looks.
+pub const POLL_EVERY: std::time::Duration = std::time::Duration::from_millis(50);
+/// How many times [`eventually`] looks: ten seconds in all.
+pub const POLL_TRIES: u32 = 200;
+
 /// The romevi-docs checkout the API's docs are read from in the tests: `PORTAL_DOCS_DIR`, else
 /// the one beside romevi-portal.
 pub fn docs_checkout() -> std::path::PathBuf {

@@ -76,6 +76,7 @@ async fn api() {
     let _ = DOCS.set(Arc::new(docs));
 
     accounts(&env(&postgres, "accounts").await).await;
+    names_reach_every_instance(&env(&postgres, "names").await).await;
     email_and_password_reset(&env(&postgres, "reset").await).await;
     cross_site_requests_are_refused(&env(&postgres, "csrf").await).await;
     docs_mcp_is_public(&env(&postgres, "mcp").await).await;

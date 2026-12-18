@@ -9,18 +9,20 @@
 //! stay the authority when an account is actually created.
 //!
 //! New and changed names reach every instance through Postgres `NOTIFY romevi_names` (a trigger on
-//! `users`). If the listener's connection drops, notifications may be lost, so the filters are
-//! rebuilt from the table after every reconnect, and every few hours anyway (filters cannot
-//! forget a name, and a rebuild also grows them).
+//! `users`), on the instance's one notification connection ([`subscription`]). If that
+//! connection drops, notifications may be lost, so the filters are rebuilt from the table each
+//! time it is made, and every few hours anyway ([`rebuild_regularly`]: filters cannot forget a
+//! name, and a rebuild also grows them).
 
 use std::hash::BuildHasher;
-use std::sync::RwLock;
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
+use futures::FutureExt;
 use sqlx::PgPool;
-use sqlx::postgres::PgListener;
 
 use super::store;
+use crate::platform::notices::{Notice, Subscription};
 
 /// The fewest items a filter is sized for.
 const MIN_CAPACITY: usize = 1024;
@@ -34,8 +36,8 @@ const WORD_BITS: usize = u64::BITS as usize;
 const STEP_SEED: u32 = 0x9e37_79b9;
 /// The fewest items the filters are sized for when rebuilt from the table.
 const MIN_RELOAD_CAPACITY: usize = 100_000;
-/// How long to wait before listening again after the listener fails.
-const RETRY_AFTER: Duration = Duration::from_secs(5);
+/// The channel the `users` trigger announces new and changed names on (migration 0003).
+const CHANNEL: &str = "romevi_names";
 /// How often the filters are rebuilt from the table anyway.
 const REBUILD_EVERY: Duration = Duration::from_secs(6 * 3600);
 
@@ -181,38 +183,47 @@ struct Announcement {
     email: Option<String>,
 }
 
-/// Keeps `filter` in step with the table, forever.
-pub async fn follow(filter: std::sync::Arc<NameFilter>, db: PgPool) {
-    loop {
-        if let Err(error) = follow_once(&filter, &db).await {
-            tracing::warn!(%error, "name filter listener failed; retrying");
-        }
-        tokio::time::sleep(RETRY_AFTER).await;
+/// Keeps `filter` in step with the table through the notifications: rebuilt each time the
+/// connection is made (anything announced before may have been missed), and each announced name
+/// added (rebuilt, and so grown, when a filter is full).
+pub fn subscription(filter: Arc<NameFilter>, db: PgPool) -> Subscription {
+    Subscription {
+        channel: CHANNEL,
+        handler: Arc::new(move |notice| {
+            let (filter, db) = (filter.clone(), db.clone());
+            async move {
+                match notice {
+                    Notice::Connected => filter.reload(&db).await,
+                    Notice::Received(payload) => {
+                        if let Ok(announcement) = serde_json::from_str::<Announcement>(&payload) {
+                            filter.add(
+                                announcement.username.as_deref(),
+                                announcement.email.as_deref(),
+                            );
+                        }
+                        if filter.full() {
+                            filter.reload(&db).await?;
+                        }
+                        Ok(())
+                    }
+                }
+            }
+            .boxed()
+        }),
     }
 }
 
-async fn follow_once(filter: &NameFilter, db: &PgPool) -> anyhow::Result<()> {
-    let mut listener = PgListener::connect_with(db).await?;
-    listener.listen("romevi_names").await?;
-    filter.reload(db).await?;
+/// Rebuilds the filters from the table every few hours, for ever. A failed rebuild is a warning;
+/// the filters stay as they are until the next.
+pub async fn rebuild_regularly(filter: Arc<NameFilter>, db: PgPool) {
     let mut rebuild = tokio::time::interval(REBUILD_EVERY);
+    rebuild.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    // The first tick is at once; the filters were just built.
     rebuild.tick().await;
     loop {
-        tokio::select! {
-            message = listener.try_recv() => match message? {
-                Some(notification) => {
-                    if let Ok(announcement) = serde_json::from_str::<Announcement>(notification.payload()) {
-                        filter.add(announcement.username.as_deref(), announcement.email.as_deref());
-                    }
-                    if filter.full() {
-                        filter.reload(db).await?;
-                    }
-                }
-                // The connection dropped (the listener reconnects): anything sent meanwhile
-                // was missed.
-                None => filter.reload(db).await?,
-            },
-            _ = rebuild.tick() => filter.reload(db).await?,
+        rebuild.tick().await;
+        if let Err(error) = filter.reload(&db).await {
+            tracing::warn!(%error, "could not rebuild the name filters");
         }
     }
 }
