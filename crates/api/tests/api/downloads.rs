@@ -204,6 +204,7 @@ pub async fn downloads(env: &Env) {
             .len(),
         4
     );
+    downloads_by_license(env, &mut tool, &mut dev).await;
 
     let link = anyone.get(&format!("/api/v1/downloads/{launcher}")).await;
     let url = link.body["url"].as_str().unwrap().to_owned();
@@ -231,4 +232,130 @@ pub async fn downloads(env: &Env) {
         &response.into_body().collect().await.unwrap().to_bytes()[..],
         b"binary"
     );
+}
+
+/// A game server reads the downloads with its license key, as the account that owns it: Dev only
+/// when that account has the developer role, and `?channel=dev` says so plainly otherwise.
+async fn downloads_by_license<'a>(env: &'a Env, tool: &mut Client<'a>, developer: &mut Client<'a>) {
+    env.state
+        .storage
+        .put(
+            "releases/server/dev/7/server-windows.zip",
+            b"dev server".to_vec(),
+        )
+        .await
+        .unwrap();
+    let registered = tool
+        .post(
+            "/api/v1/releases",
+            json!({ "product": "server", "channel": "dev", "platform": "windows", "version": "7", "file_name": "server-windows.zip", "storage_key": "releases/server/dev/7/server-windows.zip", "size": 10, "sha256": "00".repeat(32) }),
+        )
+        .await;
+    assert_eq!(
+        registered.status,
+        StatusCode::CREATED,
+        "{}",
+        registered.body
+    );
+    let dev_server = registered.body["id"].as_str().unwrap().to_owned();
+    let mut owner = verified(env, "10.0.6.4", "owner1", "owner@example.com").await;
+    let mut plain = game_server(env, &mut owner, "203.0.113.31").await;
+    let mut dev = game_server(env, developer, "203.0.113.32").await;
+
+    // Not a developer's key: no Dev, and asking for it is refused with its own code.
+    let everything = plain.get("/api/v1/downloads").await;
+    assert_eq!(everything.status, StatusCode::OK, "{}", everything.body);
+    let rows = everything.body.as_array().unwrap();
+    assert!(
+        rows.iter().all(|row| row["channel"] == "release"),
+        "{rows:?}"
+    );
+    let refused = plain.get("/api/v1/downloads?channel=dev").await;
+    assert_eq!(
+        (refused.status, refused.code()),
+        (StatusCode::FORBIDDEN, "developer_only")
+    );
+    assert!(
+        refused.body["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("license key")
+    );
+    assert_eq!(
+        plain
+            .get(&format!("/api/v1/downloads/{dev_server}"))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    let release = plain.get("/api/v1/downloads?channel=release").await.body;
+    assert!(!release.as_array().unwrap().is_empty());
+    assert!(
+        release
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row["channel"] == "release")
+    );
+    assert_eq!(
+        plain.get("/api/v1/downloads?channel=alpha").await.code(),
+        "invalid_channel"
+    );
+
+    // A developer's key: Dev is listed, and its file's link is given.
+    let dev_rows = dev.get("/api/v1/downloads?channel=dev").await;
+    assert_eq!(dev_rows.status, StatusCode::OK, "{}", dev_rows.body);
+    let dev_rows = dev_rows.body.as_array().unwrap().clone();
+    assert!(dev_rows.iter().all(|row| row["channel"] == "dev"));
+    assert!(
+        dev_rows
+            .iter()
+            .any(|row| row["product"] == "server" && row["version"] == "7")
+    );
+    let link = dev.get(&format!("/api/v1/downloads/{dev_server}")).await;
+    assert_eq!(link.status, StatusCode::OK, "{}", link.body);
+    let file = dev.get(link.body["url"].as_str().unwrap()).await;
+    assert_eq!(file.status, StatusCode::OK);
+
+    // The developer role taken away: the same key no longer sees Dev.
+    sqlx::query("UPDATE users SET roles = '{}' WHERE username = 'developer1'")
+        .execute(&env.state.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        dev.get("/api/v1/downloads?channel=dev").await.code(),
+        "developer_only"
+    );
+    sqlx::query("UPDATE users SET roles = '{developer}' WHERE username = 'developer1'")
+        .execute(&env.state.db)
+        .await
+        .unwrap();
+
+    // A made-up key is refused as on the game API; no key at all is anyone.
+    let mut unknown = Client::new(env, "203.0.113.33");
+    unknown.auth = Some("License romevi_sk_madeupkeyfortests".into());
+    let reply = unknown.get("/api/v1/downloads?channel=dev").await;
+    assert_eq!(
+        (reply.status, reply.code()),
+        (StatusCode::UNAUTHORIZED, "license_invalid")
+    );
+    let mut nobody = Client::new(env, "203.0.113.34");
+    assert_eq!(
+        nobody.get("/api/v1/downloads?channel=dev").await.code(),
+        "developer_only"
+    );
+}
+
+/// A new server of `owner`'s, as its game server: a client at `ip` that sends its license key.
+async fn game_server<'a>(env: &'a Env, owner: &mut Client<'a>, ip: &str) -> Client<'a> {
+    let created = owner
+        .post("/api/v1/servers", json!({ "name": "Updates" }))
+        .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.body);
+    let mut game = Client::new(env, ip);
+    game.auth = Some(format!(
+        "License {}",
+        created.body["license_key"].as_str().unwrap()
+    ));
+    game
 }

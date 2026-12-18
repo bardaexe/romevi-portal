@@ -41,6 +41,19 @@ impl FromRequestParts<AppState> for License {
     }
 }
 
+/// The scheme a game server sends its key with: `Authorization: License <key>`.
+const SCHEME: &str = "License ";
+
+/// Whether the request is sent with a license key (`Authorization: License …`), valid or not:
+/// endpoints open to several kinds of caller read it as a game server's.
+pub fn carried(parts: &Parts) -> bool {
+    parts
+        .headers
+        .get(header::AUTHORIZATION)
+        .and_then(|header| header.to_str().ok())
+        .is_some_and(|value| value.starts_with(SCHEME))
+}
+
 /// The key the request carries, if it is shaped like one.
 fn presented(parts: &Parts) -> ApiResult<&str> {
     let value = parts
@@ -54,7 +67,7 @@ fn presented(parts: &Parts) -> ApiResult<&str> {
             )
         })?;
     value
-        .strip_prefix("License ")
+        .strip_prefix(SCHEME)
         .or_else(|| value.strip_prefix("Bearer "))
         .map(str::trim)
         .filter(|key| key.starts_with(LICENSE_PREFIX) && key.len() <= KEY_MAX)
