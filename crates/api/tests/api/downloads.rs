@@ -146,7 +146,8 @@ pub async fn downloads(env: &Env) {
         tool.post("/api/v1/releases", wrong).await.code(),
         "invalid_release"
     );
-    // Upload links: a taken key or a bad name is refused; memory storage cannot sign one.
+    // Upload links: a registered version or a bad name is refused; a file a failed publish left
+    // behind is not; memory storage cannot sign one.
     let upload = |version: &str, file: &str| json!({ "product": "server", "channel": "release", "platform": "linux", "version": version, "file_name": file });
     env.state
         .storage
@@ -164,6 +165,23 @@ pub async fn downloads(env: &Env) {
         .await
         .code(),
         "release_exists"
+    );
+    env.state
+        .storage
+        .put(
+            "releases/server/release/linux/0.4.0/server-linux.zip",
+            b"left behind".to_vec(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        tool.post(
+            "/api/v1/releases/uploads",
+            upload("0.4.0", "server-linux.zip")
+        )
+        .await
+        .status,
+        StatusCode::SERVICE_UNAVAILABLE
     );
     assert_eq!(
         tool.post("/api/v1/releases/uploads", upload("0.3.0", "../x.zip"))

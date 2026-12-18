@@ -62,6 +62,26 @@ pub async fn one(db: &PgPool, id: Uuid) -> sqlx::Result<Release> {
         .await
 }
 
+/// Whether that version is registered on the channel for the system.
+pub async fn registered(
+    db: &PgPool,
+    product: &str,
+    channel: &str,
+    platform: &str,
+    version: &str,
+) -> sqlx::Result<bool> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM releases \
+         WHERE product = $1 AND channel = $2 AND platform = $3 AND version = $4)",
+    )
+    .bind(product)
+    .bind(channel)
+    .bind(platform)
+    .bind(version)
+    .fetch_one(db)
+    .await
+}
+
 /// 409 `release_exists` when that version is registered on the channel for the system.
 pub async fn insert(
     db: &PgPool,

@@ -49,8 +49,9 @@ fn check_kind(product: &str, channel: &str, platform: &str) -> ApiResult<()> {
     Ok(())
 }
 
-/// Where a release's file goes, and a link to put it there. A key already holding a file is
-/// refused: a published file never changes under its checksum.
+/// Where a release's file goes, and a link to put it there. A version already registered on the
+/// channel for the system is refused: a published file never changes under its checksum. A file
+/// left at the key by a publish that failed before registering is replaced.
 pub async fn upload_link(
     State(state): State<AppState>,
     _: ReleaseTool,
@@ -68,10 +69,18 @@ pub async fn upload_link(
         "releases/{}/{}/{}/{version}/{file_name}",
         body.product, body.channel, body.platform
     );
-    if state.storage.exists(&storage_key).await? {
+    if store::registered(
+        &state.db,
+        &body.product,
+        &body.channel,
+        &body.platform,
+        version,
+    )
+    .await?
+    {
         return Err(ApiError::conflict(
             "release_exists",
-            "a file is already uploaded for that release",
+            "that version is already registered on this channel for this system",
         ));
     }
     let url = state
