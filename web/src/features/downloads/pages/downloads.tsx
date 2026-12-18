@@ -14,13 +14,11 @@ import { bytes, date } from '@/lib/format';
 import { useTitle } from '@/lib/use-title';
 import { downloadLink, useDownloads, type Release } from '../api';
 
-const order = ['release', 'beta', 'alpha', 'dev'] as const;
-const tone = { release: 'ok', beta: 'accent', alpha: 'warn', dev: 'danger' } as const;
+const order = ['release', 'dev'] as const;
+const tone = { release: 'ok', dev: 'danger' } as const;
 const systems = { windows: 'Windows', linux: 'Linux', macos: 'macOS', any: null } as const;
 const blurb = {
   release: 'Stable. What most players should run.',
-  beta: 'The next release, almost done.',
-  alpha: 'Early builds of new work.',
   dev: 'Every change, for developers.',
 };
 

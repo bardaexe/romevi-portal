@@ -61,10 +61,20 @@ pub async fn downloads(env: &Env) {
     let reply = tool
         .post(
             "/api/v1/releases",
-            release("build", "beta", "0.1.0", "x.zip", "releases/missing"),
+            release("build", "release", "0.1.0", "x.zip", "releases/missing"),
         )
         .await;
     assert_eq!(reply.code(), "missing_file");
+    // Only Release and Dev are channels: the retired Alpha and Beta are refused.
+    for retired in ["alpha", "beta"] {
+        let reply = tool
+            .post(
+                "/api/v1/releases",
+                release("build", retired, "0.1.0", "x.zip", "releases/missing"),
+            )
+            .await;
+        assert_eq!(reply.code(), "invalid_release");
+    }
     // The dedicated server, one file per system; the same version may exist for each.
     env.state
         .storage

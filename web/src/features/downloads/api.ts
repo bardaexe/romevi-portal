@@ -12,7 +12,7 @@ const DOWNLOADS_STALE_MS = 120_000;
 export interface Release {
   id: string;
   product: 'launcher' | 'build' | 'client' | 'server';
-  channel: 'release' | 'beta' | 'alpha' | 'dev';
+  channel: 'release' | 'dev';
   platform: 'windows' | 'linux' | 'macos' | 'any';
   version: string;
   file_name: string;

@@ -34,7 +34,7 @@ also served at `GET /api/v1/bench/schema`. Every key is required (`null` where a
 and the type allows it) and no other key is allowed.
 
 What changed from the old `bench-v1` (vilauncher-bench, GitHub issues): `v` is 2; `ch`, the
-channel (`release`, `beta`, `alpha`, `dev`) replaces `p`, the repository; `bv`, the build's
+channel (`release` or `dev`) replaces `p`, the repository; `bv`, the build's
 version as its channel feed names it, is new; `b` is now `zip:` + the SHA-256 of the channel
 package as downloaded (or `git:` + a commit for a build made from source); `log` is gone.
 
