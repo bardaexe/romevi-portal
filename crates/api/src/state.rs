@@ -21,7 +21,7 @@ use crate::features::listing::{self, ListCache};
 use crate::features::punches;
 use crate::features::reachability::{self, Endpoints};
 use crate::features::telemetry::Telemetry;
-use crate::identity::session;
+use crate::identity::{LicenseCache, license_cache, session};
 use crate::platform::config::Config;
 use crate::platform::limits::Limits;
 use crate::platform::mail::Mailer;
@@ -63,6 +63,8 @@ pub struct Inner {
     pub docs: Library,
     /// Player telemetry's buffer and bucket; None when it is not configured.
     pub telemetry: Option<Telemetry>,
+    /// The license keys looked up lately, by their hash (`identity::license_cache`).
+    pub licenses: LicenseCache,
     /// Sessions whose use was recorded lately (`identity::session`).
     pub sessions_touched: Recent<Uuid>,
     /// The leases, by (server, instance), whose heartbeat reached this instance lately
@@ -115,6 +117,7 @@ impl AppState {
             quic: Default::default(),
             bench: Default::default(),
             docs: Default::default(),
+            licenses: LicenseCache::default(),
             sessions_touched: session::touched(),
             leases_known: hosting::leases_known(),
             leases_seen: Notify::new(),
@@ -127,7 +130,7 @@ impl AppState {
     }
 
     /// Stream's setup, the telemetry buffer, the notifications (the name filter's updates, the
-    /// server list and punches), the name filter's regular rebuild and the probe loop.
+    /// license keys, the server list and punches), the name filter's regular rebuild and the probe loop.
     fn start_background(&self, names: Arc<NameFilter>) {
         if let Some(chat) = self.chat.clone() {
             tokio::spawn(async move {
@@ -141,6 +144,7 @@ impl AppState {
         }
         let subscriptions = vec![
             accounts::subscription(names.clone(), self.db.clone()),
+            license_cache::subscription(self.clone()),
             listing::subscription(self.clone()),
             punches::subscription(self.clone()),
         ];

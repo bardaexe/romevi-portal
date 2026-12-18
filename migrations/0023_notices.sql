@@ -50,3 +50,27 @@ CREATE TRIGGER users_listing AFTER UPDATE OF nickname, disabled_at ON users
     FOR EACH ROW WHEN (OLD.nickname IS DISTINCT FROM NEW.nickname
         OR OLD.disabled_at IS DISTINCT FROM NEW.disabled_at)
     EXECUTE FUNCTION listing_announce();
+
+-- A license key stopped (rotated, or its server deleted, also with its owner's account), or what
+-- its lookup answers changed (the owner's account disabled or moved to another plan, a plan's
+-- slots): every API instance drops what it keeps of it.
+CREATE FUNCTION licenses_announce() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_TABLE_NAME = 'servers' THEN
+        PERFORM pg_notify('romevi_licenses', 'server:' || OLD.id::text);
+    ELSIF TG_TABLE_NAME = 'users' THEN
+        PERFORM pg_notify('romevi_licenses', 'owner:' || OLD.id::text);
+    ELSE
+        PERFORM pg_notify('romevi_licenses', 'all');
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER servers_licenses AFTER DELETE OR UPDATE OF license_hash, owner_id ON servers
+    FOR EACH ROW EXECUTE FUNCTION licenses_announce();
+CREATE TRIGGER users_licenses AFTER UPDATE OF disabled_at, plan_id ON users
+    FOR EACH ROW WHEN (OLD.disabled_at IS DISTINCT FROM NEW.disabled_at
+        OR OLD.plan_id IS DISTINCT FROM NEW.plan_id)
+    EXECUTE FUNCTION licenses_announce();
+CREATE TRIGGER plans_licenses AFTER UPDATE OF max_slots ON plans
+    FOR EACH ROW WHEN (OLD.max_slots IS DISTINCT FROM NEW.max_slots)
+    EXECUTE FUNCTION licenses_announce();

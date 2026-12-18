@@ -12,6 +12,7 @@
 pub mod audit;
 pub mod launcher_token;
 pub mod license;
+pub mod license_cache;
 pub mod release_token;
 pub mod session;
 pub mod user;
@@ -20,6 +21,7 @@ pub mod viewer;
 pub use audit::audit;
 pub use launcher_token::LauncherAuth;
 pub use license::License;
+pub use license_cache::LicenseCache;
 pub use release_token::ReleaseTool;
 pub use session::{Auth, MaybeAuth};
 pub use user::{Privacy, USER_COLUMNS, User, role};
