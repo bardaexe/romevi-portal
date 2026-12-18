@@ -47,7 +47,7 @@ pub async fn sessions_are_touched_once(env: &Env) {
     );
 }
 
-/// O2: the friends list in one query per list kind, and its sign of life once a minute.
+/// O2: the friends lists in one statement, with the sign of life written once a minute.
 pub async fn the_friends_list_reads_once(env: &Env) {
     let db = &env.state.db;
     let mut me = verified(env, "10.0.12.2", "quiet_friend", "quiet_friend@example.com").await;
@@ -104,28 +104,38 @@ pub async fn the_friends_list_reads_once(env: &Env) {
     keys.sort_unstable();
     assert_eq!(keys, ["avatar_url", "id", "nickname", "username"]);
 
-    // Read a moment ago: a second read inside the minute writes nothing.
-    let seen =
+    // The sign of life: written by a read once it is a minute old, not before.
+    let seen_recently =
         "SELECT seen_at > now() - interval '1 minute' FROM users WHERE username = 'quiet_friend'";
+    let set_back = |interval: &'static str| async move {
+        sqlx::query(&format!(
+            "UPDATE users SET seen_at = now() - interval '{interval}' WHERE username = 'quiet_friend'"
+        ))
+        .execute(db)
+        .await
+        .unwrap();
+    };
+    let renewed = || async {
+        sqlx::query_scalar::<_, bool>(
+            "SELECT seen_at > now() - interval '10 seconds' FROM users WHERE username = 'quiet_friend'",
+        )
+        .fetch_one(db)
+        .await
+        .unwrap()
+    };
     assert!(
-        sqlx::query_scalar::<_, bool>(seen)
+        sqlx::query_scalar::<_, bool>(seen_recently)
             .fetch_one(db)
             .await
-            .unwrap()
+            .unwrap(),
+        "the first read writes it"
     );
-    sqlx::query(
-        "UPDATE users SET seen_at = now() - interval '10 minutes' WHERE username = 'quiet_friend'",
-    )
-    .execute(db)
-    .await
-    .unwrap();
+    set_back("30 seconds").await;
     me.get("/api/v1/friends").await;
-    assert!(
-        !sqlx::query_scalar::<_, bool>(seen)
-            .fetch_one(db)
-            .await
-            .unwrap()
-    );
+    assert!(!renewed().await, "a read inside the minute leaves it");
+    set_back("10 minutes").await;
+    me.get("/api/v1/friends").await;
+    assert!(renewed().await, "a read after the minute renews it");
 }
 
 /// O3: a heartbeat renews the lease, the hour's peak and its players' `seen_at` in one

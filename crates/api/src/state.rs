@@ -16,7 +16,6 @@ use crate::features::accounts::{self, NameFilter};
 use crate::features::bench;
 use crate::features::chat::Chat;
 use crate::features::docs::Library;
-use crate::features::friends;
 use crate::features::hosting;
 use crate::features::listing::{self, ListCache};
 use crate::features::punches;
@@ -66,8 +65,6 @@ pub struct Inner {
     pub telemetry: Option<Telemetry>,
     /// Sessions whose use was recorded lately (`identity::session`).
     pub sessions_touched: Recent<Uuid>,
-    /// Accounts whose sign of life was recorded lately (`features::friends`).
-    pub friends_seen: Recent<Uuid>,
     /// The leases, by (server, instance), whose heartbeat reached this instance lately
     /// (`features::hosting`).
     pub leases_known: Recent<(Uuid, Uuid)>,
@@ -119,7 +116,6 @@ impl AppState {
             bench: Default::default(),
             docs: Default::default(),
             sessions_touched: session::touched(),
-            friends_seen: friends::seen(),
             leases_known: hosting::leases_known(),
             leases_seen: Notify::new(),
             punch_waiters: Default::default(),

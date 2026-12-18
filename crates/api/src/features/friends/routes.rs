@@ -9,7 +9,9 @@ use axum::http::StatusCode;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use super::model::{Friend, FriendRow, Friends, NewRequest, Person, Playing, RequestState};
+use super::model::{
+    Friend, FriendRow, Friends, ListRow, NewRequest, Person, Playing, RequestState,
+};
 use super::store;
 use crate::features::listing::Kind;
 use crate::identity::Viewer;
@@ -19,6 +21,17 @@ use crate::state::AppState;
 
 /// Friends and requests sent, together.
 const MAX_FRIENDS: i64 = 500;
+
+impl From<FriendRow> for Person {
+    fn from(row: FriendRow) -> Self {
+        Person {
+            id: row.id,
+            username: row.username,
+            nickname: row.nickname,
+            avatar_url: row.avatar_url,
+        }
+    }
+}
 
 impl From<FriendRow> for Friend {
     fn from(row: FriendRow) -> Self {
@@ -48,23 +61,16 @@ impl From<FriendRow> for Friend {
 }
 
 pub async fn list(State(state): State<AppState>, Viewer(me): Viewer) -> ApiResult<Json<Friends>> {
-    // Reading the list is the sign of life: the portal and the launcher read it every 30 s, and
-    // it is written at most once a minute.
-    if state.friends_seen.due(me.id, ()) {
-        let touched = store::touch_seen(&state.db, me.id).await;
-        if touched.is_err() {
-            state.friends_seen.forget(&me.id);
-        }
-        touched?;
-    }
-    let friends = store::friends(&state.db, me.id).await?;
-    let friends = friends.into_iter().map(Friend::from).collect();
-    let (mut incoming, mut outgoing, mut blocked) = (Vec::new(), Vec::new(), Vec::new());
-    for (list, person) in store::others(&state.db, me.id).await? {
+    // One statement: every list, and the sign of life (the portal and the launcher read it every
+    // 30 s; it is written at most once a minute).
+    let (mut friends, mut incoming, mut outgoing, mut blocked) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for ListRow { list, row } in store::lists(&state.db, me.id).await? {
         match list.as_str() {
-            "incoming" => incoming.push(person),
-            "outgoing" => outgoing.push(person),
-            _ => blocked.push(person),
+            "friends" => friends.push(Friend::from(row)),
+            "incoming" => incoming.push(Person::from(row)),
+            "outgoing" => outgoing.push(Person::from(row)),
+            _ => blocked.push(Person::from(row)),
         }
     }
     Ok(Json(Friends {
