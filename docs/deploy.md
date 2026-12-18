@@ -69,8 +69,8 @@ romevi-portal (`../romevi-docs`), or `PORTAL_DOCS_DIR` pointing at a checkout.
 
 ## API on Railway
 
-Instead of the server above, the API can run on [Railway](https://railway.com) with a managed
-PostgreSQL (the production setup: project `romevi-portal`, service `api`):
+Instead of the server above, the API can run on [Railway](https://railway.com) with Railway's
+PostgreSQL (the production setup: project `romevi-portal`, services `api` and `Postgres`):
 
 - Railway builds `deploy/api.Dockerfile` (service variable
   `RAILWAY_DOCKERFILE_PATH=deploy/api.Dockerfile`, `PORT=8080`). `.railwayignore` uploads only
@@ -78,7 +78,7 @@ PostgreSQL (the production setup: project `romevi-portal`, service `api`):
   connect the GitHub repository (`railway service source connect --repo owner/repo --branch
   main --service api`, after installing the Railway GitHub app) to deploy on every push.
 - Service variables: the `deploy/.env` settings without `PORTAL_DOMAIN` and
-  `POSTGRES_PASSWORD` (`PORTAL_DATABASE_URL` points at the managed database), plus
+  `POSTGRES_PASSWORD` (`PORTAL_DATABASE_URL` points at the managed database, below), plus
   `PORTAL_CLIENT_IP_HEADER=x-real-ip` (Railway's proxy reports the visitor there).
 - Domain: `railway domain api.romevi.net --service api --port 8080` names a CNAME and a
   `_railway-verify.api` TXT record. In Cloudflare DNS both are DNS only (not proxied): the
@@ -88,6 +88,36 @@ PostgreSQL (the production setup: project `romevi-portal`, service `api`):
 - Railway's Hobby plan blocks outgoing SMTP, so mail goes through Cloudflare Email Sending's
   HTTPS API: set `PORTAL_CLOUDFLARE_ACCOUNT_ID` and `PORTAL_CLOUDFLARE_EMAIL_TOKEN`. Every send
   is logged (`email sent`, or `an email failed to send` with Cloudflare's reason).
+
+### The database on Railway
+
+- The database is a Railway PostgreSQL service, `Postgres`, in the same project and in the
+  API's region. Create it with `railway add --database postgres` from a folder linked to the
+  project, or in the dashboard: + Create › Database › Add PostgreSQL. Then set its region (the
+  service's Settings) to the one `api` runs in.
+- On the `api` service, `PORTAL_DATABASE_URL=${{Postgres.DATABASE_URL}}`: a reference to the
+  database service's own variable, so a changed password follows by itself. It is the private
+  address, reachable only inside the project. Public Networking on `Postgres` stays off. Set
+  it with single quotes so the shell keeps `${{…}}` as it is:
+  `railway variable set 'PORTAL_DATABASE_URL=${{Postgres.DATABASE_URL}}' --service api`.
+- The API applies the migrations when it starts. Each instance holds one `LISTEN` connection,
+  so no transaction-mode connection pooler may stand between the API and the database.
+- Admin commands run inside the service, where `PORTAL_DATABASE_URL` is set:
+  `railway ssh --service api -- portal-api grant-role <username> admin` (and `revoke-role`,
+  `set-plan` the same way).
+- A database shell: `railway connect Postgres`.
+- **Moving an existing database in**: copy it **before** the API first starts against the new
+  database (on start the API would create an empty schema there). Copy with
+  `pg_dump --format=custom --no-owner --no-privileges` from the old database and
+  `pg_restore --no-owner --no-privileges --single-transaction --exit-on-error` into the new,
+  empty one, with tools of the new database's version (inside the `Postgres` service with
+  `railway ssh --service Postgres`, the copy never leaves Railway). The new database's
+  PostgreSQL must be the old one's version or newer. Then compare, on both sides, the row count
+  of every table, the rows of `_sqlx_migrations` (the API refuses to start when an applied
+  migration's checksum differs from its file) and the values of the sequences (so new tickets
+  do not reuse a number). Only then point `PORTAL_DATABASE_URL` at the new database. Nothing
+  may deploy the API between taking the copy and that switch: an API running against the old
+  database would take writes the copy lacks.
 
 ## Player telemetry (Cloudflare R2)
 
@@ -159,3 +189,8 @@ connections) when you outgrow the compose setup.
 Back up PostgreSQL daily (`pg_dump`, or the provider's backups), and the bucket: it holds the
 uploaded assets and the downloads. The telemetry bucket is not backed up: it keeps 90 days by
 design, and a deleted account's telemetry must stay deleted.
+
+On Railway: the `Postgres` service › Backups. Turn on the daily and the weekly schedule there;
+a backup is restored from the same tab. Before any risky change (a large migration, a move),
+also keep a `pg_dump --format=custom` file somewhere outside Railway. It holds personal data:
+never in a repository, never uploaded anywhere public.
