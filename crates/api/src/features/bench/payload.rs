@@ -439,7 +439,7 @@ mod tests {
         let key = contribution_key(&payload);
         payload["len"] = 99.into();
         assert_eq!(contribution_key(&payload), key);
-        payload["ch"] = "beta".into();
+        payload["ch"] = "dev".into();
         assert_ne!(contribution_key(&payload), key);
     }
 }

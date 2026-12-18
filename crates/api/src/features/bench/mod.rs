@@ -32,8 +32,8 @@ pub const CSRF_EXEMPT: &[Exempt] = &[Exempt::Launcher("/api/v1/bench")];
 /// something when accounts are not free to mint on the spot.
 pub const MIN_ACCOUNT_DAYS: i64 = 7;
 /// The channels everyone sees; Dev is in the aggregate only for developer accounts.
-const PUBLIC: [&str; 3] = ["release", "beta", "alpha"];
-const ALL: [&str; 4] = ["release", "beta", "alpha", "dev"];
+const PUBLIC: [&str; 1] = ["release"];
+const ALL: [&str; 2] = ["release", "dev"];
 
 /// `/bench`.
 pub fn routes() -> Router<AppState> {

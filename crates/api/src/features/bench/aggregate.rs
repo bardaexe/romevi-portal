@@ -580,7 +580,7 @@ mod tests {
             record(1, payload("NVIDIA GeForce GTX 1650", "a", 30.0)),
             record(2, dev),
         ];
-        let (agg, _) = build(&records, &["release", "beta", "alpha"], "2026-12-11".into());
+        let (agg, _) = build(&records, &["release"], "2026-12-11".into());
         assert!(!agg.channels.contains_key("dev"));
         let bucket = &agg.channels["release"]
             .builds

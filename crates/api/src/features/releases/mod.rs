@@ -27,7 +27,7 @@ use crate::state::AppState;
 /// Release tooling authenticates with its release token.
 pub const CSRF_EXEMPT: &[Exempt] = &[Exempt::Prefix("/api/v1/releases")];
 
-const CHANNELS: [&str; 4] = ["release", "beta", "alpha", "dev"];
+const CHANNELS: [&str; 2] = ["release", "dev"];
 const PRODUCTS: [&str; 4] = ["launcher", "build", "client", "server"];
 const PLATFORMS: [&str; 4] = ["windows", "linux", "macos", "any"];
 
