@@ -48,7 +48,11 @@ pub async fn punches(
     Ok(Json(Punches { punches }))
 }
 
-/// Takes the server's waiting punches, waiting for the bell (or [`RECHECK`]) until `deadline`.
+/// Takes the server's waiting punches, waiting for the bell until `deadline`. The database is
+/// read only when a punch may be waiting (`Waiters::must_take`): one was
+/// announced, the notification connection is new, or notifications do not arrive (then every
+/// [`RECHECK`]). The bell is also looked at every [`RECHECK`] without a read, so a request
+/// notices when notifications stop.
 async fn wait_for_punches(
     state: &AppState,
     server: uuid::Uuid,
@@ -60,10 +64,23 @@ async fn wait_for_punches(
         let rung = bell.notified();
         tokio::pin!(rung);
         rung.as_mut().enable();
-        let taken = store::take_punches(&state.db, server, PUNCHES_PER_ANSWER).await?;
+        let live = state.notices.live();
+        if state
+            .punch_waiters
+            .must_take(server, live, state.notices.connections())
+        {
+            let taken = store::take_punches(&state.db, server, PUNCHES_PER_ANSWER).await?;
+            if taken.len() >= usize::try_from(PUNCHES_PER_ANSWER).unwrap_or(usize::MAX) {
+                // A full answer: more may wait, so the next request reads again.
+                state.punch_waiters.ring(server);
+            }
+            if !taken.is_empty() {
+                return Ok(taken);
+            }
+        }
         let now = Instant::now();
-        if !taken.is_empty() || now >= deadline {
-            return Ok(taken);
+        if now >= deadline {
+            return Ok(Vec::new());
         }
         let _ = tokio::time::timeout(RECHECK.min(deadline - now), rung).await;
     }

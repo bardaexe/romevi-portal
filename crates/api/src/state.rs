@@ -125,8 +125,8 @@ impl AppState {
         Ok(state)
     }
 
-    /// Stream's setup, the telemetry buffer, the notifications (the name filter's updates), the
-    /// name filter's regular rebuild and the probe loop.
+    /// Stream's setup, the telemetry buffer, the notifications (the name filter's updates and
+    /// punches), the name filter's regular rebuild and the probe loop.
     fn start_background(&self, names: Arc<NameFilter>) {
         if let Some(chat) = self.chat.clone() {
             tokio::spawn(async move {
@@ -138,7 +138,10 @@ impl AppState {
         if let Some(telemetry) = self.telemetry.clone() {
             tokio::spawn(telemetry.run());
         }
-        let subscriptions = vec![accounts::subscription(names.clone(), self.db.clone())];
+        let subscriptions = vec![
+            accounts::subscription(names.clone(), self.db.clone()),
+            punches::subscription(self.clone()),
+        ];
         tokio::spawn(self.notices.clone().run(self.db.clone(), subscriptions));
         tokio::spawn(accounts::rebuild_regularly(names, self.db.clone()));
         tokio::spawn(reachability::run(self.clone()));

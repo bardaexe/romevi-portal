@@ -85,6 +85,7 @@ async fn api() {
     probe_claims(&postgres).await;
     server_keys(&env(&postgres, "keys").await).await;
     punches_for_listed_servers(&env(&postgres, "punches").await).await;
+    punches_cross_instances(&env(&postgres, "punches_two").await).await;
     assets_reach_only_their_servers(&env(&postgres, "assets").await).await;
     support_and_admin(&env(&postgres, "support").await).await;
     downloads(&env(&postgres, "downloads").await).await;
