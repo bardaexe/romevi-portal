@@ -32,7 +32,9 @@
 //! without. Such a server is listed even when the probe cannot get in (`punches`).
 //!
 //! **Presence.** Each heartbeat names the portal accounts playing, so their friends see which
-//! server they are on, and records the hour's most players for the 24-hour peak.
+//! server they are on, and records the hour's most players for the 24-hour peak. The list is
+//! written only when it differs from what the lease last wrote (its hash is kept on the lease),
+//! or every ten minutes anyway; in between the heartbeat renews the rows' `seen_at` itself.
 //!
 //! The rest of `/game` is mounted beside this by the router: the assets a server downloads
 //! (`hosted_assets`) and players' profiles (`profile_sharing`).
@@ -55,10 +57,16 @@ use crate::state::AppState;
 
 pub use store::CLEANUP;
 
-/// How often a player's presence on a server is written.
-const PRESENCE_EVERY: Duration = Duration::from_secs(45);
-/// The most player-and-server pairs remembered.
-const PRESENCE_MAX: usize = 10_000;
+/// A playing account's `seen_at` is renewed by a heartbeat once it is this old (friends'
+/// "playing" allows 90 s, profile sharing 120 s).
+pub const PRESENCE_SEEN_SECONDS: i64 = 45;
+/// An unchanged player list is written again after this long, whatever happened to its rows.
+pub const PRESENCE_REWRITE_SECONDS: i64 = 600;
+/// How long after a heartbeat here the lease is known to be held without asking the database:
+/// under `LEASE_SECONDS`, which the heartbeat just gave it.
+const LEASE_KNOWN_FOR: Duration = Duration::from_secs(60);
+/// The most leases remembered.
+const LEASES_KNOWN_MAX: usize = 10_000;
 
 /// Game servers authenticate with their license key, never a cookie: everything under `/game`
 /// (this feature's, `hosted_assets`' and `profile_sharing`'s game side).
@@ -67,11 +75,10 @@ pub const CSRF_EXEMPT: &[Exempt] = &[Exempt::Prefix("/api/v1/game/")];
 pub const LEASE_SECONDS: i64 = 90;
 pub const HEARTBEAT_SECONDS: i64 = 30;
 
-/// The players each lease reported lately, for `AppState`. An unchanged list is written again
-/// after 45 s, so with a heartbeat every 30 s a playing account's row is never more than a
-/// minute old (friends' "playing" allows 90 s).
-pub fn presence_written() -> Recent<(Uuid, Uuid), u64> {
-    Recent::new(PRESENCE_EVERY, PRESENCE_MAX)
+/// The leases, by (server, instance), whose heartbeat or session reached this instance lately,
+/// for `AppState`: [`require_lease`] answers for them without a query.
+pub fn leases_known() -> Recent<(Uuid, Uuid)> {
+    Recent::new(LEASE_KNOWN_FOR, LEASES_KNOWN_MAX)
 }
 
 /// The session part of `/game`.
@@ -83,7 +90,12 @@ pub fn routes() -> Router<AppState> {
 }
 
 /// The instance must hold the live lease: `X-ROMEVI-Instance` on GETs, `instance_id` in bodies.
+/// A lease renewed here in the last minute is known to be held; otherwise the database is asked
+/// (and its answer not remembered: the lease may end in a second).
 pub async fn require_lease(state: &AppState, server_id: Uuid, instance: Uuid) -> ApiResult<()> {
+    if state.leases_known.fresh(&(server_id, instance)) {
+        return Ok(());
+    }
     if store::holds_lease(&state.db, server_id, instance).await? {
         Ok(())
     } else {

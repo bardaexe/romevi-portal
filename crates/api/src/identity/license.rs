@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! A game server's license key: `Authorization: License romevi_sk_…`. The portal keeps only its
-//! SHA-256; a rotated key stops at once (it is looked up on every request, never cached).
+//! SHA-256. Lookups are kept in memory by that hash (`license_cache`); a rotated or deleted key
+//! still stops at once: the instance that rotates or deletes drops it, the others hear of it from
+//! the database, and while they cannot hear, an entry lives a minute at most.
 
 use axum::extract::FromRequestParts;
 use axum::http::header;
@@ -10,6 +12,7 @@ use axum::http::request::Parts;
 use governor::DefaultKeyedRateLimiter;
 use uuid::Uuid;
 
+use super::license_cache::Found;
 use crate::platform::crypto;
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::limits::check;
@@ -83,20 +86,18 @@ impl License {
     ) -> ApiResult<Self> {
         let hash = crypto::sha256(presented(parts)?.as_bytes());
         check(limiter, &hash.to_vec())?;
-        let row: Option<(Uuid, Uuid, Option<i32>, bool)> = sqlx::query_as(
-            "SELECT s.id, s.owner_id, p.max_slots, u.disabled_at IS NOT NULL FROM servers s JOIN users u ON u.id = s.owner_id \
-             JOIN plans p ON p.id = u.plan_id WHERE s.license_hash = $1",
-        )
-        .bind(&hash[..])
-        .fetch_optional(&state.db)
-        .await?;
-        match row {
-            Some((server_id, owner_id, max_slots, false)) => Ok(License {
+        match looked_up(state, hash).await? {
+            Some(Found {
+                server_id,
+                owner_id,
+                max_slots,
+                disabled: false,
+            }) => Ok(License {
                 server_id,
                 owner_id,
                 max_slots,
             }),
-            Some((_, _, _, true)) => Err(ApiError::Forbidden(
+            Some(_) => Err(ApiError::Forbidden(
                 "the account that owns this license is disabled",
             )),
             None => Err(ApiError::denied(
@@ -105,6 +106,36 @@ impl License {
             )),
         }
     }
+}
+
+/// What the key with this hash belongs to: from this instance's cache when it can be trusted,
+/// else from the database (kept when found).
+async fn looked_up(state: &AppState, hash: [u8; 32]) -> ApiResult<Option<Found>> {
+    let live_connection = state.notices.live().then(|| state.notices.connections());
+    if let Some(found) = state.licenses.get(&hash, live_connection) {
+        return Ok(Some(found));
+    }
+    let drops_before = state.licenses.drops();
+    let row: Option<(Uuid, Uuid, Option<i32>, bool)> = sqlx::query_as(
+        "SELECT s.id, s.owner_id, p.max_slots, u.disabled_at IS NOT NULL FROM servers s JOIN users u ON u.id = s.owner_id \
+         JOIN plans p ON p.id = u.plan_id WHERE s.license_hash = $1",
+    )
+    .bind(&hash[..])
+    .fetch_optional(&state.db)
+    .await?;
+    let found = row.map(|(server_id, owner_id, max_slots, disabled)| Found {
+        server_id,
+        owner_id,
+        max_slots,
+        disabled,
+    });
+    // An unknown key is never kept: a key made a moment later must work at once.
+    if let Some(found) = found {
+        state
+            .licenses
+            .keep(hash, found, live_connection, drops_before);
+    }
+    Ok(found)
 }
 
 /// A new key: the key (shown once), its SHA-256 (kept) and the prefix it is recognised by.

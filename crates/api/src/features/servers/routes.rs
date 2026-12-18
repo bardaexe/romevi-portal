@@ -138,6 +138,8 @@ pub async fn remove(
     if !store::delete(&state.db, user.id, id).await? {
         return Err(ApiError::NotFound);
     }
+    // Its key stops at once here; the other instances hear of it from the database.
+    state.licenses.forget_server(id);
     listing::changed(&state).await;
     audit(
         &state,
@@ -161,6 +163,8 @@ pub async fn rotate(
     if !store::rotate_license(&state.db, user.id, id, &hash, &prefix).await? {
         return Err(ApiError::NotFound);
     }
+    // The old key stops at once here; the other instances hear of it from the database.
+    state.licenses.forget_server(id);
     listing::changed(&state).await;
     let detail = json!({ "server_id": id });
     audit(

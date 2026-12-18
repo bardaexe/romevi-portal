@@ -9,23 +9,23 @@ use std::time::Duration;
 
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
-use tokio::sync::Semaphore;
+use tokio::sync::{Notify, Semaphore};
 use uuid::Uuid;
 
 use crate::features::accounts::{self, NameFilter};
 use crate::features::bench;
 use crate::features::chat::Chat;
 use crate::features::docs::Library;
-use crate::features::friends;
 use crate::features::hosting;
-use crate::features::listing::ListCache;
+use crate::features::listing::{self, ListCache};
 use crate::features::punches;
 use crate::features::reachability::{self, Endpoints};
 use crate::features::telemetry::Telemetry;
-use crate::identity::session;
+use crate::identity::{LicenseCache, license_cache, session};
 use crate::platform::config::Config;
 use crate::platform::limits::Limits;
 use crate::platform::mail::Mailer;
+use crate::platform::notices::Notices;
 use crate::platform::recent::Recent;
 use crate::platform::signing::Signer;
 use crate::platform::storage::Storage;
@@ -45,6 +45,9 @@ pub struct Inner {
     pub storage: Storage,
     pub mailer: Mailer,
     pub server_list: ListCache,
+    /// The database's notifications on this instance (`platform::notices`): whether they
+    /// arrive now, and how often the connection was made.
+    pub notices: Arc<Notices>,
     /// Slots for reachability probes (`features::reachability`), shared by the loop and new
     /// sessions.
     pub probes: Semaphore,
@@ -60,12 +63,16 @@ pub struct Inner {
     pub docs: Library,
     /// Player telemetry's buffer and bucket; None when it is not configured.
     pub telemetry: Option<Telemetry>,
+    /// The license keys looked up lately, by their hash (`identity::license_cache`).
+    pub licenses: LicenseCache,
     /// Sessions whose use was recorded lately (`identity::session`).
     pub sessions_touched: Recent<Uuid>,
-    /// Accounts whose sign of life was recorded lately (`features::friends`).
-    pub friends_seen: Recent<Uuid>,
-    /// The players each lease reported lately, by (server, instance) (`features::hosting`).
-    pub presence_written: Recent<(Uuid, Uuid), u64>,
+    /// The leases, by (server, instance), whose heartbeat reached this instance lately
+    /// (`features::hosting`).
+    pub leases_known: Recent<(Uuid, Uuid)>,
+    /// Rung by every session and heartbeat: the probe loop, parked while no lease lives, wakes
+    /// (`features::reachability`).
+    pub leases_seen: Notify,
     /// The servers waiting on this instance for punches (`features::punches`).
     pub punch_waiters: punches::Waiters,
 }
@@ -105,13 +112,15 @@ impl AppState {
             limits: Limits::new(),
             mailer,
             server_list: ListCache::default(),
+            notices: Arc::new(Notices::new()),
             probes: Semaphore::new(reachability::IN_FLIGHT),
             quic: Default::default(),
             bench: Default::default(),
             docs: Default::default(),
+            licenses: LicenseCache::default(),
             sessions_touched: session::touched(),
-            friends_seen: friends::seen(),
-            presence_written: hosting::presence_written(),
+            leases_known: hosting::leases_known(),
+            leases_seen: Notify::new(),
             punch_waiters: Default::default(),
             config,
             db,
@@ -120,7 +129,8 @@ impl AppState {
         Ok(state)
     }
 
-    /// Stream's setup, the telemetry buffer, the name filter's updates and the probe loop.
+    /// Stream's setup, the telemetry buffer, the notifications (the name filter's updates, the
+    /// license keys, the server list and punches), the name filter's regular rebuild and the probe loop.
     fn start_background(&self, names: Arc<NameFilter>) {
         if let Some(chat) = self.chat.clone() {
             tokio::spawn(async move {
@@ -132,7 +142,14 @@ impl AppState {
         if let Some(telemetry) = self.telemetry.clone() {
             tokio::spawn(telemetry.run());
         }
-        tokio::spawn(accounts::follow(names, self.db.clone()));
+        let subscriptions = vec![
+            accounts::subscription(names.clone(), self.db.clone()),
+            license_cache::subscription(self.clone()),
+            listing::subscription(self.clone()),
+            punches::subscription(self.clone()),
+        ];
+        tokio::spawn(self.notices.clone().run(self.db.clone(), subscriptions));
+        tokio::spawn(accounts::rebuild_regularly(names, self.db.clone()));
         tokio::spawn(reachability::run(self.clone()));
     }
 }

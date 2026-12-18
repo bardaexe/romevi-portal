@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use super::model::{Heartbeat, Lease, Release, StartSession};
 use super::store::{self, NewLease};
-use super::{HEARTBEAT_SECONDS, LEASE_SECONDS};
+use super::{HEARTBEAT_SECONDS, LEASE_SECONDS, PRESENCE_REWRITE_SECONDS, PRESENCE_SEEN_SECONDS};
 use crate::features::{listing, reachability};
 use crate::identity::License;
 use crate::platform::error::{ApiError, ApiResult};
@@ -107,10 +107,10 @@ pub async fn start_session(
         return Err(in_use(&state, license.server_id).await?);
     }
     store::record_peak(&state.db, license.server_id, new.players).await?;
-    // A new lease reports its players afresh.
     state
-        .presence_written
-        .forget(&(license.server_id, new.instance_id));
+        .leases_known
+        .mark((license.server_id, new.instance_id), ());
+    reachability::lease_seen(&state);
     listing::changed(&state).await;
     // Claimed for a probe above (`probed_at`): check now, so a new server is listed in seconds.
     let due = reachability::Due {
@@ -122,6 +122,26 @@ pub async fn start_session(
     };
     tokio::spawn(reachability::check(state.clone(), due));
     Ok(lease(&license, new.max_players))
+}
+
+/// The players' hash: the same set of accounts, in any order, gives the same number.
+fn list_hash(ids: &[Uuid]) -> i64 {
+    let mut ids = ids.to_vec();
+    ids.sort_unstable();
+    ids.dedup();
+    let mut hasher = DefaultHasher::new();
+    ids.hash(&mut hasher);
+    i64::from_ne_bytes(hasher.finish().to_ne_bytes())
+}
+
+/// The accounts a heartbeat names, no more than the seats it has; anything that is not an account
+/// id is ignored.
+fn named_accounts(accounts: &[String], max_players: i32) -> Vec<Uuid> {
+    accounts
+        .iter()
+        .filter_map(|address| address.parse().ok())
+        .take(usize::try_from(max_players).unwrap_or(0))
+        .collect()
 }
 
 pub async fn heartbeat(
@@ -137,47 +157,35 @@ pub async fn heartbeat(
         .outside_port
         .filter(|port| *port != 0 && reachability::is_public(ip.0))
         .map(i32::from);
-    if !store::renew(
+    let held = (license.server_id, body.instance_id);
+    let ids = body
+        .accounts
+        .as_deref()
+        .map(|accounts| named_accounts(accounts, max_players));
+    let hash = ids.as_deref().map(list_hash);
+    let renewed = store::renew(
         &state.db,
-        (license.server_id, body.instance_id),
+        held,
         seats,
         outside_port,
         LEASE_SECONDS,
+        hash,
+        (PRESENCE_REWRITE_SECONDS, PRESENCE_SEEN_SECONDS),
     )
-    .await?
-    {
+    .await?;
+    let Some(presence_due) = renewed else {
+        state.leases_known.forget(&held);
         return Err(ApiError::conflict(
             "lease_lost",
             "this server no longer holds the license; start a new session",
         ));
-    }
-    if let Some(accounts) = body.accounts {
-        // No more than the seats it has; anything that is not an account id is ignored.
-        let ids: Vec<Uuid> = accounts
-            .iter()
-            .filter_map(|address| address.parse().ok())
-            .take(usize::try_from(max_players).unwrap_or(0))
-            .collect();
-        presence(&state, (license.server_id, body.instance_id), ids).await?;
+    };
+    state.leases_known.mark(held, ());
+    reachability::lease_seen(&state);
+    if let (true, Some(ids), Some(hash)) = (presence_due, ids, hash) {
+        store::record_presence(&state.db, held, &ids, hash).await?;
     }
     Ok(lease(&license, max_players))
-}
-
-/// Records who plays on the server, unless this lease reported the same players lately: the
-/// rows' `seen_at` still renews in time for friends' "playing" (90 s).
-async fn presence(state: &AppState, lease: (Uuid, Uuid), mut ids: Vec<Uuid>) -> ApiResult<()> {
-    ids.sort_unstable();
-    ids.dedup();
-    let mut hasher = DefaultHasher::new();
-    ids.hash(&mut hasher);
-    if !state.presence_written.due(lease, hasher.finish()) {
-        return Ok(());
-    }
-    let written = store::record_presence(&state.db, lease.0, &ids).await;
-    if written.is_err() {
-        state.presence_written.forget(&lease);
-    }
-    Ok(written?)
 }
 
 /// A clean shutdown: frees the license at once.
@@ -188,7 +196,7 @@ pub async fn release(
 ) -> ApiResult<StatusCode> {
     store::release(&state.db, license.server_id, body.instance_id).await?;
     state
-        .presence_written
+        .leases_known
         .forget(&(license.server_id, body.instance_id));
     listing::changed(&state).await;
     Ok(StatusCode::NO_CONTENT)

@@ -60,7 +60,7 @@ every change, so it is cached for a year.
 | GET | `/servers` | yours, with live status |
 | POST | `/servers` | `{name, listed?}` → `201 {server, license_key}`; the key is shown only here |
 | GET/PATCH/DELETE | `/servers/{id}` | PATCH `{name?, description?, tags?, region?, details?, listed?}` |
-| POST | `/servers/{id}/license` | a new key; the old one stops at once and its lease ends |
+| POST | `/servers/{id}/license` | a new key; the old one stops at once and its lease ends (deleting the server stops its key the same way; an API instance whose notification connection to the database is down stops it within a minute) |
 | POST / DELETE | `/servers/{id}/pictures/{icon\|banner}` | multipart `file` (PNG, JPEG, WebP or GIF, at most 4 MB; needs a confirmed email) / remove; answers the server |
 
 Creating servers and assets needs a confirmed email or a linked provider account, and is limited
@@ -251,7 +251,8 @@ launcher punches before it connects (see
 `GET /game/punches?wait=15` (header `X-ROMEVI-Instance`) answers with the punches waiting for the
 server, each once: `{punches: [{id, address: "ip:port"}]}` (IPv6 as `[ip]:port`, at most 32 per
 answer). With none waiting it holds the request up to `wait` seconds (at most 25): a punch made
-on the same API instance answers it at once, one made on another within about 2 seconds. For
+on any API instance answers it at once (only while an instance's notification connection to the
+database is down, within about 2 seconds). For
 each address the server sends a few small UDP datagrams from its game port (they start with a
 byte QUIC never uses, and the player's game drops them), so its router lets the player's
 connection in.

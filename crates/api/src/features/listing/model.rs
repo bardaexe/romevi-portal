@@ -38,6 +38,10 @@ pub struct Listing {
     pub icon: Option<String>,
     #[sqlx(skip)]
     pub icon_url: Option<String>,
+    /// The seconds until the row can change with time alone (`reachability::SETTLED_SECONDS`):
+    /// how long the list's copy may live. Never sent.
+    #[serde(skip)]
+    pub settled_seconds: f64,
 }
 
 #[derive(Deserialize)]

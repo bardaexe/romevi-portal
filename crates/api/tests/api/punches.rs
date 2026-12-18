@@ -144,3 +144,58 @@ pub async fn punches_for_listed_servers(env: &Env) {
         .await;
     assert_eq!(response.code(), "not_listed");
 }
+
+/// Two API instances: a server's request held on one is answered at once when the player asks
+/// through the other (the punch's notification), and, while the notification connections are
+/// down, by reading the database again every few seconds.
+pub async fn punches_cross_instances(env: &Env) {
+    let mut owner = verified(env, "10.0.21.11", "far_puncher", "far_puncher@example.com").await;
+    let (game, instance, server_id) = running_server(env, &mut owner).await;
+    let other = second_instance(env).await;
+    env.state.notices.ready().await;
+    other.state.notices.ready().await;
+    let mut game_on_other = Client::new(&other, &game.ip);
+    game_on_other.auth = game.auth.clone();
+    let (_browser, mut player, _) = launcher_player(env, "far_joiner", PLAYER_IP).await;
+    let ask = |address: &str| json!({ "server_id": server_id, "address": address });
+
+    // Live: the notification wakes the other instance's request.
+    let started = std::time::Instant::now();
+    let (held, asked) = tokio::join!(punches(&mut game_on_other, instance, 10), async {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        player
+            .post("/api/v1/launcher/punches", ask("93.184.216.34:52000"))
+            .await
+    });
+    assert_eq!(asked.status, StatusCode::ACCEPTED, "{}", asked.body);
+    assert_eq!(held.status, StatusCode::OK, "{}", held.body);
+    assert_eq!(held.body["punches"][0]["address"], "93.184.216.34:52000");
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+
+    // The notification connections cut: both instances poll the database instead.
+    sqlx::query(
+        "SELECT pg_terminate_backend(pid) FROM pg_stat_activity \
+         WHERE datname = current_database() AND pid <> pg_backend_pid() AND query LIKE 'LISTEN%'",
+    )
+    .execute(&env.state.db)
+    .await
+    .unwrap();
+    let (here, there) = (&env.state.notices, &other.state.notices);
+    assert!(
+        eventually(move || async move { !here.live() && !there.live() }).await,
+        "both instances noticed the lost connection"
+    );
+    let started = std::time::Instant::now();
+    let (held, asked) = tokio::join!(punches(&mut game_on_other, instance, 10), async {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        player
+            .post("/api/v1/launcher/punches", ask("93.184.216.34:52001"))
+            .await
+    });
+    assert_eq!(asked.status, StatusCode::ACCEPTED, "{}", asked.body);
+    assert_eq!(held.body["punches"][0]["address"], "93.184.216.34:52001");
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    // The connections come back by themselves.
+    env.state.notices.ready().await;
+    other.state.notices.ready().await;
+}

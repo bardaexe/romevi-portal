@@ -17,6 +17,7 @@ mod downloads;
 mod friends;
 mod housekeeping;
 mod launcher_bench;
+mod licenses;
 mod messages;
 mod probe;
 mod profile_sharing;
@@ -41,6 +42,7 @@ use downloads::*;
 use friends::*;
 use housekeeping::*;
 use launcher_bench::*;
+use licenses::*;
 use messages::*;
 use probe::*;
 use profile_sharing::*;
@@ -55,12 +57,20 @@ use support::*;
 use support_admin::*;
 use telemetry::*;
 
+/// The connections the tests' PostgreSQL allows.
+const MAX_CONNECTIONS: &str = "400";
+
 #[tokio::test(flavor = "multi_thread")]
 async fn api() {
-    let settings = postgresql_embedded::Settings {
+    let mut settings = postgresql_embedded::Settings {
         timeout: Some(std::time::Duration::from_secs(300)),
         ..Default::default()
     };
+    // Every scenario's instances keep their pools and notification connections open until the
+    // end: more than PostgreSQL's default 100 connections.
+    settings
+        .configuration
+        .insert("max_connections".into(), MAX_CONNECTIONS.into());
     let mut postgres = PostgreSQL::new(settings);
     postgres.setup().await.unwrap();
     postgres.start().await.unwrap();
@@ -76,14 +86,18 @@ async fn api() {
     let _ = DOCS.set(Arc::new(docs));
 
     accounts(&env(&postgres, "accounts").await).await;
+    names_reach_every_instance(&env(&postgres, "names").await).await;
     email_and_password_reset(&env(&postgres, "reset").await).await;
     cross_site_requests_are_refused(&env(&postgres, "csrf").await).await;
     docs_mcp_is_public(&env(&postgres, "mcp").await).await;
     catalog_search(&env(&postgres, "catalog").await).await;
     servers_and_licenses(&env(&postgres, "servers").await).await;
+    the_list_follows_changes_without_a_reset(&env(&postgres, "list_follows").await).await;
     probe_claims(&postgres).await;
     server_keys(&env(&postgres, "keys").await).await;
+    license_keys_are_kept_and_stop_at_once(&env(&postgres, "licenses").await).await;
     punches_for_listed_servers(&env(&postgres, "punches").await).await;
+    punches_cross_instances(&env(&postgres, "punches_two").await).await;
     assets_reach_only_their_servers(&env(&postgres, "assets").await).await;
     support_and_admin(&env(&postgres, "support").await).await;
     downloads(&env(&postgres, "downloads").await).await;
@@ -107,6 +121,7 @@ async fn api() {
     sessions_are_touched_once(&quiet).await;
     the_friends_list_reads_once(&quiet).await;
     heartbeats_write_presence_when_it_changes(&quiet).await;
+    the_lease_is_known_after_a_heartbeat(&quiet).await;
     let (stream, calls) = fake_stream().await;
     profiles_and_messages(&env_with(&postgres, "messages", Some(stream)).await, &calls).await;
 

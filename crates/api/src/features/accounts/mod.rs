@@ -21,7 +21,7 @@ use axum::routing::{delete, get, patch, post, put};
 
 use crate::state::AppState;
 
-pub use names::{NameFilter, follow};
+pub use names::{NameFilter, rebuild_regularly, subscription};
 pub use profile::forget_avatar;
 
 pub use store::CLEANUP;

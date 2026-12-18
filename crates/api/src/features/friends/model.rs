@@ -56,6 +56,15 @@ pub struct FriendRow {
     pub server_icon: Option<String>,
 }
 
+/// A row of one of the lists (`friends`, `incoming`, `outgoing`, `blocked`); outside `friends`
+/// the presence fields are false and empty.
+#[derive(sqlx::FromRow)]
+pub struct ListRow {
+    pub list: String,
+    #[sqlx(flatten)]
+    pub row: FriendRow,
+}
+
 #[derive(Deserialize)]
 pub struct NewRequest {
     pub username: String,
