@@ -23,6 +23,12 @@ pub struct Release {
 }
 
 #[derive(Deserialize)]
+pub struct LatestQuery {
+    /// Only this channel's releases; none: every channel the caller sees.
+    pub channel: Option<String>,
+}
+
+#[derive(Deserialize)]
 pub struct HistoryQuery {
     pub product: String,
     pub channel: String,

@@ -7,7 +7,9 @@
 //!
 //! Reading is open to the browser session and to the launcher's access token (`MaybeViewer`), so
 //! the launcher installs each channel's newest client from here under the same rule. The token is
-//! accepted by these reads only, as by `features::launcher`.
+//! accepted by these reads only, as by `features::launcher`. A game server reads them with its
+//! license key, as the account that owns it: a server follows Dev only when its owner is a
+//! developer, and `?channel=dev` answers `403 developer_only` otherwise.
 //!
 //! Release tooling, with the release token (`Authorization: Bearer …`): asks for an upload link
 //! (`POST /releases/uploads`), sends the file straight to storage with it, then registers the
@@ -27,7 +29,9 @@ use crate::state::AppState;
 /// Release tooling authenticates with its release token.
 pub const CSRF_EXEMPT: &[Exempt] = &[Exempt::Prefix("/api/v1/releases")];
 
-const CHANNELS: [&str; 2] = ["release", "dev"];
+const CHANNELS: [&str; 2] = ["release", DEV_CHANNEL];
+/// The channel only accounts with the developer role see.
+const DEV_CHANNEL: &str = "dev";
 const PRODUCTS: [&str; 4] = ["launcher", "build", "client", "server"];
 const PLATFORMS: [&str; 4] = ["windows", "linux", "macos", "any"];
 

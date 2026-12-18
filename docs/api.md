@@ -546,7 +546,11 @@ are made.
 - `GET /downloads` (newest per product, channel and platform; `dev` only for the developer role) ·
   `GET /downloads/history?product=&channel=&platform=` · `GET /downloads/{id}` → `{url}`. Read with the
   browser session or the launcher's access token (`Authorization: Bearer romevi_at_…`), under the same
-  rule; a launcher token that is not live is 401.
+  rule; a launcher token that is not live is 401. A game server reads them with its license key
+  (`Authorization: License <key>`) as the account that owns it, so a server whose owner has the
+  developer role sees Dev; a key that is unknown or rotated is `401 license_invalid`, a disabled
+  owner 403. `GET /downloads?channel=release|dev` lists that channel only: `403 developer_only` when
+  the caller (or the key's owner) may not see it, `400 invalid_channel` for another name.
 - `POST /releases` (release token) `{product: launcher|build|client|server, channel, platform?: windows|linux|macos|any (default any), version, file_name, storage_key, size, sha256, notes?}`
   after uploading the file to `storage_key` · `POST /releases/uploads {product, channel, platform, version, file_name}` →
   `{storage_key, url}` (a PUT link to storage for an hour) · `PATCH /releases/{id} {notes}` · `DELETE /releases/{id}`.
