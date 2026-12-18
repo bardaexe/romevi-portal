@@ -138,9 +138,13 @@ GROUP BY kind;
 
 ## Scaling out
 
-The API keeps no state between requests beyond per-instance caches (rate limits, name filters,
-the 5-second server list), so more instances can run behind a load balancer against the same
-PostgreSQL. Each instance also checks that listed servers are reachable; they claim the servers
+The API keeps no state between requests beyond per-instance caches (the rate limits, the name
+filters, the server list, the license keys looked up), so more instances can run behind a load
+balancer against the same PostgreSQL. Instances hear of changes through PostgreSQL `NOTIFY` (new
+names, changes to the server list, punches, rotated or deleted license keys) on one connection
+each, and fall back to checking every few seconds (license keys: every minute) while that
+connection is down. A connection pooler in front of PostgreSQL must be in session mode for that
+connection: transaction pooling drops `LISTEN`. Each instance also checks that listed servers are reachable; they claim the servers
 to check in the database, so adding instances spreads the checks instead of repeating them. The
 checks are outgoing connections to game servers' ports: QUIC over UDP for protocol 17 servers
 (one UDP socket per address family, from an ephemeral port), TCP for older ones. The API host
