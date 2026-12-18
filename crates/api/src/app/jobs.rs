@@ -5,8 +5,9 @@
 //! the skipped writes' shrink. Each step is an idempotent delete, so instances running it at the
 //! same time do no harm. The steps are the features'; this only collects and runs them.
 //!
-//! Steps that keep data for minutes or hours run every minute; those that keep it for days run
-//! every [`SLOW_EVERY`] minutes, which deletes the same rows at most that much later.
+//! Every read leaves expired rows out by itself, so the deletes only reclaim space: they run
+//! once every [`SWEEP_EVERY`] minutes, all in one statement. The in-memory shrinks run every
+//! minute.
 
 use std::time::Duration;
 
@@ -26,27 +27,24 @@ const STEPS: &[&[(&str, &str)]] = &[
     reports::CLEANUP,
 ];
 
-/// How many minutes apart the steps that keep data for days run.
-pub const SLOW_EVERY: u64 = 15;
+/// Minutes between two rounds of deletes. Every read leaves expired rows out by itself, so the
+/// deletes only reclaim space.
+pub const SWEEP_EVERY: u64 = 60;
 
-/// Whether a step keeps its data for days (its delete's interval counts days).
-fn keeps_days(sql: &str) -> bool {
-    sql.contains(" day'") || sql.contains(" days'")
+/// Every step, in order: (what, the delete).
+fn steps() -> impl Iterator<Item = (&'static str, &'static str)> {
+    STEPS.iter().flat_map(|steps| steps.iter().copied())
 }
 
-/// The steps due at the minute `tick` (0 is the first): all of them every [`SLOW_EVERY`]
-/// minutes, those that keep data for days left out in between.
-fn due(tick: u64) -> Vec<(&'static str, &'static str)> {
-    let all = tick.is_multiple_of(SLOW_EVERY);
-    let mut result = Vec::new();
-    for steps in STEPS {
-        for &(name, sql) in *steps {
-            if all || !keeps_days(sql) {
-                result.push((name, sql));
-            }
-        }
-    }
-    result
+/// Every step's delete in one statement: `WITH step_0 AS (<delete>), step_1 AS (...) SELECT 1`.
+/// A data-changing `WITH` part runs whether or not it is read, and each step deletes from a
+/// table of its own.
+fn statement() -> String {
+    let parts: Vec<String> = steps()
+        .enumerate()
+        .map(|(index, (_, sql))| format!("step_{index} AS ({sql})"))
+        .collect();
+    format!("WITH {} SELECT 1", parts.join(", "))
 }
 
 pub async fn run(state: AppState) {
@@ -60,11 +58,17 @@ pub async fn run(state: AppState) {
     }
 }
 
-/// One round: the steps due at minute `tick`, then the in-memory shrinks.
+/// One round at minute `tick` (0 is the first): every [`SWEEP_EVERY`] minutes the deletes, in
+/// one statement; when the database refuses it, one by one, so one bad step neither hides nor
+/// blocks the others (when the database cannot be reached, not: they would fail the same way).
+/// Then the in-memory shrinks.
 pub async fn sweep(state: &AppState, tick: u64) {
-    for (name, sql) in due(tick) {
-        if let Err(error) = sqlx::query(sql).execute(&state.db).await {
-            tracing::warn!(%error, step = name, "cleanup failed");
+    if tick.is_multiple_of(SWEEP_EVERY)
+        && let Err(error) = sqlx::query(&statement()).execute(&state.db).await
+    {
+        tracing::warn!(%error, "cleanup failed");
+        if matches!(error, sqlx::Error::Database(_)) {
+            sweep_each(state).await;
         }
     }
     state.limits.shrink();
@@ -73,13 +77,22 @@ pub async fn sweep(state: &AppState, tick: u64) {
     state.leases_known.shrink();
 }
 
+/// Every step's delete alone, each failure a warning of its own.
+async fn sweep_each(state: &AppState) {
+    for (name, sql) in steps() {
+        if let Err(error) = sqlx::query(sql).execute(&state.db).await {
+            tracing::warn!(%error, step = name, "cleanup step failed");
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn every_step_is_a_delete_with_a_name() {
-        let steps = due(0);
+        let steps: Vec<_> = steps().collect();
         // The twelve steps of before the move, and the punches'.
         assert_eq!(steps.len(), 13);
         for (name, sql) in steps {
@@ -89,33 +102,17 @@ mod tests {
     }
 
     #[test]
-    fn steps_keeping_days_run_every_fifteen_minutes() {
-        let names = |tick| {
-            due(tick)
-                .into_iter()
-                .map(|(name, _)| name)
-                .collect::<Vec<_>>()
-        };
-        let mut slow: Vec<_> = names(0)
-            .into_iter()
-            .filter(|name| !names(1).contains(name))
-            .collect();
-        slow.sort_unstable();
-        assert_eq!(
-            slow,
-            [
-                "audit log",
-                "closed reports",
-                "email tokens",
-                "play sessions",
-                "player hours",
-                "profile requests"
-            ]
+    fn the_statement_holds_every_step() {
+        let statement = statement();
+        assert!(
+            statement.starts_with("WITH step_0 AS (DELETE FROM "),
+            "{statement}"
         );
-        for tick in 1..SLOW_EVERY {
-            assert_eq!(names(tick), names(1), "minute {tick}");
+        for (index, (name, sql)) in steps().enumerate() {
+            assert!(
+                statement.contains(&format!("step_{index} AS ({sql})")),
+                "{name}"
+            );
         }
-        assert_eq!(names(SLOW_EVERY), names(0));
-        assert_eq!(names(2 * SLOW_EVERY), names(0));
     }
 }
