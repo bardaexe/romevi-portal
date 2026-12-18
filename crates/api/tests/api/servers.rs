@@ -219,7 +219,13 @@ pub async fn servers_and_licenses(env: &Env) {
 /// The public list follows a change without anyone dropping its copy: the heartbeat's new
 /// player count is announced by the database, and the list shows it within a few seconds.
 pub async fn the_list_follows_changes_without_a_reset(env: &Env) {
-    let mut owner = verified(env, "10.0.3.21", "list_follower", "list_follower@example.com").await;
+    let mut owner = verified(
+        env,
+        "10.0.3.21",
+        "list_follower",
+        "list_follower@example.com",
+    )
+    .await;
     let (mut game, instance, server_id) = running_server(env, &mut owner).await;
     env.state.notices.ready().await;
     let listed = |count: i64| {

@@ -29,7 +29,9 @@ pub struct Waiters(Mutex<Inner>);
 
 impl Waiters {
     fn inner(&self) -> MutexGuard<'_, Inner> {
-        self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// The server's bell, rung by [`Waiters::ring`].

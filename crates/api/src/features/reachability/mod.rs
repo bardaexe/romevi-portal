@@ -319,13 +319,8 @@ async fn round(state: &AppState) -> sqlx::Result<Option<Duration>> {
         let claimed = claim(&state.db, IN_FLIGHT as i64).await?;
         let full = claimed.due.len() >= IN_FLIGHT;
         claimed_any |= !claimed.due.is_empty();
-        futures::future::join_all(
-            claimed
-                .due
-                .into_iter()
-                .map(|due| check(state.clone(), due)),
-        )
-        .await;
+        futures::future::join_all(claimed.due.into_iter().map(|due| check(state.clone(), due)))
+            .await;
         if !full {
             return Ok(next_wait(claimed_any, claimed.next_in));
         }

@@ -110,7 +110,11 @@ impl Notices {
         // not learn that notifications were missed.
         listener.eager_reconnect(false);
         listener
-            .listen_all(subscriptions.iter().map(|subscription| subscription.channel))
+            .listen_all(
+                subscriptions
+                    .iter()
+                    .map(|subscription| subscription.channel),
+            )
             .await?;
         self.connections.fetch_add(1, Ordering::AcqRel);
         for subscription in subscriptions {

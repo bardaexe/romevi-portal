@@ -57,12 +57,20 @@ use support::*;
 use support_admin::*;
 use telemetry::*;
 
+/// The connections the tests' PostgreSQL allows.
+const MAX_CONNECTIONS: &str = "400";
+
 #[tokio::test(flavor = "multi_thread")]
 async fn api() {
-    let settings = postgresql_embedded::Settings {
+    let mut settings = postgresql_embedded::Settings {
         timeout: Some(std::time::Duration::from_secs(300)),
         ..Default::default()
     };
+    // Every scenario's instances keep their pools and notification connections open until the
+    // end: more than PostgreSQL's default 100 connections.
+    settings
+        .configuration
+        .insert("max_connections".into(), MAX_CONNECTIONS.into());
     let mut postgres = PostgreSQL::new(settings);
     postgres.setup().await.unwrap();
     postgres.start().await.unwrap();

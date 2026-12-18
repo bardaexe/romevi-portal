@@ -176,7 +176,13 @@ pub async fn names_reach_every_instance(env: &Env) {
     let other = second_instance(env).await;
     env.state.notices.ready().await;
     other.state.notices.ready().await;
-    register(env, "10.0.0.31", "everywhere_name", "everywhere@example.com").await;
+    register(
+        env,
+        "10.0.0.31",
+        "everywhere_name",
+        "everywhere@example.com",
+    )
+    .await;
     let names = &other.state.names;
     assert!(
         eventually(move || async move {

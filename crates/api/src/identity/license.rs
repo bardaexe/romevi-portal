@@ -111,10 +111,7 @@ impl License {
 /// What the key with this hash belongs to: from this instance's cache when it can be trusted,
 /// else from the database (kept when found).
 async fn looked_up(state: &AppState, hash: [u8; 32]) -> ApiResult<Option<Found>> {
-    let live_connection = state
-        .notices
-        .live()
-        .then(|| state.notices.connections());
+    let live_connection = state.notices.live().then(|| state.notices.connections());
     if let Some(found) = state.licenses.get(&hash, live_connection) {
         return Ok(Some(found));
     }

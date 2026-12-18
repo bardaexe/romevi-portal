@@ -212,7 +212,8 @@ pub async fn heartbeats_write_presence_when_it_changes(env: &Env) {
 
     // Another server reports the same player: it takes the row over, and the first server's
     // lease writes its list again at its next heartbeat.
-    let mut other_owner = verified(env, "10.0.12.9", "quiet_host2", "quiet_host2@example.com").await;
+    let mut other_owner =
+        verified(env, "10.0.12.9", "quiet_host2", "quiet_host2@example.com").await;
     let (mut other_game, other_instance, _) = running_server(env, &mut other_owner).await;
     let response = other_game
         .post(

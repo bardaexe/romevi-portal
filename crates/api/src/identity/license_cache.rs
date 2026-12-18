@@ -170,7 +170,10 @@ impl LicenseCache {
                 Err(_) => self.clear(),
             }
         } else {
-            // `ALL_PAYLOAD`, or anything not understood: dropping everything is always safe.
+            if payload != ALL_PAYLOAD {
+                tracing::warn!(%payload, "a license announcement not understood; dropping all");
+            }
+            // Dropping everything is always safe.
             self.clear();
         }
     }

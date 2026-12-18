@@ -76,7 +76,11 @@ pub async fn license_keys_are_kept_and_stop_at_once(env: &Env) {
     assert_eq!(with_key(env, &key).await, "lease_lost");
     assert!(kept(env, &key));
     let response = owner
-        .call(Method::DELETE, &format!("/api/v1/servers/{server_id}"), None)
+        .call(
+            Method::DELETE,
+            &format!("/api/v1/servers/{server_id}"),
+            None,
+        )
         .await;
     assert_eq!(response.status, StatusCode::NO_CONTENT, "{}", response.body);
     assert!(!kept(env, &key), "dropped by the deletion itself");
