@@ -103,6 +103,7 @@ const SURFACE: &[(&str, &str)] = &[
     ("GET", "/api/v1/game/assets/{id}/package"),
     ("POST", "/api/v1/game/profiles"),
     ("POST", "/api/v1/game/profiles/poll"),
+    ("GET", "/api/v1/game/punches"),
     // Assets.
     ("GET", "/api/v1/assets"),
     ("POST", "/api/v1/assets"),
@@ -127,6 +128,7 @@ const SURFACE: &[(&str, &str)] = &[
     ("DELETE", "/api/v1/account/launchers/{id}"),
     ("POST", "/api/v1/launcher/join"),
     ("POST", "/api/v1/launcher/reports"),
+    ("POST", "/api/v1/launcher/punches"),
     ("POST", "/api/v1/launcher/telemetry"),
     ("GET", "/api/v1/launcher/profile-requests/{id}"),
     ("POST", "/api/v1/launcher/profile-requests/{id}"),

@@ -45,6 +45,7 @@ EDGES: dict[str, set[str]] = {
     "friends": {"listing"},
     "hosted_assets": {"hosting"},
     "hosting": {"reachability", "listing", "servers"},
+    "punches": {"hosting", "reachability"},
     "launcher": {"oauth", "support", "profile_sharing", "reachability"},
     "listing": {"reachability"},
     "oauth": set(),

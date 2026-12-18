@@ -20,7 +20,8 @@ use tower_http::trace::TraceLayer;
 use super::middleware;
 use crate::features::{
     accounts, admin, assets, bench, chat, docs, friends, hosted_assets, hosting, launcher, listing,
-    oauth, plans, profile_sharing, profiles, releases, reports, servers, support, telemetry,
+    oauth, plans, profile_sharing, profiles, punches, releases, reports, servers, support,
+    telemetry,
 };
 use crate::platform::error::ApiError;
 use crate::platform::http::api_headers;
@@ -111,6 +112,7 @@ fn game_routes() -> Router<AppState> {
     hosting::routes()
         .merge(hosted_assets::routes())
         .merge(profile_sharing::game_routes())
+        .merge(punches::game_routes())
 }
 
 /// `/launcher`: the launcher's own endpoints, and the features it reaches with its token.
@@ -122,6 +124,7 @@ fn launcher_routes() -> Router<AppState> {
         .nest("/support", support::launcher_routes())
         .merge(telemetry::launcher_routes())
         .merge(profile_sharing::launcher_routes())
+        .merge(punches::launcher_routes())
 }
 
 /// For the load balancer: up when the database answers.

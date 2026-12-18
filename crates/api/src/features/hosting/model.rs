@@ -47,6 +47,10 @@ pub struct Heartbeat {
     /// The portal accounts playing now; absent from older servers (presence is left alone).
     #[serde(default)]
     pub accounts: Option<Vec<String>>,
+    /// The UDP port the server's router gives its socket outside, when players can punch
+    /// through that router (two STUN servers saw it the same); left out, there is none.
+    #[serde(default)]
+    pub outside_port: Option<u16>,
 }
 
 #[derive(Deserialize)]

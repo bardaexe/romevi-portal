@@ -40,7 +40,8 @@ pub struct NewLease {
 
 /// Takes or renews the license's lease: one conditional upsert, so a second instance with the
 /// same key gets nothing while the first one's lease lives. The last probe's result stays only
-/// while the server is reached the same way: same address, port, protocol and key. Some: taken.
+/// while the server is reached the same way: same address, port, protocol and key. The port
+/// outside is unknown again until a heartbeat says it. Some: taken.
 pub async fn take_lease(db: &PgPool, lease: &NewLease) -> sqlx::Result<Option<Uuid>> {
     sqlx::query_scalar::<_, Uuid>(
         "INSERT INTO server_leases (server_id, instance_id, address, port, hostname, game_mode, version, players, \
@@ -61,7 +62,8 @@ pub async fn take_lease(db: &PgPool, lease: &NewLease) -> sqlx::Result<Option<Uu
              instance_id = EXCLUDED.instance_id, address = EXCLUDED.address, port = EXCLUDED.port, \
              hostname = EXCLUDED.hostname, game_mode = EXCLUDED.game_mode, version = EXCLUDED.version, \
              players = EXCLUDED.players, max_players = EXCLUDED.max_players, heartbeat_at = now(), \
-             expires_at = EXCLUDED.expires_at, transport_key = EXCLUDED.transport_key \
+             expires_at = EXCLUDED.expires_at, transport_key = EXCLUDED.transport_key, \
+             outside_port = NULL \
          WHERE server_leases.instance_id = EXCLUDED.instance_id OR server_leases.expires_at <= now() \
          RETURNING server_id",
     )
@@ -95,15 +97,16 @@ pub async fn seconds_left(db: &PgPool, server_id: Uuid) -> sqlx::Result<i64> {
 /// records the hour's peak (as [`record_peak`]); whether it still held it. One statement.
 pub async fn renew(
     db: &PgPool,
-    server_id: Uuid,
-    instance: Uuid,
+    (server_id, instance): (Uuid, Uuid),
     players: (i32, i32),
+    outside_port: Option<i32>,
     seconds: i64,
 ) -> sqlx::Result<bool> {
     sqlx::query_scalar(
         "WITH renewed AS ( \
              UPDATE server_leases SET players = $3, max_players = $4, heartbeat_at = now(), \
-                 expires_at = now() + make_interval(secs => $5) \
+                 expires_at = now() + make_interval(secs => $5), \
+                 outside_port = $6 \
              WHERE server_id = $1 AND instance_id = $2 AND expires_at > now() \
              RETURNING server_id), \
          peak AS ( \
@@ -117,6 +120,7 @@ pub async fn renew(
     .bind(players.0)
     .bind(players.1)
     .bind(seconds as f64)
+    .bind(outside_port)
     .fetch_one(db)
     .await
 }

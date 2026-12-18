@@ -19,7 +19,11 @@ pub struct Listing {
     /// The country (ISO 3166-1 two-letter code), or empty.
     pub region: String,
     pub address: String,
+    /// The port players connect to: the port the server's router shows outside when it is
+    /// joined by punching through it.
     pub port: i32,
+    /// Players punch through the server's router to join (`POST /launcher/punches`).
+    pub punch: bool,
     pub players: i32,
     pub max_players: i32,
     pub game_mode: String,
@@ -67,6 +71,8 @@ pub struct ServerPage {
     online: bool,
     address: Option<String>,
     port: Option<i32>,
+    /// While online: players punch through the server's router to join.
+    punch: Option<bool>,
     players: Option<i32>,
     max_players: Option<i32>,
     version: Option<String>,

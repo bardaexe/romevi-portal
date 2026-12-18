@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 //! Whether players can reach a server. The public list shows a server only when the portal itself
-//! got through to it from the internet, so players never see a server they cannot join.
+//! got through to it from the internet, or when its router can be punched through (`punches`),
+//! so players do not see a server they cannot join.
 //!
 //! **The probe.** Session protocol 17 servers speak QUIC on one UDP port ([`quic`]): the portal
 //! connects to the lease's address and port with the server key the server reported
@@ -57,9 +58,25 @@ const ANSWER: &[u8] = b"SERVER 1 ";
 /// The first session protocol on QUIC, with a server key.
 pub const QUIC_PROTOCOL: u32 = 17;
 
-/// The SQL condition (on the lease `l`) under which a server is online for players: a live lease
-/// whose last successful probe is under three minutes old.
-pub const LISTED: &str = "(l.expires_at > now() AND l.reachable_at > now() - interval '3 minutes')";
+/// The SQL condition (on the lease `l`) under which a server is reached from outside: a live
+/// lease whose last successful probe is under three minutes old.
+pub const REACHED: &str =
+    "(l.expires_at > now() AND l.reachable_at > now() - interval '3 minutes')";
+
+/// The SQL condition (on the lease `l`) under which a server is online for players: a live lease,
+/// and either reached by the probe, or behind a router players can punch through (its heartbeat
+/// names the port outside, which two STUN servers saw the same: `punches`).
+pub const LISTED: &str = "(l.expires_at > now() AND (l.reachable_at > now() - interval '3 minutes' \
+    OR l.outside_port IS NOT NULL))";
+
+/// The SQL value (on the lease `l`) of the port players connect to: the server's own when the
+/// probe reached it, else the port its router shows outside.
+pub const PLAYER_PORT: &str = "(CASE WHEN l.reachable_at > now() - interval '3 minutes' \
+    THEN l.port ELSE coalesce(l.outside_port, l.port) END)";
+
+/// The SQL value (on the lease `l`): players punch through the server's router to join (the probe
+/// did not reach it lately).
+pub const PUNCH: &str = "(NOT coalesce(l.reachable_at > now() - interval '3 minutes', false))";
 
 pub const PRIVATE: &str = "private address";
 pub const TIMED_OUT: &str = "timed out";

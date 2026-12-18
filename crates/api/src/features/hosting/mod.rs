@@ -27,6 +27,10 @@
 //! and banner) is set by its owner in the portal (`servers`). A page an older server still sends
 //! from server.cfg is ignored.
 //!
+//! **Behind a router.** Each heartbeat names the port the server's router gives it outside
+//! (`outside_port`) when players can punch through that router, or none; a new session starts
+//! without. Such a server is listed even when the probe cannot get in (`punches`).
+//!
 //! **Presence.** Each heartbeat names the portal accounts playing, so their friends see which
 //! server they are on, and records the hour's most players for the 24-hour peak.
 //!

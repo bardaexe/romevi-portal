@@ -127,15 +127,21 @@ pub async fn start_session(
 pub async fn heartbeat(
     State(state): State<AppState>,
     license: License,
+    ip: ClientIp,
     Json(body): Json<Heartbeat>,
 ) -> ApiResult<Json<Lease>> {
     let (players, max_players) = clamp_players(body.players, body.max_players, license.max_slots);
     let seats = (players, max_players);
+    // Only a server seen at a public address can be punched through to (and so listed by it).
+    let outside_port = body
+        .outside_port
+        .filter(|port| *port != 0 && reachability::is_public(ip.0))
+        .map(i32::from);
     if !store::renew(
         &state.db,
-        license.server_id,
-        body.instance_id,
+        (license.server_id, body.instance_id),
         seats,
+        outside_port,
         LEASE_SECONDS,
     )
     .await?

@@ -18,6 +18,7 @@ pub mod oauth;
 pub mod plans;
 pub mod profile_sharing;
 pub mod profiles;
+pub mod punches;
 pub mod reachability;
 pub mod releases;
 pub mod reports;
