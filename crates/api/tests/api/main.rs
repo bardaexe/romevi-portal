@@ -82,6 +82,7 @@ async fn api() {
     docs_mcp_is_public(&env(&postgres, "mcp").await).await;
     catalog_search(&env(&postgres, "catalog").await).await;
     servers_and_licenses(&env(&postgres, "servers").await).await;
+    the_list_follows_changes_without_a_reset(&env(&postgres, "list_follows").await).await;
     probe_claims(&postgres).await;
     server_keys(&env(&postgres, "keys").await).await;
     punches_for_listed_servers(&env(&postgres, "punches").await).await;

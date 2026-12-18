@@ -69,6 +69,13 @@ pub const REACHED: &str =
 pub const LISTED: &str = "(l.expires_at > now() AND (l.reachable_at > now() - interval '3 minutes' \
     OR l.outside_port IS NOT NULL))";
 
+/// The SQL value (on the lease `l`): the seconds until what [`LISTED`], [`PLAYER_PORT`] and
+/// [`PUNCH`] say of the lease can change with time alone (its lease or its last probe running
+/// out).
+pub const SETTLED_SECONDS: &str = "extract(epoch FROM least(l.expires_at, \
+    CASE WHEN l.reachable_at > now() - interval '3 minutes' \
+    THEN l.reachable_at + interval '3 minutes' END) - now())::float8";
+
 /// The SQL value (on the lease `l`) of the port players connect to: the server's own when the
 /// probe reached it, else the port its router shows outside.
 pub const PLAYER_PORT: &str = "(CASE WHEN l.reachable_at > now() - interval '3 minutes' \
@@ -258,7 +265,7 @@ pub async fn check(state: AppState, due: Due) {
         _ => Err(PRIVATE),
     };
     match record(&state.db, &due, result).await {
-        // Listed now: show it at once on this instance; the others' copies are 5 s old at most.
+        // Listed now: show it at once on this instance; the others hear of it from the database.
         Ok(true) => crate::features::listing::changed(&state).await,
         Ok(false) => {}
         Err(error) => {

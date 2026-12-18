@@ -215,3 +215,35 @@ pub async fn servers_and_licenses(env: &Env) {
         .await;
     assert_eq!(response.status, StatusCode::NOT_FOUND);
 }
+
+/// The public list follows a change without anyone dropping its copy: the heartbeat's new
+/// player count is announced by the database, and the list shows it within a few seconds.
+pub async fn the_list_follows_changes_without_a_reset(env: &Env) {
+    let mut owner = verified(env, "10.0.3.21", "list_follower", "list_follower@example.com").await;
+    let (mut game, instance, server_id) = running_server(env, &mut owner).await;
+    env.state.notices.ready().await;
+    let listed = |count: i64| {
+        let server_id = server_id.clone();
+        async move {
+            let mut anyone = Client::new(env, "10.0.3.29");
+            let list = anyone.get("/api/v1/public/servers").await.body;
+            list["servers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|server| server["id"] == server_id.as_str() && server["players"] == count)
+        }
+    };
+    assert!(listed(0).await, "listed, nobody playing");
+    let response = game
+        .post(
+            "/api/v1/game/heartbeat",
+            json!({ "instance_id": instance, "players": 3, "max_players": 8 }),
+        )
+        .await;
+    assert_eq!(response.status, StatusCode::OK, "{}", response.body);
+    assert!(
+        eventually(|| listed(3)).await,
+        "the list shows the new player count"
+    );
+}

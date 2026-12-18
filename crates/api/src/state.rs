@@ -18,7 +18,7 @@ use crate::features::chat::Chat;
 use crate::features::docs::Library;
 use crate::features::friends;
 use crate::features::hosting;
-use crate::features::listing::ListCache;
+use crate::features::listing::{self, ListCache};
 use crate::features::punches;
 use crate::features::reachability::{self, Endpoints};
 use crate::features::telemetry::Telemetry;
@@ -125,8 +125,8 @@ impl AppState {
         Ok(state)
     }
 
-    /// Stream's setup, the telemetry buffer, the notifications (the name filter's updates and
-    /// punches), the name filter's regular rebuild and the probe loop.
+    /// Stream's setup, the telemetry buffer, the notifications (the name filter's updates, the
+    /// server list and punches), the name filter's regular rebuild and the probe loop.
     fn start_background(&self, names: Arc<NameFilter>) {
         if let Some(chat) = self.chat.clone() {
             tokio::spawn(async move {
@@ -140,6 +140,7 @@ impl AppState {
         }
         let subscriptions = vec![
             accounts::subscription(names.clone(), self.db.clone()),
+            listing::subscription(self.clone()),
             punches::subscription(self.clone()),
         ];
         tokio::spawn(self.notices.clone().run(self.db.clone(), subscriptions));
