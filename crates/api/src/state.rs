@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
-use tokio::sync::Semaphore;
+use tokio::sync::{Notify, Semaphore};
 use uuid::Uuid;
 
 use crate::features::accounts::{self, NameFilter};
@@ -68,8 +68,12 @@ pub struct Inner {
     pub sessions_touched: Recent<Uuid>,
     /// Accounts whose sign of life was recorded lately (`features::friends`).
     pub friends_seen: Recent<Uuid>,
-    /// The players each lease reported lately, by (server, instance) (`features::hosting`).
-    pub presence_written: Recent<(Uuid, Uuid), u64>,
+    /// The leases, by (server, instance), whose heartbeat reached this instance lately
+    /// (`features::hosting`).
+    pub leases_known: Recent<(Uuid, Uuid)>,
+    /// Rung by every session and heartbeat: the probe loop, parked while no lease lives, wakes
+    /// (`features::reachability`).
+    pub leases_seen: Notify,
     /// The servers waiting on this instance for punches (`features::punches`).
     pub punch_waiters: punches::Waiters,
 }
@@ -116,7 +120,8 @@ impl AppState {
             docs: Default::default(),
             sessions_touched: session::touched(),
             friends_seen: friends::seen(),
-            presence_written: hosting::presence_written(),
+            leases_known: hosting::leases_known(),
+            leases_seen: Notify::new(),
             punch_waiters: Default::default(),
             config,
             db,

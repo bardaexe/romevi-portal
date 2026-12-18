@@ -70,7 +70,7 @@ pub async fn sweep(state: &AppState, tick: u64) {
     state.limits.shrink();
     state.sessions_touched.shrink();
     state.friends_seen.shrink();
-    state.presence_written.shrink();
+    state.leases_known.shrink();
 }
 
 #[cfg(test)]

@@ -1,8 +1,9 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-//! Writes that would only repeat what is stored are skipped in memory (`platform::recent`):
-//! the first one is made, the next inside the window is not, and what they stand for holds.
+//! Writes that would only repeat what is stored are skipped (in memory, `platform::recent`, or by
+//! what the database keeps): the first one is made, the next inside the window is not, and what
+//! they stand for holds.
 
 use crate::support::*;
 
@@ -127,8 +128,9 @@ pub async fn the_friends_list_reads_once(env: &Env) {
     );
 }
 
-/// O3: a heartbeat renews the lease and the hour's peak in one statement, and writes the
-/// players only when they changed (or the last write is 45 s old).
+/// O3: a heartbeat renews the lease, the hour's peak and its players' `seen_at` in one
+/// statement, and writes the player list only when it differs from what the lease last wrote
+/// (or that is ten minutes old).
 pub async fn heartbeats_write_presence_when_it_changes(env: &Env) {
     let db = &env.state.db;
     let mut owner = verified(env, "10.0.12.6", "quiet_host", "quiet_host@example.com").await;
@@ -136,9 +138,9 @@ pub async fn heartbeats_write_presence_when_it_changes(env: &Env) {
     let mut two = verified(env, "10.0.12.8", "quiet_two", "quiet_two@example.com").await;
     let (one_id, two_id) = (id_of(&mut one).await, id_of(&mut two).await);
     let (mut game, instance, server_id) = running_server(env, &mut owner).await;
-    let beat = |players: i64, accounts: Vec<&str>| json!({ "instance_id": instance, "players": players, "max_players": 8, "accounts": accounts });
+    let beat = |instance: uuid::Uuid, players: i64, accounts: Vec<&str>| json!({ "instance_id": instance, "players": players, "max_players": 8, "accounts": accounts });
     let response = game
-        .post("/api/v1/game/heartbeat", beat(5, vec![&one_id]))
+        .post("/api/v1/game/heartbeat", beat(instance, 5, vec![&one_id]))
         .await;
     assert_eq!(response.status, StatusCode::OK, "{}", response.body);
     let peak: i32 =
@@ -149,30 +151,124 @@ pub async fn heartbeats_write_presence_when_it_changes(env: &Env) {
             .unwrap();
     assert_eq!(peak, 5, "the heartbeat records the hour's peak");
 
-    let fresh =
-        "SELECT count(*) FROM server_presence WHERE seen_at > now() - interval '30 seconds'";
     let count = |sql: &'static str| async move {
         sqlx::query_scalar::<_, i64>(sql)
             .fetch_one(db)
             .await
             .unwrap()
     };
-    assert_eq!(count(fresh).await, 1);
-    let back = "UPDATE server_presence SET seen_at = now() - interval '40 seconds'";
-    sqlx::query(back).execute(db).await.unwrap();
-    // The same players again: not written.
-    game.post("/api/v1/game/heartbeat", beat(5, vec![&one_id]))
+    let run = |sql: &'static str| async move {
+        sqlx::query(sql).execute(db).await.unwrap();
+    };
+    let fresh =
+        "SELECT count(*) FROM server_presence WHERE seen_at > now() - interval '30 seconds'";
+    let lease_of = |server_id: String| async move {
+        sqlx::query_as::<_, (Option<i64>, Option<time::OffsetDateTime>)>(
+            "SELECT presence_hash, presence_written_at FROM server_leases WHERE server_id = $1::uuid",
+        )
+        .bind(server_id)
+        .fetch_one(db)
+        .await
+        .unwrap()
+    };
+    assert_eq!(count(fresh).await, 1, "the first heartbeat writes the row");
+    let (hash, written) = lease_of(server_id.clone()).await;
+    assert!(hash.is_some() && written.is_some(), "and what it wrote");
+
+    // The same players, their row 40 s old: nothing is written.
+    run("UPDATE server_presence SET seen_at = now() - interval '40 seconds'").await;
+    game.post("/api/v1/game/heartbeat", beat(instance, 5, vec![&one_id]))
         .await;
-    assert_eq!(
-        count(fresh).await,
-        0,
-        "an unchanged list inside 45 s is not written"
-    );
-    // Someone joined: written, both rows fresh.
-    game.post("/api/v1/game/heartbeat", beat(6, vec![&two_id, &one_id]))
+    assert_eq!(count(fresh).await, 0, "a row under 45 s old is left");
+    assert_eq!(lease_of(server_id.clone()).await, (hash, written));
+    // The row 60 s old: the heartbeat renews its seen_at, the list is not written again.
+    run("UPDATE server_presence SET seen_at = now() - interval '60 seconds'").await;
+    game.post("/api/v1/game/heartbeat", beat(instance, 5, vec![&one_id]))
         .await;
-    assert_eq!(count(fresh).await, 2);
+    assert_eq!(count(fresh).await, 1, "renewed by the heartbeat");
+    assert_eq!(lease_of(server_id.clone()).await, (hash, written));
+    // Written eleven minutes ago: written again, whatever happened to the rows.
+    run("UPDATE server_leases SET presence_written_at = now() - interval '11 minutes'").await;
+    game.post("/api/v1/game/heartbeat", beat(instance, 5, vec![&one_id]))
+        .await;
+    let (_, rewritten) = lease_of(server_id.clone()).await;
+    assert!(rewritten > written, "rewritten after ten minutes");
+    // A row gone and the hash forgotten: the next heartbeat writes the list again.
+    run("DELETE FROM server_presence").await;
+    run("UPDATE server_leases SET presence_hash = NULL").await;
+    game.post("/api/v1/game/heartbeat", beat(instance, 5, vec![&one_id]))
+        .await;
+    assert_eq!(count("SELECT count(*) FROM server_presence").await, 1);
+
+    // Another server reports the same player: it takes the row over, and the first server's
+    // lease writes its list again at its next heartbeat.
+    let mut other_owner = verified(env, "10.0.12.9", "quiet_host2", "quiet_host2@example.com").await;
+    let (mut other_game, other_instance, _) = running_server(env, &mut other_owner).await;
+    let response = other_game
+        .post(
+            "/api/v1/game/heartbeat",
+            beat(other_instance, 1, vec![&one_id]),
+        )
+        .await;
+    assert_eq!(response.status, StatusCode::OK, "{}", response.body);
+    assert_eq!(lease_of(server_id.clone()).await.0, None);
+
+    // Someone joined: both rows on the first server.
+    game.post(
+        "/api/v1/game/heartbeat",
+        beat(instance, 6, vec![&two_id, &one_id]),
+    )
+    .await;
+    let on_first: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM server_presence WHERE server_id = $1::uuid")
+            .bind(&server_id)
+            .fetch_one(db)
+            .await
+            .unwrap();
+    assert_eq!(on_first, 2);
     // Ended: nobody plays there any more.
-    game.post("/api/v1/game/heartbeat", beat(0, vec![])).await;
+    game.post("/api/v1/game/heartbeat", beat(instance, 0, vec![]))
+        .await;
     assert_eq!(count("SELECT count(*) FROM server_presence").await, 0);
+}
+
+/// A lease renewed on this instance is known to be held for a minute without a query; a
+/// released one is not.
+pub async fn the_lease_is_known_after_a_heartbeat(env: &Env) {
+    let db = &env.state.db;
+    let mut owner = verified(env, "10.0.12.10", "quiet_lease", "quiet_lease@example.com").await;
+    let (mut game, instance, server_id) = running_server(env, &mut owner).await;
+    let punches = |game: &Client<'_>| {
+        game.request(Method::GET, "/api/v1/game/punches?wait=0")
+            .header("x-romevi-instance", instance.to_string())
+            .body(Body::empty())
+            .unwrap()
+    };
+    let response = game
+        .post(
+            "/api/v1/game/heartbeat",
+            json!({ "instance_id": instance, "players": 0, "max_players": 8 }),
+        )
+        .await;
+    assert_eq!(response.status, StatusCode::OK, "{}", response.body);
+    sqlx::query("DELETE FROM server_leases WHERE server_id = $1::uuid")
+        .bind(&server_id)
+        .execute(db)
+        .await
+        .unwrap();
+    let request = punches(&game);
+    let response = game.send(request).await;
+    assert_eq!(response.status, StatusCode::OK, "known: {}", response.body);
+
+    // A fresh lease, released: asked of the database again, and lost.
+    let response = game
+        .post("/api/v1/game/session", json!({ "instance_id": instance, "port": 46060, "hostname": "Leonida Free Roam", "max_players": 8, "key": "abababababababababababababababababababababababababababababababab" }))
+        .await;
+    assert_eq!(response.status, StatusCode::OK, "{}", response.body);
+    let response = game
+        .post("/api/v1/game/release", json!({ "instance_id": instance }))
+        .await;
+    assert_eq!(response.status, StatusCode::NO_CONTENT, "{}", response.body);
+    let request = punches(&game);
+    assert_eq!(game.send(request).await.code(), "lease_lost");
 }

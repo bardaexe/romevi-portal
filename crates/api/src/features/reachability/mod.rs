@@ -251,6 +251,11 @@ pub struct Due {
     pub transport_key: Option<Vec<u8>>,
 }
 
+/// A session started or a heartbeat came: a lease lives, so the probe loop must not stay parked.
+pub fn lease_seen(state: &AppState) {
+    state.leases_seen.notify_one();
+}
+
 /// Probes one lease and stores the result. Waits for a free slot first.
 pub async fn check(state: AppState, due: Due) {
     let Ok(_slot) = state.probes.acquire().await else {
