@@ -16,7 +16,10 @@
 //! **When.** Right after a session starts (so a new server shows within seconds), then about once
 //! a minute while the lease lives. Every API instance runs the loop: each claims the leases that
 //! are due with one `UPDATE … RETURNING` (`FOR UPDATE SKIP LOCKED`), so a lease is probed by one
-//! instance at a time. At most [`IN_FLIGHT`] probes run at once per instance.
+//! instance at a time. The same statement says when the next lease is due, and the loop sleeps
+//! until then; with no live lease it waits for the next session or heartbeat ([`lease_seen`]),
+//! so an idle portal asks the database nothing. At most [`IN_FLIGHT`] probes run at once per
+//! instance.
 //!
 //! **Never inside.** The address is where the game server's request came from, but it is checked
 //! before connecting: private, loopback, link-local, shared (CGNAT), multicast, unspecified,
@@ -36,7 +39,7 @@ use uuid::Uuid;
 use crate::state::AppState;
 
 pub use quic::Endpoints;
-pub use store::{claim, record};
+pub use store::{Claimed, PROBE_EVERY_SECONDS, claim, record};
 
 /// Hex digits in a server key (32 bytes).
 const KEY_HEX_DIGITS: usize = 64;
@@ -49,8 +52,10 @@ const ANSWER_CAPACITY: usize = 256;
 pub const TIMEOUT: Duration = Duration::from_secs(5);
 /// Probes in flight at once, per instance.
 pub const IN_FLIGHT: usize = 32;
-/// How often the loop looks for leases that are due.
+/// The least wait between two rounds of the probe loop.
 const TICK: Duration = Duration::from_secs(10);
+/// The wait until the leases a round claimed are due again.
+const PROBE_EVERY: Duration = Duration::from_secs(PROBE_EVERY_SECONDS as u64);
 /// The most bytes read from a server.
 const ANSWER_LIMIT: usize = 4096;
 const REQUEST: &[u8] = b"PUBLIC 1\n";
@@ -279,25 +284,50 @@ pub async fn check(state: AppState, due: Due) {
     }
 }
 
-/// Probes every live lease about once a minute, in batches of [`IN_FLIGHT`].
+/// How long to wait for the next round: until the next lease is due (those just claimed are due
+/// again in [`PROBE_EVERY`]), never under [`TICK`]. None: no lease is live.
+fn next_wait(claimed_any: bool, next_in: Option<Duration>) -> Option<Duration> {
+    let again = claimed_any.then_some(PROBE_EVERY);
+    let least = match (again, next_in) {
+        (Some(again), Some(next)) => Some(again.min(next)),
+        (again, next) => again.or(next),
+    };
+    least.map(|wait| wait.max(TICK))
+}
+
+/// Probes every live lease about once a minute, in batches of [`IN_FLIGHT`]. Parked while no lease
+/// lives, and after a database error until a heartbeat (which only succeeds once the database is
+/// back).
 pub async fn run(state: AppState) {
-    let mut tick = tokio::time::interval(TICK);
-    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
-        tick.tick().await;
-        loop {
-            let due = match claim(&state.db, IN_FLIGHT as i64).await {
-                Ok(due) => due,
-                Err(error) => {
-                    tracing::warn!(%error, "could not claim servers to probe");
-                    break;
-                }
-            };
-            let full = due.len() >= IN_FLIGHT;
-            futures::future::join_all(due.into_iter().map(|due| check(state.clone(), due))).await;
-            if !full {
-                break;
+        match round(&state).await {
+            Ok(Some(wait)) => tokio::time::sleep(wait).await,
+            Ok(None) => state.leases_seen.notified().await,
+            Err(error) => {
+                tracing::warn!(%error, "could not claim servers to probe");
+                tokio::time::sleep(TICK).await;
+                state.leases_seen.notified().await;
             }
+        }
+    }
+}
+
+/// Claims and probes the leases due, again while a batch was full; how long until the next round.
+async fn round(state: &AppState) -> sqlx::Result<Option<Duration>> {
+    let mut claimed_any = false;
+    loop {
+        let claimed = claim(&state.db, IN_FLIGHT as i64).await?;
+        let full = claimed.due.len() >= IN_FLIGHT;
+        claimed_any |= !claimed.due.is_empty();
+        futures::future::join_all(
+            claimed
+                .due
+                .into_iter()
+                .map(|due| check(state.clone(), due)),
+        )
+        .await;
+        if !full {
+            return Ok(next_wait(claimed_any, claimed.next_in));
         }
     }
 }
@@ -401,6 +431,16 @@ mod tests {
         ] {
             assert!(public(ip), "{ip} is on the internet");
         }
+    }
+
+    #[test]
+    fn the_next_round_waits_for_the_next_lease() {
+        let seconds = Duration::from_secs;
+        assert_eq!(next_wait(false, None), None, "no live lease");
+        assert_eq!(next_wait(true, None), Some(seconds(50)));
+        assert_eq!(next_wait(false, Some(seconds(3))), Some(TICK));
+        assert_eq!(next_wait(true, Some(seconds(20))), Some(seconds(20)));
+        assert_eq!(next_wait(false, Some(seconds(40))), Some(seconds(40)));
     }
 
     #[test]

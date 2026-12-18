@@ -57,30 +57,38 @@ pub async fn probe_claims(postgres: &PostgreSQL) {
     }
 
     // Two instances claiming at once share the leases due (never probed, or not for 50 seconds,
-    // and live); none is claimed twice.
+    // and live); none is claimed twice. Each also learns when the next lease is due: the one
+    // probed 10 seconds ago, in 40.
     let (first_claim, second_claim) = tokio::join!(claim(&db, 2), claim(&db, 2));
+    let (first_claim, second_claim) = (first_claim.unwrap(), second_claim.unwrap());
+    for next_in in [first_claim.next_in, second_claim.next_in] {
+        let next_in = next_in.expect("a lease waits");
+        assert!(
+            next_in > std::time::Duration::ZERO && next_in <= std::time::Duration::from_secs(40),
+            "{next_in:?}"
+        );
+    }
     let mut claimed: Vec<Uuid> = first_claim
-        .unwrap()
+        .due
         .into_iter()
-        .chain(second_claim.unwrap())
+        .chain(second_claim.due)
         .map(|claim| claim.server_id)
         .collect();
     claimed.sort();
     let mut due = vec![ids[0], ids[1], ids[2]];
     due.sort();
     assert_eq!(claimed, due);
-    assert!(
-        claim(&db, 32).await.unwrap().is_empty(),
-        "claimed for 50 seconds"
-    );
+    let none_due = claim(&db, 32).await.unwrap();
+    assert!(none_due.due.is_empty(), "claimed for 50 seconds");
+    assert!(none_due.next_in.is_some());
     sqlx::query(
-        "UPDATE server_leases SET probed_at = now() - interval '51 seconds' WHERE server_id = $1",
+        "UPDATE server_leases SET probed_at = now() - interval '120 seconds' WHERE server_id = $1",
     )
     .bind(ids[3])
     .execute(&db)
     .await
     .unwrap();
-    let again = claim(&db, 32).await.unwrap();
+    let again = claim(&db, 32).await.unwrap().due;
     let probed = |id: Uuid, address: &str, port: i32, key: Option<Vec<u8>>| Due {
         server_id: id,
         address: address.to_owned(),
@@ -135,7 +143,7 @@ pub async fn probe_claims(postgres: &PostgreSQL) {
     .execute(&db)
     .await
     .unwrap();
-    let claimed = claim(&db, 32).await.unwrap();
+    let claimed = claim(&db, 32).await.unwrap().due;
     let quic = Due {
         version: "17".into(),
         ..probed(ids[1], "198.51.100.1", 46060, Some(vec![9; 32]))
@@ -152,5 +160,14 @@ pub async fn probe_claims(postgres: &PostgreSQL) {
         Some("identity mismatch")
     );
     assert!(record(&db, &quic, Ok(())).await.unwrap(), "listed now");
+
+    // No live lease: nothing due, and nothing to wait for (the loop parks).
+    sqlx::query("UPDATE server_leases SET expires_at = now() - interval '1 second'")
+        .execute(&db)
+        .await
+        .unwrap();
+    let idle = claim(&db, 32).await.unwrap();
+    assert!(idle.due.is_empty());
+    assert_eq!(idle.next_in, None);
     db.close().await;
 }
