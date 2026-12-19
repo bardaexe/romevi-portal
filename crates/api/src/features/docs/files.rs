@@ -32,6 +32,9 @@ pub struct Content {
     pub objects: Option<String>,
     /// `content/catalog/objects-keys.json`.
     pub object_keys: Option<String>,
+    /// `content/catalog/animations.txt`: the clip dictionaries and their clips. Missing before
+    /// the docs site sent it.
+    pub animations: Option<String>,
     /// `shared/reference-aliases.json`: the reference ids that are gone, each with the id that
     /// took its place (`{"aliases": {"<old id>": "<new id>"}}`). Missing before the docs site
     /// sent it (reference schema 2).
@@ -85,7 +88,8 @@ fn optional(path: &Path) -> anyhow::Result<Option<String>> {
 impl Content {
     /// Reads a romevi-docs checkout: `content/site/**.md`, `content/nav.json`,
     /// `content/romevi-api.json`, `content/SOURCE.json`, `content/catalog/catalog.json`,
-    /// `content/catalog/objects.txt`, `content/catalog/objects-keys.json`, `pages/*.md` and
+    /// `content/catalog/objects.txt`, `content/catalog/objects-keys.json`,
+    /// `content/catalog/animations.txt`, `pages/*.md` and
     /// `shared/reference-aliases.json`.
     pub fn read_dir(directory: &Path) -> anyhow::Result<Content> {
         let content = directory.join("content");
@@ -107,6 +111,7 @@ impl Content {
         result.catalog = optional(&catalog.join("catalog.json"))?;
         result.objects = optional(&catalog.join("objects.txt"))?;
         result.object_keys = optional(&catalog.join("objects-keys.json"))?;
+        result.animations = optional(&catalog.join("animations.txt"))?;
         result.aliases = optional(&directory.join("shared").join("reference-aliases.json"))?;
         Ok(result)
     }

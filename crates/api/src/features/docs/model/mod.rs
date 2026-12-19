@@ -86,6 +86,7 @@ impl Docs {
                     content.objects.as_deref(),
                     content.object_keys.as_deref(),
                 )
+                .map(|catalog| catalog.with_animations(content.animations.as_deref()))
             }),
         }
     }
