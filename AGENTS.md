@@ -114,3 +114,6 @@ beside this one (`../romevi-docs`) or `PORTAL_DOCS_DIR`.
 - Stop only processes you started (the dev API and its PostgreSQL included). Never read or print
   secrets, environment values or production data.
 - No time estimates in plans or reports.
+- **Plans, research notes and work logs are temporary.** When the work one describes is finished
+  and merged, delete it in the same work; move what still holds into the lasting docs first.
+  Never leave a finished plan behind, and never keep one "for history": git has it.
