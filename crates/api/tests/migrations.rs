@@ -101,6 +101,10 @@ const APPLIED: &[(i64, &str)] = &[
         23,
         "76bd65996370af053c50e69f4f6705e96369c4b913f5f6ac52a67c29a57fbd82c539b393fc239365f04137c942057b0b",
     ),
+    (
+        24,
+        "67cac9f9083e22e199757c2c9f1e3eba0569cee02d5b50865c4a28d9f608ea5344e65991a95d207e43b62d9ceca9e4ea",
+    ),
 ];
 
 #[test]
