@@ -5,7 +5,8 @@
 
 use serde_json::Value;
 
-use super::model::{Catalog, CatalogItem, OBJECTS};
+use super::animations::ClipDictionaries;
+use super::model::{ANIMATIONS, Catalog, CatalogItem, OBJECTS};
 use super::objects::ObjectNames;
 use crate::features::docs::links::{SITE, encode_name};
 
@@ -36,6 +37,7 @@ pub struct Filter<'a> {
 pub enum Found<'a> {
     Items(&'a str, Vec<&'a CatalogItem>),
     Objects(&'a ObjectNames, Vec<usize>),
+    Dictionaries(&'a ClipDictionaries, Vec<usize>),
 }
 
 /// `0x` and 8 or 16 hex digits, lower case: a key to look up exactly.
@@ -78,6 +80,12 @@ impl Catalog {
                 self.find_objects(&query, filter),
             ));
         }
+        if kind == ANIMATIONS && !self.animations.is_empty() {
+            return Some(Found::Dictionaries(
+                &self.animations,
+                self.find_dictionaries(&query, filter),
+            ));
+        }
         let kind = self.kind(kind)?;
         let words: Vec<&str> = query.split_whitespace().collect();
         let key = exact_key(&query);
@@ -112,6 +120,25 @@ impl Catalog {
             kind.name.as_str(),
             scored.into_iter().map(|(_, i)| i).collect(),
         ))
+    }
+
+    /// The clip dictionaries: by part of a dictionary's or a clip's name, or exactly by the JOAAT
+    /// of either (they have no 64-bit key).
+    fn find_dictionaries(&self, query: &str, filter: &Filter<'_>) -> Vec<usize> {
+        let dictionaries = &self.animations;
+        if filter.class.is_some() || filter.character.is_some() || filter.pictures {
+            return Vec::new();
+        }
+        if query.is_empty() {
+            return (0..dictionaries.len()).collect();
+        }
+        match exact_key(query) {
+            Some(hex) if hex.len() == HASH_DIGITS => u32::from_str_radix(hex, 16)
+                .map(|hash| dictionaries.by_hash(hash))
+                .unwrap_or_default(),
+            Some(_) => Vec::new(),
+            None => dictionaries.matching(query),
+        }
     }
 
     fn find_objects(&self, query: &str, filter: &Filter<'_>) -> Vec<usize> {
@@ -176,6 +203,7 @@ impl Found<'_> {
         match self {
             Found::Items(_, list) => list.len(),
             Found::Objects(_, list) => list.len(),
+            Found::Dictionaries(_, list) => list.len(),
         }
     }
 
@@ -197,6 +225,12 @@ impl Found<'_> {
                 .skip(start)
                 .take(count)
                 .map(|i| objects.row(*i))
+                .collect(),
+            Found::Dictionaries(dictionaries, list) => list
+                .iter()
+                .skip(start)
+                .take(count)
+                .map(|i| dictionaries.row(*i))
                 .collect(),
         }
     }
@@ -234,6 +268,12 @@ impl Found<'_> {
                 .skip(start)
                 .take(count)
                 .map(|i| objects.entry(*i))
+                .collect(),
+            Found::Dictionaries(dictionaries, list) => list
+                .iter()
+                .skip(start)
+                .take(count)
+                .map(|i| dictionaries.entry(*i))
                 .collect(),
         }
     }

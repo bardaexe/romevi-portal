@@ -4,7 +4,8 @@
 //! The game catalog, as the docs site's `content/catalog` holds it (`files::Content`): a list
 //! per kind in `catalog.json` (vehicles, weapons, weapon specs, peds, clothing, the blip and
 //! marker kinds, and any kind added later), each in the order the website lists it, and the
-//! objects' names in `objects.txt`. An entry known by its key only
+//! objects' names in `objects.txt`, and the clip dictionaries with their clips in
+//! `animations.txt`. An entry known by its key only
 //! has a null name; its address is its key. One search serves the API's
 //! catalog endpoint (`GET /api/v1/catalog/{kind}`) and the MCP tool `get_catalog`.
 //!
@@ -13,12 +14,15 @@
 //! name or display name first, then a name that starts with the query, then one that holds it,
 //! then entries that hold every word, each by name; without a query, the kind's own order.
 
+pub mod animations;
 pub mod model;
 pub mod objects;
 pub mod search;
 
+pub use animations::ClipDictionaries;
 pub use model::{
-    CARDS_PAGE, Catalog, CatalogItem, CatalogKind, LONGEST, MOST_PAGE, NAMES_PAGE, OBJECTS,
+    ANIMATIONS, CARDS_PAGE, Catalog, CatalogItem, CatalogKind, LONGEST, MOST_PAGE, NAMES_PAGE,
+    OBJECTS,
 };
 pub use objects::ObjectNames;
 pub use search::{Filter, Found};
@@ -353,6 +357,60 @@ mod tests {
             .expect("objects")
             .entries(0, 1)[0];
         assert_eq!(entry["hash"], key);
+    }
+
+    #[test]
+    fn animations_by_part_of_a_dictionary_or_a_clip_or_by_either_hash() {
+        const ANIMATION_LINES: &str =
+            "a@wave\tbase wave_hello\t*\nb@sit\tidle sit_base\t+\nc@unread\n";
+        let catalog = catalog().with_animations(Some(ANIMATION_LINES));
+        assert_eq!(
+            catalog.kind_names(),
+            ["clothing", "vehicles", "objects", "animations"]
+        );
+        assert_eq!(Catalog::page_size(ANIMATIONS), NAMES_PAGE);
+        let find = |query: &str| {
+            let found = catalog
+                .find(
+                    ANIMATIONS,
+                    &Filter {
+                        q: query,
+                        ..Filter::default()
+                    },
+                )
+                .expect("animations");
+            found
+                .rows(0, MOST_PAGE)
+                .iter()
+                .map(|row| row["name"].as_str().unwrap_or_default().to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(find(""), ["a@wave", "b@sit", "c@unread"]);
+        // A name first, then a clip's name.
+        assert_eq!(find("b"), ["b@sit", "a@wave"]);
+        assert_eq!(find("hello"), ["a@wave"]);
+        assert_eq!(find("sit idle"), ["b@sit"]);
+        assert_eq!(find(&format!("0x{:08x}", joaat("c@unread"))), ["c@unread"]);
+        assert_eq!(find(&format!("0x{:08X}", joaat("idle"))), ["b@sit"]);
+        assert!(find("0x0000000000000001").is_empty());
+        let found = catalog
+            .find(
+                ANIMATIONS,
+                &Filter {
+                    q: "a@wave",
+                    ..Filter::default()
+                },
+            )
+            .expect("animations");
+        assert_eq!(
+            found.rows(0, 1)[0],
+            json!({"name": "a@wave", "clips": ["base", "wave_hello"], "scripts": true})
+        );
+        let entry = &found.entries(0, 1)[0];
+        assert_eq!(entry["joaat"], format!("0x{:08X}", joaat("a@wave")));
+        assert_eq!(entry["in_scripts"], true);
+        assert_eq!(entry["more_clips"], false);
+        assert_eq!(entry["url"], format!("{SITE}/catalog/animations?q=a@wave"));
     }
 
     #[test]

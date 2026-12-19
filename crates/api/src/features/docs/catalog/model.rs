@@ -5,13 +5,17 @@
 
 use serde_json::{Map, Value};
 
+use super::animations::ClipDictionaries;
 use super::objects::ObjectNames;
 
 /// The kind whose entries are names only (`objects.txt`).
 pub const OBJECTS: &str = "objects";
+/// The kind of clip dictionaries and their clips (`animations.txt`).
+pub const ANIMATIONS: &str = "animations";
 /// The kinds the website lists as rows of names, 100 a page (`rows: 'names'` in
-/// romevi-docs' `src/docs/catalog-kinds.ts`): the objects, and clothing, which has no pictures.
-const NAME_ROWS: [&str; 2] = [OBJECTS, "clothing"];
+/// romevi-docs' `shared/catalog-kinds.ts`): the objects, the animations, and clothing, which has
+/// no pictures.
+const NAME_ROWS: [&str; 3] = [OBJECTS, ANIMATIONS, "clothing"];
 /// Rows per page: 60 cards (2, 3 and 4 columns), 100 names.
 pub const CARDS_PAGE: usize = 60;
 pub const NAMES_PAGE: usize = 100;
@@ -113,6 +117,7 @@ pub struct Catalog {
     pub game_build: String,
     pub kinds: Vec<CatalogKind>,
     pub objects: ObjectNames,
+    pub animations: ClipDictionaries,
 }
 
 impl Catalog {
@@ -153,14 +158,24 @@ impl Catalog {
             objects: objects
                 .map(|objects| ObjectNames::new(objects, odd))
                 .unwrap_or_default(),
+            animations: ClipDictionaries::default(),
         })
     }
 
-    /// Every kind, by name, objects last.
+    /// The catalog with the clip dictionaries of `animations.txt`, when the docs site sent it.
+    pub fn with_animations(mut self, animations: Option<&str>) -> Self {
+        self.animations = animations.map(ClipDictionaries::new).unwrap_or_default();
+        self
+    }
+
+    /// Every kind, by name, objects and animations last.
     pub fn kind_names(&self) -> Vec<&str> {
         let mut result: Vec<&str> = self.kinds.iter().map(|kind| kind.name.as_str()).collect();
         if !self.objects.is_empty() {
             result.push(OBJECTS);
+        }
+        if !self.animations.is_empty() {
+            result.push(ANIMATIONS);
         }
         result
     }
