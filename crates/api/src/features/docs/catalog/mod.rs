@@ -388,4 +388,45 @@ mod tests {
             .expect("objects");
         assert_eq!(plain.rows(0, 1)[0], "chair_a");
     }
+
+    #[test]
+    fn attachments_and_parts_are_name_rows_found_by_what_they_fit() {
+        let data = r#"{
+            "weapon_attachments": [
+                {"name": "weaponmod_rifle_muzzle_a", "hash": "0x000000A1", "class": "muzzle", "fits": ["weaponspec_rifle_default"]},
+                {"name": "weaponmod_pistol_muzzle_a", "hash": "0x000000A2", "class": "muzzle", "fits": ["weaponspec_pistol_default"]}
+            ],
+            "vehicle_parts": [
+                {"name": null, "hash": "0x000000B1", "display_name": "Unnamed wheels part 0x000000B1", "class": "wheels"}
+            ]
+        }"#;
+        let catalog = Catalog::parse(data, None, None).expect("parses");
+        assert_eq!(Catalog::page_size("weapon_attachments"), NAMES_PAGE);
+        assert_eq!(Catalog::page_size("vehicle_parts"), NAMES_PAGE);
+        let found = catalog
+            .find(
+                "weapon_attachments",
+                &Filter {
+                    q: "weaponspec_pistol",
+                    ..Filter::default()
+                },
+            )
+            .expect("kind");
+        assert_eq!(names(&found), ["weaponmod_pistol_muzzle_a"]);
+        // The full entry keeps the list.
+        assert_eq!(
+            found.entries(0, 1)[0]["fits"][0],
+            "weaponspec_pistol_default"
+        );
+        let unnamed = catalog
+            .find(
+                "vehicle_parts",
+                &Filter {
+                    q: "unnamed wheels",
+                    ..Filter::default()
+                },
+            )
+            .expect("kind");
+        assert_eq!(unnamed.rows(0, 1)[0]["name"], Value::Null);
+    }
 }

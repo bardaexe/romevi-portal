@@ -10,8 +10,11 @@ use super::objects::ObjectNames;
 /// The kind whose entries are names only (`objects.txt`).
 pub const OBJECTS: &str = "objects";
 /// The kinds the website lists as rows of names, 100 a page (`rows: 'names'` in
-/// romevi-docs' `src/docs/catalog-kinds.ts`): the objects, and clothing, which has no pictures.
-const NAME_ROWS: [&str; 2] = [OBJECTS, "clothing"];
+/// romevi-docs' `shared/catalog-kinds.ts`): the objects, and the kinds with no pictures.
+const NAME_ROWS: [&str; 4] = [OBJECTS, "clothing", "weapon_attachments", "vehicle_parts"];
+/// The entry's list of what it fits (a weapon attachment's weapon specs, a vehicle part's
+/// vehicles), searched with its names.
+const FITS: &str = "fits";
 /// Rows per page: 60 cards (2, 3 and 4 columns), 100 names.
 pub const CARDS_PAGE: usize = 60;
 pub const NAMES_PAGE: usize = 100;
@@ -46,7 +49,8 @@ pub struct CatalogItem {
     pub(super) class: Option<String>,
     pub(super) character: Option<String>,
     pub(super) image: bool,
-    /// Name, display name, class and both hashes, lower case: what a query is found in.
+    /// Name, display name, class, both hashes and what it fits, lower case: what a query is
+    /// found in.
     pub(super) text: String,
 }
 
@@ -64,9 +68,16 @@ impl CatalogItem {
                 })
                 .collect::<Map<_, _>>(),
         );
+        let fits = value
+            .get(FITS)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str);
         let text = ["name", "display_name", "class", "hash", "joaat"]
             .iter()
             .filter_map(|key| value.get(*key).and_then(Value::as_str))
+            .chain(fits)
             .collect::<Vec<_>>()
             .join(" ")
             .to_lowercase();
