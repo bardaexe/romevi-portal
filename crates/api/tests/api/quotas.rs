@@ -45,6 +45,15 @@ async fn fill_to_cap(owner: &mut Client<'_>, path: &str, cap: i64, body: impl Fn
 pub async fn quotas_are_the_same_for_everyone(env: &Env) {
     let mut owner = verified(env, "10.0.9.1", "quotas", "quotas@example.com").await;
     crate::assets::grant_developer(env, "quotas").await;
+    // Plans are gone from the database too (migration 24).
+    let leftovers: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' \
+         AND (table_name = 'plans' OR (table_name = 'users' AND column_name = 'plan_id'))",
+    )
+    .fetch_one(&env.state.db)
+    .await
+    .unwrap();
+    assert_eq!(leftovers, 0, "plans and users.plan_id are dropped");
     let me = owner.get("/api/v1/auth/me").await;
     assert!(me.body["user"].get("plan_id").is_none(), "{}", me.body);
 

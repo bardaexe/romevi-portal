@@ -81,6 +81,26 @@ const APPLIED: &[(i64, &str)] = &[
         18,
         "d4983eac3e104ab49e7d216c912a73359c669ebe657fa3a6e6754fb47451cc96b31d62f0e3295985b9e5781b48b8663b",
     ),
+    (
+        19,
+        "0053267dc7eccc27b975cdc7726153f6c6f67bbccc021b99939d0565b5fe96dd2aa43baeb8d94192764c7f02ba16c88b",
+    ),
+    (
+        20,
+        "aff051a7059a83fe66c3fdd5a32e27a2cbe7ae5b920aed72bef35caf7e3852524a75faea07e139239192ee31fb7fd5d0",
+    ),
+    (
+        21,
+        "baf2697fc9e2c41ced11a0169fee1f16a1b09ef65566d7c0ca83f88b922efd5bec4f79d6e4e490c3a55b423a0a120d07",
+    ),
+    (
+        22,
+        "a173fc8bcfddd7cf0bf41ba24651d10bfee65dfe226201fa72fc969a3523cd51c08e894dd0bd867cc8ba2a8594b5df09",
+    ),
+    (
+        23,
+        "76bd65996370af053c50e69f4f6705e96369c4b913f5f6ac52a67c29a57fbd82c539b393fc239365f04137c942057b0b",
+    ),
 ];
 
 #[test]
