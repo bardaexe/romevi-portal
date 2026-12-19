@@ -37,8 +37,8 @@ SRC = ROOT / "crates" / "api" / "src"
 # Which feature may use which other feature (through its facade).
 EDGES: dict[str, set[str]] = {
     "accounts": {"chat", "telemetry", "profile_sharing", "assets"},
-    "admin": {"accounts", "plans", "listing"},
-    "assets": {"plans"},
+    "admin": {"accounts", "listing"},
+    "assets": {"quotas"},
     "bench": set(),
     "chat": {"friends"},
     "docs": set(),
@@ -49,13 +49,13 @@ EDGES: dict[str, set[str]] = {
     "launcher": {"oauth", "support", "profile_sharing", "reachability"},
     "listing": {"reachability"},
     "oauth": set(),
-    "plans": set(),
     "profile_sharing": {"hosting"},
     "profiles": {"reachability", "friends", "listing"},
+    "quotas": set(),
     "reachability": {"listing"},
     "releases": set(),
     "reports": set(),
-    "servers": {"plans", "listing"},
+    "servers": {"quotas", "listing"},
     "support": {"chat"},
     "telemetry": set(),
 }

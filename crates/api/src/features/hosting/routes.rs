@@ -21,18 +21,22 @@ use crate::platform::http::ClientIp;
 use crate::platform::validate;
 use crate::state::AppState;
 
-/// The most player slots a server may report.
-const MAX_SLOTS: i32 = 1024;
+/// The most player slots a server may report: a sanity bound on the reported number, the same
+/// for every server.
+const MAX_SLOTS: i32 = 2048;
 /// The most characters in a session's short fields (version, game mode).
 const FIELD_MAX: usize = 32;
 /// The most characters in a server's host name.
 const HOSTNAME_MAX: usize = 64;
 
-/// The slots the server reports, capped by the plan (no report: the plan's cap), and players
+/// The slots the server reports, within [`MAX_SLOTS`] (no report: [`MAX_SLOTS`]), and players
 /// within that.
-fn clamp_players(players: i32, max: i32, slots: Option<i32>) -> (i32, i32) {
-    let cap = slots.unwrap_or(MAX_SLOTS).clamp(0, MAX_SLOTS);
-    let max = if max <= 0 { cap } else { max.min(cap) };
+fn clamp_players(players: i32, max: i32) -> (i32, i32) {
+    let max = if max <= 0 {
+        MAX_SLOTS
+    } else {
+        max.min(MAX_SLOTS)
+    };
     (players.clamp(0, max), max)
 }
 
@@ -80,7 +84,7 @@ fn new_lease(license: &License, ip: ClientIp, body: &StartSession) -> ApiResult<
     }
     let version = short(&body.version, FIELD_MAX)?;
     let key = server_key(body.key.as_deref())?;
-    let (players, max_players) = clamp_players(body.players, body.max_players, license.max_slots);
+    let (players, max_players) = clamp_players(body.players, body.max_players);
     Ok(NewLease {
         server_id: license.server_id,
         instance_id: body.instance_id,
@@ -150,7 +154,7 @@ pub async fn heartbeat(
     ip: ClientIp,
     Json(body): Json<Heartbeat>,
 ) -> ApiResult<Json<Lease>> {
-    let (players, max_players) = clamp_players(body.players, body.max_players, license.max_slots);
+    let (players, max_players) = clamp_players(body.players, body.max_players);
     let seats = (players, max_players);
     // Only a server seen at a public address can be punched through to (and so listed by it).
     let outside_port = body

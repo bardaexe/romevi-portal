@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 import { describe, expect, it } from 'vitest';
-import { ago, bytes, device, limit, price } from './format';
+import { ago, bytes, device } from './format';
 import { emailError, passwordError, usernameError } from './validate';
 
 describe('format', () => {
@@ -16,13 +16,6 @@ describe('format', () => {
     expect(ago('2026-01-01T11:59:58Z', now)).toBe('just now');
     expect(ago('2026-01-01T11:55:00Z', now)).toBe('5 minutes ago');
     expect(ago(null, now)).toBe('—');
-  });
-  it('plan copy', () => {
-    expect(limit(1, 'servers')).toBe('1 server');
-    expect(limit(3, 'servers')).toBe('3 servers');
-    expect(limit(null, 'servers')).toBe('Unlimited servers');
-    expect(price(0)).toBe('Free');
-    expect(price(999)).toBe('$9.99');
   });
   it('devices', () => {
     expect(device('Mozilla/5.0 (Windows NT 10.0) AppleWebKit Chrome/140 Safari/537')).toBe('Chrome on Windows');

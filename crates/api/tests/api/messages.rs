@@ -53,6 +53,13 @@ pub async fn profiles_and_messages(env: &Env, calls: &StreamCalls) {
         .code(),
         "invalid_privacy"
     );
+    // Hosted assets are for developers for now: a friend without the role sees no list.
+    let friend = cat.get("/api/v1/users/ben").await;
+    assert_eq!(friend.body["assets"], Value::Null, "{}", friend.body);
+    sqlx::query("UPDATE users SET roles = '{developer}' WHERE username = 'ana'")
+        .execute(&env.state.db)
+        .await
+        .unwrap();
     let seen = ana.get("/api/v1/users/ben").await;
     assert_eq!(seen.status, StatusCode::OK, "{}", seen.body);
     assert_eq!(seen.body["about"], "Racing on weekends.");

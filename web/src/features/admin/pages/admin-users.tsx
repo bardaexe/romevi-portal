@@ -15,7 +15,6 @@ import { PageHeader } from '@/shell/page-header';
 import { date } from '@/lib/format';
 import { useDebounced } from '@/lib/use-debounced';
 import { useTitle } from '@/lib/use-title';
-import { usePlans } from '@/features/plans';
 import { useMe, type Role } from '@/features/session';
 import { adminKeys, updateUser, useAdminUsers, type AdminUser, type AdminUserPatch } from '../api';
 
@@ -26,7 +25,6 @@ const roles: Role[] = ['developer', 'support', 'admin'];
 
 function UserRow({ user, self }: { user: AdminUser; self: boolean }) {
   const queryClient = useQueryClient();
-  const plans = usePlans();
   const update = useMutation({
     mutationFn: (patch: AdminUserPatch) => updateUser(user.id, patch),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: adminKeys.usersAll }),
@@ -55,19 +53,6 @@ function UserRow({ user, self }: { user: AdminUser; self: boolean }) {
             {role}
           </label>
         ))}
-        <select
-          aria-label="Plan"
-          value={user.plan_id}
-          onChange={(e) => update.mutate({ plan_id: e.target.value })}
-          className="h-8 rounded-lg border border-line-2 bg-fill-1 px-2 text-secondary pointer-coarse:h-10"
-        >
-          {!plans.data?.some((plan) => plan.id === user.plan_id) && <option value={user.plan_id}>{user.plan_id}</option>}
-          {plans.data?.map((plan) => (
-            <option key={plan.id} value={plan.id}>
-              {plan.name}
-            </option>
-          ))}
-        </select>
         {user.avatar_url && (
           <Button variant="ghost" size="sm" loading={update.isPending} onClick={() => update.mutate({ remove_avatar: true })}>
             Remove picture
@@ -90,7 +75,7 @@ export function AdminUsersPage() {
   const users = useAdminUsers(useDebounced(query.trim(), SEARCH_DEBOUNCE_MS));
   return (
     <>
-      <PageHeader title="Users" description="Roles, plans and access. Every change is recorded in the audit log." />
+      <PageHeader title="Users" description="Roles and access. Every change is recorded in the audit log." />
       <div className="relative mb-4 max-w-sm">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-4" />
         <Input className="pl-9" placeholder="Username, email or nickname" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search users" />

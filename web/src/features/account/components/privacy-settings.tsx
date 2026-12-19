@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { toastError } from '@/lib/feedback';
 import { Group, Row } from '@/ui/group';
 import { profileKeys } from '@/features/profiles';
-import { sessionKeys, type Audience, type Privacy, type User } from '@/features/session';
+import { sessionKeys, usesAssets, type Audience, type Privacy, type User } from '@/features/session';
 import { savePrivacy } from '../api';
 
 const AUDIENCES: [Audience, string][] = [
@@ -53,9 +53,11 @@ export function PrivacySettings({ user }: { user: User }) {
       <Row label="Servers" hint="The listed servers you run.">
         {choose(privacy.show_servers, AUDIENCES, (value) => set({ show_servers: value as Audience }), 'Who sees your servers')}
       </Row>
-      <Row label="Assets" hint="The names of the assets you made. Their files are never shown.">
-        {choose(privacy.show_assets, AUDIENCES, (value) => set({ show_assets: value as Audience }), 'Who sees your assets')}
-      </Row>
+      {usesAssets(user) && (
+        <Row label="Assets" hint="The names of the assets you made. Their files are never shown.">
+          {choose(privacy.show_assets, AUDIENCES, (value) => set({ show_assets: value as Audience }), 'Who sees your assets')}
+        </Row>
+      )}
       <Row label="Friend requests" hint="Who can ask to be your friend.">
         {choose(
           privacy.friend_requests,

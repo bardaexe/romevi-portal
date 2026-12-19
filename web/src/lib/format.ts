@@ -50,19 +50,6 @@ export function dateTime(iso: string): string {
   return dateTimeFormat.format(new Date(iso));
 }
 
-const CENTS_PER_DOLLAR = 100;
-
-export function price(cents: number): string {
-  if (cents === 0) return 'Free';
-  return new Intl.NumberFormat('en', { style: 'currency', currency: 'USD' }).format(cents / CENTS_PER_DOLLAR);
-}
-
-/** `what` is plural; one drops the trailing "s" ("1 server"). */
-export function limit(value: number | null, what: string): string {
-  if (value === null) return `Unlimited ${what}`;
-  return `${value} ${value === 1 ? what.replace(/s$/, '') : what}`;
-}
-
 /** A browser and system from a user-agent string, roughly: for the sessions list. */
 export function device(userAgent: string | null): string {
   if (!userAgent) return 'Unknown device';

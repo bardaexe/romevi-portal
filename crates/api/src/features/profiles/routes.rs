@@ -99,6 +99,11 @@ async fn servers_with_icons(state: &AppState, owner: Uuid) -> ApiResult<Vec<Serv
     Ok(list)
 }
 
+/// Hosted assets are for ROME VI developers for now: only a developer sees a profile's list.
+fn sees_assets(viewer: Option<&User>) -> bool {
+    viewer.is_some_and(|viewer| viewer.has_role(role::DEVELOPER))
+}
+
 /// `key`: a user id or a username (with or without `@`).
 pub async fn profile(
     State(state): State<AppState>,
@@ -121,7 +126,7 @@ pub async fn profile(
         Ok::<_, ApiError>(Some(servers_with_icons(&state, row.id).await?))
     };
     let assets = async {
-        if !could_show(&row.show_assets) {
+        if !sees_assets(viewer.as_ref()) || !could_show(&row.show_assets) {
             return Ok(None);
         }
         Ok::<_, ApiError>(Some(store::assets(&state.db, row.id).await?))

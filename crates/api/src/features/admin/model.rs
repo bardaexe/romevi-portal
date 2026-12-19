@@ -14,7 +14,6 @@ pub struct AdminUser {
     email: Option<String>,
     nickname: String,
     roles: Vec<String>,
-    plan_id: String,
     disabled: bool,
     servers: i64,
     avatar_url: Option<String>,
@@ -32,30 +31,8 @@ pub struct UserQuery {
 #[derive(Deserialize)]
 pub struct UserPatch {
     pub roles: Option<Vec<String>>,
-    pub plan_id: Option<String>,
     pub disabled: Option<bool>,
     /// Takes the profile picture down.
     #[serde(default)]
     pub remove_avatar: bool,
-}
-
-#[derive(Deserialize)]
-pub struct PlanBody {
-    pub name: String,
-    pub max_servers: Option<i32>,
-    pub max_assets: Option<i32>,
-    pub max_asset_bytes: Option<i64>,
-    pub max_slots: Option<i32>,
-    #[serde(default)]
-    pub monthly_upvotes: i32,
-    #[serde(default)]
-    pub price_cents: i32,
-    #[serde(default = "yes")]
-    pub public: bool,
-    #[serde(default)]
-    pub sort: i32,
-}
-
-fn yes() -> bool {
-    true
 }

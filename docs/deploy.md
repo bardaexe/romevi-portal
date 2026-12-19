@@ -103,8 +103,8 @@ PostgreSQL (the production setup: project `romevi-portal`, services `api` and `P
 - The API applies the migrations when it starts. Each instance holds one `LISTEN` connection,
   so no transaction-mode connection pooler may stand between the API and the database.
 - Admin commands run inside the service, where `PORTAL_DATABASE_URL` is set:
-  `railway ssh --service api -- portal-api grant-role <username> admin` (and `revoke-role`,
-  `set-plan` the same way).
+  `railway ssh --service api -- portal-api grant-role <username> admin` (and `revoke-role` the
+  same way).
 - A database shell: `railway connect Postgres`.
 - **Moving an existing database in**: copy it **before** the API first starts against the new
   database (on start the API would create an empty schema there). Copy with

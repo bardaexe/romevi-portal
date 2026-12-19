@@ -41,13 +41,6 @@ pub async fn versions(db: &PgPool, asset: Uuid) -> sqlx::Result<Vec<Version>> {
     .await
 }
 
-pub async fn count_owned(db: &mut PgConnection, owner: Uuid) -> sqlx::Result<i64> {
-    sqlx::query_scalar("SELECT count(*) FROM assets WHERE owner_id = $1")
-        .bind(owner)
-        .fetch_one(db)
-        .await
-}
-
 /// 409 `name_taken` when the owner has an asset with that name.
 pub async fn insert(
     db: &mut PgConnection,

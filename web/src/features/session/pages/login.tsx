@@ -25,7 +25,7 @@ export function LoginPage() {
   });
 
   return (
-    <AuthCard title="Sign in" subtitle="Runtime Online Modding Engine VI: manage your servers, assets and subscription.">
+    <AuthCard title="Sign in" subtitle="Runtime Online Modding Engine VI: manage your servers and assets.">
       <form
         className="flex flex-col gap-4"
         onSubmit={(e) => {

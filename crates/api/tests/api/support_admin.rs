@@ -60,7 +60,7 @@ pub async fn support_and_admin(env: &Env) {
         "staff names stay private"
     );
 
-    // Admin: only for admins; plan changes take effect.
+    // Admin: only for admins.
     assert_eq!(
         staff.get("/api/v1/admin/users").await.status,
         StatusCode::FORBIDDEN
@@ -69,26 +69,9 @@ pub async fn support_and_admin(env: &Env) {
         .execute(&env.state.db)
         .await
         .unwrap();
-    let response = staff
-        .call(Method::PUT, "/api/v1/admin/plans/pro", Some(json!({ "name": "Pro", "max_servers": 5, "max_assets": 50, "max_slots": 128, "price_cents": 999 })))
-        .await;
-    assert_eq!(response.status, StatusCode::OK, "{}", response.body);
     let users = staff.get("/api/v1/admin/users?q=needs").await;
+    assert_eq!(users.status, StatusCode::OK, "{}", users.body);
     let uid = users.body[0]["id"].as_str().unwrap().to_owned();
-    let response = staff
-        .call(
-            Method::PATCH,
-            &format!("/api/v1/admin/users/{uid}"),
-            Some(json!({ "plan_id": "pro" })),
-        )
-        .await;
-    assert_eq!(response.status, StatusCode::OK, "{}", response.body);
-    assert_eq!(
-        user.get("/api/v1/subscription").await.body["plan"]["max_servers"],
-        5
-    );
-    let plans = user.get("/api/v1/plans").await;
-    assert_eq!(plans.body.as_array().unwrap().len(), 2);
     // Disabling ends their sessions.
     staff
         .call(

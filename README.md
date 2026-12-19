@@ -1,7 +1,7 @@
 # ROME VI Portal (Runtime Online Modding Engine VI)
 
 The website and API where ROME VI players and server owners manage their account, servers,
-license keys, scripts (assets), subscription, downloads and support tickets. The launcher and
+license keys, scripts (assets), downloads and support tickets. Everything is free. The launcher and
 game servers use the same API: the launcher signs in through the portal's own OAuth 2.0 server
 and uses it for the server list and the community benchmark; servers use it for their license
 and assets. Accounts sign in with a password; there is no third-party sign-in.
@@ -83,7 +83,6 @@ portal-api serve                          # default
 portal-api migrate
 portal-api grant-role <username> <developer|support|admin>
 portal-api revoke-role <username> <role>
-portal-api set-plan <username> <plan-id>
 ```
 
 ## How game servers use it

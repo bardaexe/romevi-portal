@@ -27,8 +27,6 @@ pub enum ApiError {
     NotFound,
     #[error("{1}")]
     Conflict(&'static str, String),
-    #[error("{0}")]
-    PlanLimit(String),
     #[error("too many requests, try again shortly")]
     RateLimited,
     #[error("the request is too large")]
@@ -70,7 +68,6 @@ impl ApiError {
             Self::Refused(code, _) => (StatusCode::FORBIDDEN, code),
             Self::NotFound => (StatusCode::NOT_FOUND, "not_found"),
             Self::Conflict(code, _) => (StatusCode::CONFLICT, code),
-            Self::PlanLimit(_) => (StatusCode::PAYMENT_REQUIRED, "plan_limit"),
             Self::RateLimited => (StatusCode::TOO_MANY_REQUESTS, "rate_limited"),
             Self::TooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "too_large"),
             Self::Unavailable(_) => (StatusCode::SERVICE_UNAVAILABLE, "unavailable"),

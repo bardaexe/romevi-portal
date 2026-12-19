@@ -154,9 +154,8 @@ const SURFACE: &[(&str, &str)] = &[
     ("DELETE", "/api/v1/bench/mine"),
     ("PUT", "/api/v1/bench/exclusions/{id}"),
     ("DELETE", "/api/v1/bench/exclusions/{id}"),
-    // Plans, downloads, releases.
-    ("GET", "/api/v1/plans"),
-    ("GET", "/api/v1/subscription"),
+    // Quotas, downloads, releases.
+    ("GET", "/api/v1/quotas"),
     ("GET", "/api/v1/downloads"),
     ("GET", "/api/v1/downloads/history"),
     ("GET", "/api/v1/downloads/{id}"),
@@ -175,7 +174,6 @@ const SURFACE: &[(&str, &str)] = &[
     ("GET", "/api/v1/support/staff/tickets"),
     ("GET", "/api/v1/admin/users"),
     ("PATCH", "/api/v1/admin/users/{id}"),
-    ("PUT", "/api/v1/admin/plans/{id}"),
     // The docs site's catalog search.
     ("GET", "/api/v1/catalog/vehicles"),
 ];

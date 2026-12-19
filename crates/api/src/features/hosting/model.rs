@@ -31,7 +31,8 @@ pub struct Lease {
     pub server_id: Uuid,
     pub lease_seconds: i64,
     pub heartbeat_seconds: i64,
-    /// The most players the plan allows; the server should not accept more.
+    /// The slots the server reported, within the portal's bound; the server should not accept
+    /// more.
     pub max_players: i32,
     /// The owner's account id (the `sub` of their join tickets): the server makes them admin.
     pub owner_id: Uuid,

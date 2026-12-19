@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 import type { ComponentType } from 'react';
-import { createBrowserRouter, type RouteObject } from 'react-router';
+import { createBrowserRouter, redirect, type RouteObject } from 'react-router';
 import type { Role } from '@/features/session';
 import { AppShell } from '@/shell/app-shell';
 import { AuthLayout } from '@/shell/auth-layout';
-import { RequireRole } from '@/shell/guards';
+import { RequireDeveloper, RequireRole } from '@/shell/guards';
 
 type Load = () => Promise<{ Component: ComponentType }>;
 
@@ -25,11 +25,25 @@ const staff = (path: string, role: Exclude<Role, 'developer'>, load: Load): Rout
     })),
   );
 
+/** A developers-only page (hosted assets, for now): anyone else gets the not-found page. */
+const developer = (path: string, load: Load): RouteObject =>
+  page(path, () =>
+    load().then(({ Component }) => ({
+      Component: () => (
+        <RequireDeveloper>
+          <Component />
+        </RequireDeveloper>
+      ),
+    })),
+  );
+
 /** Every page of the portal, by address. */
 export const routes: RouteObject[] = [
   // Public, signed in or not.
   page('/privacy', () => import('@/features/legal/pages/privacy').then((routeModule) => ({ Component: routeModule.PrivacyPage }))),
   page('/licenses', () => import('@/features/legal/pages/licenses').then((routeModule) => ({ Component: routeModule.LicensesPage }))),
+  // The subscription page is gone (everything is free): old bookmarks land on the overview.
+  { path: '/subscription', loader: () => redirect('/') },
   // The documentation lives at https://docs.romevi.net; vercel.json sends /docs/* to the same
   // path at its root (308).
   {
@@ -49,12 +63,11 @@ export const routes: RouteObject[] = [
       page('/', () => import('@/features/overview/pages/overview').then((routeModule) => ({ Component: routeModule.OverviewPage }))),
       page('/servers', () => import('@/features/servers/pages/servers').then((routeModule) => ({ Component: routeModule.ServersPage }))),
       page('/servers/:id', () => import('@/features/servers/pages/server').then((routeModule) => ({ Component: routeModule.ServerPage }))),
-      page('/assets', () => import('@/features/assets/pages/assets').then((routeModule) => ({ Component: routeModule.AssetsPage }))),
-      page('/assets/:id', () => import('@/features/assets/pages/asset').then((routeModule) => ({ Component: routeModule.AssetPage }))),
+      developer('/assets', () => import('@/features/assets/pages/assets').then((routeModule) => ({ Component: routeModule.AssetsPage }))),
+      developer('/assets/:id', () => import('@/features/assets/pages/asset').then((routeModule) => ({ Component: routeModule.AssetPage }))),
       page('/browse', () => import('@/features/browse/pages/browse').then((routeModule) => ({ Component: routeModule.BrowsePage }))),
       page('/browse/:id', () => import('@/features/browse/pages/server-page').then((routeModule) => ({ Component: routeModule.ServerPublicPage }))),
       page('/downloads', () => import('@/features/downloads/pages/downloads').then((routeModule) => ({ Component: routeModule.DownloadsPage }))),
-      page('/subscription', () => import('@/features/plans/pages/subscription').then((routeModule) => ({ Component: routeModule.SubscriptionPage }))),
       page('/support', () => import('@/features/support/pages/support').then((routeModule) => ({ Component: routeModule.SupportPage }))),
       page('/support/:id', () => import('@/features/support/pages/ticket').then((routeModule) => ({ Component: routeModule.TicketPage }))),
       page('/profile', () => import('@/features/account/pages/profile-settings').then((routeModule) => ({ Component: routeModule.ProfileSettingsPage }))),

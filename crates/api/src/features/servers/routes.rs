@@ -12,7 +12,7 @@ use uuid::Uuid;
 use super::model::{Changes, NewServer, Server, ServerPatch, WithLicense};
 use super::{page, store};
 use crate::features::listing;
-use crate::features::plans::{plan_for_update, within};
+use crate::features::quotas::{SERVERS_PER_ACCOUNT, lock_account, within};
 use crate::identity::{Auth, audit, license};
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::http::ClientIp;
@@ -56,9 +56,9 @@ pub async fn create(
     let (key, hash, prefix) = license::new_key();
     let id = Uuid::now_v7();
     let mut tx = state.db.begin().await?;
-    let plan = plan_for_update(&mut tx, user.id).await?;
+    lock_account(&mut tx, user.id).await?;
     within(
-        plan.max_servers,
+        SERVERS_PER_ACCOUNT,
         store::count_owned(&mut tx, user.id).await?,
         "servers",
     )?;

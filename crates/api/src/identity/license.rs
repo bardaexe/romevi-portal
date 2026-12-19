@@ -30,7 +30,6 @@ pub struct License {
     pub server_id: Uuid,
     /// The account that owns the server: always an admin on it.
     pub owner_id: Uuid,
-    pub max_slots: Option<i32>,
 }
 
 impl FromRequestParts<AppState> for License {
@@ -90,12 +89,10 @@ impl License {
             Some(Found {
                 server_id,
                 owner_id,
-                max_slots,
                 disabled: false,
             }) => Ok(License {
                 server_id,
                 owner_id,
-                max_slots,
             }),
             Some(_) => Err(ApiError::Forbidden(
                 "the account that owns this license is disabled",
@@ -116,17 +113,16 @@ async fn looked_up(state: &AppState, hash: [u8; 32]) -> ApiResult<Option<Found>>
         return Ok(Some(found));
     }
     let drops_before = state.licenses.drops();
-    let row: Option<(Uuid, Uuid, Option<i32>, bool)> = sqlx::query_as(
-        "SELECT s.id, s.owner_id, p.max_slots, u.disabled_at IS NOT NULL FROM servers s JOIN users u ON u.id = s.owner_id \
-         JOIN plans p ON p.id = u.plan_id WHERE s.license_hash = $1",
+    let row: Option<(Uuid, Uuid, bool)> = sqlx::query_as(
+        "SELECT s.id, s.owner_id, u.disabled_at IS NOT NULL FROM servers s JOIN users u ON u.id = s.owner_id \
+         WHERE s.license_hash = $1",
     )
     .bind(&hash[..])
     .fetch_optional(&state.db)
     .await?;
-    let found = row.map(|(server_id, owner_id, max_slots, disabled)| Found {
+    let found = row.map(|(server_id, owner_id, disabled)| Found {
         server_id,
         owner_id,
-        max_slots,
         disabled,
     });
     // An unknown key is never kept: a key made a moment later must work at once.

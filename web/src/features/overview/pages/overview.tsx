@@ -12,9 +12,9 @@ import { PageHeader } from '@/shell/page-header';
 import { useTitle } from '@/lib/use-title';
 import { useAssets } from '@/features/assets';
 import { usePublicStats } from '@/features/browse';
-import { useSubscription } from '@/features/plans';
+import { useQuotas } from '@/features/quotas';
 import { ServerRow, useServers } from '@/features/servers';
-import { useMe } from '@/features/session';
+import { useMe, usesAssets } from '@/features/session';
 
 /** Servers the overview lists; the servers page has them all. */
 const SERVERS_SHOWN = 5;
@@ -52,20 +52,19 @@ export function OverviewPage() {
   const { data: me } = useMe();
   const servers = useServers();
   const assets = useAssets();
-  const subscription = useSubscription();
+  const quotas = useQuotas();
   const network = usePublicStats();
   const online = servers.data?.filter((server) => server.online) ?? [];
   const players = online.reduce((total, server) => total + (server.players ?? 0), 0);
-  const maxServers = subscription.data?.plan.max_servers;
-  const maxAssets = subscription.data?.plan.max_assets;
+  const maxServers = quotas.data?.limits.servers;
 
   return (
     <>
-      <PageHeader title={`Hey, ${me?.nickname ?? ''}`} description="Your servers, assets and plan at a glance." />
+      <PageHeader title={`Hey, ${me?.nickname ?? ''}`} description="Your servers and assets at a glance." />
       <div className="mb-10 grid grid-cols-2 gap-y-4 sm:flex sm:flex-wrap sm:divide-x sm:divide-white/20">
         <Stat value={servers.data ? online.length : undefined} of={maxServers != null ? `/${maxServers}` : undefined} label="Servers online" />
         <Stat value={servers.data ? players : undefined} label="Players on your servers" />
-        <Stat value={assets.data?.length} of={maxAssets != null ? `/${maxAssets}` : undefined} label="Protected assets" />
+        {usesAssets(me) && <Stat value={assets.data?.length} label="Protected assets" />}
         <Stat value={network.data?.players} label={`On ROME VI · ${network.data?.servers ?? 0} servers`} />
       </div>
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
@@ -95,7 +94,7 @@ export function OverviewPage() {
         </Group>
         <Group title="Shortcuts">
           <Shortcut to="/downloads" title="Get the launcher" text="Play, and keep builds up to date" />
-          <Shortcut to="/assets" title="Upload a script" text="Only for the servers you pick" />
+          {usesAssets(me) && <Shortcut to="/assets" title="Upload a script" text="Only for the servers you pick" />}
           <Shortcut to="/browse" title="Browse servers" text="Everything online right now" />
         </Group>
       </div>

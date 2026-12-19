@@ -19,7 +19,6 @@ const user = {
   email_verified_at: '2026-01-01T00:00:00Z',
   nickname: 'Dor',
   roles: ['admin'],
-  plan_id: 'free',
   has_password: true,
   created_at: '2026-01-01T00:00:00Z',
   avatar_url: null,
@@ -58,7 +57,6 @@ const server = {
 const listing = { ...server, owner: 'Dor', owner_id: 'u1', online_since: '2026-01-01T00:00:00Z', key: null };
 const asset = { id: 'a1', name: 'bank-heist', description: 'Heists.', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', latest_version: 2, server_ids: ['s1'] };
 const version = { id: 'v2', version: 2, label: '1.2.0', notes: 'Faster.', withdrawn_at: null, size: 2048, sha256: 'ab'.repeat(32), files: [{ path: 'manifest.lua', size: 100 }], created_at: '2026-01-01T00:00:00Z' };
-const plan = { id: 'free', name: 'Free', max_servers: 1, max_assets: 3, max_asset_bytes: 26_214_400, max_slots: 32, monthly_upvotes: 0, price_cents: 0 };
 const ticket = { id: 't1', number: 7, subject: 'Server will not start', category: 'server', status: 'open', username: 'dorb', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' };
 const friend = { id: 'u2', username: 'mara', nickname: 'Mara', avatar_url: null, online: true, playing: true, server: { id: 's1', name: 'Vice Nights', icon_url: null } };
 
@@ -70,8 +68,7 @@ const ANSWERS: Record<string, unknown> = {
   'GET /servers/s1': server,
   'GET /assets': [asset],
   'GET /assets/a1': { ...asset, versions: [version] },
-  'GET /subscription': { plan, usage: { servers: 1, assets: 1, asset_bytes: 2048, online_servers: 1 } },
-  'GET /plans': [plan],
+  'GET /quotas': { limits: { servers: 10, upload_bytes: 67_108_864 }, usage: { servers: 1, assets: 1, asset_bytes: 2048, online_servers: 1 } },
   'GET /public/stats': { servers: 1, players: 4 },
   'GET /public/servers?limit=500': { total: 1, servers: [listing] },
   'GET /public/servers/s1/page': { ...listing, peak_24h: 9, banner_url: null },
@@ -80,7 +77,7 @@ const ANSWERS: Record<string, unknown> = {
   'GET /support/tickets/t1': { ...ticket, messages: [{ id: 'm1', staff: false, author: 'dorb', body: 'It stops at start.', created_at: '2026-01-01T00:00:00Z' }] },
   'GET /support/staff/tickets?status=open': [ticket],
   'GET /reports/staff': [{ id: 'p1', reason: 'cheating', details: 'Flies.', reporter: 'kai', kind: 'player', target_id: 'u2', target_name: 'mara', created_at: '2026-01-01T00:00:00Z', closed_at: null }],
-  'GET /admin/users': [{ id: 'u2', username: 'mara', email: null, nickname: 'Mara', roles: [], plan_id: 'free', disabled: false, servers: 0, avatar_url: null, created_at: '2026-01-01T00:00:00Z' }],
+  'GET /admin/users': [{ id: 'u2', username: 'mara', email: null, nickname: 'Mara', roles: [], disabled: false, servers: 0, avatar_url: null, created_at: '2026-01-01T00:00:00Z' }],
   'GET /account/sessions': [{ id: 'x1', created_at: '2026-01-01T00:00:00Z', last_seen_at: '2026-01-01T00:00:00Z', ip: '198.51.100.2', user_agent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/140', current: true }],
   'GET /account/launchers': [{ id: 'l1', device: 'DESKTOP-1', created_at: '2026-01-01T00:00:00Z', last_seen_at: '2026-01-01T00:00:00Z' }],
   'GET /bench/mine': [],
@@ -135,6 +132,7 @@ beforeAll(() => {
 
 afterEach(() => {
   cleanup();
+  user.roles = ['admin'];
   unknown = [];
   wide = true;
 });
@@ -158,7 +156,6 @@ const PAGES: [string, string | RegExp, number?][] = [
   ['/browse', 'Server list'],
   ['/browse/s1', 'Vice Nights'],
   ['/downloads', 'Downloads'],
-  ['/subscription', 'Subscription'],
   ['/support', 'Support'],
   ['/support/t1', 'Server will not start'],
   ['/profile', 'Profile'],
@@ -180,6 +177,34 @@ describe('every page renders', () => {
       expect(unknown).toEqual([]);
     });
   }
+});
+
+describe('hosted assets are for developers', () => {
+  it('a developer sees them in the navigation', async () => {
+    open('/');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Hey, Dor' }, { timeout: 5000 })).toBeTruthy();
+    expect((await screen.findAllByRole('link', { name: 'Assets' })).length).toBeGreaterThan(0);
+  });
+
+  it('anyone else gets no entry and the not-found page', async () => {
+    user.roles = [];
+    open('/');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Hey, Dor' }, { timeout: 5000 })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Assets' })).toBeNull();
+    expect(screen.queryByText('Protected assets')).toBeNull();
+    cleanup();
+    open('/assets');
+    expect(await screen.findByRole('heading', { level: 3, name: 'Nothing here' }, { timeout: 5000 })).toBeTruthy();
+    expect(unknown).toEqual([]);
+  });
+});
+
+describe('removed pages', () => {
+  it('sends /subscription to the overview', async () => {
+    open('/subscription');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Hey, Dor' }, { timeout: 5000 })).toBeTruthy();
+    expect(unknown).toEqual([]);
+  });
 });
 
 describe('the shell', () => {

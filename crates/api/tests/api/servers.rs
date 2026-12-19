@@ -19,14 +19,6 @@ pub async fn servers_and_licenses(env: &Env) {
     let server_id = response.body["server"]["id"].as_str().unwrap().to_owned();
     assert!(key.starts_with("romevi_sk_"));
     assert_eq!(response.body["server"]["online"], false);
-    // The free plan allows one server.
-    let response = owner
-        .post("/api/v1/servers", json!({ "name": "Second" }))
-        .await;
-    assert_eq!(
-        (response.status, response.code()),
-        (StatusCode::PAYMENT_REQUIRED, "plan_limit")
-    );
 
     // The game server starts a session; a second copy with the same key is refused.
     let mut game = Client::new(env, "203.0.113.7");
@@ -36,7 +28,10 @@ pub async fn servers_and_licenses(env: &Env) {
     let session = |id: uuid::Uuid| json!({ "instance_id": id, "port": 30120, "hostname": "Leonida RP", "game_mode": "roleplay", "version": "17", "key": "abababababababababababababababababababababababababababababababab",  "max_players": 500, "page": { "tags": ["RP", "economy"] } });
     let response = game.post("/api/v1/game/session", session(first)).await;
     assert_eq!(response.status, StatusCode::OK, "{}", response.body);
-    assert_eq!(response.body["max_players"], 32, "capped by the free plan");
+    assert_eq!(
+        response.body["max_players"], 500,
+        "the reported slots are kept"
+    );
     // The owner is named, by the same id their join tickets carry, so the server makes them admin.
     let owner_id = owner.get("/api/v1/auth/me").await.body["user"]["id"].clone();
     assert!(owner_id.is_string());

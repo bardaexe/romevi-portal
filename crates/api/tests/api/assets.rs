@@ -14,8 +14,35 @@ pub fn zip_of(files: &[(&str, &str)]) -> Vec<u8> {
     writer.finish().unwrap().into_inner()
 }
 
+/// Gives the account the developer role.
+pub async fn grant_developer(env: &Env, username: &str) {
+    sqlx::query("UPDATE users SET roles = array_append(roles, 'developer') WHERE username = $1")
+        .bind(username)
+        .execute(&env.state.db)
+        .await
+        .unwrap();
+}
+
 pub async fn assets_reach_only_their_servers(env: &Env) {
     let mut owner = verified(env, "10.0.4.1", "scripter", "scripter@example.com").await;
+    // Hosted assets are for developers for now: anyone else gets 404, as for an unknown route.
+    assert_eq!(
+        owner.get("/api/v1/assets").await.status,
+        StatusCode::NOT_FOUND
+    );
+    let response = owner
+        .post(
+            "/api/v1/assets",
+            json!({ "name": "nope", "description": "" }),
+        )
+        .await;
+    assert_eq!(
+        (response.status, response.code()),
+        (StatusCode::NOT_FOUND, "not_found")
+    );
+    let anyone = Client::new(env, "10.0.4.9").get("/api/v1/assets").await;
+    assert_eq!(anyone.status, StatusCode::NOT_FOUND);
+    grant_developer(env, "scripter").await;
     let server = owner
         .post("/api/v1/servers", json!({ "name": "Mine" }))
         .await;
@@ -129,6 +156,7 @@ pub async fn assets_reach_only_their_servers(env: &Env) {
 
     // Another user's license gets none of it, even knowing the version id.
     let mut other = verified(env, "10.0.4.2", "otherdev", "otherdev@example.com").await;
+    grant_developer(env, "otherdev").await;
     let other_key = other
         .post("/api/v1/servers", json!({ "name": "Theirs" }))
         .await
@@ -309,4 +337,28 @@ pub async fn assets_reach_only_their_servers(env: &Env) {
         )
         .await;
     assert_eq!(list.body[0]["version_id"], v2_id.as_str());
+
+    // Once the owner is no developer, servers get none of their assets.
+    sqlx::query("UPDATE users SET roles = '{}' WHERE username = 'scripter'")
+        .execute(&env.state.db)
+        .await
+        .unwrap();
+    let list = game
+        .send(
+            game.request(Method::GET, "/api/v1/game/assets")
+                .header("x-romevi-instance", instance.to_string())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(list.body, json!([]), "{}", list.body);
+    let response = game
+        .send(
+            game.request(Method::GET, &format!("/api/v1/game/assets/{v2_id}/package"))
+                .header("x-romevi-instance", instance.to_string())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(response.status, StatusCode::NOT_FOUND);
 }

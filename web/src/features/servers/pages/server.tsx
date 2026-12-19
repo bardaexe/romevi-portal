@@ -13,7 +13,7 @@ import { Confirm } from '@/ui/dialog';
 import { Field, Input } from '@/ui/input';
 import { Skeleton } from '@/ui/skeleton';
 import { useTitle } from '@/lib/use-title';
-import { planKeys } from '@/features/plans';
+import { quotaKeys } from '@/features/quotas';
 import { deleteServer, rotateLicense, saveServer, serverKeys, useServer, type Server } from '../api';
 import { LicenseDialog } from '../components/license-dialog';
 import { ServerForm, useServerFields } from '../components/server-form';
@@ -79,7 +79,7 @@ function ServerView({ server }: { server: Server }) {
     mutationFn: () => deleteServer(server.id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: serverKeys.servers });
-      queryClient.invalidateQueries({ queryKey: planKeys.subscription });
+      queryClient.invalidateQueries({ queryKey: quotaKeys.quotas });
       toast.success(`${server.name} was deleted.`);
       navigate('/servers');
     },

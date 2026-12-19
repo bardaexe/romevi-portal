@@ -1,8 +1,8 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-//! `portal-api [serve | migrate | grant-role <username> <role> | revoke-role <username> <role> |
-//! set-plan <username> <plan>]`: the logging, then the command (`app::cli`).
+//! `portal-api [serve | migrate | grant-role <username> <role> | revoke-role <username> <role>]`:
+//! the logging, then the command (`app::cli`).
 
 use tracing_subscriber::EnvFilter;
 

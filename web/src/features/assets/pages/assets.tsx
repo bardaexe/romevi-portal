@@ -16,7 +16,7 @@ import { PageHeader } from '@/shell/page-header';
 import { ago } from '@/lib/format';
 import { useTitle } from '@/lib/use-title';
 import { useMe } from '@/features/session';
-import { planKeys } from '@/features/plans';
+import { quotaKeys } from '@/features/quotas';
 import { assetKeys, createAsset, useAssets } from '../api';
 
 export function AssetsPage() {
@@ -34,7 +34,7 @@ export function AssetsPage() {
     mutationFn: () => createAsset(name, description),
     onSuccess: (asset) => {
       queryClient.invalidateQueries({ queryKey: assetKeys.assets });
-      queryClient.invalidateQueries({ queryKey: planKeys.subscription });
+      queryClient.invalidateQueries({ queryKey: quotaKeys.quotas });
       navigate(`/assets/${asset.id}`);
     },
   });

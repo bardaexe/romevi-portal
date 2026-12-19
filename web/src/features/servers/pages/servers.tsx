@@ -12,7 +12,7 @@ import { SkeletonRows } from '@/ui/skeleton';
 import { PageHeader } from '@/shell/page-header';
 import { useTitle } from '@/lib/use-title';
 import { useMe } from '@/features/session';
-import { planKeys } from '@/features/plans';
+import { quotaKeys } from '@/features/quotas';
 import { createServer, serverKeys, useServers, type Server } from '../api';
 import { LicenseDialog } from '../components/license-dialog';
 import { ServerForm, useServerFields } from '../components/server-form';
@@ -31,7 +31,7 @@ export function ServersPage() {
     mutationFn: () => createServer(fields),
     onSuccess: (result) => {
       queryClient.setQueryData<Server[]>(serverKeys.servers, (list) => [...(list ?? []), result.server]);
-      queryClient.invalidateQueries({ queryKey: planKeys.subscription });
+      queryClient.invalidateQueries({ queryKey: quotaKeys.quotas });
       setOpen(false);
       setFields({ name: '', listed: true });
       setKey(result.license_key);

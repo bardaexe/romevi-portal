@@ -3,6 +3,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { api, upload } from '@/lib/api';
+import { useMe, usesAssets } from '@/features/session';
 
 // Assets: resources only the servers you pick may download, in numbered versions.
 
@@ -44,8 +45,10 @@ export const assetKeys = {
   asset: (id: string) => ['assets', id] as const,
 };
 
+/** The account's assets; asked for only when the account may use them (developers, for now). */
 export function useAssets() {
-  return useQuery({ queryKey: assetKeys.assets, queryFn: ({ signal }) => api.get<Asset[]>('/assets', signal) });
+  const { data: me } = useMe();
+  return useQuery({ queryKey: assetKeys.assets, queryFn: ({ signal }) => api.get<Asset[]>('/assets', signal), enabled: usesAssets(me) });
 }
 
 export function useAsset(id: string) {

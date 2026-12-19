@@ -63,8 +63,8 @@ every change, so it is cached for a year.
 | POST | `/servers/{id}/license` | a new key; the old one stops at once and its lease ends (deleting the server stops its key the same way; an API instance whose notification connection to the database is down stops it within a minute) |
 | POST / DELETE | `/servers/{id}/pictures/{icon\|banner}` | multipart `file` (PNG, JPEG, WebP or GIF, at most 4 MB; needs a confirmed email) / remove; answers the server |
 
-Creating servers and assets needs a confirmed email or a linked provider account, and is limited
-by the plan (`402 plan_limit`).
+Creating servers and assets needs a confirmed email or a linked provider account. An account can
+have 10 servers (`409 quota_reached`); the cap is free and the same for everyone (`GET /quotas`).
 
 The owner sets everything players see here: `name` (the name in the list), `description` (up to
 500 characters), `tags` (up to 8), `region` (a country's ISO 3166-1 two-letter code, any case, or
@@ -195,7 +195,7 @@ portal (see Servers).
 
 `instance_id` is a random UUID the server process makes once at startup. The listed address is
 the address the request came from; `port` is the game port players connect to. `version` is the
-server's session protocol (`"17"`). `max_players` is capped by the owner's plan.
+server's session protocol (`"17"`). `max_players` is the slot count the server reported, 1 to 2048 (none or 0: 2048).
 
 ### Server keys
 
@@ -262,6 +262,10 @@ top); check it against the `sha256` from `/game/assets` before loading it.
 
 ## Assets — `/assets`
 
+Hosted assets are for ROME VI developers for now: every `/assets` route answers anyone without
+the developer role (admins hold every role), signed in or not, `404 not_found` as an unknown
+route does, and `/game/assets` serves only assets whose owner has the role.
+
 `GET /assets` · `POST /assets {name, description?}` · `GET/PATCH/DELETE /assets/{id}` ·
 `POST /assets/{id}/versions` (multipart: `file`, a zip with `manifest.lua`; optional `version`, the
 owner's name for it such as `1.2.0`, unique per asset; optional `notes`, what changed) ·
@@ -269,8 +273,9 @@ owner's name for it such as `1.2.0`, unique per asset; optional `notes`, what ch
 `PUT /assets/{id}/servers {server_ids}`.
 
 Each upload is a new numbered version (`version`, plus `label` and `notes` when given); the last
-10 are kept. Servers get the newest version that is not withdrawn: withdrawing a bad release
-sends them back to the one before on their next start, and `withdrawn: false` restores it.
+10 are kept. An upload is at most 64 MiB (`413 too_large`). Servers get the newest version that
+is not withdrawn: withdrawing a bad release sends them back to the one before on their next start,
+and `withdrawn: false` restores it.
 
 ## OAuth 2.0 — `/oauth`
 
@@ -541,9 +546,11 @@ are made.
 - `PUT /bench/exclusions/{user_id}` → `{removed}` · `DELETE /bench/exclusions/{user_id}` (admin):
   remove an account's sessions and refuse its future ones, or allow them again.
 
-## Plans, downloads, support, admin
+## Quotas, downloads, support, admin
 
-- `GET /plans` · `GET /subscription` → `{plan, usage}`
+- `GET /quotas` → `{limits: {servers, upload_bytes}, usage: {servers, assets, asset_bytes,
+  online_servers}}`: the caps every account has (free, the same for everyone) and what this
+  account uses
 - `GET /downloads` (newest per product, channel and platform; `dev` only for the developer role) ·
   `GET /downloads/history?product=&channel=&platform=` · `GET /downloads/{id}` → `{url}`. Read with the
   browser session or the launcher's access token (`Authorization: Bearer romevi_at_…`), under the same
@@ -558,7 +565,7 @@ are made.
   All with the release token; `scripts/publish-release.py` does the upload, registration and notes.
 - `GET/POST /support/tickets` · `GET /support/tickets/{id}` · `POST /support/tickets/{id}/messages {body}` ·
   `POST /support/tickets/{id}/close` · `GET /support/staff/tickets?status=` (support role)
-- `GET /admin/users?q=` · `PATCH /admin/users/{id} {roles?, plan_id?, disabled?, remove_avatar?}` · `PUT /admin/plans/{id}` (admin role)
+- `GET /admin/users?q=` · `PATCH /admin/users/{id} {roles?, disabled?, remove_avatar?}` (admin role)
 
 `GET /api/health` answers 204 while the database does.
 

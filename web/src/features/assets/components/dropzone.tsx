@@ -10,11 +10,11 @@ import { Card, CardBody, CardHeader } from '@/ui/card';
 import { Field, Input, Textarea } from '@/ui/input';
 import { classNames } from '@/lib/class-names';
 import { bytes } from '@/lib/format';
-import { planKeys } from '@/features/plans';
+import { quotaKeys } from '@/features/quotas';
 import { assetKeys, uploadVersion } from '../api';
 
 /** Uploads a new version of the asset: drop or pick an archive, with an optional label and notes. */
-export function Dropzone({ assetId, maxBytes }: { assetId: string; maxBytes: number | null }) {
+export function Dropzone({ assetId, maxBytes }: { assetId: string; maxBytes: number | undefined }) {
   const queryClient = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
@@ -31,7 +31,7 @@ export function Dropzone({ assetId, maxBytes }: { assetId: string; maxBytes: num
       setNotes('');
       queryClient.invalidateQueries({ queryKey: assetKeys.asset(assetId) });
       queryClient.invalidateQueries({ queryKey: assetKeys.assets });
-      queryClient.invalidateQueries({ queryKey: planKeys.subscription });
+      queryClient.invalidateQueries({ queryKey: quotaKeys.quotas });
     },
     onSettled: () => setProgress(null),
   });
@@ -39,7 +39,7 @@ export function Dropzone({ assetId, maxBytes }: { assetId: string; maxBytes: num
   const pick = (file: File | undefined) => {
     if (!file) return;
     if (!file.name.toLowerCase().endsWith('.zip')) return toast.error('Upload the resource as a .zip file.');
-    if (maxBytes !== null && file.size > maxBytes) return toast.error(`Your plan allows uploads up to ${bytes(maxBytes)}.`);
+    if (maxBytes !== undefined && file.size > maxBytes) return toast.error(`Uploads can be up to ${bytes(maxBytes)}.`);
     if (labelError) return toast.error('Fix the version name first.');
     send.mutate(file);
   };
@@ -91,7 +91,7 @@ export function Dropzone({ assetId, maxBytes }: { assetId: string; maxBytes: num
             <span className="hidden pointer-coarse:inline">Choose the resource zip</span>
           </p>
           <p className="mt-1 text-secondary text-fg-3">
-            With its manifest.lua{maxBytes !== null && <>, up to {bytes(maxBytes)}</>}. Each upload is a new version.
+            With its manifest.lua{maxBytes !== undefined && <>, up to {bytes(maxBytes)}</>}. Each upload is a new version.
           </p>
           <Button className="mt-4" size="sm" onClick={() => input.current?.click()}>
             Choose file

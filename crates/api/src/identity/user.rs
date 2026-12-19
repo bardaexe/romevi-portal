@@ -56,7 +56,6 @@ pub struct User {
     pub email_verified_at: Option<OffsetDateTime>,
     pub nickname: String,
     pub roles: Vec<String>,
-    pub plan_id: String,
     pub has_password: bool,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
@@ -122,7 +121,7 @@ impl User {
 /// The user's columns, as `User` reads them (`u` is `users`); the query adds `session_id`.
 pub const USER_COLUMNS: &str = concat!(
     "u.id, u.username::text AS username, u.email::text AS email, u.email_verified_at, u.nickname, \
-     u.roles, u.plan_id, (u.password_hash IS NOT NULL) AS has_password, u.created_at, u.avatar, ",
+     u.roles, (u.password_hash IS NOT NULL) AS has_password, u.created_at, u.avatar, ",
     avatar_url_sql!(),
     " AS avatar_url, u.about, u.show_about, u.show_servers, u.show_assets, u.friend_requests, u.messages"
 );

@@ -6,7 +6,7 @@
 //!
 //! A rotated or deleted key must stop at once. The instance that rotates or deletes drops the
 //! entry itself ([`LicenseCache::forget_server`]); every other instance hears it from PostgreSQL
-//! (`romevi_licenses`, triggers on `servers`, `users` and `plans`: [`subscription`]). While the
+//! (`romevi_licenses`, triggers on `servers` and `users`: [`subscription`]). While the
 //! notification connection is down, an entry lives at most [`FALLBACK_LIFETIME`]; each time the
 //! connection is made, the whole cache goes, since announcements may have been missed. A lookup
 //! that found no server is never kept, so a new key works at once.
@@ -29,8 +29,8 @@ pub const FALLBACK_LIFETIME: Duration = Duration::from_secs(60);
 const KEYS_MAX: usize = 10_000;
 /// The channel key rotations, deletions and owners' changes are announced on (migration 0023).
 const CHANNEL: &str = "romevi_licenses";
-/// Announcement payloads: a server whose key changed or went, an owner whose account or plan
-/// changed (each followed by the id), or everything (a plan's limits changed).
+/// Announcement payloads: a server whose key changed or went, an owner whose account changed
+/// (each followed by the id), or everything.
 const SERVER_PAYLOAD: &str = "server:";
 const OWNER_PAYLOAD: &str = "owner:";
 const ALL_PAYLOAD: &str = "all";
@@ -40,7 +40,6 @@ const ALL_PAYLOAD: &str = "all";
 pub struct Found {
     pub server_id: Uuid,
     pub owner_id: Uuid,
-    pub max_slots: Option<i32>,
     /// The owner's account is disabled.
     pub disabled: bool,
 }
@@ -147,12 +146,12 @@ impl LicenseCache {
         self.drop_where(|found| found.server_id == server);
     }
 
-    /// The owner's account or plan changed: the entries of their servers go.
+    /// The owner's account changed: the entries of their servers go.
     pub fn forget_owner(&self, owner: Uuid) {
         self.drop_where(|found| found.owner_id == owner);
     }
 
-    /// Everything goes (a plan changed, or announcements may have been missed).
+    /// Everything goes (announcements may have been missed, or one asked for it).
     pub fn clear(&self) {
         self.drop_where(|_| true);
     }
@@ -202,7 +201,6 @@ mod tests {
         Found {
             server_id: server,
             owner_id: owner,
-            max_slots: None,
             disabled: false,
         }
     }

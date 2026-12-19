@@ -8,11 +8,13 @@ import { Card, CardBody, CardHeader } from '@/ui/card';
 import { CodeLine } from '@/ui/copy';
 import { ago, dateTime } from '@/lib/format';
 import { useAssets } from '@/features/assets';
+import { useMe, usesAssets } from '@/features/session';
 import type { Server } from '../api';
 import { PagePictures } from './server-page-form';
 
 /** The server page's side column: pictures, license key, assets on it, how to run it, and deleting it. */
 export function ServerSide({ server, onRotate, onDelete }: { server: Server; onRotate: () => void; onDelete: () => void }) {
+  const { data: me } = useMe();
   const assets = useAssets();
   const assigned = assets.data?.filter((asset) => asset.server_ids.includes(server.id)) ?? [];
   return (
@@ -49,6 +51,7 @@ export function ServerSide({ server, onRotate, onDelete }: { server: Server; onR
         </CardBody>
       </Card>
 
+      {usesAssets(me) && (
       <Card>
         <CardHeader title="Assets on this server" action={<Link to="/assets" className="text-secondary text-fg-3 hover:text-fg pointer-coarse:-my-3.5 pointer-coarse:py-3.5 pointer-coarse:inline-block">Manage</Link>} />
         <CardBody>
@@ -68,6 +71,7 @@ export function ServerSide({ server, onRotate, onDelete }: { server: Server; onR
           )}
         </CardBody>
       </Card>
+      )}
 
       <Card>
         <CardHeader title="Running it" />

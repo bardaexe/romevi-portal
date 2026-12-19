@@ -17,6 +17,7 @@ import { Skeleton } from '@/ui/skeleton';
 import { date } from '@/lib/format';
 import { useTitle } from '@/lib/use-title';
 import { ReportDialog } from '@/features/reports';
+import { useMe, usesAssets } from '@/features/session';
 import { useProfile, type Profile } from '../api';
 import { ProfileButtons, useProfileActions } from '../components/profile-actions';
 
@@ -59,6 +60,7 @@ export function ProfilePage() {
 
 function View({ profile }: { profile: Profile }) {
   const relation = profile.relation;
+  const { data: me } = useMe();
   const { remove, block } = useProfileActions(profile);
   const [confirm, setConfirm] = useState<'remove' | 'block' | null>(null);
   const [reporting, setReporting] = useState(false);
@@ -141,9 +143,12 @@ function View({ profile }: { profile: Profile }) {
           <ProfileServers profile={profile} />
         </Section>
 
-        <Section title="Assets" count={profile.assets?.length}>
-          <ProfileAssets profile={profile} />
-        </Section>
+        {/* Hosted assets are for developers, for now. */}
+        {usesAssets(me) && (
+          <Section title="Assets" count={profile.assets?.length}>
+            <ProfileAssets profile={profile} />
+          </Section>
+        )}
       </div>
 
       <Confirm

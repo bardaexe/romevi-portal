@@ -9,11 +9,11 @@ use axum::http::StatusCode;
 use serde_json::json;
 use uuid::Uuid;
 
+use super::developer::Developer;
 use super::model::{Asset, AssetDetail, AssetPatch, Assign, NewAsset, VersionChange};
 use super::store;
 use super::upload::version_notes;
-use crate::features::plans::{plan_for_update, within};
-use crate::identity::{Auth, audit};
+use crate::identity::audit;
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::http::ClientIp;
 use crate::platform::validate;
@@ -43,13 +43,16 @@ pub fn delete_later(state: &AppState, keys: Vec<String>) {
     });
 }
 
-pub async fn list(State(state): State<AppState>, Auth(user): Auth) -> ApiResult<Json<Vec<Asset>>> {
+pub async fn list(
+    State(state): State<AppState>,
+    Developer(user): Developer,
+) -> ApiResult<Json<Vec<Asset>>> {
     Ok(Json(store::owned(&state.db, user.id).await?))
 }
 
 pub async fn one(
     State(state): State<AppState>,
-    Auth(user): Auth,
+    Developer(user): Developer,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<AssetDetail>> {
     let asset = fetch(&state, user.id, id).await?;
@@ -60,19 +63,13 @@ pub async fn one(
 pub async fn create(
     State(state): State<AppState>,
     ip: ClientIp,
-    Auth(user): Auth,
+    Developer(user): Developer,
     Json(body): Json<NewAsset>,
 ) -> ApiResult<(StatusCode, Json<Asset>)> {
     user.require_trusted()?;
     let name = validate::slug(&body.name, "invalid_name")?;
     let description = validate::text(&body.description, "invalid_description", 0, DESCRIPTION_MAX)?;
     let mut tx = state.db.begin().await?;
-    let plan = plan_for_update(&mut tx, user.id).await?;
-    within(
-        plan.max_assets,
-        store::count_owned(&mut tx, user.id).await?,
-        "assets",
-    )?;
     let id = Uuid::now_v7();
     store::insert(&mut tx, id, user.id, &name, &description).await?;
     tx.commit().await?;
@@ -89,7 +86,7 @@ pub async fn create(
 
 pub async fn update(
     State(state): State<AppState>,
-    Auth(user): Auth,
+    Developer(user): Developer,
     Path(id): Path<Uuid>,
     Json(body): Json<AssetPatch>,
 ) -> ApiResult<Json<Asset>> {
@@ -103,7 +100,7 @@ pub async fn update(
 pub async fn remove(
     State(state): State<AppState>,
     ip: ClientIp,
-    Auth(user): Auth,
+    Developer(user): Developer,
     Path(id): Path<Uuid>,
 ) -> ApiResult<StatusCode> {
     let keys = store::version_files(&state.db, user.id, id).await?;
@@ -126,7 +123,7 @@ pub async fn remove(
 pub async fn update_version(
     State(state): State<AppState>,
     ip: ClientIp,
-    Auth(user): Auth,
+    Developer(user): Developer,
     Path((id, version_id)): Path<(Uuid, Uuid)>,
     Json(body): Json<VersionChange>,
 ) -> ApiResult<StatusCode> {
@@ -158,7 +155,7 @@ pub async fn update_version(
 /// Replaces the servers that may run this asset. Only the caller's own servers.
 pub async fn assign(
     State(state): State<AppState>,
-    Auth(user): Auth,
+    Developer(user): Developer,
     Path(id): Path<Uuid>,
     Json(body): Json<Assign>,
 ) -> ApiResult<Json<Asset>> {

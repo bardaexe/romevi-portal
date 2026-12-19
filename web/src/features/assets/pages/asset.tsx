@@ -13,7 +13,7 @@ import { Confirm } from '@/ui/dialog';
 import { Skeleton } from '@/ui/skeleton';
 import { Checkbox } from '@/ui/switch';
 import { useTitle } from '@/lib/use-title';
-import { planKeys, useSubscription } from '@/features/plans';
+import { quotaKeys, useQuotas } from '@/features/quotas';
 import { useServers } from '@/features/servers';
 import { assetKeys, assignServers, deleteAsset, useAsset, type AssetDetail } from '../api';
 import { Dropzone } from '../components/dropzone';
@@ -38,7 +38,7 @@ function AssetView({ asset }: { asset: AssetDetail }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const servers = useServers();
-  const subscription = useSubscription();
+  const quotas = useQuotas();
   const [selected, setSelected] = useState<string[]>(asset.server_ids);
   const [deleting, setDeleting] = useState(false);
 
@@ -57,7 +57,7 @@ function AssetView({ asset }: { asset: AssetDetail }) {
     mutationFn: () => deleteAsset(asset.id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: assetKeys.assets });
-      queryClient.invalidateQueries({ queryKey: planKeys.subscription });
+      queryClient.invalidateQueries({ queryKey: quotaKeys.quotas });
       navigate('/assets');
     },
   });
@@ -76,7 +76,7 @@ function AssetView({ asset }: { asset: AssetDetail }) {
       <div className="@container">
         <div className="grid grid-cols-1 gap-6 @3xl:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="flex flex-col gap-6">
-            <Dropzone assetId={asset.id} maxBytes={subscription.data?.plan.max_asset_bytes ?? null} />
+            <Dropzone assetId={asset.id} maxBytes={quotas.data?.limits.upload_bytes} />
             <Card className="overflow-hidden">
               <CardHeader title="Versions" description="Servers get the newest version that isn't withdrawn. Withdraw a bad one to send them back to the one before. The last 10 are kept." />
               {asset.versions.length ? (

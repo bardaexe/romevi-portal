@@ -1,6 +1,6 @@
 [package]
 name = "romevi-portal-api"
-description = "The Runtime Online Modding Engine VI (ROME VI) portal API: accounts, servers and licenses, assets, plans, downloads, support."
+description = "The Runtime Online Modding Engine VI (ROME VI) portal API: accounts, servers and licenses, assets, downloads, support."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

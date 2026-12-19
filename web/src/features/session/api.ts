@@ -30,7 +30,6 @@ export interface User {
   email_verified_at: string | null;
   nickname: string;
   roles: Role[];
-  plan_id: string;
   has_password: boolean;
   created_at: string;
   /** The profile picture, or null for none. */
@@ -50,6 +49,11 @@ export function useMe() {
     queryFn: ({ signal }) => api.get<{ user: User | null }>('/auth/me', signal).then((body) => body.user),
     staleTime: ME_STALE_MS,
   });
+}
+
+/** Hosted assets are for ROME VI developers for now (the developer role; admins hold every role). */
+export function usesAssets(user: User | null | undefined) {
+  return hasRole(user, 'developer');
 }
 
 export function hasRole(user: User | null | undefined, role: Role) {

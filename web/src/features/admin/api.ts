@@ -5,7 +5,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import type { Role } from '@/features/session';
 
-// The admins' list of accounts: roles, plans and access.
+// The admins' list of accounts: roles and access.
 
 export interface AdminUser {
   id: string;
@@ -13,7 +13,6 @@ export interface AdminUser {
   email: string | null;
   nickname: string;
   roles: Role[];
-  plan_id: string;
   disabled: boolean;
   servers: number;
   avatar_url: string | null;
@@ -21,7 +20,7 @@ export interface AdminUser {
 }
 
 /** What an admin may change on an account; every change is in the audit log. */
-export type AdminUserPatch = Partial<{ roles: Role[]; plan_id: string; disabled: boolean; remove_avatar: boolean }>;
+export type AdminUserPatch = Partial<{ roles: Role[]; disabled: boolean; remove_avatar: boolean }>;
 
 export const adminKeys = {
   /** Every search of the list. */

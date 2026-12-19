@@ -1,7 +1,7 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-import { hasRole, type User } from '@/features/session';
+import { hasRole, usesAssets, type User } from '@/features/session';
 
 /*
  * The portal's navigation, in one place. Every way of moving around is drawn from this list:
@@ -41,7 +41,8 @@ export function areas(user: User): Area[] {
       sections: [
         { to: '/', label: 'Overview', end: true },
         { to: '/servers', label: 'Servers' },
-        { to: '/assets', label: 'Assets' },
+        // Hosted assets are for developers, for now.
+        ...(usesAssets(user) ? [{ to: '/assets', label: 'Assets' }] : []),
       ],
     },
     {
@@ -49,7 +50,6 @@ export function areas(user: User): Area[] {
       sections: [
         { to: '/account', label: 'Account' },
         { to: '/profile', label: 'Profile', also: ['/u/'] },
-        { to: '/subscription', label: 'Subscription' },
         { to: '/support', label: 'Support' },
       ],
     },

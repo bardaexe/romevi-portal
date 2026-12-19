@@ -20,7 +20,7 @@ use tower_http::trace::TraceLayer;
 use super::middleware;
 use crate::features::{
     accounts, admin, assets, bench, chat, docs, friends, hosted_assets, hosting, launcher, listing,
-    oauth, plans, profile_sharing, profiles, punches, releases, reports, servers, support,
+    oauth, profile_sharing, profiles, punches, quotas, releases, reports, servers, support,
     telemetry,
 };
 use crate::platform::error::ApiError;
@@ -85,7 +85,7 @@ fn api() -> Router<AppState> {
         .nest("/reports", reports::routes())
         .nest("/admin", admin::routes())
         .nest("/telemetry", telemetry::routes())
-        .merge(plans::routes())
+        .merge(quotas::routes())
         .merge(releases::routes())
         .fallback(|| async { ApiError::NotFound })
 }

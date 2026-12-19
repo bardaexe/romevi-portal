@@ -8,9 +8,8 @@ use axum::extract::{Path, Query, State};
 use serde_json::json;
 use uuid::Uuid;
 
-use super::model::{AdminUser, PlanBody, UserPatch, UserQuery};
+use super::model::{AdminUser, UserPatch, UserQuery};
 use super::store;
-use crate::features::plans::Plan;
 use crate::features::{accounts, listing};
 use crate::identity::{Auth, User, audit, role};
 use crate::platform::error::{ApiError, ApiResult};
@@ -62,15 +61,6 @@ fn check_patch(admin: &User, id: Uuid, body: &UserPatch) -> ApiResult<()> {
     Ok(())
 }
 
-fn no_such_plan(error: sqlx::Error) -> ApiError {
-    match &error {
-        sqlx::Error::Database(database_error) if database_error.is_foreign_key_violation() => {
-            ApiError::bad("invalid_plan", "no such plan")
-        }
-        _ => error.into(),
-    }
-}
-
 pub async fn update_user(
     State(state): State<AppState>,
     ip: ClientIp,
@@ -85,10 +75,7 @@ pub async fn update_user(
         true => store::take_avatar(&mut tx, id).await?,
         false => None,
     };
-    if !store::update_user(&mut tx, id, &body)
-        .await
-        .map_err(no_such_plan)?
-    {
+    if !store::update_user(&mut tx, id, &body).await? {
         return Err(ApiError::NotFound);
     }
     if body.disabled == Some(true) {
@@ -97,7 +84,7 @@ pub async fn update_user(
     tx.commit().await?;
     accounts::forget_avatar(&state, id, removed_avatar);
     listing::changed(&state).await;
-    let detail = json!({ "user_id": id, "roles": body.roles, "plan_id": body.plan_id, "disabled": body.disabled, "remove_avatar": body.remove_avatar });
+    let detail = json!({ "user_id": id, "roles": body.roles, "disabled": body.disabled, "remove_avatar": body.remove_avatar });
     audit(
         &state,
         Some(admin.id),
@@ -107,25 +94,4 @@ pub async fn update_user(
     )
     .await;
     Ok(Json(json!({ "ok": true })))
-}
-
-pub async fn upsert_plan(
-    State(state): State<AppState>,
-    ip: ClientIp,
-    Auth(admin): Auth,
-    Path(id): Path<String>,
-    Json(body): Json<PlanBody>,
-) -> ApiResult<Json<Plan>> {
-    admin.require_role(role::ADMIN)?;
-    let plan = store::upsert_plan(&state.db, &id, &body)
-        .await
-        .map_err(|error| match &error {
-            sqlx::Error::Database(database_error) if database_error.is_check_violation() => {
-                ApiError::bad("invalid_plan", "check the plan's id and limits")
-            }
-            _ => error.into(),
-        })?;
-    let detail = json!({ "plan_id": id });
-    audit(&state, Some(admin.id), Some(ip), "admin.plan_saved", detail).await;
-    Ok(Json(plan))
 }
