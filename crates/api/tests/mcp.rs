@@ -132,6 +132,18 @@ async fn mcp_over_http() {
         .unwrap();
     assert_eq!(search["inputSchema"]["required"], json!(["query"]));
     assert_eq!(search["annotations"]["readOnlyHint"], true);
+    let catalog_tool = tools["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| tool["name"] == "get_catalog")
+        .unwrap();
+    assert!(
+        catalog_tool["description"]
+            .as_str()
+            .unwrap()
+            .contains("styles")
+    );
 
     let (text, error) = client
         .tool("search_docs", json!({ "query": "Player.Get" }))

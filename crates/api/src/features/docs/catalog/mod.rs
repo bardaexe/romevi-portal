@@ -487,4 +487,38 @@ mod tests {
             .expect("kind");
         assert_eq!(unnamed.rows(0, 1)[0]["name"], Value::Null);
     }
+
+    #[test]
+    fn styles_are_name_rows_found_by_their_label_and_kind() {
+        let data = r#"{
+            "styles": [
+                {"name": null, "hash": "0x000000C1", "display_name": "Unnamed hair 0x000000C1", "class": "Hair", "stats": {"Category": "hair"}},
+                {"name": null, "hash": "0x000000C2", "display_name": "Unnamed tattoochestlt 0x000000C2", "class": "Tattoos", "stats": {"Category": "tattoochestlt", "Zone": "Chest"}, "peds": ["a_ped"], "peds_count": 1}
+            ]
+        }"#;
+        let catalog = Catalog::parse(data, None, None).expect("parses");
+        assert_eq!(Catalog::page_size("styles"), NAMES_PAGE);
+        let tattoos = catalog
+            .find(
+                "styles",
+                &Filter {
+                    class: Some("Tattoos"),
+                    ..Filter::default()
+                },
+            )
+            .expect("kind");
+        assert_eq!(tattoos.rows(0, 10).len(), 1);
+        // The full entry keeps its zone and its peds.
+        assert_eq!(tattoos.entries(0, 1)[0]["stats"]["Zone"], "Chest");
+        let by_label = catalog
+            .find(
+                "styles",
+                &Filter {
+                    q: "unnamed hair",
+                    ..Filter::default()
+                },
+            )
+            .expect("kind");
+        assert_eq!(by_label.rows(0, 1)[0]["hash"], "0x000000C1");
+    }
 }

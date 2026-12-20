@@ -573,7 +573,7 @@ are made.
 
 `GET /catalog/{kind}?q=&class=&character=&pictures=&page=&size=` → `{kind, total, page, pages,
 size, items}`: one page of a catalog kind (`vehicles`, `weapons`, `weapon_specs`, `peds`,
-`clothing`, `objects`, the blip kinds `blip_icons`, `blip_styles`, `blip_modifiers`,
+`clothing`, `styles` (hair, make-up and tattoos), `objects`, the blip kinds `blip_icons`, `blip_styles`, `blip_modifiers`,
 `blip_colors`, the marker kinds `marker_types`, `marker_colors`, and any kind the synced catalog
 adds), searched over the whole kind. The docs site (https://docs.romevi.net) browses a kind from
 its static page files and asks this only for a query or a filter, from the visitor's browser:
@@ -589,11 +589,11 @@ deploy ([deploy.md](deploy.md#documentation-docsromevinet)). Until the first loa
 
 | Parameter | Meaning |
 | --- | --- |
-| `q` | At most 64 characters, no minimum. Found in the name, the display name, the class and both hashes; `0x` and 8 or 16 hex digits looks a key up exactly. Ranked: an exact name or display name, then names that start with it, then those that hold it, then entries that hold every word, each by name. Without it, the kind's own order (pictured first, then those with a display name, then by name; clothing, objects and the blip and marker kinds but `blip_icons` by name; entries known by their key only last) |
+| `q` | At most 64 characters, no minimum. Found in the name, the display name, the class and both hashes; `0x` and 8 or 16 hex digits looks a key up exactly. Ranked: an exact name or display name, then names that start with it, then those that hold it, then entries that hold every word, each by name. Without it, the kind's own order (pictured first, then those with a display name, then by name; clothing, styles, objects and the blip and marker kinds but `blip_icons` by name; entries known by their key only last) |
 | `class`, `character` | An exact value of the entries' `class` or `character` |
 | `pictures` | `1`: only entries with a picture |
 | `page` | From 1 (default 1). Past the end: no items, with the real `pages` |
-| `size` | 1 to 100; default 60, clothing and objects 100 |
+| `size` | 1 to 100; default 60, clothing, styles, objects, animations, weapon attachments and vehicle parts 100 |
 
 `items` are rows in the site's list form: `{name, hash, joaat?, display_name?, class?,
 character?, image?, swatch?}` (`name` is null for an entry known by its key only; `swatch` is a
@@ -646,7 +646,7 @@ still finds it.
 | `search_natives` | `query`, `namespace?`, `documented_only?`, `limit?` | Name, hash, namespace, confidence, signature |
 | `get_native` | `name_or_hash` | Signature, how a script calls it, examples, then JSON |
 | `list_namespaces` | | Each namespace with its counts |
-| `get_catalog` | `kind` (vehicles, weapons, weapon_specs, peds, clothing, objects, blip_icons, blip_styles, blip_modifiers, blip_colors, marker_types, marker_colors), `query?` (any length; `0x…` looks a key up), `limit?` (a page's size, default 20, at most 100), `page?` | `total`, `page`, `pages` and the page's entries in full with both hashes and their page addresses (clothing and blips: the entries known by their key only too, `name` null; clothing: `peds`/`peds_count`, the peds whose wardrobe kits hold an item; peds: `wardrobe`, the counts of its kit's items and its outfits and each outfit's name or name hash) |
+| `get_catalog` | `kind` (vehicles, weapons, weapon_specs, peds, clothing, styles, objects, blip_icons, blip_styles, blip_modifiers, blip_colors, marker_types, marker_colors), `query?` (any length; `0x…` looks a key up), `limit?` (a page's size, default 20, at most 100), `page?` | `total`, `page`, `pages` and the page's entries in full with both hashes and their page addresses (clothing and blips: the entries known by their key only too, `name` null; clothing: `peds`/`peds_count`, the peds whose wardrobe kits hold an item; peds: `wardrobe`, the counts of its kit's items and its outfits and each outfit's name or name hash) |
 
 Resources: every guide, as `romevi://docs/<path>` (Markdown). Prompts: `port_resource`
 (`resource`: a resource written for another platform, to port; the name the prompt had before

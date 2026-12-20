@@ -185,6 +185,30 @@ pub async fn catalog_search(env: &Env) {
         );
     }
 
+    // Hair, make-up and tattoos: name rows, 100 a page, filtered by the kind of style.
+    if let Some(styles) = data["styles"].as_array() {
+        let mut styles_client = Client::new(env, "10.8.1.4");
+        let all = styles_client.get("/api/v1/catalog/styles").await;
+        assert_eq!(all.status, StatusCode::OK, "{}", all.body);
+        assert_eq!(all.body["size"], 100);
+        assert_eq!(all.body["total"], styles.len());
+        let tattoos = styles_client
+            .get("/api/v1/catalog/styles?class=Tattoos")
+            .await;
+        let counted = styles
+            .iter()
+            .filter(|entry| entry["class"] == "Tattoos")
+            .count();
+        assert_eq!(tattoos.body["total"], counted);
+        assert!(
+            tattoos.body["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|row| row["class"] == "Tattoos")
+        );
+    }
+
     // Bad parameters in the API's error shape, an unknown kind.
     let mut bad_client = Client::new(env, "10.8.0.3");
     for bad in [

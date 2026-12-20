@@ -15,10 +15,11 @@ pub const ANIMATIONS: &str = "animations";
 /// The kinds the website lists as rows of names, 100 a page (`rows: 'names'` in
 /// romevi-docs' `shared/catalog-kinds.ts`): the objects, the animations, and the kinds with no
 /// pictures.
-const NAME_ROWS: [&str; 5] = [
+const NAME_ROWS: [&str; 6] = [
     OBJECTS,
     ANIMATIONS,
     "clothing",
+    "styles",
     "weapon_attachments",
     "vehicle_parts",
 ];
