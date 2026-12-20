@@ -22,7 +22,7 @@ const blurb = {
   dev: 'Every change, for developers.',
 };
 
-/** The game client and the server are numbered builds (1, 2, 3, ...); the launcher keeps X.Y.Z. */
+/** The server's builds are numbered (1, 2, 3, ...); the game client and the launcher are X.Y.Z. */
 function versionLabel(version: string) {
   return /^\d+$/.test(version) ? `Build ${version}` : version;
 }

@@ -123,7 +123,7 @@ written: `0193b7d2-…` starts with byte `01`).
 | 8 | 16 | server | The server's portal id: the same server as the token |
 | 24 | 16 | session | The session's random UUID (section 1, step 3) |
 | 40 | 4 | seq | `u32`, the batch's number in the session, from 0 |
-| 44 | 4 | client_build | `u32`, the game client's build number (`0` if unknown) |
+| 44 | 4 | client_build | `u32`, the game client's version X.Y.Z as X × 100 000 000 + Y × 100 000 + Z (0.1.32 is `100032`; `0` if unknown) |
 | 48 | 8 | base_unix_ms | `u64`, the PC's clock (Unix time, milliseconds) at offset 0 |
 | 56 | 8 | base_session_ms | `u64`, the session's clock (ms since the join) at offset 0 |
 | 64 | 4 | record_count | `u32`, at most 100 000 |
@@ -251,8 +251,8 @@ one per 15 seconds (`429 rate_limited`).
 ### Example
 
 A batch from session `6f1c2a9e-0d3b-4a7e-9c55-1b2d3e4f5a6b` on server
-`0193b7d2-4c1e-7a00-8f00-00000000beef`, number 3, build 12, base `1765620000000` (Unix ms) and
-180 000 ms into the session; one player named (server id 2, account
+`0193b7d2-4c1e-7a00-8f00-00000000beef`, number 3, client_build 12 (version 0.0.12), base
+`1765620000000` (Unix ms) and 180 000 ms into the session; one player named (server id 2, account
 `0193b7d2-0000-7000-8000-000000000002`); a position (100, -200, 30.5, heading 180) at t 0 and
 a shot (weapon `0x1B06D571`) from (100, -200, 31.5) towards (0.6, 0.8, 0) at t 120. 146 bytes
 before compression:
@@ -260,7 +260,7 @@ before compression:
 ```text
 0000  52 56 54 4d 01 00 00 00 01 93 b7 d2 4c 1e 7a 00   RVTM, v1, flags, reserved, server…
 0010  8f 00 00 00 00 00 be ef 6f 1c 2a 9e 0d 3b 4a 7e   …server, session…
-0020  9c 55 1b 2d 3e 4f 5a 6b 03 00 00 00 0c 00 00 00   …session, seq 3, build 12
+0020  9c 55 1b 2d 3e 4f 5a 6b 03 00 00 00 0c 00 00 00   …session, seq 3, client_build 12
 0030  00 25 27 17 9b 01 00 00 20 bf 02 00 00 00 00 00   base_unix_ms, base_session_ms
 0040  02 00 00 00 01 00 00 00 02 00 00 00 01 93 b7 d2   2 records, 1 player, reserved; player 2…
 0050  00 00 70 00 80 00 00 00 00 00 00 02 01 00 00 00   …its account; kind 1, t 0…

@@ -142,8 +142,8 @@ pub async fn register(
 }
 
 /// Every release of a product on every channel, Dev included, newest first, with what each was
-/// built from: the release CI numbers builds from it (one count across the channels, and a build
-/// promoted to the next channel keeps its number).
+/// built from: the release CI versions builds from it (one count per product across the channels,
+/// and a build promoted to the next channel keeps its version).
 pub async fn builds(
     State(state): State<AppState>,
     _: ReleaseTool,

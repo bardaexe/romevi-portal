@@ -15,7 +15,8 @@
 //!   8  server         16 bytes: the server's portal id (a UUID, RFC 4122 byte order)
 //!  24  session        16 bytes: a random UUID the game makes when it joins
 //!  40  seq            u32: this batch's number in the session, from 0
-//!  44  client_build   u32: the game client's build number (0 if unknown)
+//!  44  client_build   u32: the game client's version X.Y.Z as X * 100 000 000 + Y * 100 000 + Z
+//!                      (0.1.32 is 100 032; 0 if unknown)
 //!  48  base_unix_ms   u64: the game's wall clock at offset 0, Unix milliseconds
 //!  56  base_session_ms u64: the session's clock at offset 0, milliseconds since the join
 //!  64  record_count   u32
