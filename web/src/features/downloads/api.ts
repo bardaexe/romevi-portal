@@ -13,7 +13,7 @@ export interface Release {
   id: string;
   product: 'launcher' | 'build' | 'client' | 'server';
   channel: 'release' | 'dev';
-  platform: 'windows' | 'linux' | 'macos' | 'any';
+  platform: 'windows' | 'linux' | 'any';
   version: string;
   file_name: string;
   size: number;

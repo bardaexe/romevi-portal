@@ -43,7 +43,7 @@ fn check_kind(product: &str, channel: &str, platform: &str) -> ApiResult<()> {
     {
         return Err(ApiError::bad(
             "invalid_release",
-            "product is launcher, build, client or server; channel is release or dev; platform is windows, linux, macos or any",
+            "product is launcher, build, client or server; channel is release or dev; platform is windows, linux or any",
         ));
     }
     Ok(())

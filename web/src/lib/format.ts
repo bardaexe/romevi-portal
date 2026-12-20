@@ -70,10 +70,8 @@ export function device(userAgent: string | null): string {
       ? 'Android'
       : /iPhone|iPad/.test(userAgent)
         ? 'iOS'
-        : /Mac OS X/.test(userAgent)
-          ? 'macOS'
-          : /Linux/.test(userAgent)
-            ? 'Linux'
-            : '';
+        : /Linux/.test(userAgent)
+          ? 'Linux'
+          : '';
   return os ? `${browser} on ${os}` : browser;
 }

@@ -16,7 +16,7 @@ import { downloadLink, useDownloads, type Release } from '../api';
 
 const order = ['release', 'dev'] as const;
 const tone = { release: 'ok', dev: 'danger' } as const;
-const systems = { windows: 'Windows', linux: 'Linux', macos: 'macOS', any: null } as const;
+const systems = { windows: 'Windows', linux: 'Linux', any: null } as const;
 const blurb = {
   release: 'Stable. What most players should run.',
   dev: 'Every change, for developers.',

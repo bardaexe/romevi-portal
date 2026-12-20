@@ -274,9 +274,6 @@ pub fn validate(payload: &Value) -> Result<(), Refusal> {
     }
     check_memory(payload)?;
     check_telemetry(payload)?;
-    if !payload["run"].is_null() && payload["os"] != "macos" {
-        return refuse("runner-os", "run is set but os is not macos");
-    }
     Ok(())
 }
 

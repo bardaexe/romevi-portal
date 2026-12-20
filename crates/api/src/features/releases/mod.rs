@@ -33,7 +33,8 @@ const CHANNELS: [&str; 2] = ["release", DEV_CHANNEL];
 /// The channel only accounts with the developer role see.
 const DEV_CHANNEL: &str = "dev";
 const PRODUCTS: [&str; 4] = ["launcher", "build", "client", "server"];
-const PLATFORMS: [&str; 4] = ["windows", "linux", "macos", "any"];
+/// The systems a release is published for: macOS is not one (dropped, migration 25).
+const PLATFORMS: [&str; 3] = ["windows", "linux", "any"];
 
 /// `/downloads` and `/releases`.
 pub fn routes() -> Router<AppState> {

@@ -57,7 +57,6 @@ runs the same checks on the same fixtures before it offers a session.
 | With `fps.iv`: `n <= 2 × (t1 - t0 + 1) / iv + 2` | `reading-count` |
 | `mem.ram <= ram + 8`, `mem.vram <= vram + 0.5` | `mem-ram`, `mem-vram` |
 | `tel.dips <= fps.n`, `tel.dips` null or 0 without `fps`, `tel.ttff <= len + 1` | `tel-counts` |
-| `run` is null unless `os` is `macos` | `runner-os` |
 
 Around the payload, for the account (403 unless noted):
 

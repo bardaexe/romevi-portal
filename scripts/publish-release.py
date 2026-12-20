@@ -8,7 +8,7 @@
     python scripts/publish-release.py notes <release id> <notes FILE>   (replace a release's notes)
 
 product: launcher | build | server; channel: release | dev;
-platform: windows | linux | macos | any. The file is published under its own name.
+platform: windows | linux | any. The file is published under its own name.
 
 Asks the API for an upload link, sends the file straight to storage, then registers it with
 its size and SHA-256. Needs PORTAL_RELEASE_TOKEN (the environment, or deploy/.env) and talks to

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://portal.romevi.net/api/v1/bench/schema",
   "title": "ROME VI community benchmark submission, bench-v2",
-  "description": "One measured play session of a ROME VI channel build. Every key is required; a key whose value is unknown is sent as null where the type allows it. No other keys are allowed. Cross-field rules that JSON Schema cannot express (lows order, average within the bands, bands sum, reading count, reading window, memory within totals, telemetry counts, runner only on macOS) are enforced by the portal's bench module and listed in docs/bench.md.",
+  "description": "One measured play session of a ROME VI channel build. Every key is required; a key whose value is unknown is sent as null where the type allows it. No other keys are allowed. Cross-field rules that JSON Schema cannot express (lows order, average within the bands, bands sum, reading count, reading window, memory within totals, telemetry counts) are enforced by the portal's bench module and listed in docs/bench.md.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -64,7 +64,6 @@
     "os": {
       "enum": [
         "windows",
-        "macos",
         "linux"
       ]
     },
@@ -79,12 +78,9 @@
     },
     "run": {
       "enum": [
-        "crossover",
-        "wine",
-        "d3dmetal",
         null
       ],
-      "description": "macOS compatibility runner; null when native."
+      "description": "Compatibility runner: always null (every supported system runs the game natively); the key stays so the payload's keys do not change."
     },
     "gpu": {
       "type": "string",

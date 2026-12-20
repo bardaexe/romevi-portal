@@ -61,7 +61,7 @@ pub struct UploadLink {
 pub struct NewRelease {
     pub product: String,
     pub channel: String,
-    /// windows, linux, macos, or any (the default) when one file fits every system.
+    /// windows, linux, or any (the default) when one file fits every system.
     #[serde(default = "any_platform")]
     pub platform: String,
     pub version: String,
