@@ -5,6 +5,7 @@
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
+use std::net::SocketAddr;
 
 use axum::Json;
 use axum::extract::State;
@@ -56,13 +57,14 @@ fn server_key(given: Option<&str>) -> ApiResult<[u8; 32]> {
     }
 }
 
-fn lease(license: &License, max_players: i32) -> Json<Lease> {
+fn lease(license: &License, max_players: i32, relayed: bool) -> Json<Lease> {
     Json(Lease {
         server_id: license.server_id,
         lease_seconds: LEASE_SECONDS,
         heartbeat_seconds: HEARTBEAT_SECONDS,
         max_players,
         owner_id: license.owner_id,
+        relayed,
     })
 }
 
@@ -77,7 +79,8 @@ async fn in_use(state: &AppState, server_id: Uuid) -> ApiResult<ApiError> {
     ))
 }
 
-/// The lease the session asks for, checked.
+/// The lease the session asks for, checked. A relayed server's request address is not kept: its
+/// lease starts unplaced.
 fn new_lease(license: &License, ip: ClientIp, body: &StartSession) -> ApiResult<NewLease> {
     if body.port == 0 {
         return Err(ApiError::bad("invalid_port", "the port must be 1 to 65535"));
@@ -88,7 +91,11 @@ fn new_lease(license: &License, ip: ClientIp, body: &StartSession) -> ApiResult<
     Ok(NewLease {
         server_id: license.server_id,
         instance_id: body.instance_id,
-        address: ip.0.to_string(),
+        address: if body.relayed {
+            reachability::UNPLACED.to_owned()
+        } else {
+            ip.0.to_string()
+        },
         port: i32::from(body.port),
         hostname: validate::shown(&body.hostname, "invalid_hostname", 0, HOSTNAME_MAX)?,
         game_mode: short(&body.game_mode, FIELD_MAX)?,
@@ -97,6 +104,8 @@ fn new_lease(license: &License, ip: ClientIp, body: &StartSession) -> ApiResult<
         max_players,
         seconds: LEASE_SECONDS,
         key,
+        relayed: body.relayed,
+        waiting: reachability::WAITING_FOR_RELAY,
     })
 }
 
@@ -116,6 +125,10 @@ pub async fn start_session(
         .mark((license.server_id, new.instance_id), ());
     reachability::lease_seen(&state);
     listing::changed(&state).await;
+    if new.relayed {
+        // Nothing to probe until a heartbeat names the relay.
+        return Ok(lease(&license, new.max_players, true));
+    }
     // Claimed for a probe above (`probed_at`): check now, so a new server is listed in seconds.
     let due = reachability::Due {
         server_id: license.server_id,
@@ -125,7 +138,42 @@ pub async fn start_session(
         transport_key: Some(Vec::from(new.key)),
     };
     tokio::spawn(reachability::check(state.clone(), due));
-    Ok(lease(&license, new.max_players))
+    Ok(lease(&license, new.max_players, false))
+}
+
+/// Where a relayed lease is reached, from a heartbeat's `relay`: the relay's public address and
+/// port, or the unplaced address (no port) when it names none, or one that is not public.
+fn relay_place(relay: Option<&str>) -> (String, Option<i32>) {
+    let relay = relay
+        .and_then(|text| text.trim().parse::<SocketAddr>().ok())
+        .map(|address| SocketAddr::new(address.ip().to_canonical(), address.port()))
+        .filter(|address| address.port() != 0 && reachability::is_public(address.ip()));
+    match relay {
+        Some(address) => (address.ip().to_string(), Some(i32::from(address.port()))),
+        None => (reachability::UNPLACED.to_owned(), None),
+    }
+}
+
+/// A relayed lease's heartbeat: moves the lease to the relay it names (or back to unplaced),
+/// unlists it until the probe reached it there, and probes now when one is allowed.
+async fn follow_relay(state: &AppState, held: (Uuid, Uuid), relay: Option<&str>) -> ApiResult<()> {
+    let (address, port) = relay_place(relay);
+    let placed = store::place(
+        &state.db,
+        held,
+        (&address, port),
+        (reachability::UNPLACED, reachability::WAITING_FOR_RELAY),
+        reachability::PROBE_EVERY_SECONDS,
+    )
+    .await?;
+    let Some((probe_now, due)) = placed else {
+        return Ok(());
+    };
+    listing::changed(state).await;
+    if probe_now {
+        tokio::spawn(reachability::check(state.clone(), due));
+    }
+    Ok(())
 }
 
 /// The players' hash: the same set of accounts, in any order, gives the same number.
@@ -177,7 +225,7 @@ pub async fn heartbeat(
         (PRESENCE_REWRITE_SECONDS, PRESENCE_SEEN_SECONDS),
     )
     .await?;
-    let Some(presence_due) = renewed else {
+    let Some((presence_due, relayed)) = renewed else {
         state.leases_known.forget(&held);
         return Err(ApiError::conflict(
             "lease_lost",
@@ -189,7 +237,10 @@ pub async fn heartbeat(
     if let (true, Some(ids), Some(hash)) = (presence_due, ids, hash) {
         store::record_presence(&state.db, held, &ids, hash).await?;
     }
-    Ok(lease(&license, max_players))
+    if relayed {
+        follow_relay(&state, held, body.relay.as_deref()).await?;
+    }
+    Ok(lease(&license, max_players, relayed))
 }
 
 /// A clean shutdown: frees the license at once.

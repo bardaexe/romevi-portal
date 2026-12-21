@@ -65,6 +65,12 @@ expire 90 seconds after the last heartbeat. Rotating a key ends the lease. The l
 the request's source address, never one the server names, so the list cannot be aimed at a
 third party.
 
+A server behind its owner's relay (`relayed` in its session) is the one exception: the
+request's address is not stored at all (not on the lease, not in the list), so the server's
+home address stays out of the portal's data. The relay's address its heartbeats name is listed
+only after the probe reached the server's own key there, so a made-up relay address stays
+unlisted, and a private one is never contacted.
+
 ## Server keys
 
 A session protocol 17 server has its own Ed25519 key and reports its fingerprint (SHA-256 of its

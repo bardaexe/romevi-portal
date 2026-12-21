@@ -8,7 +8,7 @@ use std::time::Duration;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use super::Due;
+use super::{Due, UNPLACED};
 
 /// Seconds between two probes of a lease.
 pub const PROBE_EVERY_SECONDS: i64 = 50;
@@ -34,7 +34,7 @@ struct ClaimRow {
 }
 
 /// Claims up to `limit` live leases not probed in the last [`PROBE_EVERY_SECONDS`] (never
-/// probed first), and marks them probed now. Atomic: concurrent claims, from any instance, never
+/// probed first; relayed leases waiting for their relay never), and marks them probed now. Atomic: concurrent claims, from any instance, never
 /// return the same lease. In the same statement: how long until the first of the other live
 /// leases is due (as they were before this claim, so the ones claimed are not among them).
 pub async fn claim(db: &PgPool, limit: i64) -> sqlx::Result<Claimed> {
@@ -42,19 +42,21 @@ pub async fn claim(db: &PgPool, limit: i64) -> sqlx::Result<Claimed> {
         "WITH claimed AS ( \
              UPDATE server_leases SET probed_at = now() WHERE server_id IN ( \
                  SELECT server_id FROM server_leases \
-                 WHERE expires_at > now() \
+                 WHERE expires_at > now() AND NOT (relayed AND address = $3::inet) \
                      AND (probed_at IS NULL OR probed_at < now() - make_interval(secs => $2)) \
                  ORDER BY probed_at NULLS FIRST LIMIT $1 FOR UPDATE SKIP LOCKED) \
              RETURNING server_id, host(address) AS address, port, version, transport_key), \
          waiting AS ( \
              SELECT extract(epoch FROM min(probed_at) + make_interval(secs => $2) - now())::float8 AS seconds \
              FROM server_leases \
-             WHERE expires_at > now() AND probed_at >= now() - make_interval(secs => $2)) \
+             WHERE expires_at > now() AND probed_at >= now() - make_interval(secs => $2) \
+                 AND NOT (relayed AND address = $3::inet)) \
          SELECT c.server_id, c.address, c.port, c.version, c.transport_key, w.seconds \
          FROM waiting w LEFT JOIN claimed c ON true",
     )
     .bind(limit)
     .bind(PROBE_EVERY_SECONDS as f64)
+    .bind(UNPLACED)
     .fetch_all(db)
     .await?;
     let next_in = rows

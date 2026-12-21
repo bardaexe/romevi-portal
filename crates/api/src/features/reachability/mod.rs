@@ -26,6 +26,11 @@
 //! documentation and other special-purpose addresses, IPv4 or IPv6, are never probed. They count
 //! as not reachable (`private address`), and the portal cannot be made to reach into a private
 //! network.
+//!
+//! **Relayed servers.** A server behind its owner's relay (`hosting`) is probed at the relay's
+//! address, with its own key pinned: that proves the relay really fronts this server. Until a
+//! heartbeat names the relay, its lease has the [`UNPLACED`] address, which is never probed or
+//! claimed; it records [`WAITING_FOR_RELAY`] instead.
 
 pub mod quic;
 mod store;
@@ -87,8 +92,13 @@ pub const PLAYER_PORT: &str = "(CASE WHEN l.reachable_at > now() - interval '3 m
     THEN l.port ELSE coalesce(l.outside_port, l.port) END)";
 
 /// The SQL value (on the lease `l`): players punch through the server's router to join (the probe
-/// did not reach it lately).
-pub const PUNCH: &str = "(NOT coalesce(l.reachable_at > now() - interval '3 minutes', false))";
+/// did not reach it lately). Never for a relayed server.
+pub const PUNCH: &str =
+    "(NOT l.relayed AND NOT coalesce(l.reachable_at > now() - interval '3 minutes', false))";
+
+/// The address of a relayed lease whose relay is not known (yet): the unspecified address, which
+/// is never probed, claimed for a probe or listed.
+pub const UNPLACED: &str = "0.0.0.0";
 
 pub const PRIVATE: &str = "private address";
 pub const TIMED_OUT: &str = "timed out";
@@ -101,6 +111,8 @@ pub const IDENTITY_MISMATCH: &str = "identity mismatch";
 pub const NO_ANSWER_ON_UDP: &str = "no answer on UDP";
 /// A protocol 17 lease without a key (the session refuses that; never expected).
 pub const NO_KEY: &str = "no server key";
+/// A relayed server that has not named its relay yet (or none is up): nothing to probe.
+pub const WAITING_FOR_RELAY: &str = "waiting for the relay";
 
 /// The session protocol a lease's `version` names (`"17"`), if it is a number.
 pub fn protocol(version: &str) -> Option<u32> {
@@ -186,13 +198,17 @@ fn io_reason(error: &std::io::Error) -> &'static str {
 }
 
 /// Probes a server: `Ok` when it answers as a ROME VI server, else the reason. It is reached over
-/// QUIC with `key` pinned. Private and other special-purpose addresses are never contacted.
+/// QUIC with `key` pinned. Private and other special-purpose addresses are never contacted; the
+/// unspecified address is a relayed server waiting for its relay.
 pub async fn probe(
     endpoints: &Endpoints,
     address: SocketAddr,
     key: Option<[u8; 32]>,
 ) -> Result<(), &'static str> {
     let address = SocketAddr::new(address.ip().to_canonical(), address.port());
+    if address.ip().is_unspecified() {
+        return Err(WAITING_FOR_RELAY);
+    }
     if !is_public(address.ip()) {
         return Err(PRIVATE);
     }
@@ -470,6 +486,16 @@ mod tests {
                 Err(PRIVATE)
             );
         }
+        // A relayed lease waiting for its relay is not contacted.
+        assert_eq!(
+            probe(
+                &endpoints,
+                SocketAddr::new(UNPLACED.parse().unwrap(), 46060),
+                Some([0; 32])
+            )
+            .await,
+            Err(WAITING_FOR_RELAY)
+        );
         // A protocol 17 lease without a key (never stored) is not contacted either.
         assert_eq!(
             probe(&endpoints, "8.8.8.8:46060".parse().unwrap(), None).await,

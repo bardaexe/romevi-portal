@@ -17,6 +17,14 @@
 //! about once a minute after (`reachability`); a server it cannot reach is not listed, and its
 //! owner sees why.
 //!
+//! **Behind a relay.** A server its owner hosts behind a relay (a program the owner runs on a
+//! machine with a public address, forwarding players' packets to the server) starts its session
+//! with `relayed: true`. The request's address is then not stored at all: the lease is unplaced
+//! (not listed, not probed) until a heartbeat names the relay (`relay: "ip:port"`), and then
+//! listed at the relay once the probe reached the server's key there. A new or changed relay
+//! unlists the server until it is probed (at once, at most once per probe interval). The reply
+//! says `relayed: true`, so a server knows the portal kept its address out.
+//!
 //! **Server key.** A protocol 17 server sends its key with the session (`key`, 64 hex: SHA-256
 //! of its certificate's SubjectPublicKeyInfo). The portal keeps it on the lease, replaced by each
 //! new session, and vouches for it: "the holder of this license, at this address, uses this key".

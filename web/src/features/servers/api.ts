@@ -35,6 +35,8 @@ export interface Server {
   upvotes: number;
   created_at: string;
   online: boolean;
+  /** Online through the owner's relay: `address` and `port` are the relay's, null until the server names one that is up. */
+  relayed: boolean;
   address: string | null;
   port: number | null;
   players: number | null;
@@ -49,7 +51,7 @@ export interface Server {
   reachable: boolean;
   /** The portal's last successful check of the running server. */
   reachable_at: string | null;
-  /** Why the portal's last check failed, such as `timed out`, `no answer on UDP`, `identity mismatch` or `private address`. */
+  /** Why the portal's last check failed, such as `timed out`, `no answer on UDP`, `identity mismatch`, `private address` or `waiting for the relay`. */
   probe_error: string | null;
   /** The running server's key (64 hex), as it reported it; null while offline and for older servers. */
   key: string | null;

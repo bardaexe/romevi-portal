@@ -78,8 +78,10 @@ It also says whether players can reach it: `reachable` (online, and the portal g
 from the internet in the last three minutes; only then is it in the public list), `reachable_at`
 (the last successful check, or null) and `probe_error` (why the last check failed: `timed out`,
 `no answer on UDP`, `identity mismatch`, `refused`, `unreachable`, `connection reset`, `closed
-without answering`, `not a ROME VI server` or `private address`; null when it succeeded). Both
-are null while the server is offline. See [Reachability](#reachability). `key` is the running
+without answering`, `not a ROME VI server`, `private address` or `waiting for the relay`; null
+when it succeeded). Both are null while the server is offline. See [Reachability](#reachability).
+`relayed` is true while the server runs behind its owner's relay: `address` and `port` are then
+the relay's, null while it waits for one ([Behind a relay](#behind-a-relay)). `key` is the running
 server's key as it reported it (see [Server keys](#server-keys)); null while offline and for
 servers older than session protocol 17.
 
@@ -93,7 +95,9 @@ first; cached 5 s) · `GET /public/servers/{id}` · `GET /public/stats` → `{se
 Each listing has `icon_url` (or null), the only picture the list carries, `region`: the
 server's country as its ISO 3166-1 two-letter code (upper-case, `XK` for Kosovo), or empty, and
 `key`: the server key (64 lowercase hex) clients connect with, pinned, or null for servers older
-than session protocol 17 ([Server keys](#server-keys)).
+than session protocol 17 ([Server keys](#server-keys)), and `relayed`: true when the server is
+reached through its owner's relay, whose address and port it lists
+([Behind a relay](#behind-a-relay)).
 
 `GET /public/servers/{id}/page` → a listed server's page, online or not (online here, as in the
 list and on profiles, means players can reach it): `{id, name, owner,
@@ -181,8 +185,8 @@ All with `Authorization: License <key>`.
 
 | Method | Path | |
 | --- | --- | --- |
-| POST | `/game/session` | `{instance_id, port, hostname, game_mode, version, players, max_players, key}` → `{server_id, lease_seconds, heartbeat_seconds, max_players, owner_id}` (`owner_id`: the owning account, whom the server makes an admin; `key`: the server key, see [Server keys](#server-keys)); `409 license_in_use` while another instance holds the key; `400 invalid_key` for a key that is not 64 hex digits, or none from a protocol 17 server |
-| POST | `/game/heartbeat` | `{instance_id, players, max_players, accounts?, outside_port?}` every `heartbeat_seconds`; `accounts`: the portal account ids playing now; `outside_port`: see [Punching through a router](#punching-through-a-router) (left out, there is none); `409 lease_lost` means start a new session |
+| POST | `/game/session` | `{instance_id, port, hostname, game_mode, version, players, max_players, key, relayed?}` → `{server_id, lease_seconds, heartbeat_seconds, max_players, owner_id, relayed}` (`owner_id`: the owning account, whom the server makes an admin; `key`: the server key, see [Server keys](#server-keys); `relayed`: see [Behind a relay](#behind-a-relay), false when left out); `409 license_in_use` while another instance holds the key; `400 invalid_key` for a key that is not 64 hex digits, or none from a protocol 17 server |
+| POST | `/game/heartbeat` | `{instance_id, players, max_players, accounts?, outside_port?, relay?}` every `heartbeat_seconds`, answered like the session; `accounts`: the portal account ids playing now; `outside_port`: see [Punching through a router](#punching-through-a-router) (left out, there is none); `relay`: see [Behind a relay](#behind-a-relay); `409 lease_lost` means start a new session |
 | POST | `/game/release` | `{instance_id}` on shutdown |
 | GET | `/game/assets` | header `X-ROMEVI-Instance`; the newest version of each assigned asset |
 | GET | `/game/assets/{version_id}/package` | header `X-ROMEVI-Instance`; the package zip (or a redirect to a five-minute storage link) |
@@ -194,7 +198,8 @@ A `page` that older servers send with their session is ignored: the owner sets t
 portal (see Servers).
 
 `instance_id` is a random UUID the server process makes once at startup. The listed address is
-the address the request came from; `port` is the game port players connect to. `version` is the
+the address the request came from (for a relayed server, its relay's: see
+[Behind a relay](#behind-a-relay)); `port` is the game port players connect to. `version` is the
 server's session protocol (`"17"`). `max_players` is the slot count the server reported, 1 to 2048 (none or 0: 2048).
 
 ### Server keys
@@ -235,6 +240,27 @@ lease is checked by one instance at a time, with at most 32 checks in flight per
 Private, loopback, link-local, shared (CGNAT, `100.64.0.0/10`), multicast, unspecified,
 documentation and other special-purpose addresses, IPv4 and IPv6, are never contacted: such a
 server is never listed, and its owner sees `private address`.
+
+### Behind a relay
+
+A server its owner hosts behind a relay (a small program the owner runs on a machine with a
+public address; it forwards players' UDP packets to the game server, which connects out to it)
+starts its session with `relayed: true`. Then:
+
+- The request's address is **not stored**. The lease waits, unlisted and unprobed (the owner
+  sees `waiting for the relay`), until a heartbeat names the relay.
+- Each heartbeat names the relay players connect to, `relay: "ip:port"` (IPv6 as `[ip]:port`).
+  A public address becomes the lease's address and `port`; a new one unlists the server and is
+  probed at once (at most once per probe interval, else at the next round), exactly as above:
+  with the server's key pinned, which proves the relay really fronts this server. No `relay`,
+  or one that is not a public address: the lease waits again, unlisted.
+- `outside_port` is ignored, and `punch` is always false.
+- The reply says `relayed: true`; a server that asked for a relay and does not see it is
+  talking to a portal without relays, and stops.
+
+On a lease that is not relayed, `relay` is ignored. The public list and a listed server
+(`/public/servers`, `/public/servers/{id}`) give `relayed` (true for a relayed server), and the
+owner's view of a server gives it too; players join it like any other, at the listed address.
 
 ### Punching through a router
 

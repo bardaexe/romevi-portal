@@ -22,7 +22,7 @@ export function ServerRow({ server }: { server: Server }) {
         <div className="mt-0.5 truncate text-secondary text-fg-3">
           {server.online ? (
             <span className="tabular-nums">
-              {server.address}:{server.port} · {server.game_mode || 'game'} · up {ago(server.started_at).replace(' ago', '')}
+              {server.address === null ? 'Waiting for the relay' : `${server.relayed ? 'Relay ' : ''}${server.address}:${server.port}`} · {server.game_mode || 'game'} · up {ago(server.started_at).replace(' ago', '')}
             </span>
           ) : (
             <>Offline · key {server.license_prefix}</>

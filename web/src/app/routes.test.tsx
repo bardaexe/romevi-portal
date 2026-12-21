@@ -40,6 +40,7 @@ const server = {
   upvotes: 3,
   created_at: '2026-01-01T00:00:00Z',
   online: true,
+  relayed: false,
   address: '203.0.113.5',
   port: 46060,
   players: 4,

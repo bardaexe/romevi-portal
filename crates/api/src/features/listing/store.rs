@@ -14,7 +14,7 @@ use crate::features::reachability::{LISTED, PLAYER_PORT, PUNCH, SETTLED_SECONDS}
 pub async fn listed(db: &PgPool) -> sqlx::Result<Vec<Listing>> {
     sqlx::query_as::<_, Listing>(&format!(
         "SELECT s.id, s.name AS name, s.description, s.tags, u.nickname AS owner, s.owner_id, s.region, host(l.address) AS address, \
-         {PLAYER_PORT} AS port, {PUNCH} AS punch, l.players, l.max_players, l.game_mode, l.version, encode(l.transport_key, 'hex') AS key, s.upvotes, l.started_at AS online_since, s.pictures -> 'icon' ->> 'tag' AS icon, \
+         {PLAYER_PORT} AS port, {PUNCH} AS punch, l.relayed, l.players, l.max_players, l.game_mode, l.version, encode(l.transport_key, 'hex') AS key, s.upvotes, l.started_at AS online_since, s.pictures -> 'icon' ->> 'tag' AS icon, \
          {SETTLED_SECONDS} AS settled_seconds \
          FROM server_leases l JOIN servers s ON s.id = l.server_id JOIN users u ON u.id = s.owner_id \
          WHERE {LISTED} AND s.listed AND u.disabled_at IS NULL \

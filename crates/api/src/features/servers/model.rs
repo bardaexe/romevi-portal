@@ -36,6 +36,9 @@ pub struct Server {
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
     pub online: bool,
+    /// Online through the owner's relay: `address` and `port` are the relay's, and null until
+    /// the server names one that is up.
+    pub relayed: bool,
     pub address: Option<String>,
     pub port: Option<i32>,
     pub players: Option<i32>,
@@ -54,7 +57,8 @@ pub struct Server {
     #[serde(with = "time::serde::rfc3339::option")]
     pub reachable_at: Option<OffsetDateTime>,
     /// Why the last probe failed (`timed out`, `no answer on UDP`, `identity mismatch`,
-    /// `refused`, `not a ROME VI server`, `private address`, ...), or null.
+    /// `refused`, `not a ROME VI server`, `private address`, `waiting for the relay`, ...), or
+    /// null.
     pub probe_error: Option<String>,
     /// The running server's key (64 hex), as it reported it; null while offline and for older
     /// servers.

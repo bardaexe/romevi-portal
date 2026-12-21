@@ -8,9 +8,13 @@ use uuid::Uuid;
 
 use super::model::{Changes, Server};
 
+/// The owner's servers with their leases. A relayed lease at the unspecified address
+/// (`reachability::UNPLACED`, waiting for its relay) shows no address or port.
 const SELECT: &str = "SELECT s.id, s.name, s.description, s.tags, s.region, s.details, \
     s.pictures -> 'icon' ->> 'tag' AS icon, s.pictures -> 'banner' ->> 'tag' AS banner, s.listed, s.license_prefix, s.license_rotated_at, \
-    s.upvotes, s.created_at, coalesce(l.expires_at > now(), false) AS online, host(l.address) AS address, l.port, \
+    s.upvotes, s.created_at, coalesce(l.expires_at > now(), false) AS online, coalesce(l.expires_at > now() AND l.relayed, false) AS relayed, \
+    CASE WHEN NOT (l.relayed AND l.address = '0.0.0.0'::inet) THEN host(l.address) END AS address, \
+    CASE WHEN NOT (l.relayed AND l.address = '0.0.0.0'::inet) THEN l.port END AS port, \
     l.players, l.max_players, l.hostname, l.game_mode, l.version, l.started_at, l.heartbeat_at, \
     coalesce(l.expires_at > now() AND l.reachable_at > now() - interval '3 minutes', false) AS reachable, \
     CASE WHEN l.expires_at > now() THEN l.reachable_at END AS reachable_at, \

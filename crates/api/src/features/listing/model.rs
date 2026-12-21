@@ -24,6 +24,9 @@ pub struct Listing {
     pub port: i32,
     /// Players punch through the server's router to join (`POST /launcher/punches`).
     pub punch: bool,
+    /// The server is reached through a relay its owner hosts: `address` and `port` are the
+    /// relay's. Players join it like any other.
+    pub relayed: bool,
     pub players: i32,
     pub max_players: i32,
     pub game_mode: String,

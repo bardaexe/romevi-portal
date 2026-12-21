@@ -24,6 +24,10 @@ pub struct StartSession {
     /// servers must send it; older ones have none.
     #[serde(default)]
     pub key: Option<String>,
+    /// The server is reached through a relay its owner hosts: the request's address is not
+    /// stored, and the lease is listed at the relay a heartbeat names (`relay`).
+    #[serde(default)]
+    pub relayed: bool,
 }
 
 #[derive(Serialize)]
@@ -36,6 +40,9 @@ pub struct Lease {
     pub max_players: i32,
     /// The owner's account id (the `sub` of their join tickets): the server makes them admin.
     pub owner_id: Uuid,
+    /// The lease is relayed (the session asked for it). A server that asked for a relay and
+    /// gets no `relayed: true` back is talking to a portal without relays.
+    pub relayed: bool,
 }
 
 #[derive(Deserialize)]
@@ -52,6 +59,10 @@ pub struct Heartbeat {
     /// through that router (two STUN servers saw it the same); left out, there is none.
     #[serde(default)]
     pub outside_port: Option<u16>,
+    /// A relayed lease's relay: the `ip:port` players connect to. Left out, the server has no
+    /// relay up, and it is not listed. Ignored on a lease that is not relayed.
+    #[serde(default)]
+    pub relay: Option<String>,
 }
 
 #[derive(Deserialize)]
