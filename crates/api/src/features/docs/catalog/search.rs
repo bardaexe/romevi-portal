@@ -253,7 +253,10 @@ impl Found<'_> {
                                 encode_name(&item.slug())
                             )),
                         );
-                        if let Some(Value::String(image)) = object.get("image").cloned() {
+                        // A path is on the docs site; a render has its storage's full address.
+                        if let Some(Value::String(image)) = object.get("image").cloned()
+                            && image.starts_with('/')
+                        {
                             object.insert(
                                 "image".to_owned(),
                                 Value::String(format!("{SITE}{image}")),

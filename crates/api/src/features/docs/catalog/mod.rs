@@ -99,6 +99,17 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_with_a_full_address_keeps_it() {
+        let data = r#"{"clothing": [{"name": null, "hash": "0x11111111", "image": "https://pictures.example/clothing/11111111.webp"}]}"#;
+        let catalog = Catalog::parse(data, None, None).expect("parses");
+        let found = catalog.find("clothing", &Filter::default()).expect("kind");
+        assert_eq!(
+            found.entries(0, 1)[0]["image"],
+            "https://pictures.example/clothing/11111111.webp"
+        );
+    }
+
+    #[test]
     fn a_colour_row_carries_its_swatch_and_its_entry_its_links() {
         let data = r#"{
             "blip_colors": [
