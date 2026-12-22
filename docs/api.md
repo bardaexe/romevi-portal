@@ -615,7 +615,7 @@ are made.
   registered while the portal had no release key. `GET /downloads/keys` → the key that signs them, as a key set
   (RFC 7517), empty while there is none; a program that checks manifests should carry the key itself
   ([security](security.md#signed-releases)).
-- `POST /releases` (release token) `{product: launcher|build|client|server, channel, platform?: windows|linux|any (default any), version, file_name, storage_key, size, sha256, notes?}`
+- `POST /releases` (release token) `{product: launcher|build|client|server|guard, channel, platform?: windows|linux|any (default any), version, file_name, storage_key, size, sha256, notes?}`
   after uploading the file to `storage_key` · `POST /releases/uploads {product, channel, platform, version, file_name}` →
   `{storage_key, url}` (a PUT link to storage for an hour) · `PATCH /releases/{id} {notes}` · `DELETE /releases/{id}` ·
   `POST /releases/notes {note}`: a signed note for the anti-cheat service, unread by the portal.
@@ -633,9 +633,13 @@ portal checks who asks and passes requests on; without the service, or while it 
 answer `503 guard_unavailable`. How a player is judged is not published.
 
 - **Launcher:** `POST /launcher/guard/session` and `POST /launcher/guard/reports` carry the guard's own
-  messages, unread by the portal. A banned player gets `403 banned` instead of a session. `POST /launcher/join`
+  messages, unread by the portal. A banned player gets `403 banned` instead of a session.
+  `GET /launcher/guard/program` → `{version, file_name, size, sha256, url}`, or null while none is published:
+  the anti-cheat's newest program for Windows. `url` works for ten minutes; a path (`/api/v1/...`) is read from
+  the API with the same token. Only the launcher gets it: it is not among the downloads.
+  `POST /launcher/join`
   answers `409 guard_checking` while the player's PC is still being checked: the launcher asks again in a moment.
-  A PC that is in order and can't prove it gets a pass for some days, once: the ticket then says until when
+  A PC may have a pass for a limited time: the ticket then says until when
   (`guard_pass`, Unix seconds, beside the `guard` level) and so does the answer (`guard_pass_until`).
 - **Player:** `GET /account/standing` → `{bans, appeals}` · `POST /account/appeals {ban, body, new_facts?}`
   (`ban`: the case number in the notice) · `GET /account/appeals/{id}`. One appeal for each ban, and a second

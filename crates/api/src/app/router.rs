@@ -132,7 +132,10 @@ fn launcher_routes() -> Router<AppState> {
         .merge(telemetry::launcher_routes())
         .merge(profile_sharing::launcher_routes())
         .merge(punches::launcher_routes())
-        .nest("/guard", guard::launcher_routes())
+        .nest(
+            "/guard",
+            guard::launcher_routes().merge(releases::launcher_guard_routes()),
+        )
 }
 
 /// For the load balancer: up when the database answers.

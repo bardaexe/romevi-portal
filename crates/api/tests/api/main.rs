@@ -16,6 +16,7 @@ mod docs_mcp;
 mod downloads;
 mod friends;
 mod guard;
+mod guard_program;
 mod housekeeping;
 mod late_migration;
 mod launcher_bench;
@@ -46,6 +47,7 @@ use docs_mcp::*;
 use downloads::*;
 use friends::*;
 use guard::*;
+use guard_program::*;
 use housekeeping::*;
 use late_migration::*;
 use launcher_bench::*;
@@ -122,6 +124,7 @@ async fn api() {
     quotas_are_the_same_for_everyone(&env(&postgres, "quotas").await).await;
     support_and_admin(&env(&postgres, "support").await).await;
     downloads(&env(&postgres, "downloads").await).await;
+    guard_program(&env(&postgres, "guard_program").await).await;
     release_manifests(
         &env_adjusted(&postgres, "manifests", None, |config| {
             config.release_key = Some(throwaway_release_key())
