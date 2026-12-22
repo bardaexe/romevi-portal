@@ -56,7 +56,7 @@ impl FromRequestParts<AppState> for Reader {
 
 impl Reader {
     /// The channels this reader sees.
-    fn channels(&self) -> Vec<&'static str> {
+    pub(super) fn channels(&self) -> Vec<&'static str> {
         CHANNELS
             .into_iter()
             .filter(|channel| *channel != DEV_CHANNEL || self.developer)

@@ -585,10 +585,20 @@ are made.
   developer role sees Dev; a key that is unknown or rotated is `401 license_invalid`, a disabled
   owner 403. `GET /downloads?channel=release|dev` lists that channel only: `403 developer_only` when
   the caller (or the key's owner) may not see it, `400 invalid_channel` for another name.
+- `GET /downloads/{id}/manifest` → `{manifest}`: the release's signed manifest, under the same rule as
+  its link (a release the caller may not see is 404). A compact JWS (`alg` EdDSA, `typ`
+  `romevi-release-manifest+jws`) over `{format: 1, product, channel, platform, version, package:
+  {name, size, sha256}, files}`. `files` is `[{path, sha256}]`, every file of the package with its
+  path inside it; null when the package does not list its files. `manifest` is null for a release
+  registered while the portal had no release key. `GET /downloads/keys` → the key that signs them, as a key set
+  (RFC 7517), empty while there is none; a program that checks manifests should carry the key itself
+  ([security](security.md#signed-releases)).
 - `POST /releases` (release token) `{product: launcher|build|client|server, channel, platform?: windows|linux|any (default any), version, file_name, storage_key, size, sha256, notes?}`
   after uploading the file to `storage_key` · `POST /releases/uploads {product, channel, platform, version, file_name}` →
   `{storage_key, url}` (a PUT link to storage for an hour) · `PATCH /releases/{id} {notes}` · `DELETE /releases/{id}`.
   All with the release token; `scripts/publish-release.py` does the upload, registration and notes.
+  A ZIP with a `SHA256SUMS` at its root (`sha256sum`'s own form) has its files listed in the release's
+  manifest; one without it, or whose list does not read, is published all the same.
 - `GET/POST /support/tickets` · `GET /support/tickets/{id}` · `POST /support/tickets/{id}/messages {body}` ·
   `POST /support/tickets/{id}/close` · `GET /support/staff/tickets?status=` (support role)
 - `GET /admin/users?q=` · `PATCH /admin/users/{id} {roles?, disabled?, remove_avatar?}` (admin role)

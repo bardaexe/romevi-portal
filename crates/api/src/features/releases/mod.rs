@@ -13,9 +13,15 @@
 //!
 //! Release tooling, with the release token (`Authorization: Bearer …`): asks for an upload link
 //! (`POST /releases/uploads`), sends the file straight to storage with it, then registers the
-//! release. Registration checks the file is there.
+//! release. Registration checks the file is there, and signs its manifest (`manifest`),
+//! for which it reads what the package holds (`contents`).
+//!
+//! Each release has a manifest, signed with the release key (`manifest`): what the launcher checks
+//! a build's files against.
 
+mod contents;
 mod downloads;
+mod manifest;
 mod model;
 mod publish;
 mod store;
@@ -41,7 +47,9 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/downloads", get(downloads::latest))
         .route("/downloads/history", get(downloads::history))
+        .route("/downloads/keys", get(manifest::keys))
         .route("/downloads/{id}", get(downloads::link))
+        .route("/downloads/{id}/manifest", get(manifest::of_release))
         .route("/downloads/{id}/file", get(downloads::file))
         .route("/releases", get(publish::builds).post(publish::register))
         .route("/releases/uploads", post(publish::upload_link))

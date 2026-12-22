@@ -7,6 +7,7 @@
 //! With S3, a download is a short-lived signed URL, so file bytes never pass through the API.
 //! Without it, the API streams the file itself.
 
+use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -74,6 +75,16 @@ impl Storage {
 
     pub async fn get(&self, key: &str) -> anyhow::Result<bytes::Bytes> {
         Ok(self.store.get(&Path::parse(key)?).await?.bytes().await?)
+    }
+
+    /// How many bytes `key` holds.
+    pub async fn size(&self, key: &str) -> anyhow::Result<u64> {
+        Ok(self.store.head(&Path::parse(key)?).await?.size)
+    }
+
+    /// Part of a file: the bytes of `range`, which must start inside it.
+    pub async fn range(&self, key: &str, range: Range<u64>) -> anyhow::Result<bytes::Bytes> {
+        Ok(self.store.get_range(&Path::parse(key)?, range).await?)
     }
 
     pub async fn delete(&self, key: &str) -> anyhow::Result<()> {

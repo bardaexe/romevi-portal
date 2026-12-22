@@ -44,8 +44,25 @@ pub struct Signer {
     published: Vec<(String, [u8; 32])>,
 }
 
-fn kid_of(public: &[u8; 32]) -> String {
+pub(super) fn kid_of(public: &[u8; 32]) -> String {
     hex::encode(&Sha256::digest(public)[..KID_BYTES])
+}
+
+/// A public key as a key set (RFC 7517, OKP keys) lists it.
+pub(super) fn jwk(kid: &str, public: &[u8; 32]) -> Value {
+    json!({ "kty": "OKP", "crv": "Ed25519", "alg": "EdDSA", "use": "sig", "kid": kid, "x": URL_SAFE_NO_PAD.encode(public) })
+}
+
+/// A compact JWS over `payload`, signed with `key`, with header `typ`.
+pub(super) fn compact(key: &SigningKey, kid: &str, typ: &str, payload: &Value) -> String {
+    let header = json!({ "alg": "EdDSA", "typ": typ, "kid": kid });
+    let input = format!(
+        "{}.{}",
+        URL_SAFE_NO_PAD.encode(header.to_string()),
+        URL_SAFE_NO_PAD.encode(payload.to_string())
+    );
+    let signature = key.sign(input.as_bytes());
+    format!("{input}.{}", URL_SAFE_NO_PAD.encode(signature.to_bytes()))
 }
 
 impl Signer {
@@ -98,9 +115,7 @@ impl Signer {
         let keys: Vec<Value> = self
             .published
             .iter()
-            .map(|(kid, public)| {
-                json!({ "kty": "OKP", "crv": "Ed25519", "alg": "EdDSA", "use": "sig", "kid": kid, "x": URL_SAFE_NO_PAD.encode(public) })
-            })
+            .map(|(kid, public)| jwk(kid, public))
             .collect();
         json!({ "keys": keys })
     }
@@ -112,14 +127,7 @@ impl Signer {
 
     /// A compact JWS over `claims` with header `typ`.
     pub fn sign_as(&self, typ: &str, claims: &Value) -> String {
-        let header = json!({ "alg": "EdDSA", "typ": typ, "kid": self.kid });
-        let input = format!(
-            "{}.{}",
-            URL_SAFE_NO_PAD.encode(header.to_string()),
-            URL_SAFE_NO_PAD.encode(claims.to_string())
-        );
-        let signature = self.key.sign(input.as_bytes());
-        format!("{input}.{}", URL_SAFE_NO_PAD.encode(signature.to_bytes()))
+        compact(&self.key, &self.kid, typ, claims)
     }
 }
 

@@ -40,6 +40,21 @@ only sends that account's telemetry: it reads nothing and changes nothing else. 
 comes from the player's own game, never from a game server, so a server cannot put words in
 a player's record; what the game itself sends is the player's claim, kept as such.
 
+## Signed releases
+
+Every release has a manifest that says which build it is, its package's SHA-256 and the SHA-256 of
+each file inside ([api](api.md#quotas-downloads-support-admin)). It is signed with an Ed25519 key
+of its own, given to the API in `PORTAL_RELEASE_SIGNING_KEY` ([deploy](deploy.md#the-release-signing-key))
+and never in the database, so someone with access to the database, or with the join tickets' key,
+cannot sign a build. The launcher carries the public half in its own code and does not take it from the
+portal: a changed file in storage, or a changed answer on the way, does not pass for a release.
+
+What a signature says is that this portal lists this build with these files. The list is the
+publisher's own (the package's `SHA256SUMS`), sent with the release token, so whoever holds that token
+can publish a build that is then signed: the token is as sensitive as the key. A manifest is signed
+once, when the release is registered, so a release changed in the database afterwards no longer matches
+its own.
+
 ## Cross-site requests
 
 Every state-changing browser request needs `X-ROMEVI-CSRF: 1`, which a cross-site page cannot add

@@ -12,7 +12,7 @@ use axum::http::StatusCode;
 use uuid::Uuid;
 
 use super::model::{Build, BuildsQuery, EditRelease, NewRelease, NewUpload, Release, UploadLink};
-use super::{CHANNELS, PLATFORMS, PRODUCTS, store};
+use super::{CHANNELS, PLATFORMS, PRODUCTS, manifest, store};
 use crate::identity::ReleaseTool;
 use crate::platform::error::{ApiError, ApiResult};
 use crate::state::AppState;
@@ -135,8 +135,9 @@ pub async fn register(
         ));
     }
     let source = source(body.source.as_deref())?;
+    let manifest = manifest::signed(&state, &body, &sha).await;
     let id = Uuid::now_v7();
-    store::insert(&state.db, id, &body, &sha, source).await?;
+    store::insert(&state.db, id, &body, &sha, source, manifest.as_deref()).await?;
     let release = store::one(&state.db, id).await?;
     Ok((StatusCode::CREATED, Json(release)))
 }

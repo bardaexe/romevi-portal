@@ -55,6 +55,20 @@ pub async fn file_of(
     .await
 }
 
+/// A release's signed manifest, when it is on one of these channels; its own None is a release
+/// that was not signed.
+pub async fn manifest_of(
+    db: &PgPool,
+    id: Uuid,
+    channels: &[&str],
+) -> sqlx::Result<Option<Option<String>>> {
+    sqlx::query_scalar("SELECT manifest FROM releases WHERE id = $1 AND channel = ANY($2)")
+        .bind(id)
+        .bind(channels)
+        .fetch_optional(db)
+        .await
+}
+
 pub async fn one(db: &PgPool, id: Uuid) -> sqlx::Result<Release> {
     sqlx::query_as::<_, Release>(&format!("{SELECT} WHERE id = $1"))
         .bind(id)
@@ -89,10 +103,11 @@ pub async fn insert(
     body: &NewRelease,
     sha256: &[u8],
     source: Option<&str>,
+    manifest: Option<&str>,
 ) -> ApiResult<()> {
     sqlx::query(
-        "INSERT INTO releases (id, product, channel, platform, version, file_name, storage_key, size, sha256, notes, source) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+        "INSERT INTO releases (id, product, channel, platform, version, file_name, storage_key, size, sha256, notes, source, manifest) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
     )
     .bind(id)
     .bind(&body.product)
@@ -105,6 +120,7 @@ pub async fn insert(
     .bind(sha256)
     .bind(&body.notes)
     .bind(source)
+    .bind(manifest)
     .execute(db)
     .await
     .map_err(|error| {

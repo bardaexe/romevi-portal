@@ -25,6 +25,7 @@ mod punches;
 mod quiet_writes;
 mod quotas;
 mod relays;
+mod release_manifests;
 mod reset;
 mod retired_channels;
 mod server_keys;
@@ -52,6 +53,7 @@ use punches::*;
 use quiet_writes::*;
 use quotas::*;
 use relays::*;
+use release_manifests::*;
 use reset::*;
 use retired_channels::*;
 use server_keys::*;
@@ -116,6 +118,14 @@ async fn api() {
     quotas_are_the_same_for_everyone(&env(&postgres, "quotas").await).await;
     support_and_admin(&env(&postgres, "support").await).await;
     downloads(&env(&postgres, "downloads").await).await;
+    release_manifests(
+        &env_adjusted(&postgres, "manifests", None, |config| {
+            config.release_key = Some(throwaway_release_key())
+        })
+        .await,
+    )
+    .await;
+    release_manifests_unsigned(&env(&postgres, "manifests_off").await).await;
     retired_channels_go(&postgres).await;
     launcher_and_bench(&env(&postgres, "bench").await).await;
     avatars(&env(&postgres, "avatars").await).await;
