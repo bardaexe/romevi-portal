@@ -27,6 +27,8 @@ export const adminKeys = {
   usersAll: ['admin-users'] as const,
   users: (query: string) => ['admin-users', query] as const,
   collecting: ['admin-guard-collecting'] as const,
+  lists: ['admin-guard-lists'] as const,
+  stored: (account: string) => ['admin-guard-stored', account] as const,
 };
 
 export function useAdminUsers(query: string) {
@@ -62,4 +64,67 @@ export function useCollecting() {
 /** Sets both. One goes on only while the live privacy page names it; the portal checks that. */
 export function setCollecting(switches: Switches) {
   return api.post('/admin/guard/collecting', switches);
+}
+
+/** Entries of one kind: how many, from when to when, and how long one is kept. */
+export interface Held {
+  count: number;
+  first: string | null;
+  last: string | null;
+  kept_days: number;
+}
+
+/** What the anti-cheat service stores about an account. Never the values themselves. */
+export interface Stored {
+  plays: {
+    from: string;
+    to: string;
+    platform: string;
+    level: string;
+    /** `reason` null: the PC passed. */
+    pc_check: { reason: string | null; windows: Record<string, boolean | number | null>; tpm_maker: string | null } | null;
+  }[];
+  plays_kept_days: number;
+  join_tickets: Held;
+  addresses: Held;
+  pcs: Held;
+  identifiers: number;
+  passes: { given_at: string; until: string }[];
+  passes_kept_days: number;
+  bans: { number: number; kind: 'global' | 'server'; server_id: string | null; reason: string; since: string; until: string | null; lifted_at: string | null }[];
+  appeals: { number: number; ban_number: number; body: string; created_at: string; reply: string | null; decided_at: string | null }[];
+}
+
+/** Each fetch is a look that the audit log records: it is fetched once, and not again on its own. */
+export function useStored(account: string) {
+  return useQuery({
+    queryKey: adminKeys.stored(account),
+    queryFn: ({ signal }) => api.get<Stored>(`/admin/guard/accounts/${encodeURIComponent(account)}/stored`, signal),
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/** A list the service keeps. What it is called, what an entry consists of and what one says come from the service. */
+export interface ServiceList {
+  name: string;
+  title: string;
+  text: string;
+  fields: { name: string; label: string }[];
+  entries: { key: string; title: string; text: string; added_at: string }[];
+}
+
+export function useServiceLists() {
+  return useQuery({
+    queryKey: adminKeys.lists,
+    queryFn: ({ signal }) => api.get<ServiceList[]>('/admin/guard/lists', signal),
+  });
+}
+
+export function addToList(list: string, entry: Record<string, string>) {
+  return api.post(`/admin/guard/lists/${encodeURIComponent(list)}`, entry);
+}
+
+export function removeFromList(list: string, key: string) {
+  return api.post(`/admin/guard/lists/${encodeURIComponent(list)}/${encodeURIComponent(key)}/remove`, {});
 }

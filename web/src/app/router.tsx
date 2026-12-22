@@ -97,6 +97,7 @@ export const routes: RouteObject[] = [
       staff('/staff/bans/waves', 'admin', () => import('@/features/bans/pages/staff-waves').then((routeModule) => ({ Component: routeModule.StaffWavesPage }))),
       staff('/staff/bans/reviewers', 'admin', () => import('@/features/bans/pages/staff-reviewers').then((routeModule) => ({ Component: routeModule.StaffReviewersPage }))),
       staff('/staff/bans/record', 'admin', () => import('@/features/bans/pages/staff-record').then((routeModule) => ({ Component: routeModule.StaffRecordPage }))),
+      staff('/admin/users/:id/stored', 'admin', () => import('@/features/admin/pages/admin-stored').then((routeModule) => ({ Component: routeModule.AdminStoredPage }))),
       staff('/admin/anti-cheat', 'admin', () => import('@/features/admin/pages/admin-anti-cheat').then((routeModule) => ({ Component: routeModule.AdminAntiCheatPage }))),
       page('*', () => import('@/shell/not-found').then((routeModule) => ({ Component: routeModule.NotFoundPage }))),
     ],
