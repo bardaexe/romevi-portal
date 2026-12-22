@@ -14,6 +14,7 @@ import { Facts } from '../components/facts';
 import { NoteDialog } from '../components/note-dialog';
 import { Person } from '../components/person';
 import { Loaded, StaffPage } from '../components/staff-page';
+import { StoredLink } from '../components/stored-link';
 import { iso, words } from '../words';
 
 /** One case with what it rests on, and the decision about it. Looking at it is recorded. */
@@ -39,6 +40,7 @@ function CaseView({ id }: { id: string }) {
               <div className="flex flex-wrap items-center gap-3">
                 <h2 className="text-lead font-semibold text-fg">Case {one.number}</h2>
                 <Person id={one.account_id} names={names} />
+                <StoredLink account={one.account_id} />
                 <Badge tone={one.state === 'open' ? 'warn' : 'neutral'}>{words(one.state)}</Badge>
                 {one.single_person && <Badge>Decided by one person</Badge>}
               </div>

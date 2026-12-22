@@ -14,6 +14,7 @@ import { Filters, Pages } from '../components/lists';
 import { Person } from '../components/person';
 import { PreparedAnswer } from '../components/prepared-answer';
 import { Loaded, StaffPage } from '../components/staff-page';
+import { StoredLink } from '../components/stored-link';
 import { OUTCOMES } from '../words';
 
 const FILTERS = [
@@ -109,6 +110,7 @@ function About({ appeal, names, children }: { appeal: QueuedAppeal; names: Names
     <CardBody className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
         <Person id={appeal.account_id} names={names} />
+        <StoredLink account={appeal.account_id} />
         <Link to={`/staff/bans/bans/${appeal.ban_id}`} className="text-secondary font-medium text-accent-fg hover:underline">
           Ban {appeal.ban_number}
         </Link>

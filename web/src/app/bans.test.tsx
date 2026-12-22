@@ -265,6 +265,7 @@ it('an admin sees what was prepared and confirms exactly that; the reviewer only
   answers[`GET /admin/guard/bans/${id('b')}`] = ban;
   open('/staff/bans/appeals', '/staff/bans/appeals', <StaffAppealsPage />);
   expect(await screen.findByText('A sold PC.')).toBeTruthy();
+  expect((await screen.findByRole('link', { name: 'What is stored' })).getAttribute('href')).toBe(`/admin/users/${PLAYER}/stored`);
   expect(await screen.findByText('Made up part')).toBeTruthy();
   expect(screen.queryByText('Other part')).toBeNull();
   fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
@@ -274,4 +275,5 @@ it('an admin sees what was prepared and confirms exactly that; the reviewer only
   open('/staff/bans/appeals', '/staff/bans/appeals', <StaffAppealsPage />);
   expect(await screen.findByText(/An admin confirms it/)).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'What is stored' })).toBeNull();
 });
