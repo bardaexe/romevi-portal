@@ -24,6 +24,14 @@ use tower::ServiceExt;
 const ID: &str = "00000000-0000-0000-0000-000000000001";
 const ROUTED: &str = "x-test-routed";
 
+/// A free port on the loopback for the tests' PostgreSQL. Left at 0, `postgresql_embedded` finds
+/// one by listening on every address, which makes a desktop firewall ask for permission again
+/// for every new build of the tests.
+fn free_loopback_port() -> u16 {
+    let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+    listener.local_addr().unwrap().port()
+}
+
 /// `(method, path)`; `{id}` stands for a made-up id.
 const SURFACE: &[(&str, &str)] = &[
     // Outside /api/v1.
@@ -226,6 +234,7 @@ async fn send(app: &axum::Router, number: usize, method: &str, path: &str) -> (S
 async fn every_endpoint_is_routed() {
     let settings = postgresql_embedded::Settings {
         timeout: Some(std::time::Duration::from_secs(300)),
+        port: free_loopback_port(),
         ..Default::default()
     };
     let mut postgres = PostgreSQL::new(settings);

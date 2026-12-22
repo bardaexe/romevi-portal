@@ -11,7 +11,8 @@
 //! [`IDENTITY_MISMATCH`]. No SNI, no session resumption, no early data.
 //!
 //! **Endpoints.** One client endpoint (one UDP socket) per address family, made on first use and
-//! shared by every probe of the instance ([`Endpoints`], in `AppState`).
+//! shared by every probe of the instance ([`Endpoints`], in `AppState`); a server on this machine
+//! (the tests') is probed from one on the loopback.
 //!
 //! **Key log.** With `ROMEVI_KEYLOGFILE=<path>` in the API's environment, the probe's TLS secrets
 //! are appended to that file in the NSS key log format, which Wireshark reads to decrypt QUIC.
@@ -41,19 +42,24 @@ const SERVER_NAME: &str = "romevi.server";
 /// TLS alert `no_application_protocol` as a QUIC error: the server speaks another layout.
 const NO_APPLICATION_PROTOCOL: u8 = 120;
 
-/// The probe's QUIC client endpoints, one per address family, made on first use.
+/// The probe's QUIC client endpoints, one per address family, made on first use, and one more per
+/// family on the loopback for a server on this machine (only the tests' servers are there).
 #[derive(Default)]
 pub struct Endpoints {
     v4: Mutex<Option<quinn::Endpoint>>,
     v6: Mutex<Option<quinn::Endpoint>>,
+    v4_loopback: Mutex<Option<quinn::Endpoint>>,
+    v6_loopback: Mutex<Option<quinn::Endpoint>>,
 }
 
 impl Endpoints {
     fn get(&self, remote: SocketAddr) -> std::io::Result<quinn::Endpoint> {
-        let (slot, local) = if remote.is_ipv4() {
-            (&self.v4, SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0)))
-        } else {
-            (&self.v6, SocketAddr::from((Ipv6Addr::UNSPECIFIED, 0)))
+        let local = local_toward(remote);
+        let slot = match (local.is_ipv4(), local.ip().is_loopback()) {
+            (true, false) => &self.v4,
+            (false, false) => &self.v6,
+            (true, true) => &self.v4_loopback,
+            (false, true) => &self.v6_loopback,
         };
         let mut slot = slot.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(endpoint) = slot.as_ref() {
@@ -63,6 +69,19 @@ impl Endpoints {
         *slot = Some(endpoint.clone());
         Ok(endpoint)
     }
+}
+
+/// The local address a probe toward `remote` binds (any free port): the loopback of its family for
+/// a server on this machine (a socket there is never offered to a desktop firewall, so the tests
+/// ask for no permission), every address of its family otherwise.
+fn local_toward(remote: SocketAddr) -> SocketAddr {
+    let ip: std::net::IpAddr = match remote.ip() {
+        std::net::IpAddr::V4(v4) if v4.is_loopback() => Ipv4Addr::LOCALHOST.into(),
+        std::net::IpAddr::V6(v6) if v6.is_loopback() => Ipv6Addr::LOCALHOST.into(),
+        std::net::IpAddr::V4(_) => Ipv4Addr::UNSPECIFIED.into(),
+        std::net::IpAddr::V6(_) => Ipv6Addr::UNSPECIFIED.into(),
+    };
+    SocketAddr::new(ip, 0)
 }
 
 /// SHA-256 of a DER certificate's SubjectPublicKeyInfo (outer SEQUENCE included), or `None` if it
@@ -544,5 +563,18 @@ pub(super) mod tests {
             Err(NO_ANSWER_ON_UDP)
         );
         assert!(started.elapsed() < TIMEOUT);
+    }
+
+    #[test]
+    fn a_server_on_this_machine_is_probed_from_the_loopback() {
+        let local = |server: &str| local_toward(server.parse().unwrap()).to_string();
+        assert_eq!(local("127.0.0.1:46060"), "127.0.0.1:0");
+        assert_eq!(local("[::1]:46060"), "[::1]:0");
+        for elsewhere in ["203.0.113.7:46060", "[2001:db8::1]:46060"] {
+            let server: SocketAddr = elsewhere.parse().unwrap();
+            let bound = local_toward(server);
+            assert!(bound.ip().is_unspecified(), "{elsewhere}");
+            assert_eq!((bound.is_ipv4(), bound.port()), (server.is_ipv4(), 0));
+        }
     }
 }

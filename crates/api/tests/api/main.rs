@@ -64,10 +64,19 @@ use telemetry::*;
 /// The connections the tests' PostgreSQL allows.
 const MAX_CONNECTIONS: &str = "400";
 
+/// A free port on the loopback for the tests' PostgreSQL. Left at 0, `postgresql_embedded` finds
+/// one by listening on every address, which makes a desktop firewall ask for permission again
+/// for every new build of the tests.
+fn free_loopback_port() -> u16 {
+    let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+    listener.local_addr().unwrap().port()
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn api() {
     let mut settings = postgresql_embedded::Settings {
         timeout: Some(std::time::Duration::from_secs(300)),
+        port: free_loopback_port(),
         ..Default::default()
     };
     // Every scenario's instances keep their pools and notification connections open until the
