@@ -90,6 +90,7 @@ fn api() -> Router<AppState> {
         .nest("/telemetry", telemetry::routes())
         .merge(quotas::routes())
         .merge(releases::routes())
+        .merge(guard::release_routes())
         .fallback(|| async { ApiError::NotFound })
 }
 

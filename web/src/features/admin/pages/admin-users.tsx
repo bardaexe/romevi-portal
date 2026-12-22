@@ -4,6 +4,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { Avatar } from '@/ui/avatar';
 import { Badge } from '@/ui/badge';
 import { Button } from '@/ui/button';
@@ -53,6 +54,9 @@ function UserRow({ user, self }: { user: AdminUser; self: boolean }) {
             {role}
           </label>
         ))}
+        <Link to={`/admin/users/${user.id}/stored`} className="text-secondary text-fg-3 underline-offset-2 hover:text-fg hover:underline">
+          What is stored
+        </Link>
         {user.avatar_url && (
           <Button variant="ghost" size="sm" loading={update.isPending} onClick={() => update.mutate({ remove_avatar: true })}>
             Remove picture

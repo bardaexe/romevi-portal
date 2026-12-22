@@ -183,6 +183,7 @@ const SURFACE: &[(&str, &str)] = &[
     ("GET", "/api/v1/releases"),
     ("POST", "/api/v1/releases"),
     ("POST", "/api/v1/releases/uploads"),
+    ("POST", "/api/v1/releases/notes"),
     ("PATCH", "/api/v1/releases/{id}"),
     ("DELETE", "/api/v1/releases/{id}"),
     // Support and admin.
@@ -215,6 +216,10 @@ const SURFACE: &[(&str, &str)] = &[
     ("POST", "/api/v1/admin/guard/waves"),
     ("POST", "/api/v1/admin/guard/waves/{id}/confirm"),
     ("POST", "/api/v1/admin/guard/waves/{id}/stop"),
+    ("GET", "/api/v1/admin/guard/accounts/{id}/stored"),
+    ("GET", "/api/v1/admin/guard/lists"),
+    ("POST", "/api/v1/admin/guard/lists/{id}"),
+    ("POST", "/api/v1/admin/guard/lists/{id}/{id}/remove"),
     ("GET", "/api/v1/admin/guard/stats"),
     // The docs site's catalog search.
     ("GET", "/api/v1/catalog/vehicles"),

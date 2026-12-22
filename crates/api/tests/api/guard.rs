@@ -457,6 +457,32 @@ pub async fn staff_and_the_guard_service(env: &Env, service: &FakeGuard) {
     let recorded = "audit_log WHERE action = 'guard.staff' AND detail ->> 'path' = '/staff/waves'";
     assert_eq!(count(env, recorded).await, 1);
     collecting(env, service, &mut admin, &mut reviewer).await;
+
+    // A release run's note: carried with the release token, unread, to a service that checks it.
+    let mut tool = Client::new(env, "10.0.33.9");
+    let notes = "/api/v1/releases/notes";
+    let note = json!({ "note": "a.b.c" });
+    assert_eq!(
+        tool.post(notes, note.clone()).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    tool.auth = Some("Bearer release-token-for-tests".into());
+    service.answer("/release-notes", 200, json!({ "entered": 2 }));
+    let entered = tool.post(notes, note.clone()).await;
+    assert_eq!(entered.body["entered"], 2, "{}", entered.body);
+    assert_eq!(service.last("/release-notes").body, note);
+
+    // What is stored about an account: an admin's, and each look is recorded.
+    let stored = format!("/api/v1/admin/guard/accounts/{reviewer_id}/stored");
+    let asked = format!("/staff/accounts/{reviewer_id}/stored");
+    assert_eq!(reviewer.get(&stored).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(service.times(&asked), 0);
+    service.answer(&asked, 200, json!({ "identifiers": 5 }));
+    assert_eq!(admin.get(&stored).await.body["identifiers"], 5);
+    let looked = format!(
+        "audit_log WHERE action = 'guard.stored_read' AND detail ->> 'user_id' = '{reviewer_id}'"
+    );
+    assert_eq!(count(env, &looked).await, 1);
     let status = reviewer.get("/api/v1/admin/guard/status").await;
     assert_eq!(status.body["connected"], true);
 }

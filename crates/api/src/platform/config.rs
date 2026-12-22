@@ -311,7 +311,6 @@ impl Config {
     pub fn from_env() -> anyhow::Result<Self> {
         let production = var("PORTAL_ENV").as_deref() != Some("development");
         let public_url = public_url_from_env(production)?;
-        let privacy_file = format!("{}/privacy.json", public_url.as_str().trim_end_matches('/'));
         let storage = storage_from_env(production)?;
         let telemetry = telemetry_from_env();
         let api_url: Option<Url> = var("PORTAL_API_URL")
@@ -338,6 +337,7 @@ impl Config {
                 "PORTAL_DATABASE_MAX_CONNECTIONS",
                 DEFAULT_DATABASE_CONNECTIONS,
             )?,
+            privacy_file: format!("{}/privacy.json", public_url.as_str().trim_end_matches('/')),
             public_url,
             client_ip_header: var("PORTAL_CLIENT_IP_HEADER")
                 .map(|header| header.to_ascii_lowercase()),
@@ -364,7 +364,6 @@ impl Config {
                 .context("PORTAL_RELEASE_SIGNING_KEY")?,
             stream: stream_from_env()?,
             guard: guard_from_env(),
-            privacy_file,
             docs,
             production,
         })

@@ -82,6 +82,9 @@ pub const PASSED_ON: &[PassedOn] = &[
         writes: Some((MethodFilter::PUT, Needs::Admin)),
     },
     write("/codes/{code}/withdraw", Needs::Admin),
+    read("/lists", Needs::Admin),
+    write("/lists/{list}", Needs::Admin),
+    write("/lists/{list}/{key}/remove", Needs::Admin),
     read("/stats", Needs::Admin),
     read("/audit", Needs::Admin),
 ];
@@ -213,6 +216,23 @@ pub async fn standing(
     }
     let path = format!("/accounts/{id}/standing");
     Ok(Json(configured(&state)?.get(&path).await?))
+}
+
+/// What the service stores about an account, for an answer to its owner. Each look is recorded, here
+/// and in the service.
+pub async fn stored(
+    State(state): State<AppState>,
+    ip: ClientIp,
+    Auth(user): Auth,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<Value>> {
+    let headers = staff(&state, &user, Needs::Admin).await?;
+    let path = format!("/staff/accounts/{id}/stored");
+    let guard = configured(&state)?;
+    let stored = guard.send(Method::GET, &path, headers, None).await?;
+    let detail = json!({ "user_id": id });
+    audit(&state, Some(user.id), Some(ip), "guard.stored_read", detail).await;
+    Ok(Json(stored))
 }
 
 pub async fn reviewers(

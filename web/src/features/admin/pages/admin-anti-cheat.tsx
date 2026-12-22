@@ -7,7 +7,8 @@ import { SkeletonRows } from '@/ui/skeleton';
 import { Switch } from '@/ui/switch';
 import { PageHeader } from '@/shell/page-header';
 import { useTitle } from '@/lib/use-title';
-import { adminKeys, setCollecting, useCollecting, type Switches } from '../api';
+import { ServiceList } from '../components/service-list';
+import { adminKeys, setCollecting, useCollecting, useServiceLists, type Switches } from '../api';
 
 const SWITCHES: { name: keyof Switches; label: string; text: string }[] = [
   { name: 'pc_check', label: 'PC check', text: 'Players see whether their PC is ready for protected servers.' },
@@ -20,6 +21,7 @@ export function AdminAntiCheatPage() {
   const queryClient = useQueryClient();
   const collecting = useCollecting();
   const now = collecting.data;
+  const lists = useServiceLists();
   const update = useMutation({
     mutationFn: setCollecting,
     onSettled: () => queryClient.invalidateQueries({ queryKey: adminKeys.collecting }),
@@ -55,6 +57,7 @@ export function AdminAntiCheatPage() {
           )}
         </Card>
       )}
+      {lists.data?.map((list) => <ServiceList key={list.name} list={list} />)}
     </>
   );
 }
