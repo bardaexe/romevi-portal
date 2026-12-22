@@ -4,6 +4,8 @@
 //! What staff see and decide. The portal checks who they are and their role; the guard service
 //! checks the role again and keeps its own record of who looked at what.
 
+use std::collections::HashMap;
+
 use axum::Json;
 use axum::extract::{OriginalUri, Path, State};
 use axum::http::{Method, StatusCode, Uri};
@@ -185,6 +187,39 @@ pub async fn status(State(state): State<AppState>, Auth(user): Auth) -> ApiResul
         "configured": state.guard.is_some(),
         "connected": service.is_some(),
         "service": service,
+    })))
+}
+
+/// The most accounts and servers asked for in one lookup, each.
+const NAMES_MAX: usize = 500;
+
+#[derive(Deserialize)]
+pub struct Unnamed {
+    #[serde(default)]
+    accounts: Vec<Uuid>,
+    #[serde(default)]
+    servers: Vec<Uuid>,
+}
+
+/// The names behind the ids the service works with. Looked up here and only for staff: the service
+/// never learns them. A deleted one is left out.
+pub async fn names(
+    State(state): State<AppState>,
+    Auth(user): Auth,
+    Json(unnamed): Json<Unnamed>,
+) -> ApiResult<Json<Value>> {
+    staff(&state, &user, Needs::Reviewer).await?;
+    if unnamed.accounts.len() > NAMES_MAX || unnamed.servers.len() > NAMES_MAX {
+        return Err(ApiError::bad(
+            "too_many",
+            format!("ask for at most {NAMES_MAX} names at once"),
+        ));
+    }
+    let accounts = store::account_names(&state.db, &unnamed.accounts).await?;
+    let servers = store::server_names(&state.db, &unnamed.servers).await?;
+    Ok(Json(json!({
+        "accounts": accounts.into_iter().collect::<HashMap<_, _>>(),
+        "servers": servers.into_iter().collect::<HashMap<_, _>>(),
     })))
 }
 

@@ -63,6 +63,7 @@ pub fn admin_routes() -> Router<AppState> {
     let own = Router::new()
         .route("/status", get(staff::status))
         .route("/test-joins", get(staff::test_joins))
+        .route("/names", post(staff::names))
         .route("/reviewers", get(staff::reviewers))
         .route("/reviewers/{id}", put(staff::set_reviewer))
         .route("/accounts/{id}/standing", get(staff::standing));

@@ -388,7 +388,8 @@ With the [anti-cheat service](#anti-cheat) the ticket also says `guard` (`attest
 (`windows` or `linux`) and `gsid` (the session's id). A ticket without `guard` comes from a portal
 without the service; the answer's `guard` is then `none`. A banned player gets no ticket: `403
 banned` (every server) or `403 banned_here`, with `error.notice` (`number`, `since`, `until`,
-`category`, `reason`, `hardware`: the PC is banned, not the account; `appeal_url`). While the service
+`category`, `reason`, `hardware`: the PC is banned, not the account; `appeal_url`: the portal's `/bans`
+page with the case number, for a ban from every server only). While the service
 is down, joins to servers that ask for the anti-cheat are `503 guard_unavailable`.
 
 ### Project test servers
@@ -644,7 +645,8 @@ answer `503 guard_unavailable`. How a player is judged is not published.
   `DELETE /game/guard/bans/{id}`. A server's bans hold on that server (`all_servers`: on every server of its
   owner); it can neither place nor lift a ban from every server.
 - **Staff**, under `/admin/guard`: `GET /status` (`{configured, connected, service}`) for reviewers and
-  admins; `GET /test-joins` and `/reviewers`, `PUT /reviewers/{id} {reviewer}` for admins;
+  admins; `POST /names {accounts?, servers?}` → `{accounts: {id: username}, servers: {id: name}}` (at most 500
+  ids each; a deleted one is left out) for both; `GET /test-joins` and `/reviewers`, `PUT /reviewers/{id} {reviewer}` for admins;
   `GET /accounts/{id}/standing` for support and reviewers. The rest is passed on to the service, which
   has its own description.
 

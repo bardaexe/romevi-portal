@@ -252,14 +252,16 @@ pub async fn project_test_servers(env: &Env) {
     assert_eq!(count(env, &recorded).await, 1);
 
     // A test server that shows a public server's key can't get a ticket that server would take.
-    let shown = format!(
-        "UPDATE server_leases SET transport_key = decode('{}', 'hex') WHERE server_id = '{test}'",
-        "b1".repeat(32)
-    );
-    sql(env, &shown).await;
+    let show = |key: &str| {
+        let key = key.repeat(32);
+        format!(
+            "UPDATE server_leases SET transport_key = decode('{key}', 'hex') WHERE server_id = '{test}'"
+        )
+    };
+    sql(env, &show("b1")).await;
     let refused = join(&mut launcher, Some(&test)).await;
     assert_eq!(refused.code(), "server_not_running");
-    sql(env, &shown.replace("b1", "b2")).await;
+    sql(env, &show("b2")).await;
     assert_eq!(
         join(&mut launcher, Some(&test)).await.status,
         StatusCode::OK
@@ -319,7 +321,8 @@ pub async fn with_a_guard_service(env: &Env, service: &FakeGuard) {
         assert_eq!(refused.code(), "banned");
         let notice = &refused.body["error"]["notice"];
         assert_eq!(notice["number"], 7);
-        assert_eq!(notice["appeal_url"], "http://localhost:5173/account");
+        let form = "http://localhost:5173/bans?case=7";
+        assert_eq!(notice["appeal_url"], form);
     }
     assert_eq!(
         count(env, "audit_log WHERE action = 'guard.project_test_join'").await,
@@ -418,6 +421,25 @@ pub async fn staff_and_the_guard_service(env: &Env, service: &FakeGuard) {
     // Being a reviewer shows in no role a game server could read.
     let me = reviewer.get("/api/v1/auth/me").await.body;
     assert!(!me["user"]["roles"].to_string().contains("reviewer"));
+    // The names behind the service's ids are the portal's to give, to staff only.
+    let names = "/api/v1/admin/guard/names";
+    let made = admin
+        .post("/api/v1/servers", json!({ "name": "Named" }))
+        .await;
+    let server = made.body["server"]["id"].as_str().unwrap().to_owned();
+    let nobody = uuid::Uuid::new_v4();
+    let ids = json!({ "accounts": [reviewer_id, nobody], "servers": [server, nobody] });
+    let named = reviewer.post(names, ids.clone()).await;
+    assert_eq!(named.status, StatusCode::OK, "{}", named.body);
+    let mut expected = json!({ "accounts": {}, "servers": {} });
+    expected["accounts"][reviewer_id.to_string()] = json!("judge");
+    expected["servers"][&server] = json!("Named");
+    assert_eq!(named.body, expected, "one that is gone is left out");
+    assert_eq!(service.times("/names"), 0);
+    let mut player = verified(env, "10.0.33.3", "nosy", "nosy@example.com").await;
+    assert_eq!(player.post(names, ids).await.status, StatusCode::FORBIDDEN);
+    let many = json!({ "accounts": vec![nobody; 501] });
+    assert_eq!(admin.post(names, many).await.code(), "too_many");
     // Waves and lifting are for admins.
     assert_eq!(reviewer.get(waves).await.status, StatusCode::FORBIDDEN);
     let start = reviewer.post(waves, json!({})).await;

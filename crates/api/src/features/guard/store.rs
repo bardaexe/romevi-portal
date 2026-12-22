@@ -224,3 +224,19 @@ pub async fn deletion_done(db: &PgPool, account: Uuid) -> sqlx::Result<()> {
         .await?;
     Ok(())
 }
+
+/// The usernames of the accounts among `ids` that exist.
+pub async fn account_names(db: &PgPool, ids: &[Uuid]) -> sqlx::Result<Vec<(Uuid, String)>> {
+    sqlx::query_as("SELECT id, username::text FROM users WHERE id = ANY($1)")
+        .bind(ids)
+        .fetch_all(db)
+        .await
+}
+
+/// The names of the servers among `ids` that exist.
+pub async fn server_names(db: &PgPool, ids: &[Uuid]) -> sqlx::Result<Vec<(Uuid, String)>> {
+    sqlx::query_as("SELECT id, name FROM servers WHERE id = ANY($1)")
+        .bind(ids)
+        .fetch_all(db)
+        .await
+}
