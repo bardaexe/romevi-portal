@@ -140,9 +140,11 @@ function WhatTheProgramsRecord() {
       <Section id="telemetry" title="Gameplay telemetry">
         <Point lead="What is recorded.">
           While you play on a ROME VI server, the game records what your player does: your position and heading ten times a second; your actions
-          (shooting, aiming, melee, reloading, getting in and out of vehicles, interactions); the path of every shot you fire (where it started and
-          its direction); what your shots and blows hit (what was hit, with which weapon, where on the body and from how far); the damage you give
-          and take, and your deaths; and the server's decisions on these. It is linked to your ROME VI account.
+          (shooting, aiming, melee, reloading, changing weapons, jumping, climbing, falling, getting in and out of vehicles, picking things up,
+          using doors, and explosions and fires you cause); the path of every shot you fire (where it started and its direction); what your shots and blows hit (what was hit, with which weapon, where on the body and from how far); the damage you give
+          and take, and your deaths; and what the server decided and told your game (such as damage, respawns, positions, weapons, vehicles and
+          doors). Each record is kept with the time, the server and your game's version, and names the ROME VI accounts of other players it
+          involves. It is linked to your ROME VI account. Your chat, what you type and your voice are not part of it.
         </Point>
         <Point lead="Why.">
           To detect and prevent cheating, including building ROME VI's future anti-cheat, which needs to know what real play looks like.
@@ -151,10 +153,10 @@ function WhatTheProgramsRecord() {
           ROME VI's own code in the game sends it directly to ROME VI, about once a minute, signed in as you. It does not pass through the server
           you play on, and that server's owner cannot read it, change it or add to it.
         </Point>
-        <Point lead="On by default, and your choice.">
-          Telemetry is on unless you turn it off in the launcher (Settings › Privacy) or a server's owner turns it off for their server. When
-          either is off, nothing is recorded or sent, and you can still join every server. A change in the launcher applies at once, even while
-          you play.
+        <Point lead="Part of playing on servers.">
+          The launcher shows you what is recorded before you join your first server, and you accept it to play on servers. There is no setting
+          that turns it off. Until you accept, you cannot join a server and nothing is recorded; the rest of the launcher works without it. When
+          what is recorded changes, the launcher asks you again.
         </Point>
         <Point lead="Where, and for how long.">
           It is stored with Cloudflare R2, Cloudflare's storage service, in the European Union, kept for 90 days and then deleted automatically.
