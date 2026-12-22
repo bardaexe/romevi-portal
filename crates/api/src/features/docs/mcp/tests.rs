@@ -9,7 +9,7 @@ use serde_json::Value;
 use super::DocsServer;
 use super::server::INSTRUCTIONS;
 use super::tools::*;
-use crate::features::docs::catalog::Filter;
+use crate::features::docs::catalog::{CatalogItem, Filter};
 use crate::features::docs::model::KINDS;
 use crate::features::docs::render::{native_calls, native_calls_json, native_summary};
 use crate::features::docs::{Library, for_tests, model_key};
@@ -436,10 +436,11 @@ fn the_catalog_answers_when_present() {
     let ped = catalog.kind("peds").and_then(|kind| {
         kind.items
             .iter()
-            .find(|i| i.value.get("wardrobe").is_some() && i.value["name"].is_string())
+            .map(CatalogItem::value)
+            .find(|ped| ped.get("wardrobe").is_some() && ped["name"].is_string())
     });
     if let Some(ped) = ped {
-        let name = ped.value["name"].as_str().unwrap_or_default();
+        let name = ped["name"].as_str().unwrap_or_default();
         let result = server
             .get_catalog(Parameters(GetCatalogArgs {
                 kind: "peds".to_owned(),

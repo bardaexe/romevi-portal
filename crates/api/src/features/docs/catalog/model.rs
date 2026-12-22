@@ -3,6 +3,9 @@
 
 //! The catalog's kinds and entries, as `catalog.json` holds them.
 
+use std::collections::BTreeMap;
+
+use serde_json::value::RawValue;
 use serde_json::{Map, Value};
 
 use super::animations::ClipDictionaries;
@@ -48,10 +51,9 @@ const ROW_FIELDS: [&str; 8] = [
 ];
 
 pub struct CatalogItem {
-    /// The entry in full, as `catalog.json` has it.
-    pub value: Value,
-    /// The fields a list shows.
-    pub(super) row: Value,
+    /// The entry in full, as compact JSON: parsed only for the few entries an answer shows. The
+    /// catalog has tens of thousands, and parsed they take many times the memory.
+    json: Box<str>,
     pub(super) name: Option<String>,
     pub(super) name_lower: String,
     pub(super) display_lower: String,
@@ -66,19 +68,9 @@ pub struct CatalogItem {
 }
 
 impl CatalogItem {
-    fn new(value: Value) -> Self {
+    fn new(value: &Value) -> Self {
         let field = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_owned);
         let name = field("name");
-        let row = Value::Object(
-            ROW_FIELDS
-                .iter()
-                .filter_map(|key| {
-                    let value = value.get(*key)?;
-                    // The name stays, null for an entry known by its key only.
-                    (*key == "name" || !value.is_null()).then(|| ((*key).to_owned(), value.clone()))
-                })
-                .collect::<Map<_, _>>(),
-        );
         let fits = value
             .get(FITS)
             .and_then(Value::as_array)
@@ -93,7 +85,7 @@ impl CatalogItem {
             .join(" ")
             .to_lowercase();
         Self {
-            row,
+            json: value.to_string().into_boxed_str(),
             name_lower: name.as_deref().unwrap_or_default().to_lowercase(),
             display_lower: field("display_name").unwrap_or_default().to_lowercase(),
             hashes: [
@@ -105,8 +97,27 @@ impl CatalogItem {
             image: field("image").is_some(),
             text,
             name,
-            value,
         }
+    }
+
+    /// The entry in full, as `catalog.json` has it.
+    pub fn value(&self) -> Value {
+        serde_json::from_str(&self.json).unwrap_or_default()
+    }
+
+    /// The fields a list shows.
+    pub(super) fn row(&self) -> Value {
+        let value = self.value();
+        Value::Object(
+            ROW_FIELDS
+                .iter()
+                .filter_map(|key| {
+                    let field = value.get(*key)?;
+                    // The name stays, null for an entry known by its key only.
+                    (*key == "name" || !field.is_null()).then(|| ((*key).to_owned(), field.clone()))
+                })
+                .collect::<Map<_, _>>(),
+        )
     }
 
     /// Its name as the kind's order sorts it: one without a name last.
@@ -117,7 +128,7 @@ impl CatalogItem {
     /// The part of its address after `/catalog/<kind>/`: its name, or its key.
     pub fn slug(&self) -> String {
         self.name.clone().unwrap_or_else(|| {
-            self.value
+            self.value()
                 .get("hash")
                 .and_then(Value::as_str)
                 .unwrap_or_default()
@@ -146,17 +157,17 @@ impl Catalog {
         objects: Option<&str>,
         object_keys: Option<&str>,
     ) -> Option<Catalog> {
-        let data: Value = serde_json::from_str(catalog).ok()?;
+        // One entry is parsed at a time: the whole file parsed at once takes many times its size.
+        let data: BTreeMap<String, &RawValue> = serde_json::from_str(catalog).ok()?;
         let kinds = data
-            .as_object()?
             .iter()
             .filter_map(|(name, list)| {
-                let items: Vec<CatalogItem> = list
-                    .as_array()?
-                    .iter()
-                    .cloned()
-                    .map(CatalogItem::new)
-                    .collect();
+                let entries: Vec<&RawValue> = serde_json::from_str(list.get()).ok()?;
+                let mut items = Vec::with_capacity(entries.len());
+                for entry in entries {
+                    let value: Value = serde_json::from_str(entry.get()).ok()?;
+                    items.push(CatalogItem::new(&value));
+                }
                 (!items.is_empty()).then(|| CatalogKind {
                     name: name.clone(),
                     items,
@@ -169,9 +180,8 @@ impl Catalog {
         Some(Catalog {
             game_build: data
                 .get("game_build")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned(),
+                .and_then(|build| serde_json::from_str(build.get()).ok())
+                .unwrap_or_default(),
             kinds,
             objects: objects
                 .map(|objects| ObjectNames::new(objects, odd))
