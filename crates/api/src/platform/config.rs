@@ -111,6 +111,9 @@ pub struct Config {
     pub stream: Option<StreamConfig>,
     /// The guard service (`features::guard`). None: this portal has no anti-cheat service.
     pub guard: Option<GuardConfig>,
+    /// The website's `/privacy.json`: which privacy page is live and what it names
+    /// (`features::guard`, `collecting`).
+    pub privacy_file: String,
     /// Where the documentation comes from.
     pub docs: DocsConfig,
     pub production: bool,
@@ -308,6 +311,7 @@ impl Config {
     pub fn from_env() -> anyhow::Result<Self> {
         let production = var("PORTAL_ENV").as_deref() != Some("development");
         let public_url = public_url_from_env(production)?;
+        let privacy_file = format!("{}/privacy.json", public_url.as_str().trim_end_matches('/'));
         let storage = storage_from_env(production)?;
         let telemetry = telemetry_from_env();
         let api_url: Option<Url> = var("PORTAL_API_URL")
@@ -360,6 +364,7 @@ impl Config {
                 .context("PORTAL_RELEASE_SIGNING_KEY")?,
             stream: stream_from_env()?,
             guard: guard_from_env(),
+            privacy_file,
             docs,
             production,
         })
@@ -403,6 +408,7 @@ impl Config {
             release_key: None,
             stream: None,
             guard: None,
+            privacy_file: String::new(),
             docs: DocsConfig::Url(DOCS_URL.parse().expect("url")),
             production: false,
         }

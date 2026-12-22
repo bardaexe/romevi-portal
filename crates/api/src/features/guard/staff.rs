@@ -24,7 +24,7 @@ const MOUNTED_AT: &str = "/api/v1/admin/guard";
 
 /// Who may use a route.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Needs {
+pub enum Needs {
     Reviewer,
     Admin,
 }
@@ -86,6 +86,11 @@ pub const PASSED_ON: &[PassedOn] = &[
     read("/audit", Needs::Admin),
 ];
 
+/// Which of the anti-cheat's switches are on; [`super::collecting`] changes them.
+pub fn collecting() -> MethodRouter<AppState> {
+    read("/collecting", Needs::Admin).handler()
+}
+
 impl PassedOn {
     pub fn handler(&self) -> MethodRouter<AppState> {
         let mut router = MethodRouter::new();
@@ -115,7 +120,7 @@ impl PassedOn {
 }
 
 /// The headers that name this staff member to the service; 403 when they may not.
-async fn staff(state: &AppState, user: &User, needs: Needs) -> ApiResult<Headers> {
+pub async fn staff(state: &AppState, user: &User, needs: Needs) -> ApiResult<Headers> {
     let role = if user.has_role(role::ADMIN) {
         "admin"
     } else if needs == Needs::Reviewer && store::is_reviewer(&state.db, user.id).await? {
