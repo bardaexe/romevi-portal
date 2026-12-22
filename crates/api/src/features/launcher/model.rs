@@ -42,6 +42,9 @@ pub struct JoinRequest {
     /// leave it out.
     #[serde(default)]
     pub server: Option<Uuid>,
+    /// The guard session of this launcher, when it has one.
+    #[serde(default)]
+    pub guard_session: Option<Uuid>,
 }
 
 #[derive(Serialize)]
@@ -52,6 +55,11 @@ pub struct JoinTicket {
     /// now; the launcher and the game connect with it pinned. Null without `server`, while the
     /// server is not running, and for older servers.
     pub key: Option<String>,
+    /// The integrity level the ticket carries (`attested`, `attested-virtual`, `unattested`), or
+    /// `none` on a portal without the anti-cheat service.
+    pub guard: String,
+    /// The ticket is for a project test server.
+    pub project_test: bool,
 }
 
 #[derive(Deserialize)]

@@ -10,6 +10,7 @@ pub mod bench;
 pub mod chat;
 pub mod docs;
 pub mod friends;
+pub mod guard;
 pub mod hosted_assets;
 pub mod hosting;
 pub mod launcher;

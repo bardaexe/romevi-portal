@@ -13,7 +13,7 @@ use super::model::{Changes, NewServer, Server, ServerPatch, WithLicense};
 use super::{page, store};
 use crate::features::listing;
 use crate::features::quotas::{SERVERS_PER_ACCOUNT, lock_account, within};
-use crate::identity::{Auth, audit, license};
+use crate::identity::{Auth, audit, license, role};
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::http::ClientIp;
 use crate::platform::validate;
@@ -52,6 +52,9 @@ pub async fn create(
     Json(body): Json<NewServer>,
 ) -> ApiResult<(StatusCode, Json<WithLicense>)> {
     user.require_trusted()?;
+    if body.project_test {
+        user.require_role(role::DEVELOPER)?;
+    }
     let name = validate::shown(&body.name, "invalid_name", 1, NAME_MAX)?;
     let (key, hash, prefix) = license::new_key();
     let id = Uuid::now_v7();
@@ -66,7 +69,8 @@ pub async fn create(
         id,
         owner: user.id,
         name: &name,
-        listed: body.listed,
+        listed: body.listed && !body.project_test,
+        project_test: body.project_test,
         license_hash: &hash,
         license_prefix: &prefix,
     };
@@ -77,7 +81,7 @@ pub async fn create(
         Some(user.id),
         Some(ip),
         "server.created",
-        json!({ "server_id": id }),
+        json!({ "server_id": id, "project_test": body.project_test }),
     )
     .await;
     let server = fetch(&state, user.id, id).await?;
@@ -90,6 +94,12 @@ pub async fn create(
 
 /// The patch, checked, in the order its fields are listed.
 fn changes(body: ServerPatch) -> ApiResult<Changes> {
+    if body.project_test.is_some() {
+        return Err(ApiError::bad(
+            "project_test_fixed",
+            "a project test server is chosen when it is made and never changed",
+        ));
+    }
     let name = body.name.as_deref();
     let name = name
         .map(|name| validate::shown(name, "invalid_name", 1, NAME_MAX))

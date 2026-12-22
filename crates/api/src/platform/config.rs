@@ -104,6 +104,8 @@ pub struct Config {
     pub release_token: Option<Zeroizing<String>>,
     /// Stream Chat (`features::chat`). None: messages and live updates are off.
     pub stream: Option<StreamConfig>,
+    /// The guard service (`features::guard`). None: this portal has no anti-cheat service.
+    pub guard: Option<GuardConfig>,
     /// Where the documentation comes from.
     pub docs: DocsConfig,
     pub production: bool,
@@ -116,6 +118,15 @@ pub struct StreamConfig {
     pub api_secret: Zeroizing<String>,
     /// `https://chat.stream-io-api.com`, or a stand-in in tests.
     pub base_url: String,
+}
+
+/// The closed anti-cheat service, reached over a private network.
+#[derive(Clone)]
+pub struct GuardConfig {
+    /// `http://guard-service.railway.internal:8080`, without a trailing slash.
+    pub url: String,
+    /// What the API proves itself with.
+    pub credential: Zeroizing<String>,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -165,6 +176,24 @@ fn telemetry_from_env() -> Option<TelemetryConfig> {
             None
         }
     }
+}
+
+/// The guard service from `PORTAL_GUARD_URL` and `PORTAL_GUARD_CREDENTIAL`. Without the URL it is
+/// off; a mistake turns it off too (logged) and never stops the API.
+fn guard_from_env() -> Option<GuardConfig> {
+    let url = var("PORTAL_GUARD_URL")?;
+    if !url.parse::<Url>().is_ok_and(|url| url.has_host()) {
+        tracing::error!("the guard service is off: PORTAL_GUARD_URL is not a URL");
+        return None;
+    }
+    let Some(credential) = secret("PORTAL_GUARD_CREDENTIAL") else {
+        tracing::error!("the guard service is off: PORTAL_GUARD_CREDENTIAL is not set");
+        return None;
+    };
+    Some(GuardConfig {
+        url: url.trim_end_matches('/').to_owned(),
+        credential,
+    })
 }
 
 /// `PORTAL_PUBLIC_URL`: required, and https in production.
@@ -321,6 +350,7 @@ impl Config {
             api_url,
             release_token: secret("PORTAL_RELEASE_TOKEN"),
             stream: stream_from_env()?,
+            guard: guard_from_env(),
             docs,
             production,
         })
@@ -362,6 +392,7 @@ impl Config {
             api_url: None,
             release_token: Some(Zeroizing::new("release-token-for-tests".into())),
             stream: None,
+            guard: None,
             docs: DocsConfig::Url(DOCS_URL.parse().expect("url")),
             production: false,
         }
