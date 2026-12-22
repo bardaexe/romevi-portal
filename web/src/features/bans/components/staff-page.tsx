@@ -10,14 +10,17 @@ import { SkeletonRows } from '@/ui/skeleton';
 import { PageHeader } from '@/shell/page-header';
 import { classNames } from '@/lib/class-names';
 import { useTitle } from '@/lib/use-title';
+import { hasRole, useMe } from '@/features/session';
 import { useGuardStatus } from '../api';
 
+/** The tabs; reviewers see those that are not for admins only. */
 const TABS = [
-  ['/staff/bans', 'Cases'],
-  ['/staff/bans/appeals', 'Appeals'],
-  ['/staff/bans/waves', 'Waves'],
-  ['/staff/bans/record', 'Record'],
-] as const;
+  { to: '/staff/bans', label: 'Cases' },
+  { to: '/staff/bans/appeals', label: 'Appeals' },
+  { to: '/staff/bans/waves', label: 'Waves', admin: true },
+  { to: '/staff/bans/reviewers', label: 'Reviewers', admin: true },
+  { to: '/staff/bans/record', label: 'Record', admin: true },
+];
 
 /** The staff's pages about bans, one tab each; without the anti-cheat service they only say so. */
 export function StaffPage({ title, children }: { title: string; children: ReactNode }) {
@@ -25,7 +28,8 @@ export function StaffPage({ title, children }: { title: string; children: ReactN
   const status = useGuardStatus();
   const { pathname } = useLocation();
   // One case and one ban belong to the cases.
-  const tab = TABS.map(([to]) => to).find((to) => to === pathname) ?? TABS[0][0];
+  const tab = TABS.find((one) => one.to === pathname)?.to ?? '/staff/bans';
+  const admin = hasRole(useMe().data, 'admin');
   return (
     <>
       <PageHeader title="Bans" description="A person decides every ban from every server. Each look at a case and each decision is recorded." />
@@ -34,7 +38,7 @@ export function StaffPage({ title, children }: { title: string; children: ReactN
       ) : status.data?.connected ? (
         <>
           <nav aria-label="Bans" className="mb-4 flex flex-wrap gap-1.5">
-            {TABS.map(([to, label]) => (
+            {TABS.filter((one) => admin || !one.admin).map(({ to, label }) => (
               <Link
                 key={to}
                 to={to}

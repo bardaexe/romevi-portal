@@ -12,6 +12,7 @@ import { BansPage } from '@/features/bans/pages/bans';
 import { StaffAppealsPage } from '@/features/bans/pages/staff-appeals';
 import { StaffCasePage } from '@/features/bans/pages/staff-case';
 import { StaffCasesPage } from '@/features/bans/pages/staff-cases';
+import { StaffReviewersPage } from '@/features/bans/pages/staff-reviewers';
 import { StaffWavesPage } from '@/features/bans/pages/staff-waves';
 import { next, shown, words } from '@/features/bans/words';
 import type { Appeal } from '@/features/bans/api';
@@ -23,7 +24,7 @@ const OTHER = id('3');
 const AT = '2027-01-05T10:00:00Z';
 
 const appeal = (more: Partial<Appeal> = {}): Appeal => ({ id: id('a'), number: 1, ban_number: 7, round: 1, body: 'It was not me, I was at work.', created_at: AT, outcome: null, reply: null, decided_at: null, ...more });
-const theCase = { id: id('c'), number: 4, account_id: PLAYER, code: 12, category: 'some_category', state: 'open', opened_at: AT, hold_until: null, decided_at: null, single_person: false, review_since: null };
+const theCase = { id: id('c'), number: 4, account_id: PLAYER, code: 12, label: 'Made-up label', category: 'some_category', state: 'open', opened_at: AT, hold_until: null, decided_at: null, single_person: false, review_since: null };
 const wave = { id: id('d'), number: 3, kind: 'manual', state: 'waiting', created_at: AT, run_at: null, started_by: STAFF, confirmed_by: null, finished_at: null, size_limit: 25, applied: 0, listed: 1 };
 
 /** The API's answers by method and path; a number is an error status. */
@@ -32,7 +33,7 @@ let sent: { request: string; body: unknown }[] = [];
 
 function respond(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const request = `${init?.method ?? 'GET'} ${String(input).replace(/^\/api\/v1/, '')}`;
-  if (init?.method === 'POST' && !request.endsWith('/names')) sent.push({ request, body: init.body ? JSON.parse(String(init.body)) : null });
+  if (init?.method && init.method !== 'GET' && !request.endsWith('/names')) sent.push({ request, body: init.body ? JSON.parse(String(init.body)) : null });
   const answer = answers[request];
   if (answer === undefined || typeof answer === 'number') {
     const status = typeof answer === 'number' ? answer : 503;
@@ -46,7 +47,7 @@ beforeEach(() => {
   answers = {
     'GET /admin/guard/status': { configured: true, connected: true, service: { waves_stopped: false } },
     'POST /admin/guard/names': { accounts: { [PLAYER]: 'mara', [STAFF]: 'chief' }, servers: {} },
-    'GET /admin/guard/codes': [{ code: 12, label: 'A label only the service knows' }],
+    'GET /auth/me': { user: { id: STAFF, username: 'chief', roles: ['admin'], guard_reviewer: false } },
   };
   vi.stubGlobal('fetch', vi.fn(respond));
   Element.prototype.scrollIntoView = () => {};
@@ -133,16 +134,16 @@ it('a case is approved by a person, with a reason, and only when nothing is miss
   answers[`GET ${path}`] = detail;
   open(`/staff/bans/cases/${theCase.id}`, '/staff/bans/cases/:id', <StaffCasePage />);
   expect(await screen.findByText(/Another day/)).toBeTruthy();
-  expect(button('Approve the ban').disabled).toBe(true);
+  expect((await screen.findByRole<HTMLButtonElement>('button', { name: 'Approve the ban' })).disabled).toBe(true);
   cleanup();
   answers[`GET ${path}`] = { ...detail, missing: [] };
   answers[`POST ${path}/approve`] = { case: theCase };
   open(`/staff/bans/cases/${theCase.id}`, '/staff/bans/cases/:id', <StaffCasePage />);
   // The names of what was found come from the service.
-  expect(await screen.findByText(/A label only the service knows/)).toBeTruthy();
+  expect(await screen.findByText(/Made-up label/)).toBeTruthy();
   expect(screen.getByRole('columnheader', { name: 'Some column' })).toBeTruthy();
   expect(await screen.findByText('@mara')).toBeTruthy();
-  fireEvent.click(button('Approve the ban'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Approve the ban' }));
   const dialog = within(await screen.findByRole('alertdialog'));
   const approve = dialog.getByRole<HTMLButtonElement>('button', { name: 'Approve' });
   expect(approve.disabled).toBe(true);
@@ -184,4 +185,48 @@ it('a wave is listed, looked at and confirmed; a large one needs its exact size'
   type(dialog.getByRole('textbox', { name: 'How many bans' }), '30');
   fireEvent.click(place);
   await waitFor(() => expect(sent).toEqual([{ request: `POST /admin/guard/waves/${wave.id}/confirm`, body: { accept_size: 30 } }]));
+});
+
+it('a reviewer prepares: reads and closes cases, but approves none and sees no waves', async () => {
+  answers['GET /auth/me'] = { user: { id: STAFF, username: 'judge', roles: [], guard_reviewer: true } };
+  const path = `/admin/guard/cases/${theCase.id}`;
+  answers[`GET ${path}`] = { case: theCase, evidence: [], missing: [], approvals: [] };
+  open(`/staff/bans/cases/${theCase.id}`, '/staff/bans/cases/:id', <StaffCasePage />);
+  expect(await screen.findByText(/An admin approves/)).toBeTruthy();
+  expect(button('Close without a ban')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Approve the ban' })).toBeNull();
+  const tabs = within(screen.getByRole('navigation', { name: 'Bans' })).getAllByRole('link');
+  expect(tabs.map((tab) => tab.textContent)).toEqual(['Cases', 'Appeals']);
+});
+
+it('answered appeals say who answered, and an older service that cannot tell shows none', async () => {
+  const row = { ...appeal(), ban_id: id('b'), account_id: PLAYER, decided_by: null as string | null };
+  answers['GET /admin/guard/appeals'] = [row];
+  answers['GET /admin/guard/appeals?state=answered'] = [row];
+  open('/staff/bans/appeals', '/staff/bans/appeals', <StaffAppealsPage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Answered' }));
+  expect(await screen.findByText('No answered appeals here.')).toBeTruthy();
+  cleanup();
+  answers['GET /admin/guard/appeals?state=answered'] = [{ ...row, outcome: 'upheld', reply: 'We looked again.', decided_at: AT, decided_by: STAFF }];
+  open('/staff/bans/appeals', '/staff/bans/appeals', <StaffAppealsPage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Answered' }));
+  expect(await screen.findByText('We looked again.')).toBeTruthy();
+  expect(await screen.findByText('@chief')).toBeTruthy();
+  expect(screen.getByText('The ban stays.')).toBeTruthy();
+});
+
+it('an admin chooses reviewers, after being asked, and removes them', async () => {
+  answers['GET /admin/guard/reviewers'] = [{ id: STAFF, username: 'chief', reviewer: false, admin: true }, { id: OTHER, username: 'judge', reviewer: true, admin: false }];
+  answers['GET /admin/users?q=ma'] = [{ id: PLAYER, username: 'mara', nickname: 'Mara', disabled: false }, { id: OTHER, username: 'judge', nickname: 'Judge', disabled: false }];
+  answers[`PUT /admin/guard/reviewers/${PLAYER}`] = {};
+  answers[`PUT /admin/guard/reviewers/${OTHER}`] = {};
+  open('/staff/bans/reviewers', '/staff/bans/reviewers', <StaffReviewersPage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove as reviewer' }));
+  await waitFor(() => expect(sent).toEqual([{ request: `PUT /admin/guard/reviewers/${OTHER}`, body: { reviewer: false } }]));
+  type(box('Search accounts'), 'ma');
+  // Someone who is a reviewer already is not offered again.
+  fireEvent.click(await screen.findByRole('button', { name: 'Make reviewer' }));
+  expect(sent).toHaveLength(1);
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Make reviewer' }));
+  await waitFor(() => expect(sent.at(-1)).toEqual({ request: `PUT /admin/guard/reviewers/${PLAYER}`, body: { reviewer: true } }));
 });

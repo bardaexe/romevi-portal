@@ -35,6 +35,8 @@ pub struct Admission {
     level: Option<String>,
     platform: Option<String>,
     session: Option<String>,
+    /// Until when an unproven PC is let in all the same, in Unix seconds.
+    pass_until: Option<i64>,
     /// The project test server the ticket is for.
     test_server: Option<Uuid>,
 }
@@ -45,11 +47,16 @@ impl Admission {
         self.level.as_deref().unwrap_or("none")
     }
 
+    pub fn pass_until(&self) -> Option<i64> {
+        self.pass_until
+    }
+
     pub fn project_test(&self) -> bool {
         self.test_server.is_some()
     }
 
-    /// Adds `guard`, `platform` and `gsid` when the service answered, and `project_test` with
+    /// Adds `guard`, `platform` and `gsid` when the service answered, `guard_pass` for a PC with a
+    /// pass, and `project_test` with
     /// `server` for a project test server only. Without either, the ticket is as it always was.
     pub fn add_claims(&self, claims: &mut Value) {
         for (name, value) in [
@@ -60,6 +67,9 @@ impl Admission {
             if let Some(value) = value {
                 claims[name] = json!(value);
             }
+        }
+        if let Some(until) = self.pass_until {
+            claims["guard_pass"] = json!(until);
         }
         if let Some(server) = self.test_server {
             claims["project_test"] = json!(true);
@@ -128,6 +138,7 @@ pub async fn admit(state: &AppState, request: JoinRequest<'_>) -> ApiResult<Admi
         admission.level = text("level");
         admission.platform = text("platform");
         admission.session = text("session");
+        admission.pass_until = answer["pass_until"].as_i64();
     }
     tested?;
     if let Some(server) = test_server {
@@ -158,6 +169,7 @@ async fn ask(
         "owner": server.map(|server| server.owner_id),
         "session": request.session,
         "project_test": server.is_some_and(|server| server.project_test),
+        "asks": server.is_some_and(|server| server.asks_for_guard),
         "issue": issue,
     });
     match configured(state)?.post("/joins", &body).await {

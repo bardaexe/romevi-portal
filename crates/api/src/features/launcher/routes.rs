@@ -98,6 +98,7 @@ pub async fn join(
         expires_in,
         key,
         guard: admission.level().to_owned(),
+        guard_pass_until: admission.pass_until(),
         project_test: admission.project_test(),
     }))
 }

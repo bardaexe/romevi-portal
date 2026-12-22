@@ -111,6 +111,9 @@ pub struct Config {
     pub stream: Option<StreamConfig>,
     /// The guard service (`features::guard`). None: this portal has no anti-cheat service.
     pub guard: Option<GuardConfig>,
+    /// The website's `/privacy.json`: which privacy page is live and what it names
+    /// (`features::guard`, `collecting`).
+    pub privacy_file: String,
     /// Where the documentation comes from.
     pub docs: DocsConfig,
     pub production: bool,
@@ -334,6 +337,7 @@ impl Config {
                 "PORTAL_DATABASE_MAX_CONNECTIONS",
                 DEFAULT_DATABASE_CONNECTIONS,
             )?,
+            privacy_file: format!("{}/privacy.json", public_url.as_str().trim_end_matches('/')),
             public_url,
             client_ip_header: var("PORTAL_CLIENT_IP_HEADER")
                 .map(|header| header.to_ascii_lowercase()),
@@ -403,6 +407,7 @@ impl Config {
             release_key: None,
             stream: None,
             guard: None,
+            privacy_file: String::new(),
             docs: DocsConfig::Url(DOCS_URL.parse().expect("url")),
             production: false,
         }

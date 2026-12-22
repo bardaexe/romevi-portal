@@ -8,6 +8,7 @@ import { Badge } from '@/ui/badge';
 import { Button } from '@/ui/button';
 import { Card, CardBody, CardHeader } from '@/ui/card';
 import { dateTime } from '@/lib/format';
+import { hasRole, useMe } from '@/features/session';
 import { useDecide, useNames, useStaff, type BanDetail } from '../api';
 import { BanParts } from '../components/ban-parts';
 import { NoteDialog } from '../components/note-dialog';
@@ -36,6 +37,7 @@ const ASKS = {
 function BanView({ id }: { id: string }) {
   const query = useStaff<BanDetail>(`/bans/${id}`);
   const names = useNames([query.data?.account ?? null]);
+  const admin = hasRole(useMe().data, 'admin');
   const [chosen, setChosen] = useState<string[]>([]);
   const [choice, setChoice] = useState<Choice | null>(null);
   const decide = useDecide(() => {
@@ -66,15 +68,16 @@ function BanView({ id }: { id: string }) {
                     Its case
                   </Link>
                 )}
-                {!ban.lifted && <Button onClick={() => setChoice({ do: 'lift' })}>Lift the ban</Button>}
+                {admin && !ban.lifted && <Button onClick={() => setChoice({ do: 'lift' })}>Lift the ban</Button>}
               </span>
             </CardBody>
           </Card>
           <Card>
             <CardHeader
               title="What it recognises a PC by"
-              description="Take parts out when the PC belongs to someone else."
+              description={admin ? 'Take parts out when the PC belongs to someone else.' : undefined}
               action={
+                admin &&
                 !ban.lifted && (
                   <Button size="sm" disabled={!chosen.length} onClick={() => setChoice({ do: 'split' })}>
                     {chosen.length ? `Take out ${chosen.length}` : 'Take out'}
@@ -82,7 +85,7 @@ function BanView({ id }: { id: string }) {
                 )
               }
             />
-            <BanParts ban={ban} chosen={chosen} onChange={setChosen} onUndo={ban.lifted ? undefined : (link) => setChoice({ do: 'undo', link })} />
+            <BanParts ban={ban} fixed={!admin} chosen={chosen} onChange={setChosen} onUndo={ban.lifted || !admin ? undefined : (link) => setChoice({ do: 'undo', link })} />
           </Card>
           {choice && (
             <NoteDialog

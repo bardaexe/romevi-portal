@@ -5,9 +5,9 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { Badge } from '@/ui/badge';
 import { Card } from '@/ui/card';
-import { classNames } from '@/lib/class-names';
 import { dateTime } from '@/lib/format';
 import { useNames, useStaff, type Case } from '../api';
+import { Filters } from '../components/lists';
 import { Person } from '../components/person';
 import { Loaded, StaffPage } from '../components/staff-page';
 import { words } from '../words';
@@ -29,23 +29,12 @@ export function StaffCasesPage() {
 }
 
 function Cases() {
-  const [state, setState] = useState<string>('open');
+  const [state, setState] = useState<(typeof FILTERS)[number][0]>('open');
   const cases = useStaff<Case[]>(`/cases${state ? `?state=${state}` : ''}`);
   const names = useNames(cases.data?.map((one) => one.account_id) ?? []);
   return (
     <>
-      <div className="mb-4 flex flex-wrap gap-1.5">
-        {FILTERS.map(([value, label]) => (
-          <button
-            key={label}
-            aria-pressed={state === value}
-            onClick={() => setState(value)}
-            className={classNames('pressable h-8 cursor-pointer rounded-md px-3 text-secondary pointer-coarse:h-10', state === value ? 'bg-fill-3 font-medium text-fg' : 'text-fg-3 hover:text-fg')}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <Filters options={FILTERS} value={state} onChange={setState} />
       <Loaded query={cases} empty={(list) => (list.length ? null : 'No cases here.')}>
         {(list) => (
           <Card className="divide-y divide-line">
@@ -55,7 +44,7 @@ function Cases() {
                   Case {one.number}
                 </Link>
                 <Person id={one.account_id} names={names} />
-                <span className="text-secondary text-fg-3">{words(one.category)}</span>
+                <span className="text-secondary text-fg-3">{one.label ?? words(one.category)}</span>
                 <span className="ml-auto text-secondary text-fg-3">{dateTime(one.opened_at)}</span>
                 <Badge tone={one.state === 'open' ? 'warn' : 'neutral'}>{words(one.state)}</Badge>
                 {one.review_since && <Badge tone="danger">Look again</Badge>}

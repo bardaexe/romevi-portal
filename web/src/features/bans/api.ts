@@ -45,6 +45,8 @@ export interface Case {
   number: number;
   account_id: string;
   code: number;
+  /** What the code is called; null from a service that does not say. */
+  label?: string | null;
   category: string;
   state: string;
   opened_at: string;
@@ -80,6 +82,16 @@ export interface BanDetail {
 export interface QueuedAppeal extends Appeal {
   ban_id: string;
   account_id: string;
+  /** Who answered it. */
+  decided_by?: string | null;
+}
+
+/** Someone who may see cases: chosen by an admin, or an admin. */
+export interface Reviewer {
+  id: string;
+  username: string;
+  reviewer: boolean;
+  admin: boolean;
 }
 
 export interface Wave {
@@ -164,6 +176,24 @@ export function useDecide<T = unknown>(onDone?: (answer: T) => void) {
       void queryClient.invalidateQueries({ queryKey: banKeys.staff });
       onDone?.(answer);
     },
+  });
+}
+
+/** Makes someone a reviewer, or no longer one. The portal records it. */
+export function useSetReviewer() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reviewer }: { id: string; reviewer: boolean }) => api.put(`/admin/guard/reviewers/${id}`, { reviewer }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: banKeys.staff }),
+  });
+}
+
+/** Accounts to choose from, by a part of their name. */
+export function useAccounts(query: string) {
+  return useQuery({
+    queryKey: ['accounts-to-choose', query],
+    queryFn: ({ signal }) => api.get<{ id: string; username: string; nickname: string; disabled: boolean }[]>(`/admin/users?q=${encodeURIComponent(query)}`, signal),
+    enabled: query !== '',
   });
 }
 

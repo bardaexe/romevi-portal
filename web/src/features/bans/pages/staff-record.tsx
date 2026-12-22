@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 import { useState } from 'react';
-import { Button } from '@/ui/button';
 import { Card } from '@/ui/card';
 import { dateTime } from '@/lib/format';
 import { useNames, useStaff, type AuditEntry } from '../api';
+import { Pages } from '../components/lists';
 import { Person } from '../components/person';
 import { Loaded, StaffPage } from '../components/staff-page';
 import { ids, shown, words } from '../words';
@@ -20,13 +20,10 @@ export function StaffRecordPage() {
 }
 
 function Entries() {
-  // The times the pages before this one began at, so "Newer" can go back.
-  const [before, setBefore] = useState<string[]>([]);
-  const from = before.at(-1);
-  const entries = useStaff<AuditEntry[]>(`/audit${from ? `?before=${encodeURIComponent(from)}` : ''}`);
+  const [before, setBefore] = useState<string | null>(null);
+  const entries = useStaff<AuditEntry[]>(`/audit${before ? `?before=${encodeURIComponent(before)}` : ''}`);
   const mentioned = ids(entries.data?.map((entry) => entry.detail) ?? []);
   const names = useNames([...(entries.data?.map((entry) => entry.staff_id) ?? []), ...mentioned], mentioned);
-  const last = entries.data?.at(-1);
   return (
     <>
       <Loaded query={entries} empty={(list) => (list.length ? null : 'Nothing is recorded here.')}>
@@ -47,14 +44,7 @@ function Entries() {
           </Card>
         )}
       </Loaded>
-      <div className="mt-4 flex justify-between">
-        <Button variant="ghost" disabled={!before.length} onClick={() => setBefore(before.slice(0, -1))}>
-          Newer
-        </Button>
-        <Button variant="ghost" disabled={!last} onClick={() => last && setBefore([...before, last.at])}>
-          Older
-        </Button>
-      </div>
+      <Pages last={entries.data?.at(-1)?.at ?? null} onPage={setBefore} />
     </>
   );
 }

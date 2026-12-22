@@ -26,7 +26,7 @@ const MOUNTED_AT: &str = "/api/v1/admin/guard";
 
 /// Who may use a route.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Needs {
+pub enum Needs {
     Reviewer,
     Admin,
 }
@@ -58,7 +58,8 @@ const fn write(path: &'static str, needs: Needs) -> PassedOn {
 pub const PASSED_ON: &[PassedOn] = &[
     read("/cases", Needs::Reviewer),
     read("/cases/{id}", Needs::Reviewer),
-    write("/cases/{id}/approve", Needs::Reviewer),
+    // A reviewer prepares; only an admin approves a ban from every server.
+    write("/cases/{id}/approve", Needs::Admin),
     write("/cases/{id}/reject", Needs::Reviewer),
     write("/cases/{id}/keep", Needs::Admin),
     read("/appeals", Needs::Reviewer),
@@ -87,6 +88,11 @@ pub const PASSED_ON: &[PassedOn] = &[
     read("/stats", Needs::Admin),
     read("/audit", Needs::Admin),
 ];
+
+/// Which of the anti-cheat's switches are on; [`super::collecting`] changes them.
+pub fn collecting() -> MethodRouter<AppState> {
+    read("/collecting", Needs::Admin).handler()
+}
 
 impl PassedOn {
     pub fn handler(&self) -> MethodRouter<AppState> {
@@ -117,7 +123,7 @@ impl PassedOn {
 }
 
 /// The headers that name this staff member to the service; 403 when they may not.
-async fn staff(state: &AppState, user: &User, needs: Needs) -> ApiResult<Headers> {
+pub async fn staff(state: &AppState, user: &User, needs: Needs) -> ApiResult<Headers> {
     let role = if user.has_role(role::ADMIN) {
         "admin"
     } else if needs == Needs::Reviewer && store::is_reviewer(&state.db, user.id).await? {
@@ -125,7 +131,8 @@ async fn staff(state: &AppState, user: &User, needs: Needs) -> ApiResult<Headers
     } else {
         return Err(ApiError::Forbidden("staff only"));
     };
-    let alone = store::reviewers_and_admins(&state.db).await? <= 1;
+    // Nobody else who may do this: a reviewer is no second person where an admin is needed.
+    let alone = store::staff_count(&state.db, needs == Needs::Admin).await? <= 1;
     Ok(vec![
         ("x-guard-staff", user.id.to_string()),
         ("x-guard-role", role.to_owned()),

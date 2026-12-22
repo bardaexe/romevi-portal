@@ -362,7 +362,7 @@ A ticket whose `status` is `answered` waits for the player; they answer on its p
 ### Joining a game server
 
 `POST /launcher/join {audience, server?, guard_session?}` (launcher) → `{ticket, expires_in: 60, key,
-guard, project_test}`.
+guard, project_test, guard_pass_until?}`.
 `audience` is the game server's sign-in key (64 hex), which the server publishes in its `PUBLIC 1`
 answer. `server` (optional) is the server's portal id when the player chose a listed server: the
 player's play session there starts, so that server may ask for their profile ([Profile
@@ -637,6 +637,10 @@ answer `503 guard_unavailable`. How a player is judged is not published.
   `GET /launcher/guard/program` → `{version, file_name, size, sha256, url}`, or null while none is published:
   the anti-cheat's newest program for Windows. `url` works for ten minutes; a path (`/api/v1/...`) is read from
   the API with the same token. Only the launcher gets it: it is not among the downloads.
+  `POST /launcher/join`
+  answers `409 guard_checking` while the player's PC is still being checked: the launcher asks again in a moment.
+  A PC may have a pass for a limited time: the ticket then says until when
+  (`guard_pass`, Unix seconds, beside the `guard` level) and so does the answer (`guard_pass_until`).
 - **Player:** `GET /account/standing` → `{bans, appeals}` · `POST /account/appeals {ban, body, new_facts?}`
   (`ban`: the case number in the notice) · `GET /account/appeals/{id}`. One appeal for each ban, and a second
   one on new facts (`appeal_open`, `appeal_needs_new_facts`, `appeal_none_left`).
@@ -650,7 +654,12 @@ answer `503 guard_unavailable`. How a player is judged is not published.
 - **Staff**, under `/admin/guard`: `GET /status` (`{configured, connected, service}`) for reviewers and
   admins; `POST /names {accounts?, servers?}` → `{accounts: {id: username}, servers: {id: name}}` (at most 500
   ids each; a deleted one is left out) for both; `GET /test-joins` and `/reviewers`, `PUT /reviewers/{id} {reviewer}` for admins;
-  `GET /accounts/{id}/standing` for support and reviewers. The rest is passed on to the service, which
+  `GET /accounts/{id}/standing` for support and reviewers. A reviewer (`user.guard_reviewer`) reads cases,
+  closes them without a ban and answers appeals; only an admin approves a ban from every server. `GET /collecting` → `{pc_check, identifiers,
+  privacy_text}` and `POST /collecting {pc_check, identifiers}` for admins only: the two switches for what the
+  anti-cheat may read about a PC, both off by default. One goes on only while the live website's
+  `/privacy.json` (`{version, covers}`) names it, else `409 privacy_page_first`; `privacy_text` is that version.
+  Each change is in the audit log (`guard.collecting`). The rest is passed on to the service, which
   has its own description.
 
 `GET /api/health` answers 204 while the database does.

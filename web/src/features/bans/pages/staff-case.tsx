@@ -8,6 +8,7 @@ import { Badge } from '@/ui/badge';
 import { Button } from '@/ui/button';
 import { Card, CardBody, CardHeader } from '@/ui/card';
 import { dateTime } from '@/lib/format';
+import { hasRole, useMe } from '@/features/session';
 import { useDecide, useNames, useStaff, type Case, type CaseDetail, type Names } from '../api';
 import { Facts } from '../components/facts';
 import { NoteDialog } from '../components/note-dialog';
@@ -27,7 +28,6 @@ export function StaffCasePage() {
 
 function CaseView({ id }: { id: string }) {
   const query = useStaff<CaseDetail>(`/cases/${id}`);
-  const codes = useStaff<{ code: number; label: string }[]>('/codes');
   const detail = query.data;
   const names = useNames(detail ? [detail.case.account_id, ...detail.approvals.map((one) => one.staff)] : []);
   return (
@@ -43,7 +43,7 @@ function CaseView({ id }: { id: string }) {
                 {one.single_person && <Badge>Decided by one person</Badge>}
               </div>
               <p className="text-body text-fg-2">
-                {words(one.category)}: {codes.data?.find((code) => code.code === one.code)?.label ?? `number ${one.code}`}
+                {words(one.category)}: {one.label ?? `number ${one.code}`}
               </p>
               <p className="text-secondary text-fg-3">
                 Opened {dateTime(one.opened_at)}
@@ -86,10 +86,11 @@ function Decision({ one, complete, approvals, names }: { one: Case; complete: bo
     toast.success(choice === 'approve' ? approved : 'Done.');
     setChoice(null);
   });
+  const admin = hasRole(useMe().data, 'admin');
   const undecided = one.state === 'open' || one.state === 'pending';
   return (
     <Card>
-      <CardHeader title="Decision" description="The service says when a second person is needed." />
+      <CardHeader title="Decision" description={admin ? 'The service says when a second person is needed.' : 'An admin approves a ban from every server. You can close a case that should not lead to one.'} />
       <CardBody className="space-y-4">
         {approvals.map((approval) => (
           <p key={`${approval.staff}-${approval.at}`} className="text-body text-fg-2">
@@ -97,13 +98,13 @@ function Decision({ one, complete, approvals, names }: { one: Case; complete: bo
           </p>
         ))}
         <div className="flex flex-wrap gap-2">
-          {one.state === 'open' && (
+          {admin && one.state === 'open' && (
             <Button variant="danger" disabled={!complete} onClick={() => setChoice('approve')}>
               Approve the ban
             </Button>
           )}
           {undecided && <Button onClick={() => setChoice('reject')}>Close without a ban</Button>}
-          {one.review_since && <Button onClick={() => setChoice('keep')}>Keep the ban</Button>}
+          {admin && one.review_since && <Button onClick={() => setChoice('keep')}>Keep the ban</Button>}
           {!undecided && !one.review_since && <p className="text-body text-fg-3">This case is decided.</p>}
         </div>
       </CardBody>

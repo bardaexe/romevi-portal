@@ -24,6 +24,7 @@ const user = {
   avatar_url: null,
   about: 'Hello there.',
   privacy: { show_about: 'everyone', show_servers: 'everyone', show_assets: 'friends', friend_requests: 'everyone', messages: 'friends' },
+  guard_reviewer: false,
 };
 const server = {
   id: 's1',
@@ -68,6 +69,7 @@ const ANSWERS: Record<string, unknown> = {
   'GET /admin/guard/status': { configured: true, connected: true, service: { waves_stopped: false } },
   'GET /admin/guard/cases?state=open': [],
   'GET /admin/guard/appeals': [],
+  'GET /admin/guard/reviewers': [],
   'GET /admin/guard/pending': [],
   'GET /admin/guard/waves': [],
   'GET /admin/guard/audit': [],
@@ -86,6 +88,7 @@ const ANSWERS: Record<string, unknown> = {
   'GET /support/tickets/t1': { ...ticket, messages: [{ id: 'm1', staff: false, author: 'dorb', body: 'It stops at start.', created_at: '2026-01-01T00:00:00Z' }] },
   'GET /support/staff/tickets?status=open': [ticket],
   'GET /reports/staff': [{ id: 'p1', reason: 'cheating', details: 'Flies.', reporter: 'kai', kind: 'player', target_id: 'u2', target_name: 'mara', created_at: '2026-01-01T00:00:00Z', closed_at: null }],
+  'GET /admin/guard/collecting': { pc_check: false, identifiers: false, privacy_text: null },
   'GET /admin/users': [{ id: 'u2', username: 'mara', email: null, nickname: 'Mara', roles: [], disabled: false, servers: 0, avatar_url: null, created_at: '2026-01-01T00:00:00Z' }],
   'GET /account/sessions': [{ id: 'x1', created_at: '2026-01-01T00:00:00Z', last_seen_at: '2026-01-01T00:00:00Z', ip: '198.51.100.2', user_agent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/140', current: true }],
   'GET /account/launchers': [{ id: 'l1', device: 'DESKTOP-1', created_at: '2026-01-01T00:00:00Z', last_seen_at: '2026-01-01T00:00:00Z' }],
@@ -177,7 +180,9 @@ const PAGES: [string, string | RegExp, number?][] = [
   ['/staff/bans', 'Bans'],
   ['/staff/bans/appeals', 'Bans'],
   ['/staff/bans/waves', 'Bans'],
+  ['/staff/bans/reviewers', 'Bans'],
   ['/staff/bans/record', 'Bans'],
+  ['/admin/anti-cheat', 'Anti-cheat'],
   ['/privacy', 'Privacy'],
   ['/licenses', 'Licenses and credits'],
   ['/nowhere', 'Nothing here', 3],

@@ -97,6 +97,16 @@ pub async fn fake_guard() -> (FakeGuard, GuardConfig) {
     (service, config)
 }
 
+/// The website's `/privacy.json` on the loopback: its address.
+pub async fn privacy_file() -> String {
+    let page = json!({ "version": 3, "covers": ["pc_check"] });
+    let app = Router::new().fallback(move || async move { axum::Json(page.clone()) });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/privacy.json", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    url
+}
+
 async fn join(launcher: &mut Client<'_>, server: Option<&str>) -> Answer {
     let body = json!({ "audience": AUDIENCE, "server": server });
     launcher.post("/api/v1/launcher/join", body).await
@@ -301,6 +311,26 @@ pub async fn with_a_guard_service(env: &Env, service: &FakeGuard) {
         (&asked["issue"], &asked["project_test"]),
         (&json!(true), &json!(false))
     );
+    assert_eq!(asked["asks"], true);
+    assert!(ticket["guard_pass"].is_null() && joined.body["guard_pass_until"].is_null());
+
+    // A pass is in the ticket beside the level, and the player hears until when.
+    let mut pass = clear.clone();
+    pass["pass_until"] = json!(1_900_000_000);
+    service.answer("/joins", 200, pass);
+    let joined = join(&mut launcher, Some(&asking)).await;
+    let ticket = claims(&joined);
+    assert_eq!(ticket["guard"], "unattested");
+    assert_eq!(ticket["guard_pass"], 1_900_000_000);
+    assert_eq!(joined.body["guard_pass_until"], 1_900_000_000);
+    let checking = json!({ "error": { "code": "guard_checking", "message": "again in a moment" } });
+    service.answer("/joins", 409, checking);
+    let again = join(&mut launcher, Some(&asking)).await;
+    assert_eq!(again.status, StatusCode::CONFLICT);
+    assert_eq!(again.code(), "guard_checking");
+    service.answer("/joins", 200, clear.clone());
+    join(&mut launcher, Some(&plain)).await;
+    assert_eq!(service.last("/joins").body["asks"], false);
 
     // Bans come first, on a test server too; a refused tester gets no ticket recorded.
     let refused = join(&mut launcher, Some(&test)).await;
@@ -420,6 +450,20 @@ pub async fn staff_and_the_guard_service(env: &Env, service: &FakeGuard) {
     // Being a reviewer shows in no role a game server could read.
     let me = reviewer.get("/api/v1/auth/me").await.body;
     assert!(!me["user"]["roles"].to_string().contains("reviewer"));
+    assert_eq!(me["user"]["guard_reviewer"], true);
+    // A reviewer prepares; only an admin approves, and a reviewer is no second admin.
+    let approve = format!("{cases}/{}/approve", uuid::Uuid::new_v4());
+    let note = json!({ "note": "Seen twice." });
+    let refused = reviewer.post(&approve, note.clone()).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    let approved = admin.post(&approve, note).await;
+    assert_eq!(approved.status, StatusCode::OK, "{}", approved.body);
+    let only_admin = Some(("admin".into(), "1".into()));
+    assert_eq!(service.last("/staff/cases/").staff, only_admin);
+    let answered = "/api/v1/admin/guard/appeals?state=answered";
+    assert_eq!(reviewer.get(answered).await.status, StatusCode::OK);
+    let last = service.last("/staff/appeals?state=answered");
+    assert_eq!(last.staff, Some(("reviewer".into(), "0".into())));
     // The names behind the service's ids are the portal's to give, to staff only.
     let names = "/api/v1/admin/guard/names";
     let made = admin
@@ -447,8 +491,61 @@ pub async fn staff_and_the_guard_service(env: &Env, service: &FakeGuard) {
     assert_eq!(service.last("/staff/waves").method, "POST");
     let recorded = "audit_log WHERE action = 'guard.staff' AND detail ->> 'path' = '/staff/waves'";
     assert_eq!(count(env, recorded).await, 1);
+    collecting(env, service, &mut admin, &mut reviewer).await;
     let status = reviewer.get("/api/v1/admin/guard/status").await;
     assert_eq!(status.body["connected"], true);
+}
+
+/// The switches for what is read about a PC: an admin's, only with the privacy page, and recorded.
+async fn collecting(
+    env: &Env,
+    service: &FakeGuard,
+    admin: &mut Client<'_>,
+    reviewer: &mut Client<'_>,
+) {
+    let path = "/api/v1/admin/guard/collecting";
+    let wanted =
+        |pc_check, identifiers| json!({ "pc_check": pc_check, "identifiers": identifiers });
+    let is = |pc_check, identifiers, text: Value| {
+        let mut now = wanted(pc_check, identifiers);
+        now["privacy_text"] = text;
+        service.answer("/staff/collecting", 200, now);
+    };
+    is(false, false, Value::Null);
+    assert_eq!(admin.get(path).await.body["pc_check"], false);
+    for answer in [
+        reviewer.get(path).await,
+        reviewer.post(path, wanted(true, false)).await,
+    ] {
+        assert_eq!(answer.status, StatusCode::FORBIDDEN);
+    }
+
+    // The page the tests' website shows names the PC check only.
+    let refused = admin.post(path, wanted(true, true)).await;
+    assert_eq!(refused.status, StatusCode::CONFLICT);
+    assert_eq!(refused.code(), "privacy_page_first");
+    assert_eq!(service.last("/staff/collecting").method, "GET");
+    let on = admin.post(path, wanted(true, false)).await;
+    assert_eq!(on.status, StatusCode::OK, "{}", on.body);
+    let sent = service.last("/staff/collecting");
+    assert_eq!(sent.method, "POST");
+    assert_eq!(sent.staff.unwrap().0, "admin");
+    assert_eq!(sent.body["privacy_text"], "3");
+
+    // What is on stays under its version, and going off asks for no page.
+    is(true, true, json!("2"));
+    admin.post(path, wanted(false, true)).await;
+    assert_eq!(service.last("/staff/collecting").body["privacy_text"], "2");
+    admin.post(path, wanted(false, false)).await;
+    let off = service.last("/staff/collecting").body;
+    assert_eq!(
+        (&off["pc_check"], &off["privacy_text"]),
+        (&json!(false), &Value::Null)
+    );
+    let recorded = "audit_log WHERE action = 'guard.collecting'";
+    assert_eq!(count(env, recorded).await, 3);
+    let first = format!("{recorded} AND detail ->> 'privacy_text' = '3' AND user_id IS NOT NULL");
+    assert_eq!(count(env, &first).await, 1);
 }
 
 /// Bans hold while the service is down, and deleted accounts are passed on until it hears of them.

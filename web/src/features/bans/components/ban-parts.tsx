@@ -9,12 +9,13 @@ import { Facts } from './facts';
 
 /**
  * What a ban recognises a PC by, as the service names it, to choose what is taken out: someone
- * else's PC, or a part that moved to one.
+ * else's PC, or a part that moved to one. `fixed`: only to look at.
  */
-export function BanParts({ ban, chosen, onChange, onUndo }: { ban: BanDetail; chosen: string[]; onChange: (chosen: string[]) => void; onUndo?: (link: string) => void }) {
+export function BanParts({ ban, fixed = false, chosen, onChange, onUndo }: { ban: BanDetail; fixed?: boolean; chosen: string[]; onChange: (chosen: string[]) => void; onUndo?: (link: string) => void }) {
   const held = ban.identifiers.filter((part) => !part.removed_at).map((part) => part.id);
   const toggle = (id: string) => onChange(chosen.includes(id) ? chosen.filter((one) => one !== id) : [...chosen, id]);
   if (!ban.identifiers.length) return <p className="px-5 py-4 text-body text-fg-3">This ban holds for the account only.</p>;
+  if (fixed) return <Facts rows={ban.identifiers} />;
   return (
     <Facts
       rows={ban.identifiers}

@@ -37,6 +37,8 @@ export interface User {
   /** A few lines about themselves, on their profile. */
   about: string;
   privacy: Privacy;
+  /** Reviews anti-cheat cases (an admin chose them for it). */
+  guard_reviewer: boolean;
 }
 
 export const sessionKeys = {
@@ -58,6 +60,11 @@ export function usesAssets(user: User | null | undefined) {
 
 export function hasRole(user: User | null | undefined, role: Role) {
   return !!user && (user.roles.includes(role) || user.roles.includes('admin'));
+}
+
+/** Whether they see bans to decide: a reviewer prepares, only an admin approves. */
+export function reviewsBans(user: User | null | undefined) {
+  return !!user && (user.guard_reviewer || hasRole(user, 'admin'));
 }
 
 export function signIn(login: string, password: string) {

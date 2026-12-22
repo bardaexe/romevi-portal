@@ -1,7 +1,7 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-import { hasRole, usesAssets, type User } from '@/features/session';
+import { hasRole, reviewsBans, usesAssets, type User } from '@/features/session';
 
 /*
  * The portal's navigation, in one place. Every way of moving around is drawn from this list:
@@ -67,8 +67,8 @@ export function areas(user: User, { bans = false }: { bans?: boolean } = {}): Ar
   ];
   const staff: Section[] = [];
   if (hasRole(user, 'support')) staff.push({ to: '/staff/tickets', label: 'Support queue' }, { to: '/staff/reports', label: 'Reports' });
-  if (hasRole(user, 'admin')) staff.push({ to: '/admin/users', label: 'Users' });
-  if (hasRole(user, 'admin') && bans) staff.push({ to: '/staff/bans', label: 'Bans' });
+  if (hasRole(user, 'admin')) staff.push({ to: '/admin/users', label: 'Users' }, { to: '/admin/anti-cheat', label: 'Anti-cheat' });
+  if (reviewsBans(user) && bans) staff.push({ to: '/staff/bans', label: 'Bans' });
   if (staff.length) list.push({ label: 'Staff', sections: staff });
   return list;
 }
