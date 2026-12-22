@@ -58,7 +58,7 @@ every change, so it is cached for a year.
 | Method | Path | |
 | --- | --- | --- |
 | GET | `/servers` | yours, with live status |
-| POST | `/servers` | `{name, listed?}` → `201 {server, license_key}`; the key is shown only here |
+| POST | `/servers` | `{name, listed?, project_test?}` → `201 {server, license_key}`; the key is shown only here. `project_test`: see [Project test servers](#project-test-servers) |
 | GET/PATCH/DELETE | `/servers/{id}` | PATCH `{name?, description?, tags?, region?, details?, listed?}` |
 | POST | `/servers/{id}/license` | a new key; the old one stops at once and its lease ends (deleting the server stops its key the same way; an API instance whose notification connection to the database is down stops it within a minute) |
 | POST / DELETE | `/servers/{id}/pictures/{icon\|banner}` | multipart `file` (PNG, JPEG, WebP or GIF, at most 4 MB; needs a confirmed email) / remove; answers the server |
@@ -185,7 +185,7 @@ All with `Authorization: License <key>`.
 
 | Method | Path | |
 | --- | --- | --- |
-| POST | `/game/session` | `{instance_id, port, hostname, game_mode, version, players, max_players, key, relayed?}` → `{server_id, lease_seconds, heartbeat_seconds, max_players, owner_id, relayed}` (`owner_id`: the owning account, whom the server makes an admin; `key`: the server key, see [Server keys](#server-keys); `relayed`: see [Behind a relay](#behind-a-relay), false when left out); `409 license_in_use` while another instance holds the key; `400 invalid_key` for a key that is not 64 hex digits, or none from a protocol 17 server |
+| POST | `/game/session` | `{instance_id, port, hostname, game_mode, version, players, max_players, key, relayed?, guard?}` → `{server_id, lease_seconds, heartbeat_seconds, max_players, owner_id, relayed}` (`owner_id`: the owning account, whom the server makes an admin; `key`: the server key, see [Server keys](#server-keys); `relayed`: see [Behind a relay](#behind-a-relay), false when left out; `guard`: `standard` or `strict` when the server asks for the anti-cheat, `none` when left out); `409 license_in_use` while another instance holds the key; `400 invalid_key` for a key that is not 64 hex digits, or none from a protocol 17 server |
 | POST | `/game/heartbeat` | `{instance_id, players, max_players, accounts?, outside_port?, relay?}` every `heartbeat_seconds`, answered like the session; `accounts`: the portal account ids playing now; `outside_port`: see [Punching through a router](#punching-through-a-router) (left out, there is none); `relay`: see [Behind a relay](#behind-a-relay); `409 lease_lost` means start a new session |
 | POST | `/game/release` | `{instance_id}` on shutdown |
 | GET | `/game/assets` | header `X-ROMEVI-Instance`; the newest version of each assigned asset |
@@ -361,7 +361,8 @@ A ticket whose `status` is `answered` waits for the player; they answer on its p
 
 ### Joining a game server
 
-`POST /launcher/join {audience, server?}` (launcher) → `{ticket, expires_in: 60, key}`.
+`POST /launcher/join {audience, server?, guard_session?}` (launcher) → `{ticket, expires_in: 60, key,
+guard, project_test}`.
 `audience` is the game server's sign-in key (64 hex), which the server publishes in its `PUBLIC 1`
 answer. `server` (optional) is the server's portal id when the player chose a listed server: the
 player's play session there starts, so that server may ask for their profile ([Profile
@@ -381,6 +382,27 @@ one. A server takes a ticket only if the signature checks against
 `aud` are its own, it has not run out, its `jti` is new, and `key`, when present, is its own
 server key. The signing key is made on the
 first start and kept in the database (`signing_keys`); nothing needs configuring.
+
+With the [anti-cheat service](#anti-cheat) the ticket also says `guard` (`attested`,
+`attested-virtual` or `unattested`), and with a guard session (`guard_session`) `platform`
+(`windows` or `linux`) and `gsid` (the session's id). A ticket without `guard` comes from a portal
+without the service; the answer's `guard` is then `none`. A banned player gets no ticket: `403
+banned` (every server) or `403 banned_here`, with `error.notice` (`number`, `since`, `until`,
+`category`, `reason`, `hardware`: the PC is banned, not the account; `appeal_url`). While the service
+is down, joins to servers that ask for the anti-cheat are `503 guard_unavailable`.
+
+### Project test servers
+
+A server for ROME VI's own tests, where developers join with builds of their own. `POST /servers`
+with `project_test: true` makes one; it needs the developer role and can never be changed (`400
+project_test_fixed`), so a public server never becomes one and the other way round. It is never
+listed, has no public page and gets no punches.
+
+`POST /launcher/join` with its `server` id gives a ticket only to accounts with the developer role,
+and only while its owner has it too (`403 developers_only`); the server must be running with a server
+key no other running server shows (`409 server_not_running`). Bans hold here as anywhere. The ticket says
+`project_test: true` and `server` (the portal id), claims no other ticket carries. A game server takes
+`project_test` only when `server` is its own id. Every such ticket is recorded.
 
 ### Joining through a router
 
@@ -602,6 +624,29 @@ are made.
 - `GET/POST /support/tickets` · `GET /support/tickets/{id}` · `POST /support/tickets/{id}/messages {body}` ·
   `POST /support/tickets/{id}/close` · `GET /support/staff/tickets?status=` (support role)
 - `GET /admin/users?q=` · `PATCH /admin/users/{id} {roles?, disabled?, remove_avatar?}` (admin role)
+
+## Anti-cheat
+
+The anti-cheat is a service of its own (`PORTAL_GUARD_URL`, [deploy](deploy.md#the-anti-cheat-service)). The
+portal checks who asks and passes requests on; without the service, or while it is down, these routes
+answer `503 guard_unavailable`. How a player is judged is not published.
+
+- **Launcher:** `POST /launcher/guard/session` and `POST /launcher/guard/reports` carry the guard's own
+  messages, unread by the portal. A banned player gets `403 banned` instead of a session.
+- **Player:** `GET /account/standing` → `{bans, appeals}` · `POST /account/appeals {ban, body, new_facts?}`
+  (`ban`: the case number in the notice) · `GET /account/appeals/{id}`. One appeal for each ban, and a second
+  one on new facts (`appeal_open`, `appeal_needs_new_facts`, `appeal_none_left`).
+- **Game server** (license key): `GET /game/guard/sessions` → `[{session, account, level, alias, state}]`
+  (`state`: `live`, `quiet` or `ended`; `alias`: the PC's name on this server, different on every server) ·
+  `POST /game/guard/flags {flags}` → 202 · `GET /game/guard/bans` · `POST /game/guard/bans {account?, alias?,
+  hardware?, all_servers?, source, reason?, until?}` → `201 {id, number, hardware, matching}` (`hardware`:
+  the PC the account plays on, too; `matching`: `report_only` while bans on a PC are only recorded) ·
+  `DELETE /game/guard/bans/{id}`. A server's bans hold on that server (`all_servers`: on every server of its
+  owner); it can neither place nor lift a ban from every server.
+- **Staff**, under `/admin/guard`: `GET /status` (`{configured, connected, service}`) for reviewers and
+  admins; `GET /test-joins` and `/reviewers`, `PUT /reviewers/{id} {reviewer}` for admins;
+  `GET /accounts/{id}/standing` for support and reviewers. The rest is passed on to the service, which
+  has its own description.
 
 `GET /api/health` answers 204 while the database does.
 

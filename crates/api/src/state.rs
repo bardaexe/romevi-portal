@@ -16,6 +16,7 @@ use crate::features::accounts::{self, NameFilter};
 use crate::features::bench;
 use crate::features::chat::Chat;
 use crate::features::docs::Library;
+use crate::features::guard::{self, Guard};
 use crate::features::hosting;
 use crate::features::listing::{self, ListCache};
 use crate::features::punches;
@@ -59,6 +60,8 @@ pub struct Inner {
     pub signer: Signer,
     /// Messages and live updates; None when Stream is not configured.
     pub chat: Option<Chat>,
+    /// The guard service's client; None when it is not configured.
+    pub guard: Option<Guard>,
     /// The documentation in use, for the MCP server and the catalog search.
     pub docs: Library,
     /// Player telemetry's buffer and bucket; None when it is not configured.
@@ -106,6 +109,7 @@ impl AppState {
         let state = Self::new(Inner {
             signer: Signer::load(&db).await?,
             chat: chat(&config)?,
+            guard: config.guard.as_ref().map(Guard::new).transpose()?,
             telemetry: telemetry(&config, &db)?,
             storage: Storage::new(&config.storage)?,
             names: names.clone(),
@@ -141,6 +145,9 @@ impl AppState {
         }
         if let Some(telemetry) = self.telemetry.clone() {
             tokio::spawn(telemetry.run());
+        }
+        if self.guard.is_some() {
+            tokio::spawn(guard::follow(self.clone()));
         }
         let subscriptions = vec![
             accounts::subscription(names.clone(), self.db.clone()),

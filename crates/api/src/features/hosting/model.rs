@@ -28,6 +28,10 @@ pub struct StartSession {
     /// stored, and the lease is listed at the relay a heartbeat names (`relay`).
     #[serde(default)]
     pub relayed: bool,
+    /// What the server asks of the anti-cheat: `standard` or `strict`; anything else is `none`.
+    /// While the guard service is down, nobody gets a ticket for a server that asks.
+    #[serde(default)]
+    pub guard: String,
 }
 
 #[derive(Serialize)]

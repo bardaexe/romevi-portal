@@ -205,6 +205,16 @@ Migrations take a database lock, so instances can start together. PostgreSQL is 
 dependency: use a managed one with backups (and a connection pooler past a few hundred
 connections) when you outgrow the compose setup.
 
+## The anti-cheat service
+
+Optional: without it the portal works as described here, with no anti-cheat. It is a program of its own on
+the same private network, with its own database. On the API set `PORTAL_GUARD_URL` (its private address,
+such as `http://guard-service.railway.internal:8080`) and `PORTAL_GUARD_CREDENTIAL` (a secret: on Railway
+a reference to the service's own variable, so nobody copies it). A URL without a credential, or one that
+is no URL, leaves it off with an error in the log. Removing `PORTAL_GUARD_URL` switches it off: joins ask
+nobody any more, and bans kept by the service hold again only once it is back.
+`GET /api/v1/admin/guard/status` says whether it is configured and answers.
+
 ## Backups
 
 Back up PostgreSQL daily (`pg_dump`, or the provider's backups), and the bucket: it holds the

@@ -40,6 +40,21 @@ only sends that account's telemetry: it reads nothing and changes nothing else. 
 comes from the player's own game, never from a game server, so a server cannot put words in
 a player's record; what the game itself sends is the player's claim, kept as such.
 
+Tickets for project test servers ([api](api.md#project-test-servers)) carry `project_test`, which lets a
+game server take a game without checks. Only the portal can say it, from roles and a mark on the
+license that no route changes. It can't be turned against another server: the ticket names the test
+server's portal id and key, and none is given while another running server shows the same key.
+
+## The anti-cheat service
+
+A separate, closed program with its own database, reached only by the API over a private network with
+a credential (`PORTAL_GUARD_CREDENTIAL`). The API holds none of its database credentials and no
+identifier of any PC, so a flaw in the API can't give them away. The portal checks who is asking and
+the staff role (the service checks the role again), passes only plain paths on, limits per player and
+license, and records what staff change. It keeps a list of the accounts banned from every server, so
+those bans hold while the service is down. Deleting an account is
+passed on to the service, and repeated until it has answered.
+
 ## Signed releases
 
 Every release has a manifest that says which build it is, its package's SHA-256 and the SHA-256 of

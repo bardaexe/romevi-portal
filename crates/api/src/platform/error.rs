@@ -33,6 +33,10 @@ pub enum ApiError {
     TooLarge,
     #[error("{0} is not configured")]
     Unavailable(&'static str),
+    /// What the guard service answered, or a ban, passed on: status, code, message, and the ban's
+    /// `notice` when there is one.
+    #[error("{2}")]
+    Passed(StatusCode, String, String, Option<serde_json::Value>),
     /// A feature turned off on this portal (503 with a specific code).
     #[error("{1}")]
     Disabled(&'static str, String),
@@ -59,7 +63,7 @@ impl ApiError {
         Self::Conflict(code, message.into())
     }
 
-    fn parts(&self) -> (StatusCode, &'static str) {
+    fn parts(&self) -> (StatusCode, &str) {
         match self {
             Self::BadRequest(code, _) => (StatusCode::BAD_REQUEST, code),
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized"),
@@ -71,6 +75,7 @@ impl ApiError {
             Self::RateLimited => (StatusCode::TOO_MANY_REQUESTS, "rate_limited"),
             Self::TooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "too_large"),
             Self::Unavailable(_) => (StatusCode::SERVICE_UNAVAILABLE, "unavailable"),
+            Self::Passed(status, code, _, _) => (*status, code),
             Self::Disabled(code, _) => (StatusCode::SERVICE_UNAVAILABLE, code),
             Self::Internal(_) => (StatusCode::INTERNAL_SERVER_ERROR, "internal"),
         }
@@ -89,8 +94,11 @@ impl IntoResponse for ApiError {
         if let Self::Internal(error) = &self {
             tracing::error!(error = ?error, "request failed");
         }
-        let body = Json(json!({ "error": { "code": code, "message": self.to_string() } }));
-        let mut response = (status, body).into_response();
+        let mut body = json!({ "error": { "code": code, "message": self.to_string() } });
+        if let Self::Passed(_, _, _, Some(notice)) = &self {
+            body["error"]["notice"] = notice.clone();
+        }
+        let mut response = (status, Json(body)).into_response();
         if matches!(self, Self::RateLimited) {
             response
                 .headers_mut()

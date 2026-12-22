@@ -40,6 +40,7 @@ pub struct NewLease {
     pub key: [u8; 32],
     /// Reached through the owner's relay: `address` is the unplaced address.
     pub relayed: bool,
+    pub guard: &'static str,
     /// What the owner sees until the relay is known (relayed leases only).
     pub waiting: &'static str,
 }
@@ -52,9 +53,9 @@ pub struct NewLease {
 pub async fn take_lease(db: &PgPool, lease: &NewLease) -> sqlx::Result<Option<Uuid>> {
     sqlx::query_scalar::<_, Uuid>(
         "INSERT INTO server_leases (server_id, instance_id, address, port, hostname, game_mode, version, players, \
-             max_players, started_at, heartbeat_at, expires_at, probed_at, transport_key, relayed, probe_error) \
+             max_players, started_at, heartbeat_at, expires_at, probed_at, transport_key, relayed, probe_error, guard) \
          VALUES ($1, $2, $3::inet, $4, $5, $6, $7, $8, $9, now(), now(), now() + make_interval(secs => $10), \
-             CASE WHEN $12 THEN NULL ELSE now() END, $11, $12, CASE WHEN $12 THEN $13 END) \
+             CASE WHEN $12 THEN NULL ELSE now() END, $11, $12, CASE WHEN $12 THEN $13 END, $14) \
          ON CONFLICT (server_id) DO UPDATE SET \
              started_at = CASE WHEN server_leases.instance_id = EXCLUDED.instance_id \
                  THEN server_leases.started_at ELSE now() END, \
@@ -68,7 +69,7 @@ pub async fn take_lease(db: &PgPool, lease: &NewLease) -> sqlx::Result<Option<Uu
                  AND server_leases.version = EXCLUDED.version \
                  AND server_leases.transport_key IS NOT DISTINCT FROM EXCLUDED.transport_key \
                  THEN server_leases.probe_error END, \
-             probed_at = EXCLUDED.probed_at, relayed = EXCLUDED.relayed, \
+             probed_at = EXCLUDED.probed_at, relayed = EXCLUDED.relayed, guard = EXCLUDED.guard, \
              instance_id = EXCLUDED.instance_id, address = EXCLUDED.address, port = EXCLUDED.port, \
              hostname = EXCLUDED.hostname, game_mode = EXCLUDED.game_mode, version = EXCLUDED.version, \
              players = EXCLUDED.players, max_players = EXCLUDED.max_players, heartbeat_at = now(), \
@@ -90,6 +91,7 @@ pub async fn take_lease(db: &PgPool, lease: &NewLease) -> sqlx::Result<Option<Uu
     .bind(&lease.key[..])
     .bind(lease.relayed)
     .bind(lease.waiting)
+    .bind(lease.guard)
     .fetch_optional(db)
     .await
 }

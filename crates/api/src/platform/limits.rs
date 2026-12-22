@@ -70,6 +70,8 @@ pub struct Limits {
     pub catalog: DefaultKeyedRateLimiter<IpAddr>,
     /// Punches asked, by player: a join asks one or two.
     pub punches: DefaultKeyedRateLimiter<uuid::Uuid>,
+    /// Guard sessions and reports, by player: a report every half minute is normal.
+    pub guard: DefaultKeyedRateLimiter<uuid::Uuid>,
 }
 
 impl Limits {
@@ -96,6 +98,7 @@ impl Limits {
             mcp: RateLimiter::keyed(quota(Duration::from_millis(500), 60)),
             catalog: RateLimiter::keyed(quota(Duration::from_millis(50), 60)),
             punches: RateLimiter::keyed(quota(Duration::from_secs(2), 10)),
+            guard: RateLimiter::keyed(quota(Duration::from_secs(5), 20)),
         }
     }
 
@@ -122,6 +125,7 @@ impl Limits {
         self.mcp.retain_recent();
         self.catalog.retain_recent();
         self.punches.retain_recent();
+        self.guard.retain_recent();
     }
 }
 

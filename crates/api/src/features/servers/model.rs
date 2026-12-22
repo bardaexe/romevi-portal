@@ -29,6 +29,9 @@ pub struct Server {
     #[sqlx(default)]
     pub banner_url: Option<String>,
     pub listed: bool,
+    /// A server of the project's own tests: never listed, joined by developers only. Chosen when
+    /// the server was made.
+    pub project_test: bool,
     pub license_prefix: String,
     #[serde(with = "time::serde::rfc3339")]
     pub license_rotated_at: OffsetDateTime,
@@ -81,6 +84,9 @@ pub struct NewServer {
     pub name: String,
     #[serde(default = "yes")]
     pub listed: bool,
+    /// Developers only. A test server is never listed, whatever `listed` says.
+    #[serde(default)]
+    pub project_test: bool,
 }
 
 fn yes() -> bool {
@@ -102,6 +108,9 @@ pub struct ServerPatch {
     pub region: Option<String>,
     pub details: Option<Vec<Detail>>,
     pub listed: Option<bool>,
+    /// Never changed: named here only to refuse it.
+    #[serde(default)]
+    pub project_test: Option<serde_json::Value>,
 }
 
 /// A patch, checked: each field to set, or None to keep it.

@@ -11,6 +11,7 @@ use time::OffsetDateTime;
 
 use super::model::{JoinRequest, JoinTicket, LauncherUser, ProblemReport, ReportSent};
 use super::store;
+use crate::features::guard;
 use crate::identity::{LauncherAuth, User};
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::http::ClientIp;
@@ -43,6 +44,7 @@ fn ticket_claims(
     user: &User,
     audience: &str,
     key: Option<&str>,
+    id: &str,
 ) -> serde_json::Value {
     let now = OffsetDateTime::now_utc().unix_timestamp();
     let mut claims = json!({
@@ -55,7 +57,7 @@ fn ticket_claims(
         "trusted": user.trusted(),
         "iat": now,
         "exp": now + TICKET_SECONDS,
-        "jti": ticket_id(),
+        "jti": id,
     });
     // The server refuses a ticket whose `key` is not its own.
     if let Some(key) = key {
@@ -73,18 +75,30 @@ pub async fn join(
 ) -> ApiResult<Json<JoinTicket>> {
     check(&state.limits.oauth, &ip.0)?;
     let audience = audience(&body.audience)?;
+    let id = ticket_id();
+    let request = guard::JoinRequest {
+        ticket: &id,
+        user: &user,
+        ip,
+        server: body.server,
+        session: body.guard_session,
+    };
+    let admission = guard::admit(&state, request).await?;
     let mut key = None;
     if let Some(server) = body.server {
         crate::features::profile_sharing::joined(&state, user.id, server).await?;
         key = store::server_key(&state.db, server).await?;
     }
-    let claims = ticket_claims(&state, &user, &audience, key.as_deref());
+    let mut claims = ticket_claims(&state, &user, &audience, key.as_deref(), &id);
+    admission.add_claims(&mut claims);
     let ticket = state.signer.sign(&claims);
     let expires_in = TICKET_SECONDS;
     Ok(Json(JoinTicket {
         ticket,
         expires_in,
         key,
+        guard: admission.level().to_owned(),
+        project_test: admission.project_test(),
     }))
 }
 

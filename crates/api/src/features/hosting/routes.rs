@@ -105,6 +105,11 @@ fn new_lease(license: &License, ip: ClientIp, body: &StartSession) -> ApiResult<
         seconds: LEASE_SECONDS,
         key,
         relayed: body.relayed,
+        guard: match body.guard.as_str() {
+            "standard" => "standard",
+            "strict" => "strict",
+            _ => "none",
+        },
         waiting: reachability::WAITING_FOR_RELAY,
     })
 }
