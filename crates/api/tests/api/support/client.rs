@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 use super::*;
+use romevi_portal_api::identity::terms::TERMS_VERSION;
 
 /// One browser (or game server): its own address and cookie jar.
 pub struct Client<'a> {
@@ -131,7 +132,7 @@ pub async fn register<'a>(env: &'a Env, ip: &str, username: &str, email: &str) -
     let answer = client
         .post(
             "/api/v1/auth/register",
-            json!({ "username": username, "email": email, "nickname": username, "password": "a long enough password", "adult": true }),
+            json!({ "username": username, "email": email, "nickname": username, "password": "a long enough password", "adult": true, "terms": TERMS_VERSION }),
         )
         .await;
     assert_eq!(answer.status, StatusCode::CREATED, "{}", answer.body);

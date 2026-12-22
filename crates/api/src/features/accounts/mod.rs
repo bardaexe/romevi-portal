@@ -53,6 +53,7 @@ pub fn account_routes() -> Router<AppState> {
                     avatar::MAX_BYTES + crate::platform::picture::FORM_ROOM,
                 )),
         )
+        .route("/terms", post(security::accept_terms))
         .route("/email", post(security::change_email))
         .route("/password", post(security::change_password))
         .route("/sessions", get(security::sessions))

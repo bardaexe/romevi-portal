@@ -52,6 +52,7 @@ pub async fn create(
     Json(body): Json<NewServer>,
 ) -> ApiResult<(StatusCode, Json<WithLicense>)> {
     user.require_trusted()?;
+    user.require_terms()?;
     if body.project_test {
         user.require_role(role::DEVELOPER)?;
     }

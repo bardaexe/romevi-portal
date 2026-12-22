@@ -24,6 +24,7 @@ const user = {
   avatar_url: null,
   about: 'Hello there.',
   privacy: { show_about: 'everyone', show_servers: 'everyone', show_assets: 'friends', friend_requests: 'everyone', messages: 'friends' },
+  terms_due: false,
 };
 const server = {
   id: 's1',
@@ -165,6 +166,7 @@ const PAGES: [string, string | RegExp, number?][] = [
   ['/staff/tickets', 'Support queue'],
   ['/staff/reports', 'Reports'],
   ['/admin/users', 'Users'],
+  ['/terms', 'Terms'],
   ['/privacy', 'Privacy'],
   ['/licenses', 'Licenses and credits'],
   ['/nowhere', 'Nothing here', 3],

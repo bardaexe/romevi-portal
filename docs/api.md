@@ -16,7 +16,7 @@ for it ([telemetry](#telemetry--telemetry)).
 
 | Method | Path | |
 | --- | --- | --- |
-| POST | `/auth/register` | `{username, email, nickname, password, adult: true}` → `201 {user}`, signed in, confirmation email sent; without `adult: true` → `400 age_not_confirmed` |
+| POST | `/auth/register` | `{username, email, nickname, password, adult: true, terms: 1}` → `201 {user}`, signed in, confirmation email sent; without `adult: true` → `400 age_not_confirmed`; see [The terms](#the-terms) |
 | POST | `/auth/login` | `{login, password}`, login is the username or email → `{user}` |
 | POST | `/auth/logout` | |
 | GET | `/auth/me` | `{user}` or `{user: null}` |
@@ -32,6 +32,18 @@ own. Passwords: 10–128 characters, not containing the username.
 ROME VI is for people 18 and older. Sign-up needs `adult: true`, the person's "I am 18 or
 older"; no birth date is asked. The account keeps when it was given (`adult_confirmed_at`, not
 sent to clients); accounts made before the question have none and work as before.
+
+### The terms
+
+The terms of use are the portal's `/terms` page, with a version. Sign-up sends the version the
+form showed as `terms`: missing → `400 terms_not_accepted`, another than the one in force → `409
+terms_changed`. Each agreement is kept with its version and time (`terms_acceptances`).
+
+`user.terms_due` is true for an account that has not agreed to the version in force: one made
+before the terms, or before their last change. It works as before, and the website asks at the next
+sign-in; agreeing is `POST /account/terms {version}` → 204. Creating a server needs it (`403
+terms_not_accepted`); a new license key does not, so a leaked one can always be replaced, and
+running servers are not touched.
 
 ## Your account — `/account`
 

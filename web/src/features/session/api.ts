@@ -37,6 +37,8 @@ export interface User {
   /** A few lines about themselves, on their profile. */
   about: string;
   privacy: Privacy;
+  /** They have not agreed to the terms in force yet (terms-prompt.tsx asks). */
+  terms_due: boolean;
 }
 
 export const sessionKeys = {
@@ -70,10 +72,17 @@ export interface Registration {
   nickname: string;
   password: string;
   adult: boolean;
+  /** The version of the terms they agreed to. */
+  terms: number;
 }
 
 export function register(registration: Registration) {
   return api.post<{ user: User }>('/auth/register', registration);
+}
+
+/** Agrees to the terms, in the version the person was shown. */
+export function acceptTerms(version: number) {
+  return api.post('/account/terms', { version });
 }
 
 export function signOut() {

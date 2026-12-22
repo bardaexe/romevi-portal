@@ -10,9 +10,11 @@ import { Checkbox } from '@/ui/switch';
 import { AuthCard } from '@/shell/auth-card';
 import { ApiError } from '@/lib/api';
 import { useTitle } from '@/lib/use-title';
+import { TERMS_VERSION } from '@/lib/terms';
 import { emailError, passwordError, USERNAME_MAX, usernameError } from '@/lib/validate';
 import { register, sessionKeys } from '../api';
 import { AvailabilityMark, useAvailability } from '../components/availability';
+import { TermsCheckbox } from '../components/terms-checkbox';
 
 export function RegisterPage() {
   useTitle('Create an account');
@@ -23,6 +25,7 @@ export function RegisterPage() {
   const [password, setPassword] = useState('');
   const [adult, setAdult] = useState(false);
   const adultNote = useId();
+  const [terms, setTerms] = useState(false);
   const [serverError, setServerError] = useState<{ field: string; message: string } | null>(null);
 
   const uError = usernameError(username);
@@ -32,11 +35,11 @@ export function RegisterPage() {
   const eFree = useAvailability('email', email, !!email && !eError);
 
   const submit = useMutation({
-    mutationFn: () => register({ username, email, nickname: nickname || username, password, adult }),
+    mutationFn: () => register({ username, email, nickname: nickname || username, password, adult, terms: TERMS_VERSION }),
     onSuccess: (result) => queryClient.setQueryData(sessionKeys.me, result.user),
     onError: (error) => {
       if (!(error instanceof ApiError)) return setServerError({ field: 'form', message: 'Sign-up failed.' });
-      const field = error.code === 'age_not_confirmed' ? 'adult' : error.code.startsWith('username') || error.code === 'invalid_username' ? 'username' : error.code.startsWith('email') || error.code === 'invalid_email' ? 'email' : error.code === 'weak_password' ? 'password' : 'form';
+      const field = error.code === 'age_not_confirmed' ? 'adult' : error.code.startsWith('terms_') ? 'terms' : error.code.startsWith('username') || error.code === 'invalid_username' ? 'username' : error.code.startsWith('email') || error.code === 'invalid_email' ? 'email' : error.code === 'weak_password' ? 'password' : 'form';
       setServerError({ field, message: error.message });
     },
   });
@@ -52,6 +55,7 @@ export function RegisterPage() {
           e.preventDefault();
           setServerError(null);
           if (!adult) return setServerError({ field: 'adult', message: 'ROME VI is for people 18 and older. Confirm it to sign up.' });
+          if (!terms) return setServerError({ field: 'terms', message: 'Agree to the terms to sign up.' });
           submit.mutate();
         }}
       >
@@ -102,6 +106,14 @@ export function RegisterPage() {
             )}
           </p>
         </div>
+        <TermsCheckbox
+          checked={terms}
+          onChange={(on) => {
+            setTerms(on);
+            if (on && serverError?.field === 'terms') setServerError(null);
+          }}
+          error={errorFor('terms')}
+        />
         {serverError?.field === 'form' && <p className="text-body text-bad">{serverError.message}</p>}
         <Button type="submit" variant="primary" size="lg" loading={submit.isPending} disabled={!!uError || !!eError || !!pError || taken} className="mt-1 w-full">
           Create account

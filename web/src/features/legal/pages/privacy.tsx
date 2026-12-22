@@ -28,7 +28,8 @@ export function PrivacyPage() {
       <Section id="account" title="Your account">
         <Point lead="What you give us.">
           Your username, nickname, email address and password when you sign up, and a profile picture and an about text if you add them. The
-          password is stored only as a one-way hash. We also keep when you confirmed that you are 18 or older; we do not ask for your birth date.
+          password is stored only as a one-way hash. We also keep when you confirmed that you are 18 or older (we do not ask for your birth date), and
+          which version of the terms you agreed to and when.
         </Point>
         <Point lead="Signing in.">
           Each browser and launcher signed in to your account is kept with the address it signed in from and its browser name, so you can see and

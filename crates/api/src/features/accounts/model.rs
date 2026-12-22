@@ -26,6 +26,16 @@ pub struct Register {
     /// birth date is asked.
     #[serde(default)]
     pub adult: bool,
+    /// The version of the terms they agreed to, as the form showed it. Required.
+    #[serde(default)]
+    pub terms: Option<i32>,
+}
+
+/// "I agree to the terms", for an account made before their current version.
+#[derive(Deserialize)]
+pub struct AcceptTerms {
+    /// The version the person was shown.
+    pub version: Option<i32>,
 }
 
 #[derive(Deserialize)]

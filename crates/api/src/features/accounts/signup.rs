@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use super::model::{Availability, AvailabilityQuery, Me, Register, TokenBody};
 use super::store::{self, NewUser, Purpose};
-use crate::identity::{Auth, audit, session, user};
+use crate::identity::{Auth, audit, session, terms, user};
 use crate::platform::crypto;
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::http::ClientIp;
@@ -34,13 +34,14 @@ pub async fn register(
             "ROME VI is for people 18 and older: confirm that you are 18 or older to sign up",
         ));
     }
+    terms::check_version(body.terms)?;
     let id = create(&state, body).await?;
     audit(
         &state,
         Some(id),
         Some(ip),
         "account.created",
-        json!({ "method": "password" }),
+        json!({ "method": "password", "terms": terms::TERMS_VERSION }),
     )
     .await;
     let cookie = session::start(&state, id, ip, &headers).await?;

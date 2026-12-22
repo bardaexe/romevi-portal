@@ -79,6 +79,9 @@ export function MobileBar({ user, list, area }: { user: User; list: Area[]; area
                 </nav>
                 <div className="shrink-0 border-t border-line pt-2 pb-2">
                   <UserLink user={user} />
+                  <Link to="/terms" className="flex h-11 items-center pl-[22px] text-secondary text-fg-4 hover:text-fg-3">
+                    Terms
+                  </Link>
                   <Link to="/privacy" className="flex h-11 items-center pl-[22px] text-secondary text-fg-4 hover:text-fg-3">
                     Privacy
                   </Link>

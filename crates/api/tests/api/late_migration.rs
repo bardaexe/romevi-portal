@@ -26,10 +26,10 @@ pub async fn a_late_migration_is_applied(postgres: &PostgreSQL) {
         .await
         .unwrap();
     let all = &romevi_portal_api::MIGRATOR;
-    let without = |version: i64| {
+    let only = |keep: &dyn Fn(i64) -> bool| {
         let migrations: Vec<_> = all
             .iter()
-            .filter(|migration| migration.version != version)
+            .filter(|migration| keep(migration.version))
             .cloned()
             .collect();
         Migrator {
@@ -37,7 +37,11 @@ pub async fn a_late_migration_is_applied(postgres: &PostgreSQL) {
             ..Migrator::DEFAULT
         }
     };
-    without(LATE_MIGRATION).run(&db).await.unwrap();
+    // As production was then: the later one, without the late one, and nothing newer yet.
+    only(&|version| version <= EARLIER_MIGRATION && version != LATE_MIGRATION)
+        .run(&db)
+        .await
+        .unwrap();
     assert_eq!(applied(&db).await.last(), Some(&EARLIER_MIGRATION));
     sqlx::query(
         "INSERT INTO releases (id, product, channel, version, file_name, storage_key, size, sha256) \
@@ -51,7 +55,11 @@ pub async fn a_late_migration_is_applied(postgres: &PostgreSQL) {
     all.run(&db).await.unwrap();
     all.run(&db).await.unwrap();
     let versions = applied(&db).await;
-    assert_eq!(versions.last(), Some(&LATE_MIGRATION));
+    let place = |version: i64| versions.iter().position(|applied| *applied == version);
+    assert!(
+        place(LATE_MIGRATION) > place(EARLIER_MIGRATION),
+        "it came late"
+    );
     assert_eq!(versions.len(), all.iter().count(), "each once");
     let manifests: Vec<Option<String>> = sqlx::query_scalar("SELECT manifest FROM releases")
         .fetch_all(&db)
@@ -59,7 +67,7 @@ pub async fn a_late_migration_is_applied(postgres: &PostgreSQL) {
         .unwrap();
     assert_eq!(manifests, [None], "the release is kept, unsigned");
 
-    let refused = without(EARLIER_MIGRATION).run(&db).await;
+    let refused = only(&|version| version != EARLIER_MIGRATION).run(&db).await;
     assert!(matches!(
         refused,
         Err(MigrateError::VersionMissing(EARLIER_MIGRATION))

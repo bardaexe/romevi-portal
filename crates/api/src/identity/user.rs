@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::terms::terms_version;
 use crate::platform::error::{ApiError, ApiResult};
 
 pub mod role {
@@ -68,6 +69,8 @@ pub struct User {
     pub about: String,
     #[sqlx(flatten)]
     pub privacy: Privacy,
+    /// They have not agreed to the terms in force yet ([`super::terms`]).
+    pub terms_due: bool,
     /// The browser session's id, or the launcher grant's; nil when loaded otherwise.
     #[serde(skip)]
     pub session_id: Uuid,
@@ -123,7 +126,10 @@ pub const USER_COLUMNS: &str = concat!(
     "u.id, u.username::text AS username, u.email::text AS email, u.email_verified_at, u.nickname, \
      u.roles, (u.password_hash IS NOT NULL) AS has_password, u.created_at, u.avatar, ",
     avatar_url_sql!(),
-    " AS avatar_url, u.about, u.show_about, u.show_servers, u.show_assets, u.friend_requests, u.messages"
+    " AS avatar_url, u.about, u.show_about, u.show_servers, u.show_assets, u.friend_requests, u.messages, \
+     NOT EXISTS (SELECT 1 FROM terms_acceptances t WHERE t.user_id = u.id AND t.version = ",
+    terms_version!(),
+    ") AS terms_due"
 );
 
 /// A user by id, as an account (no session), enabled or not.

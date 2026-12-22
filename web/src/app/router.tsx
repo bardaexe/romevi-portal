@@ -40,6 +40,7 @@ const developer = (path: string, load: Load): RouteObject =>
 /** Every page of the portal, by address. */
 export const routes: RouteObject[] = [
   // Public, signed in or not.
+  page('/terms', () => import('@/features/legal/pages/terms').then((routeModule) => ({ Component: routeModule.TermsPage }))),
   page('/privacy', () => import('@/features/legal/pages/privacy').then((routeModule) => ({ Component: routeModule.PrivacyPage }))),
   page('/licenses', () => import('@/features/legal/pages/licenses').then((routeModule) => ({ Component: routeModule.LicensesPage }))),
   // The subscription page is gone (everything is free): old bookmarks land on the overview.

@@ -135,7 +135,11 @@ export function LicensesPage() {
         </Point>
         <Point lead="Your resources and servers.">
           Scripts and resources you write for ROME VI are yours: no ROME VI license claims them. Running a server, and charging for what
-          you make, is allowed as the portal's terms allow.
+          you make, is allowed as the portal's{' '}
+          <Link to="/terms#servers" className="font-medium text-accent-fg hover:underline">
+            terms
+          </Link>{' '}
+          allow.
         </Point>
       </Section>
 

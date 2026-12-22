@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use super::model::{LauncherSignIn, SessionInfo};
 use crate::identity::Privacy;
+use crate::identity::terms::TERMS_VERSION;
 use crate::platform::error::{ApiError, ApiResult, is_unique};
 
 /// Housekeeping (`app::jobs`): email tokens a week after they expire.
@@ -37,16 +38,20 @@ pub struct NewUser<'a> {
     pub password_hash: &'a str,
 }
 
+/// The account, with its agreement to the terms in force.
 pub async fn insert_user(db: &PgPool, user: NewUser<'_>) -> ApiResult<()> {
     sqlx::query(
-        "INSERT INTO users (id, username, email, nickname, password_hash, adult_confirmed_at) \
-         VALUES ($1, $2, $3, $4, $5, now())",
+        "WITH person AS ( \
+             INSERT INTO users (id, username, email, nickname, password_hash, adult_confirmed_at) \
+             VALUES ($1, $2, $3, $4, $5, now()) RETURNING id) \
+         INSERT INTO terms_acceptances (user_id, version) SELECT id, $6 FROM person",
     )
     .bind(user.id)
     .bind(user.username)
     .bind(user.email)
     .bind(user.nickname)
     .bind(user.password_hash)
+    .bind(TERMS_VERSION)
     .execute(db)
     .await
     .map_err(taken)?;
