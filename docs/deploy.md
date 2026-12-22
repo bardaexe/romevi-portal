@@ -89,6 +89,27 @@ PostgreSQL (the production setup: project `romevi-portal`, services `api` and `P
   HTTPS API: set `PORTAL_CLOUDFLARE_ACCOUNT_ID` and `PORTAL_CLOUDFLARE_EMAIL_TOKEN`. Every send
   is logged (`email sent`, or `an email failed to send` with Cloudflare's reason).
 
+### The release signing key
+
+`PORTAL_RELEASE_SIGNING_KEY` signs the releases' manifests ([security](security.md#signed-releases)):
+an Ed25519 private key, 64 hex digits. Optional: without it releases are published
+unsigned, and everything else works. A value that is not 64 hex digits stops
+the start. To set it up:
+
+1. On your own PC, run `openssl rand -hex 32`. The line it prints is the private key: keep it in a
+   password manager, and never in a repository, a chat or a CI secret.
+2. In Railway, on the `api` service, add the variable `PORTAL_RELEASE_SIGNING_KEY` with that value and
+   seal it (Railway then never shows it again). Deploy the change.
+3. Open `https://api.romevi.net/api/v1/downloads/keys`. The `x` of the one key there is the public
+   half; it is no secret.
+4. Add that `x` to the launcher's list of release keys, and publish a launcher.
+
+Releases published from step 2 on are signed. Earlier ones stay unsigned, and install as before.
+
+To replace the key, add the new public half to the launcher and publish that launcher first, then
+change the variable once players have updated. If the private key may have leaked, take the old public
+half out of the launcher in that same release.
+
 ### The database on Railway
 
 - The database is a Railway PostgreSQL service, `Postgres`, in the same project and in the

@@ -13,6 +13,8 @@ use anyhow::{Context, bail};
 use url::Url;
 use zeroize::Zeroizing;
 
+use super::release_key::ReleaseKey;
+
 /// Hex digits in a Cloudflare account ID.
 const CLOUDFLARE_ACCOUNT_ID_DIGITS: usize = 32;
 /// Days a session lasts when `PORTAL_SESSION_DAYS` is not set.
@@ -102,6 +104,9 @@ pub struct Config {
     pub api_url: Option<Url>,
     /// Release tooling registers launcher builds and channel packages with this bearer token.
     pub release_token: Option<Zeroizing<String>>,
+    /// Signs the releases' manifests (`PORTAL_RELEASE_SIGNING_KEY`). None: releases are
+    /// registered without one.
+    pub release_key: Option<ReleaseKey>,
     /// Stream Chat (`features::chat`). None: messages and live updates are off.
     pub stream: Option<StreamConfig>,
     /// The guard service (`features::guard`). None: this portal has no anti-cheat service.
@@ -349,6 +354,10 @@ impl Config {
             telemetry,
             api_url,
             release_token: secret("PORTAL_RELEASE_TOKEN"),
+            release_key: secret("PORTAL_RELEASE_SIGNING_KEY")
+                .map(|key| ReleaseKey::from_hex(&key))
+                .transpose()
+                .context("PORTAL_RELEASE_SIGNING_KEY")?,
             stream: stream_from_env()?,
             guard: guard_from_env(),
             docs,
@@ -391,6 +400,7 @@ impl Config {
             telemetry: Some(TelemetryConfig::Memory),
             api_url: None,
             release_token: Some(Zeroizing::new("release-token-for-tests".into())),
+            release_key: None,
             stream: None,
             guard: None,
             docs: DocsConfig::Url(DOCS_URL.parse().expect("url")),

@@ -15,6 +15,7 @@ pub mod mail;
 pub mod notices;
 pub mod picture;
 pub mod recent;
+pub mod release_key;
 pub mod signing;
 pub mod storage;
 pub mod upload;

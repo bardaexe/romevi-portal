@@ -178,6 +178,8 @@ const SURFACE: &[(&str, &str)] = &[
     ("GET", "/api/v1/downloads/history"),
     ("GET", "/api/v1/downloads/{id}"),
     ("GET", "/api/v1/downloads/{id}/file"),
+    ("GET", "/api/v1/downloads/{id}/manifest"),
+    ("GET", "/api/v1/downloads/keys"),
     ("GET", "/api/v1/releases"),
     ("POST", "/api/v1/releases"),
     ("POST", "/api/v1/releases/uploads"),

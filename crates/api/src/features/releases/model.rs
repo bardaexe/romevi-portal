@@ -7,6 +7,21 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+/// One file of a release, as its manifest lists it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ReleaseFile {
+    /// Relative to the package's root, with `/`.
+    pub path: String,
+    /// 64 lower-case hex digits.
+    pub sha256: String,
+}
+
+#[derive(Serialize)]
+pub struct ManifestAnswer {
+    /// The signed manifest, a compact JWS; null for a release that was not signed.
+    pub manifest: Option<String>,
+}
+
 #[derive(Serialize, sqlx::FromRow)]
 pub struct Release {
     id: Uuid,
