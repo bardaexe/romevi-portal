@@ -105,6 +105,8 @@ impl Site {
         tokio::task::spawn_blocking(move || -> anyhow::Result<Docs> {
             let mut content: Content =
                 serde_json::from_slice(&body).context("the content file is not readable")?;
+            // The file itself is tens of MB: not needed beside its parts.
+            drop(body);
             content.version.get_or_insert(name);
             Ok(Docs::from_content(&content))
         })

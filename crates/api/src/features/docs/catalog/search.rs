@@ -218,7 +218,7 @@ impl Found<'_> {
                 .iter()
                 .skip(start)
                 .take(count)
-                .map(|i| i.row.clone())
+                .map(|i| i.row())
                 .collect(),
             Found::Objects(objects, list) => list
                 .iter()
@@ -244,7 +244,7 @@ impl Found<'_> {
                 .skip(start)
                 .take(count)
                 .map(|item| {
-                    let mut value = item.value.clone();
+                    let mut value = item.value();
                     if let Some(object) = value.as_object_mut() {
                         object.insert(
                             "url".to_owned(),
