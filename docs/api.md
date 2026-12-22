@@ -633,13 +633,10 @@ answer `503 guard_unavailable`. How a player is judged is not published.
   the PC the account plays on, too; `matching`: `report_only` while bans on a PC are only recorded) ·
   `DELETE /game/guard/bans/{id}`. A server's bans hold on that server (`all_servers`: on every server of its
   owner); it can neither place nor lift a ban from every server.
-- **Staff**, under `/admin/guard`: reviewers and admins `GET /status` (`{configured, connected, service}`),
-  `/cases?state=`, `/cases/{id}`, `/appeals`, `/bans/{id}`; `POST /cases/{id}/approve`, `/cases/{id}/reject`,
-  `/appeals/{id}/decide`. Admins only: `POST /cases/{id}/keep`, `/bans/{id}/lift`, `/bans/{id}/split`,
-  `/bans/{id}/links/{link}/undo`; `GET /pending`, `/waves`, `/waves/{id}`, `/codes`, `/stats`, `/audit`;
-  `POST /waves`, `/waves/switch`, `/waves/{id}/confirm`, `/waves/{id}/stop`, `/codes/{code}/withdraw`;
-  `PUT /codes/{code}`. The portal's own: `GET /test-joins` and `/reviewers`, `PUT /reviewers/{id} {reviewer}`
-  (admin); `GET /accounts/{id}/standing` (support, reviewers).
+- **Staff**, under `/admin/guard`: `GET /status` (`{configured, connected, service}`) for reviewers and
+  admins; `GET /test-joins` and `/reviewers`, `PUT /reviewers/{id} {reviewer}` for admins;
+  `GET /accounts/{id}/standing` for support and reviewers. The rest is passed on to the service, which
+  has its own description.
 
 `GET /api/health` answers 204 while the database does.
 

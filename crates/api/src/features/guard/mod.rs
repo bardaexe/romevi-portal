@@ -13,7 +13,7 @@
 //!   those are the portal's own rule and work without the service.
 //! - `player`: the launcher's guard session, and a player's own standing and appeals.
 //! - `game`: a server's flags, bans and guard sessions.
-//! - `staff`: cases, waves, appeals, bans.
+//! - `staff`: what reviewers and admins see and decide.
 //! - `follow`: keeps `account_standing` in step, so a ban holds while the service is down, and
 //!   passes account deletions on.
 

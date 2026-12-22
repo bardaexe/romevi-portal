@@ -52,7 +52,7 @@ a credential (`PORTAL_GUARD_CREDENTIAL`). The API holds none of its database cre
 identifier of any PC, so a flaw in the API can't give them away. The portal checks who is asking and
 the staff role (the service checks the role again), passes only plain paths on, limits per player and
 license, and records what staff change. It keeps a list of the accounts banned from every server, so
-those bans hold while the service is down. A person approves every such ban. Deleting an account is
+those bans hold while the service is down. Deleting an account is
 passed on to the service, and repeated until it has answered.
 
 ## Cross-site requests
