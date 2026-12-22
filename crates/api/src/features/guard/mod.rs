@@ -12,6 +12,7 @@
 //! - `join`: may this player join, and what the ticket says about it. Project test servers too:
 //!   those are the portal's own rule and work without the service.
 //! - `player`: the launcher's guard session, and a player's own standing and appeals.
+//! - `release`: a release run's signed note, which only the service can read.
 //! - `game`: a server's flags, bans and guard sessions.
 //! - `staff`: what reviewers and admins see and decide.
 //! - `collecting`: the switches for what may be read about a PC, which need the privacy page.
@@ -24,6 +25,7 @@ mod follow;
 mod game;
 mod join;
 mod player;
+mod release;
 mod staff;
 mod store;
 
@@ -60,6 +62,11 @@ pub fn game_routes() -> Router<AppState> {
         .route("/bans/{id}", delete(game::unban))
 }
 
+/// A release run's note for the service, with the release token.
+pub fn release_routes() -> Router<AppState> {
+    Router::new().route("/releases/notes", post(release::note))
+}
+
 /// `/admin/guard`: the portal's own part, and everything `staff::PASSED_ON` names.
 pub fn admin_routes() -> Router<AppState> {
     let own = Router::new()
@@ -69,7 +76,8 @@ pub fn admin_routes() -> Router<AppState> {
         .route("/names", post(staff::names))
         .route("/reviewers", get(staff::reviewers))
         .route("/reviewers/{id}", put(staff::set_reviewer))
-        .route("/accounts/{id}/standing", get(staff::standing));
+        .route("/accounts/{id}/standing", get(staff::standing))
+        .route("/accounts/{id}/stored", get(staff::stored));
     staff::PASSED_ON.iter().fold(own, |router, route| {
         router.route(route.path, route.handler())
     })

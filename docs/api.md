@@ -618,7 +618,8 @@ are made.
   ([security](security.md#signed-releases)).
 - `POST /releases` (release token) `{product: launcher|build|client|server|guard, channel, platform?: windows|linux|any (default any), version, file_name, storage_key, size, sha256, notes?}`
   after uploading the file to `storage_key` · `POST /releases/uploads {product, channel, platform, version, file_name}` →
-  `{storage_key, url}` (a PUT link to storage for an hour) · `PATCH /releases/{id} {notes}` · `DELETE /releases/{id}`.
+  `{storage_key, url}` (a PUT link to storage for an hour) · `PATCH /releases/{id} {notes}` · `DELETE /releases/{id}` ·
+  `POST /releases/notes {note}`: a signed note for the anti-cheat service, unread by the portal.
   All with the release token; `scripts/publish-release.py` does the upload, registration and notes.
   A ZIP with a `SHA256SUMS` at its root (`sha256sum`'s own form) has its files listed in the release's
   manifest; one without it, or whose list does not read, is published all the same.
@@ -657,7 +658,11 @@ answer `503 guard_unavailable`. How a player is judged is not published.
   `GET /accounts/{id}/standing` for support and reviewers. A reviewer (`user.guard_reviewer`) reads cases,
   closes them without a ban and turns appeals down; only an admin approves a ban from every server, or
   answers an appeal in a way that lifts one or frees a PC. A reviewer prepares such an answer
-  (`POST /appeals/{id}/prepare`), an admin carries it out (`POST /appeals/{id}/confirm`). `GET /collecting` → `{pc_check, identifiers,
+  (`POST /appeals/{id}/prepare`), an admin carries it out (`POST /appeals/{id}/confirm`).
+  `GET /accounts/{id}/stored`, admins only: what the
+  service stores about an account, to answer its owner (categories, counts, dates and how long each is kept, PC
+  checks, passes, bans, appeals; `not_told` names what is never told, the same for everyone); each look is in the
+  audit log (`guard.stored_read`). `GET /collecting` → `{pc_check, identifiers,
   privacy_text}` and `POST /collecting {pc_check, identifiers}` for admins only: the two switches for what the
   anti-cheat may read about a PC, both off by default. One goes on only while the live website's
   `/privacy.json` (`{version, covers}`) names it, else `409 privacy_page_first`; `privacy_text` is that version.
