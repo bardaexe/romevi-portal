@@ -66,7 +66,7 @@ export function areas(user: User): Area[] {
   ];
   const staff: Section[] = [];
   if (hasRole(user, 'support')) staff.push({ to: '/staff/tickets', label: 'Support queue' }, { to: '/staff/reports', label: 'Reports' });
-  if (hasRole(user, 'admin')) staff.push({ to: '/admin/users', label: 'Users' });
+  if (hasRole(user, 'admin')) staff.push({ to: '/admin/users', label: 'Users' }, { to: '/admin/anti-cheat', label: 'Anti-cheat' });
   if (staff.length) list.push({ label: 'Staff', sections: staff });
   return list;
 }

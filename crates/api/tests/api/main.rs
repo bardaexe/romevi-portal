@@ -158,7 +158,12 @@ async fn api() {
     without_a_guard_service(&env(&postgres, "guard_none").await).await;
     project_test_servers(&env(&postgres, "guard_test").await).await;
     let (service, config) = fake_guard().await;
-    let guarded = env_adjusted(&postgres, "guard", None, |api| api.guard = Some(config)).await;
+    let privacy_file = privacy_file().await;
+    let guarded = env_adjusted(&postgres, "guard", None, |api| {
+        api.guard = Some(config);
+        api.privacy_file = privacy_file;
+    })
+    .await;
     with_a_guard_service(&guarded, &service).await;
     staff_and_the_guard_service(&guarded, &service).await;
     following_the_guard_service(&guarded, &service).await;

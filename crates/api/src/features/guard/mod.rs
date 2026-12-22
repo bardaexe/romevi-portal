@@ -14,10 +14,12 @@
 //! - `player`: the launcher's guard session, and a player's own standing and appeals.
 //! - `game`: a server's flags, bans and guard sessions.
 //! - `staff`: what reviewers and admins see and decide.
+//! - `collecting`: the switches for what may be read about a PC, which need the privacy page.
 //! - `follow`: keeps `account_standing` in step, so a ban holds while the service is down, and
 //!   passes account deletions on.
 
 mod client;
+mod collecting;
 mod follow;
 mod game;
 mod join;
@@ -62,6 +64,7 @@ pub fn game_routes() -> Router<AppState> {
 pub fn admin_routes() -> Router<AppState> {
     let own = Router::new()
         .route("/status", get(staff::status))
+        .route("/collecting", staff::collecting().post(collecting::set))
         .route("/test-joins", get(staff::test_joins))
         .route("/reviewers", get(staff::reviewers))
         .route("/reviewers/{id}", put(staff::set_reviewer))

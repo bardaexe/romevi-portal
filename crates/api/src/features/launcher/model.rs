@@ -58,6 +58,10 @@ pub struct JoinTicket {
     /// The integrity level the ticket carries (`attested`, `attested-virtual`, `unattested`), or
     /// `none` on a portal without the anti-cheat service.
     pub guard: String,
+    /// Until when this PC may join servers that ask for more than its level, in Unix seconds. Only
+    /// there for a PC with such a pass.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub guard_pass_until: Option<i64>,
     /// The ticket is for a project test server.
     pub project_test: bool,
 }
