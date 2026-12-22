@@ -38,7 +38,8 @@ pub async fn a_late_migration_is_applied(postgres: &PostgreSQL) {
         }
     };
     without(LATE_MIGRATION).run(&db).await.unwrap();
-    assert_eq!(applied(&db).await.last(), Some(&EARLIER_MIGRATION));
+    let before = applied(&db).await;
+    assert!(before.contains(&EARLIER_MIGRATION) && !before.contains(&LATE_MIGRATION));
     sqlx::query(
         "INSERT INTO releases (id, product, channel, version, file_name, storage_key, size, sha256) \
          VALUES ($1, 'client', 'release', '1', 'client.zip', 'releases/client', 1, sha256('x'))",

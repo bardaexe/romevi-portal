@@ -21,7 +21,7 @@ use crate::platform::error::{ApiError, ApiResult};
 use crate::state::AppState;
 
 /// How long a download link works.
-const LINK_LIFETIME: Duration = Duration::from_secs(600);
+pub(super) const LINK_LIFETIME: Duration = Duration::from_secs(600);
 
 /// Who reads the downloads: the browser session or the launcher's token ([`MaybeViewer`]), or a
 /// game server by its license key (`Authorization: License …`), which reads as the account that
@@ -143,6 +143,11 @@ pub async fn file(
 ) -> ApiResult<Response> {
     let (key, file_name) = visible(&state, &reader, id).await?;
     let bytes = state.storage.get(&key).await?;
+    attachment(&file_name, bytes)
+}
+
+/// The answer that is a file to save under `file_name`.
+pub(super) fn attachment(file_name: &str, bytes: impl IntoResponse) -> ApiResult<Response> {
     let disposition = format!(
         "attachment; filename=\"{}\"",
         file_name.replace(['"', '\\', '\r', '\n'], "_")
