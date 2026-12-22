@@ -147,6 +147,8 @@ const SURFACE: &[(&str, &str)] = &[
     ("POST", "/api/v1/launcher/punches"),
     ("POST", "/api/v1/launcher/guard/session"),
     ("POST", "/api/v1/launcher/guard/reports"),
+    ("GET", "/api/v1/launcher/guard/program"),
+    ("GET", "/api/v1/launcher/guard/program/file"),
     ("POST", "/api/v1/launcher/telemetry"),
     ("GET", "/api/v1/launcher/profile-requests/{id}"),
     ("POST", "/api/v1/launcher/profile-requests/{id}"),

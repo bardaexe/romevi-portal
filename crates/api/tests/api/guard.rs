@@ -252,16 +252,15 @@ pub async fn project_test_servers(env: &Env) {
     assert_eq!(count(env, &recorded).await, 1);
 
     // A test server that shows a public server's key can't get a ticket that server would take.
-    let show = |key: &str| {
-        let key = key.repeat(32);
+    let showing = |key: &str| {
         format!(
             "UPDATE server_leases SET transport_key = decode('{key}', 'hex') WHERE server_id = '{test}'"
         )
     };
-    sql(env, &show("b1")).await;
+    sql(env, &showing(&"b1".repeat(32))).await;
     let refused = join(&mut launcher, Some(&test)).await;
     assert_eq!(refused.code(), "server_not_running");
-    sql(env, &show("b2")).await;
+    sql(env, &showing(&test_key)).await;
     assert_eq!(
         join(&mut launcher, Some(&test)).await.status,
         StatusCode::OK
