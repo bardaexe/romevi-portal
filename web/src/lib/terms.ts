@@ -6,4 +6,4 @@
  * TERMS_VERSION (crates/api/src/identity/terms.rs), when the terms change in meaning: everyone is
  * then asked to agree again. A change of wording only keeps it.
  */
-export const TERMS_VERSION = 1;
+export const TERMS_VERSION = 2;

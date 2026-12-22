@@ -96,6 +96,10 @@ function Everyone() {
           recorded before your first join, and you accept it to play on servers. If you do not accept it, you cannot play on servers; the rest of
           the launcher works without it.
         </Point>
+        <Point lead="So is the anti-cheat.">
+          On servers that ask for it, ROME VI's anti-cheat runs beside the game, checks that your PC started securely, and can recognise your PC
+          again. The <Page to="/privacy#anti-cheat">Privacy</Page> page says what is read, what is kept and for how long.
+        </Point>
         <Point lead="Every server has its own rules.">
           Servers are run by their owners, not by the ROME VI team. What a server does and what it keeps about you is up to its owner.
         </Point>
@@ -108,7 +112,7 @@ function Everyone() {
         </Point>
         <Point lead="From every server.">
           ROME VI can ban you from all servers. Such a ban is permanent. It is made only on clear proof, and a person approves it. You can appeal
-          it to ROME VI. <Gap>how to appeal, and how long an answer takes</Gap>
+          it to ROME VI. It can hold for your PC as well as your account: if you bought the PC used or share it, appeal, and say so. <Gap>how to appeal, and how long an answer takes</Gap>
         </Point>
       </Section>
     </>

@@ -14,7 +14,7 @@ use crate::platform::error::{ApiError, ApiResult};
 /// (`web/src/lib/terms.ts`) when the terms change in meaning: everyone is then asked again.
 macro_rules! terms_version {
     () => {
-        1
+        2
     };
 }
 pub(super) use terms_version;

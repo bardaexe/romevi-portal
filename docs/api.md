@@ -16,7 +16,7 @@ for it ([telemetry](#telemetry--telemetry)).
 
 | Method | Path | |
 | --- | --- | --- |
-| POST | `/auth/register` | `{username, email, nickname, password, adult: true, terms: 1}` → `201 {user}`, signed in, confirmation email sent; without `adult: true` → `400 age_not_confirmed`; see [The terms](#the-terms) |
+| POST | `/auth/register` | `{username, email, nickname, password, adult: true, terms: 2}` → `201 {user}`, signed in, confirmation email sent; without `adult: true` → `400 age_not_confirmed`; see [The terms](#the-terms) |
 | POST | `/auth/login` | `{login, password}`, login is the username or email → `{user}` |
 | POST | `/auth/logout` | |
 | GET | `/auth/me` | `{user}` or `{user: null}` |
