@@ -83,7 +83,10 @@ fn banned(state: &AppState, here: bool, mut notice: Value) -> ApiError {
     let (code, message) = if here {
         ("banned_here", "you are banned from this server")
     } else {
-        notice["appeal_url"] = json!(state.config.link("/account"));
+        let page = notice["number"]
+            .as_i64()
+            .map_or("/bans".into(), |number| format!("/bans?case={number}"));
+        notice["appeal_url"] = json!(state.config.link(&page));
         ("banned", "you are banned from ROME VI")
     };
     ApiError::Passed(

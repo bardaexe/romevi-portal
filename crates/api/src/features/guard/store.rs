@@ -111,11 +111,15 @@ pub async fn is_reviewer(db: &PgPool, account: Uuid) -> sqlx::Result<bool> {
 /// Whoever may review, in a `WHERE` on `users`.
 const REVIEWS: &str = "disabled_at IS NULL AND (guard_reviewer OR 'admin' = ANY(roles))";
 
-/// How many people may review: the service is told when there is only one.
-pub async fn reviewers_and_admins(db: &PgPool) -> sqlx::Result<i64> {
-    sqlx::query_scalar(&format!("SELECT count(*) FROM users WHERE {REVIEWS}"))
-        .fetch_one(db)
-        .await
+/// How many people may review, or with `admins` only the admins among them: the service is told
+/// when there is only one.
+pub async fn staff_count(db: &PgPool, admins: bool) -> sqlx::Result<i64> {
+    sqlx::query_scalar(&format!(
+        "SELECT count(*) FROM users WHERE {REVIEWS} AND (NOT $1 OR 'admin' = ANY(roles))"
+    ))
+    .bind(admins)
+    .fetch_one(db)
+    .await
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -223,4 +227,20 @@ pub async fn deletion_done(db: &PgPool, account: Uuid) -> sqlx::Result<()> {
         .execute(db)
         .await?;
     Ok(())
+}
+
+/// The usernames of the accounts among `ids` that exist.
+pub async fn account_names(db: &PgPool, ids: &[Uuid]) -> sqlx::Result<Vec<(Uuid, String)>> {
+    sqlx::query_as("SELECT id, username::text FROM users WHERE id = ANY($1)")
+        .bind(ids)
+        .fetch_all(db)
+        .await
+}
+
+/// The names of the servers among `ids` that exist.
+pub async fn server_names(db: &PgPool, ids: &[Uuid]) -> sqlx::Result<Vec<(Uuid, String)>> {
+    sqlx::query_as("SELECT id, name FROM servers WHERE id = ANY($1)")
+        .bind(ids)
+        .fetch_all(db)
+        .await
 }

@@ -28,7 +28,7 @@ const ROOTS = ['src', 'shared', 'api'];
 const EXTENSIONS = ['.ts', '.tsx'];
 
 /** Features the shell may reach, through their facade (index.ts) only. */
-const SHELL_FEATURES = ['session', 'friends', 'chat'];
+const SHELL_FEATURES = ['session', 'friends', 'chat', 'bans'];
 
 /** Shell files a feature may use. */
 const SHELL_FOR_FEATURES = ['shell/page-header', 'shell/auth-card'];

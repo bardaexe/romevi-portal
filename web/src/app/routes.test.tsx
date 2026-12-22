@@ -24,6 +24,7 @@ const user = {
   avatar_url: null,
   about: 'Hello there.',
   privacy: { show_about: 'everyone', show_servers: 'everyone', show_assets: 'friends', friend_requests: 'everyone', messages: 'friends' },
+  guard_reviewer: false,
 };
 const server = {
   id: 's1',
@@ -64,6 +65,15 @@ const friend = { id: 'u2', username: 'mara', nickname: 'Mara', avatar_url: null,
 /** What the stand-in API answers, by method and path (with its query). */
 const ANSWERS: Record<string, unknown> = {
   'GET /auth/me': { user },
+  // An anti-cheat service with nothing to decide.
+  'GET /admin/guard/status': { configured: true, connected: true, service: { waves_stopped: false } },
+  'GET /admin/guard/cases?state=open': [],
+  'GET /admin/guard/appeals': [],
+  'GET /admin/guard/reviewers': [],
+  'GET /admin/guard/pending': [],
+  'GET /admin/guard/waves': [],
+  'GET /admin/guard/audit': [],
+  'GET /account/standing': { bans: [], appeals: [] },
   'GET /friends': { friends: [friend], incoming: [{ id: 'u3', username: 'kai', nickname: 'Kai', avatar_url: null }], outgoing: [], blocked: [] },
   'GET /servers': [server],
   'GET /servers/s1': server,
@@ -166,6 +176,12 @@ const PAGES: [string, string | RegExp, number?][] = [
   ['/staff/tickets', 'Support queue'],
   ['/staff/reports', 'Reports'],
   ['/admin/users', 'Users'],
+  ['/bans', 'Bans and appeals'],
+  ['/staff/bans', 'Bans'],
+  ['/staff/bans/appeals', 'Bans'],
+  ['/staff/bans/waves', 'Bans'],
+  ['/staff/bans/reviewers', 'Bans'],
+  ['/staff/bans/record', 'Bans'],
   ['/admin/anti-cheat', 'Anti-cheat'],
   ['/privacy', 'Privacy'],
   ['/licenses', 'Licenses and credits'],

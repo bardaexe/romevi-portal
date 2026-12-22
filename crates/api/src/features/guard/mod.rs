@@ -66,6 +66,7 @@ pub fn admin_routes() -> Router<AppState> {
         .route("/status", get(staff::status))
         .route("/collecting", staff::collecting().post(collecting::set))
         .route("/test-joins", get(staff::test_joins))
+        .route("/names", post(staff::names))
         .route("/reviewers", get(staff::reviewers))
         .route("/reviewers/{id}", put(staff::set_reviewer))
         .route("/accounts/{id}/standing", get(staff::standing));

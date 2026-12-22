@@ -6,7 +6,7 @@ import { createBrowserRouter, redirect, type RouteObject } from 'react-router';
 import type { Role } from '@/features/session';
 import { AppShell } from '@/shell/app-shell';
 import { AuthLayout } from '@/shell/auth-layout';
-import { RequireDeveloper, RequireRole } from '@/shell/guards';
+import { RequireDeveloper, RequireReviewer, RequireRole } from '@/shell/guards';
 
 type Load = () => Promise<{ Component: ComponentType }>;
 
@@ -21,6 +21,18 @@ const staff = (path: string, role: Exclude<Role, 'developer'>, load: Load): Rout
         <RequireRole role={role}>
           <Component />
         </RequireRole>
+      ),
+    })),
+  );
+
+/** A page about bans that reviewers see too, not only admins. */
+const reviewer = (path: string, load: Load): RouteObject =>
+  page(path, () =>
+    load().then(({ Component }) => ({
+      Component: () => (
+        <RequireReviewer>
+          <Component />
+        </RequireReviewer>
       ),
     })),
   );
@@ -73,9 +85,18 @@ export const routes: RouteObject[] = [
       page('/profile', () => import('@/features/account/pages/profile-settings').then((routeModule) => ({ Component: routeModule.ProfileSettingsPage }))),
       page('/u/:key', () => import('@/features/profiles/pages/profile').then((routeModule) => ({ Component: routeModule.ProfilePage }))),
       page('/account', () => import('@/features/account/pages/account').then((routeModule) => ({ Component: routeModule.AccountPage }))),
+      // Linked from the message that refuses a banned player, and from the account page while there is something.
+      page('/bans', () => import('@/features/bans/pages/bans').then((routeModule) => ({ Component: routeModule.BansPage }))),
       staff('/staff/tickets', 'support', () => import('@/features/support/pages/staff-tickets').then((routeModule) => ({ Component: routeModule.StaffTicketsPage }))),
       staff('/staff/reports', 'support', () => import('@/features/reports/pages/staff-reports').then((routeModule) => ({ Component: routeModule.StaffReportsPage }))),
       staff('/admin/users', 'admin', () => import('@/features/admin/pages/admin-users').then((routeModule) => ({ Component: routeModule.AdminUsersPage }))),
+      reviewer('/staff/bans', () => import('@/features/bans/pages/staff-cases').then((routeModule) => ({ Component: routeModule.StaffCasesPage }))),
+      reviewer('/staff/bans/cases/:id', () => import('@/features/bans/pages/staff-case').then((routeModule) => ({ Component: routeModule.StaffCasePage }))),
+      reviewer('/staff/bans/bans/:id', () => import('@/features/bans/pages/staff-ban').then((routeModule) => ({ Component: routeModule.StaffBanPage }))),
+      reviewer('/staff/bans/appeals', () => import('@/features/bans/pages/staff-appeals').then((routeModule) => ({ Component: routeModule.StaffAppealsPage }))),
+      staff('/staff/bans/waves', 'admin', () => import('@/features/bans/pages/staff-waves').then((routeModule) => ({ Component: routeModule.StaffWavesPage }))),
+      staff('/staff/bans/reviewers', 'admin', () => import('@/features/bans/pages/staff-reviewers').then((routeModule) => ({ Component: routeModule.StaffReviewersPage }))),
+      staff('/staff/bans/record', 'admin', () => import('@/features/bans/pages/staff-record').then((routeModule) => ({ Component: routeModule.StaffRecordPage }))),
       staff('/admin/anti-cheat', 'admin', () => import('@/features/admin/pages/admin-anti-cheat').then((routeModule) => ({ Component: routeModule.AdminAntiCheatPage }))),
       page('*', () => import('@/shell/not-found').then((routeModule) => ({ Component: routeModule.NotFoundPage }))),
     ],

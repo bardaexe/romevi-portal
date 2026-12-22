@@ -1,7 +1,7 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-import { hasRole, usesAssets, type User } from '@/features/session';
+import { hasRole, reviewsBans, usesAssets, type User } from '@/features/session';
 
 /*
  * The portal's navigation, in one place. Every way of moving around is drawn from this list:
@@ -27,7 +27,8 @@ export interface Area {
   sections: Section[];
 }
 
-export function areas(user: User): Area[] {
+/** `bans`: an anti-cheat service is connected, so staff have bans to decide. */
+export function areas(user: User, { bans = false }: { bans?: boolean } = {}): Area[] {
   const list: Area[] = [
     {
       label: 'Play',
@@ -48,7 +49,7 @@ export function areas(user: User): Area[] {
     {
       label: 'Account',
       sections: [
-        { to: '/account', label: 'Account' },
+        { to: '/account', label: 'Account', also: ['/bans'] },
         { to: '/profile', label: 'Profile', also: ['/u/'] },
         { to: '/support', label: 'Support' },
       ],
@@ -67,6 +68,7 @@ export function areas(user: User): Area[] {
   const staff: Section[] = [];
   if (hasRole(user, 'support')) staff.push({ to: '/staff/tickets', label: 'Support queue' }, { to: '/staff/reports', label: 'Reports' });
   if (hasRole(user, 'admin')) staff.push({ to: '/admin/users', label: 'Users' }, { to: '/admin/anti-cheat', label: 'Anti-cheat' });
+  if (reviewsBans(user) && bans) staff.push({ to: '/staff/bans', label: 'Bans' });
   if (staff.length) list.push({ label: 'Staff', sections: staff });
   return list;
 }
