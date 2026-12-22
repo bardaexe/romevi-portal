@@ -656,7 +656,9 @@ answer `503 guard_unavailable`. How a player is judged is not published.
   admins; `POST /names {accounts?, servers?}` → `{accounts: {id: username}, servers: {id: name}}` (at most 500
   ids each; a deleted one is left out) for both; `GET /test-joins` and `/reviewers`, `PUT /reviewers/{id} {reviewer}` for admins;
   `GET /accounts/{id}/standing` for support and reviewers. A reviewer (`user.guard_reviewer`) reads cases,
-  closes them without a ban and answers appeals; only an admin approves a ban from every server.
+  closes them without a ban and turns appeals down; only an admin approves a ban from every server, or
+  answers an appeal in a way that lifts one or frees a PC. A reviewer prepares such an answer
+  (`POST /appeals/{id}/prepare`), an admin carries it out (`POST /appeals/{id}/confirm`).
   `GET /accounts/{id}/stored`, admins only: what the
   service stores about an account, to answer its owner (categories, counts, dates and how long each is kept, PC
   checks, passes, bans, appeals; `not_told` names what is never told, the same for everyone); each look is in the

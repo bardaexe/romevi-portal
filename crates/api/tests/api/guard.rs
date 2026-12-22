@@ -18,6 +18,8 @@ pub struct Asked {
     method: String,
     path: String,
     staff: Option<(String, String)>,
+    /// Everyone who may review, by account id.
+    reviewers: Option<String>,
     body: Value,
 }
 
@@ -82,6 +84,7 @@ pub async fn fake_guard() -> (FakeGuard, GuardConfig) {
                     method: method.to_string(),
                     path: path.strip_prefix("/v1").unwrap().to_owned(),
                     staff: header("x-guard-role").zip(header("x-guard-only-staff")),
+                    reviewers: header("x-guard-reviewers"),
                     body: serde_json::from_slice(&body).unwrap_or(Value::Null),
                 })
             }
@@ -464,6 +467,35 @@ pub async fn staff_and_the_guard_service(env: &Env, service: &FakeGuard) {
     assert_eq!(reviewer.get(answered).await.status, StatusCode::OK);
     let last = service.last("/staff/appeals?state=answered");
     assert_eq!(last.staff, Some(("reviewer".into(), "0".into())));
+    // A reviewer turns an appeal down or prepares a lift; lifting itself needs an admin.
+    let appeal = format!("/api/v1/admin/guard/appeals/{}", uuid::Uuid::new_v4());
+    let (decide, prepare, confirm) = (
+        format!("{appeal}/decide"),
+        format!("{appeal}/prepare"),
+        format!("{appeal}/confirm"),
+    );
+    let upheld = json!({ "outcome": "upheld", "reply": "It stays." });
+    let lifted = json!({ "outcome": "lifted", "reply": "Welcome back.", "reason": "Sold PC." });
+    let by_reviewer = Some(("reviewer".into(), "0".into()));
+    for (path, body) in [(&decide, &upheld), (&prepare, &lifted)] {
+        let passed = reviewer.post(path, body.clone()).await;
+        assert_eq!(passed.status, StatusCode::OK, "{}", passed.body);
+        assert_eq!(service.last("/staff/appeals/").staff, by_reviewer);
+    }
+    for (path, body) in [(&decide, &lifted), (&confirm, &json!({ "prepared": 1 }))] {
+        let refused = reviewer.post(path, body.clone()).await;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN);
+        let passed = admin.post(path, body.clone()).await;
+        assert_eq!(passed.status, StatusCode::OK, "{}", passed.body);
+        assert_eq!(service.last("/staff/appeals/").staff, only_admin);
+    }
+    // The service hears who could answer: the admin and the reviewer, nobody else.
+    let mut could = [id_of(&mut admin).await, reviewer_id.clone()];
+    could.sort();
+    let told = service.last("/staff/appeals/").reviewers.unwrap();
+    let mut told: Vec<&str> = told.split(',').collect();
+    told.sort_unstable();
+    assert_eq!(told, could);
     // The names behind the service's ids are the portal's to give, to staff only.
     let names = "/api/v1/admin/guard/names";
     let made = admin

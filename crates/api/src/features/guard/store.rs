@@ -111,23 +111,12 @@ pub async fn is_reviewer(db: &PgPool, account: Uuid) -> sqlx::Result<bool> {
 /// Whoever may review, in a `WHERE` on `users`.
 const REVIEWS: &str = "disabled_at IS NULL AND (guard_reviewer OR 'admin' = ANY(roles))";
 
-/// How many people may review, or with `admins` only the admins among them: the service is told
-/// when there is only one.
-pub async fn staff_count(db: &PgPool, admins: bool) -> sqlx::Result<i64> {
-    sqlx::query_scalar(&format!(
-        "SELECT count(*) FROM users WHERE {REVIEWS} AND (NOT $1 OR 'admin' = ANY(roles))"
-    ))
-    .bind(admins)
-    .fetch_one(db)
-    .await
-}
-
 #[derive(Serialize, sqlx::FromRow)]
 pub struct Reviewer {
-    id: Uuid,
+    pub id: Uuid,
     username: String,
     reviewer: bool,
-    admin: bool,
+    pub admin: bool,
 }
 
 pub async fn reviewers(db: &PgPool) -> sqlx::Result<Vec<Reviewer>> {

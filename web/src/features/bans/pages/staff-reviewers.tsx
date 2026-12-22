@@ -44,7 +44,7 @@ function Reviewers() {
   return (
     <div className="space-y-6">
       <Card>
-        <CardHeader title="Who sees cases" description="A reviewer reads cases, closes them without a ban, and answers appeals. Only an admin approves a ban from every server." />
+        <CardHeader title="Who sees cases" description="A reviewer reads cases, closes them without a ban, and turns appeals down. Only an admin approves or lifts a ban from every server; a reviewer can prepare the lift." />
         <Loaded query={people} empty={(list) => (list.length ? null : 'Nobody yet.')}>
           {(list) => (
             <div className="divide-y divide-line">

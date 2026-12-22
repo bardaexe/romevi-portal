@@ -14,6 +14,7 @@ import { BanParts } from '../components/ban-parts';
 import { NoteDialog } from '../components/note-dialog';
 import { Person } from '../components/person';
 import { Loaded, StaffPage } from '../components/staff-page';
+import { StoredLink } from '../components/stored-link';
 import { iso, words } from '../words';
 
 /** One ban from every server: lifting it, or taking a PC out of it. Looking at it is recorded. */
@@ -58,6 +59,7 @@ function BanView({ id }: { id: string }) {
             <CardBody className="flex flex-wrap items-center gap-3">
               <h2 className="text-lead font-semibold text-fg">Ban {ban.number}</h2>
               <Person id={ban.account} names={names} />
+              <StoredLink account={ban.account} />
               <span className="text-secondary text-fg-3">
                 {words(ban.category)} · since {dateTime(iso(ban.created_at))}
               </span>

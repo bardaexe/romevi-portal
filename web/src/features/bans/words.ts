@@ -1,7 +1,7 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-import type { Appeal, Fact, Names } from './api';
+import type { Appeal, Fact, Names, Outcome } from './api';
 
 /** The fewest and most characters in an appeal (the service checks them too). */
 export const APPEAL_MIN = 20;
@@ -18,6 +18,14 @@ export function next(appeals: Appeal[], ban: number): Next {
   if (mine.length >= APPEALS_MAX) return 'done';
   return mine.length ? 'new_facts' : 'appeal';
 }
+
+/** The answers to an appeal, for staff to choose from. */
+export const ANSWERS: { outcome: Outcome; label: string; hint: string }[] = [
+  { outcome: 'upheld', label: 'The ban stays', hint: 'Nothing changes.' },
+  { outcome: 'split', label: 'Free a PC', hint: 'The parts you choose leave the ban for good: a used or shared PC. The account stays banned.' },
+  { outcome: 'account_only', label: 'Ban the account only', hint: 'The ban recognises no PC any more.' },
+  { outcome: 'lifted', label: 'Lift the ban', hint: 'The account can join every server again.' },
+];
 
 /** What an answer to an appeal means, for the player. */
 export const OUTCOMES: Record<string, string> = {
