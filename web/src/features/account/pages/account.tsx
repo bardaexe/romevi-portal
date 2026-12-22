@@ -5,6 +5,7 @@ import { useTitle } from '@/lib/use-title';
 import { PageHeader } from '@/shell/page-header';
 import { FlatGroups } from '@/ui/group';
 import { useMe } from '@/features/session';
+import { Bans } from '../components/bans';
 import { BenchSessions } from '../components/bench-sessions';
 import { DeleteAccount } from '../components/delete-account';
 import { Email } from '../components/email';
@@ -23,6 +24,7 @@ export function AccountPage() {
     <>
       <PageHeader title="Account" description={`Signed in as @${user.username}.`} action={<SignOut />} />
       <FlatGroups>
+        <Bans />
         <Email user={user} />
         <Password user={user} />
         <Sessions />

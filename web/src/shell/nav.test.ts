@@ -13,6 +13,12 @@ describe('navigation', () => {
     expect(areas(person(['support'])).at(-1)?.sections.map((section) => section.label)).toEqual(['Support queue', 'Reports']);
     expect(areas(person(['admin'])).at(-1)?.sections.map((section) => section.label)).toEqual(['Support queue', 'Reports', 'Users']);
   });
+  it('shows bans to admins only while the anti-cheat service is connected', () => {
+    const labels = (roles: User['roles'], bans: boolean) => areas(person(roles), { bans }).flatMap((area) => area.sections.map((section) => section.label));
+    expect(labels(['admin'], true)).toContain('Bans');
+    expect(labels(['admin'], false)).not.toContain('Bans');
+    expect(labels(['support'], true)).not.toContain('Bans');
+  });
   it('matches sections and their pages', () => {
     const list = areas(person([]));
     const overview = list[1]!.sections[0]!;

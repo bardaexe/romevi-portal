@@ -6,8 +6,9 @@ import { Navigate, Outlet, useLocation } from 'react-router';
 import { Spinner } from '@/ui/spinner';
 import { classNames } from '@/lib/class-names';
 import { PAGE_COLUMN } from '@/lib/layout';
+import { useGuardStatus } from '@/features/bans';
 import { ChatProvider } from '@/features/chat';
-import { PENDING_AUTHORIZE, useMe, type User } from '@/features/session';
+import { hasRole, PENDING_AUTHORIZE, useMe, type User } from '@/features/session';
 import { FriendsRail } from './friends';
 import { MobileBar } from './mobile-bar';
 import { areas, currentArea } from './nav';
@@ -36,6 +37,7 @@ export function AppShell() {
 
 function Shell({ user, pending: isPending = false }: { user: User | null; pending?: boolean }) {
   const location = useLocation();
+  const guard = useGuardStatus(hasRole(user, 'admin'));
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -59,7 +61,7 @@ function Shell({ user, pending: isPending = false }: { user: User | null; pendin
     return <Navigate to={`/oauth/authorize?${pending}`} replace />;
   }
 
-  const list = areas(user);
+  const list = areas(user, { bans: guard.data?.connected });
   const area = currentArea(list, location.pathname);
 
   return (
