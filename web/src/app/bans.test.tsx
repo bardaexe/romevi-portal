@@ -79,7 +79,8 @@ it('says what may be done about a ban: once, and once more on new facts', () => 
 it('shows what the service sends with names for ids, whatever it is', () => {
   const names = { accounts: { [PLAYER]: 'mara' }, servers: { [OTHER]: 'Vice Nights' } };
   const time = () => 'then';
-  expect([true, null, PLAYER, OTHER, AT, 3].map((value) => shown(value, names, time))).toEqual(['Yes', '—', '@mara', 'Vice Nights', 'then', '3']);
+  const values = [true, null, PLAYER, OTHER, STAFF, AT, 3, 'not_yet'];
+  expect(values.map((value) => shown(value, names, time))).toEqual(['Yes', '—', '@mara', 'Vice Nights', '22222222', 'then', '3', 'Not yet']);
   expect(words('single_person')).toBe('Single person');
 });
 

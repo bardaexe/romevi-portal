@@ -41,6 +41,9 @@ const SHORT_ID = 8;
 export const short = (id: string) => id.slice(0, SHORT_ID);
 
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T/;
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+/** A word of the service's own, such as `waiting` or `not_yet`. */
+const WORD = /^[a-z]+([_.][a-z]+)*$/;
 
 /** One value of a fact, for people. Names stand for ids where the portal knows them. */
 export function shown(value: unknown, names: Names, time: (iso: string) => string): string {
@@ -51,11 +54,13 @@ export function shown(value: unknown, names: Names, time: (iso: string) => strin
   const text = String(value);
   if (ISO_TIME.test(text)) return time(text);
   const name = names.accounts[text] ? `@${names.accounts[text]}` : names.servers[text];
-  return name ?? text;
+  if (name) return name;
+  if (UUID.test(text)) return short(text);
+  return WORD.test(text) ? words(text) : text;
 }
 
 /** Every id in the facts, to look up its name: which are accounts and which servers is not said. */
 export function ids(facts: Fact[]): string[] {
   const found = facts.flatMap((fact) => Object.entries(fact).filter(([key]) => key !== 'id' && key !== 'link').map(([, value]) => value));
-  return found.filter((value): value is string => typeof value === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value));
+  return found.filter((value): value is string => typeof value === 'string' && UUID.test(value));
 }

@@ -3,7 +3,7 @@
 
 import { ShieldOff } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { NavLink } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { Card } from '@/ui/card';
 import { Empty } from '@/ui/empty';
 import { SkeletonRows } from '@/ui/skeleton';
@@ -23,6 +23,9 @@ const TABS = [
 export function StaffPage({ title, children }: { title: string; children: ReactNode }) {
   useTitle(title);
   const status = useGuardStatus();
+  const { pathname } = useLocation();
+  // One case and one ban belong to the cases.
+  const tab = TABS.map(([to]) => to).find((to) => to === pathname) ?? TABS[0][0];
   return (
     <>
       <PageHeader title="Bans" description="A person decides every ban from every server. Each look at a case and each decision is recorded." />
@@ -32,14 +35,14 @@ export function StaffPage({ title, children }: { title: string; children: ReactN
         <>
           <nav aria-label="Bans" className="mb-4 flex flex-wrap gap-1.5">
             {TABS.map(([to, label]) => (
-              <NavLink
+              <Link
                 key={to}
                 to={to}
-                end
-                className={({ isActive }) => classNames('pressable inline-flex h-8 items-center rounded-md px-3 text-secondary pointer-coarse:h-10', isActive ? 'bg-fill-4 font-medium text-fg' : 'text-fg-3 hover:text-fg')}
+                aria-current={to === tab ? 'page' : undefined}
+                className={classNames('pressable inline-flex h-8 items-center rounded-md px-3 text-secondary pointer-coarse:h-10', to === tab ? 'bg-fill-4 font-medium text-fg' : 'text-fg-3 hover:text-fg')}
               >
                 {label}
-              </NavLink>
+              </Link>
             ))}
           </nav>
           {children}
