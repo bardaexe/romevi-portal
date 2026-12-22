@@ -11,11 +11,13 @@ use serde_json::json;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-use super::model::{ChangeEmail, ChangePassword, DeleteAccount, LauncherSignIn, SessionInfo};
+use super::model::{
+    AcceptTerms, ChangeEmail, ChangePassword, DeleteAccount, LauncherSignIn, SessionInfo,
+};
 use super::profile::forget_avatar;
 use super::signup::send_verification;
 use super::store;
-use crate::identity::{Auth, User, audit, session, user};
+use crate::identity::{Auth, User, audit, session, terms, user};
 use crate::platform::crypto;
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::http::ClientIp;
@@ -42,6 +44,20 @@ async fn confirm_password(
             "the current password is wrong",
         ))
     }
+}
+
+/// "I agree to the terms", for an account made before their current version.
+pub async fn accept_terms(
+    State(state): State<AppState>,
+    ip: ClientIp,
+    Auth(user): Auth,
+    Json(body): Json<AcceptTerms>,
+) -> ApiResult<StatusCode> {
+    terms::check_version(body.version)?;
+    terms::accept(&state.db, user.id).await?;
+    let detail = json!({ "version": terms::TERMS_VERSION });
+    audit(&state, Some(user.id), Some(ip), "terms.accepted", detail).await;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn change_email(

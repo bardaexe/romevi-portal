@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 use crate::support::*;
+use romevi_portal_api::identity::terms::TERMS_VERSION;
 
 pub async fn accounts(env: &Env) {
     let mut first = register(env, "10.0.0.1", "dorb1201", "first@example.com").await;
@@ -11,7 +12,7 @@ pub async fn accounts(env: &Env) {
 
     // Username and email are each unique on their own, case-insensitively.
     let mut second = Client::new(env, "10.0.0.2");
-    let body = |username: &str, email: &str| json!({ "username": username, "email": email, "nickname": "x", "password": "a long enough password", "adult": true });
+    let body = |username: &str, email: &str| json!({ "username": username, "email": email, "nickname": "x", "password": "a long enough password", "adult": true, "terms": TERMS_VERSION });
     let response = second
         .post(
             "/api/v1/auth/register",
@@ -106,9 +107,9 @@ pub async fn accounts(env: &Env) {
     );
 
     // Weak passwords and bad names are refused.
-    let response = second.post("/api/v1/auth/register", json!({ "username": "ab", "email": "x@example.com", "nickname": "x", "password": "a long enough password", "adult": true })).await;
+    let response = second.post("/api/v1/auth/register", json!({ "username": "ab", "email": "x@example.com", "nickname": "x", "password": "a long enough password", "adult": true, "terms": TERMS_VERSION })).await;
     assert_eq!(response.code(), "invalid_username");
-    let response = second.post("/api/v1/auth/register", json!({ "username": "newuser", "email": "x@example.com", "nickname": "x", "password": "short", "adult": true })).await;
+    let response = second.post("/api/v1/auth/register", json!({ "username": "newuser", "email": "x@example.com", "nickname": "x", "password": "short", "adult": true, "terms": TERMS_VERSION })).await;
     assert_eq!(response.code(), "weak_password");
 
     // Adults only: sign-up needs "I am 18 or older", and nothing is created without it.
@@ -142,6 +143,7 @@ pub async fn accounts(env: &Env) {
     assert!(none.is_none());
     let mut attempt = person.clone();
     attempt["adult"] = json!(true);
+    attempt["terms"] = json!(TERMS_VERSION);
     let response = third.post("/api/v1/auth/register", attempt).await;
     assert_eq!(response.status, StatusCode::CREATED, "{}", response.body);
     assert_eq!(

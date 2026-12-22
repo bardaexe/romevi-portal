@@ -7,7 +7,7 @@ import { Spinner } from '@/ui/spinner';
 import { classNames } from '@/lib/class-names';
 import { PAGE_COLUMN } from '@/lib/layout';
 import { ChatProvider } from '@/features/chat';
-import { PENDING_AUTHORIZE, useMe, type User } from '@/features/session';
+import { PENDING_AUTHORIZE, TermsPrompt, useMe, type User } from '@/features/session';
 import { FriendsRail } from './friends';
 import { MobileBar } from './mobile-bar';
 import { areas, currentArea } from './nav';
@@ -68,6 +68,7 @@ function Shell({ user, pending: isPending = false }: { user: User | null; pendin
       <Sidebar user={user} area={area} />
       <FriendsRail />
       <MobileBar user={user} list={list} area={area} />
+      <TermsPrompt user={user} />
       <div>
         <VerifyBanner user={user} />
         <main className={classNames(PAGE_COLUMN, 'pb-[calc(4rem+env(safe-area-inset-bottom))]')}>

@@ -15,6 +15,7 @@ pub mod license;
 pub mod license_cache;
 pub mod release_token;
 pub mod session;
+pub mod terms;
 pub mod user;
 pub mod viewer;
 

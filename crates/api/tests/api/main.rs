@@ -36,6 +36,7 @@ mod servers;
 mod support;
 mod support_admin;
 mod telemetry;
+mod terms;
 
 use accounts::*;
 use assets::*;
@@ -66,6 +67,7 @@ use servers::*;
 use support::*;
 use support_admin::*;
 use telemetry::*;
+use terms::*;
 
 /// The connections the tests' PostgreSQL allows.
 const MAX_CONNECTIONS: &str = "400";
@@ -106,6 +108,8 @@ async fn api() {
 
     accounts(&env(&postgres, "accounts").await).await;
     names_reach_every_instance(&env(&postgres, "names").await).await;
+    terms_at_sign_up(&env(&postgres, "terms").await).await;
+    terms_for_older_accounts(&env(&postgres, "terms_older").await).await;
     email_and_password_reset(&env(&postgres, "reset").await).await;
     cross_site_requests_are_refused(&env(&postgres, "csrf").await).await;
     docs_mcp_is_public(&env(&postgres, "mcp").await).await;

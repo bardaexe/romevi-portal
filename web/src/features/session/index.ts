@@ -5,3 +5,4 @@
 export { hasRole, usesAssets, resendConfirmation, sessionKeys, signOut, useMe } from './api';
 export type { Audience, Privacy, Role, User } from './api';
 export { PENDING_AUTHORIZE } from './oauth';
+export { TermsPrompt } from './components/terms-prompt';

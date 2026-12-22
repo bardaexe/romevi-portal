@@ -86,6 +86,9 @@ export function Sidebar({ user, area }: { user: User; area: Area }) {
       </nav>
       <div className="pt-[22px] pb-[14px]">
         <UserLink user={user} />
+        <Link to="/terms" className="mt-1 block pl-[22px] text-caption text-fg-4 hover:text-fg-3">
+          Terms
+        </Link>
         <Link to="/privacy" className="mt-1 block pl-[22px] text-caption text-fg-4 hover:text-fg-3">
           Privacy
         </Link>

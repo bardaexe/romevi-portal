@@ -52,6 +52,7 @@ const SURFACE: &[(&str, &str)] = &[
     ("PUT", "/api/v1/account/privacy"),
     ("POST", "/api/v1/account/avatar"),
     ("DELETE", "/api/v1/account/avatar"),
+    ("POST", "/api/v1/account/terms"),
     ("POST", "/api/v1/account/email"),
     ("POST", "/api/v1/account/password"),
     ("GET", "/api/v1/account/sessions"),

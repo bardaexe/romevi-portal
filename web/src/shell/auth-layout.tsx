@@ -34,6 +34,9 @@ export function AuthLayout() {
           <Outlet />
         </div>
         <div className="mt-6 text-center max-lg:mt-3">
+          <Link to="/terms" className="inline-flex min-h-11 items-center px-2 text-caption text-fg-4 hover:text-fg-3 lg:min-h-0">
+            Terms
+          </Link>
           <Link to="/privacy" className="inline-flex min-h-11 items-center px-2 text-caption text-fg-4 hover:text-fg-3 lg:min-h-0">
             Privacy
           </Link>
