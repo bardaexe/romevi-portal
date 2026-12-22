@@ -29,6 +29,23 @@ const MOUNTED_AT: &str = "/api/v1/admin/guard";
 pub enum Needs {
     Reviewer,
     Admin,
+    /// The answer to an appeal: a reviewer may turn it down, all else takes someone out of a ban
+    /// from every server and needs an admin.
+    AdminUnlessUpheld,
+}
+
+/// The answer to an appeal that leaves the ban as it is.
+const UPHELD: &str = "upheld";
+
+impl Needs {
+    /// Who may send this body.
+    fn for_body(self, body: &Value) -> Self {
+        match self {
+            Self::AdminUnlessUpheld if body["outcome"] == UPHELD => Self::Reviewer,
+            Self::AdminUnlessUpheld => Self::Admin,
+            needs => needs,
+        }
+    }
 }
 
 /// A route passed on to the service as it is.
@@ -63,7 +80,10 @@ pub const PASSED_ON: &[PassedOn] = &[
     write("/cases/{id}/reject", Needs::Reviewer),
     write("/cases/{id}/keep", Needs::Admin),
     read("/appeals", Needs::Reviewer),
-    write("/appeals/{id}/decide", Needs::Reviewer),
+    write("/appeals/{id}/decide", Needs::AdminUnlessUpheld),
+    // What a reviewer would answer, and an admin carrying it out.
+    write("/appeals/{id}/prepare", Needs::Reviewer),
+    write("/appeals/{id}/confirm", Needs::Admin),
     read("/bans/{id}", Needs::Reviewer),
     write("/bans/{id}/lift", Needs::Admin),
     write("/bans/{id}/split", Needs::Admin),
@@ -132,7 +152,7 @@ pub async fn staff(state: &AppState, user: &User, needs: Needs) -> ApiResult<Hea
         return Err(ApiError::Forbidden("staff only"));
     };
     // Nobody else who may do this: a reviewer is no second person where an admin is needed.
-    let alone = store::staff_count(&state.db, needs == Needs::Admin).await? <= 1;
+    let alone = store::staff_count(&state.db, needs != Needs::Reviewer).await? <= 1;
     Ok(vec![
         ("x-guard-staff", user.id.to_string()),
         ("x-guard-role", role.to_owned()),
@@ -174,7 +194,7 @@ async fn pass_write(
     method: Method,
     Json(body): Json<Value>,
 ) -> ApiResult<Json<Value>> {
-    let headers = staff(&state, &user, needs).await?;
+    let headers = staff(&state, &user, needs.for_body(&body)).await?;
     let path = service_path(&uri)?;
     let guard = configured(&state)?;
     let answer = guard.send(method, &path, headers, Some(&body)).await?;
@@ -291,6 +311,22 @@ pub async fn set_reviewer(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reviewer_only_turns_appeals_down() {
+        let who = |body: Value| Needs::AdminUnlessUpheld.for_body(&body);
+        assert!(who(json!({ "outcome": "upheld" })) == Needs::Reviewer);
+        for body in [
+            json!({ "outcome": "lifted" }),
+            json!({ "outcome": "split" }),
+            json!({ "outcome": "account_only" }),
+            json!({ "outcome": "Upheld" }),
+            json!({}),
+            json!(["upheld"]),
+        ] {
+            assert!(who(body.clone()) == Needs::Admin, "{body}");
+        }
+    }
 
     #[test]
     fn only_plain_paths_are_passed_on() {

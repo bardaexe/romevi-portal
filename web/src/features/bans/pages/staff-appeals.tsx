@@ -7,10 +7,12 @@ import { Badge } from '@/ui/badge';
 import { Button } from '@/ui/button';
 import { Card, CardBody } from '@/ui/card';
 import { dateTime } from '@/lib/format';
+import { hasRole, useMe } from '@/features/session';
 import { useNames, useStaff, type Names, type QueuedAppeal } from '../api';
 import { AppealAnswer } from '../components/appeal-answer';
 import { Filters, Pages } from '../components/lists';
 import { Person } from '../components/person';
+import { PreparedAnswer } from '../components/prepared-answer';
 import { Loaded, StaffPage } from '../components/staff-page';
 import { OUTCOMES } from '../words';
 
@@ -40,7 +42,7 @@ function Appeals() {
 
 function ToAnswer() {
   const appeals = useStaff<QueuedAppeal[]>('/appeals');
-  const names = useNames(appeals.data?.map((appeal) => appeal.account_id) ?? []);
+  const names = useNames(appeals.data?.flatMap((appeal) => [appeal.account_id, appeal.prepared?.prepared_by ?? null]) ?? []);
   return (
     <Loaded query={appeals} empty={(list) => (list.length ? null : 'No appeal waits for an answer.')}>
       {(list) => (
@@ -56,10 +58,13 @@ function ToAnswer() {
 
 function ToAnswerCard({ appeal, names }: { appeal: QueuedAppeal; names: Names }) {
   const [answering, setAnswering] = useState(false);
+  const admin = hasRole(useMe().data, 'admin');
+  const { prepared } = appeal;
   return (
     <Card>
       <About appeal={appeal} names={names}>
-        {!answering && <Button onClick={() => setAnswering(true)}>Answer</Button>}
+        {!answering && !prepared && <Button onClick={() => setAnswering(true)}>Answer</Button>}
+        {!answering && prepared && <PreparedAnswer appeal={appeal.id} banId={appeal.ban_id} prepared={prepared} names={names} admin={admin} onOther={() => setAnswering(true)} />}
       </About>
       {answering && <AppealAnswer appeal={appeal} onClose={() => setAnswering(false)} />}
     </Card>

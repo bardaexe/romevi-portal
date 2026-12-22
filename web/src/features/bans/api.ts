@@ -84,6 +84,20 @@ export interface QueuedAppeal extends Appeal {
   account_id: string;
   /** Who answered it. */
   decided_by?: string | null;
+  /** What a reviewer would answer; it waits for an admin. */
+  prepared?: PreparedAnswer | null;
+}
+
+export interface PreparedAnswer {
+  id: string;
+  outcome: Outcome;
+  reply: string;
+  /** The parts that would leave the ban, for `split`. */
+  identifiers: string[];
+  /** For the admin; the player never sees it. */
+  reason: string;
+  prepared_by: string;
+  prepared_at: string;
 }
 
 /** Someone who may see cases: chosen by an admin, or an admin. */
@@ -163,8 +177,8 @@ export function useGuardStatus(enabled = true) {
 }
 
 /** Something staff read from the service, by its path there. */
-export function useStaff<T>(path: string) {
-  return useQuery({ queryKey: [...banKeys.staff, path], queryFn: ({ signal }) => api.get<T>(`/admin/guard${path}`, signal) });
+export function useStaff<T>(path: string, enabled = true) {
+  return useQuery({ queryKey: [...banKeys.staff, path], queryFn: ({ signal }) => api.get<T>(`/admin/guard${path}`, signal), enabled });
 }
 
 /** Something staff decide. Every decision is recorded by the service. */
@@ -172,10 +186,9 @@ export function useDecide<T = unknown>(onDone?: (answer: T) => void) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ path, body }: { path: string; body?: unknown }) => api.post<T>(`/admin/guard${path}`, body),
-    onSuccess: (answer) => {
-      void queryClient.invalidateQueries({ queryKey: banKeys.staff });
-      onDone?.(answer);
-    },
+    onSuccess: (answer) => onDone?.(answer),
+    // Also after a refusal: someone else may have decided meanwhile.
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: banKeys.staff }),
   });
 }
 

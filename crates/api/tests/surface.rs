@@ -210,6 +210,8 @@ const SURFACE: &[(&str, &str)] = &[
     ("POST", "/api/v1/admin/guard/cases/{id}/reject"),
     ("GET", "/api/v1/admin/guard/appeals"),
     ("POST", "/api/v1/admin/guard/appeals/{id}/decide"),
+    ("POST", "/api/v1/admin/guard/appeals/{id}/prepare"),
+    ("POST", "/api/v1/admin/guard/appeals/{id}/confirm"),
     ("GET", "/api/v1/admin/guard/bans/{id}"),
     ("POST", "/api/v1/admin/guard/bans/{id}/lift"),
     ("POST", "/api/v1/admin/guard/bans/{id}/split"),

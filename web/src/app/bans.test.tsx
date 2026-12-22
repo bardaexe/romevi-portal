@@ -230,3 +230,48 @@ it('an admin chooses reviewers, after being asked, and removes them', async () =
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Make reviewer' }));
   await waitFor(() => expect(sent.at(-1)).toEqual({ request: `PUT /admin/guard/reviewers/${PLAYER}`, body: { reviewer: true } }));
 });
+
+it('a reviewer turns an appeal down, but only prepares a lift, with a reason', async () => {
+  answers['GET /auth/me'] = { user: { id: OTHER, username: 'judge', roles: [], guard_reviewer: true } };
+  answers['GET /admin/guard/appeals'] = [{ ...appeal(), ban_id: id('b'), account_id: PLAYER, prepared: null }];
+  answers[`GET /admin/guard/bans/${id('b')}`] = { id: id('b'), number: 7, account: PLAYER, case: null, category: 'x', created_at: AT, lifted: false, identifiers: [] };
+  answers[`POST /admin/guard/appeals/${id('a')}/prepare`] = {};
+  open('/staff/bans/appeals', '/staff/bans/appeals', <StaffAppealsPage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Answer' }));
+  fireEvent.click(await screen.findByRole('radio', { name: /The ban stays/ }));
+  type(box('Your answer'), 'Welcome back.');
+  expect(button('Send answer').disabled).toBe(false);
+  fireEvent.click(screen.getByRole('radio', { name: /Lift the ban/ }));
+  const ask = button('Ask an admin to confirm');
+  expect(ask.disabled).toBe(true);
+  type(box('Why'), 'They were at work.');
+  fireEvent.click(ask);
+  await waitFor(() => expect(sent).toEqual([{ request: `POST /admin/guard/appeals/${id('a')}/prepare`, body: { outcome: 'lifted', reply: 'Welcome back.', identifiers: [], reason: 'They were at work.' } }]));
+});
+
+it('an admin sees what was prepared and confirms exactly that; the reviewer only waits', async () => {
+  const prepared = { id: id('e'), outcome: 'split', reply: 'Welcome back.', identifiers: [id('4')], reason: 'A sold PC.', prepared_by: OTHER, prepared_at: AT };
+  answers['GET /admin/guard/appeals'] = [{ ...appeal(), ban_id: id('b'), account_id: PLAYER, prepared }];
+  const part = (digit: string, kind: string) => ({ id: id(digit), kind, removed_at: null });
+  answers[`GET /admin/guard/bans/${id('b')}`] = { id: id('b'), number: 7, account: PLAYER, case: null, category: 'x', created_at: AT, lifted: false, identifiers: [part('4', 'made_up_part'), part('5', 'other_part')] };
+  answers[`POST /admin/guard/appeals/${id('a')}/confirm`] = {};
+  const ban = answers[`GET /admin/guard/bans/${id('b')}`];
+  answers[`GET /admin/guard/bans/${id('b')}`] = 503;
+  open('/staff/bans/appeals', '/staff/bans/appeals', <StaffAppealsPage />);
+  // Not before they can see what leaves the ban.
+  expect(await screen.findByText(/could not be loaded/)).toBeTruthy();
+  expect((await screen.findByRole<HTMLButtonElement>('button', { name: 'Confirm' })).disabled).toBe(true);
+  cleanup();
+  answers[`GET /admin/guard/bans/${id('b')}`] = ban;
+  open('/staff/bans/appeals', '/staff/bans/appeals', <StaffAppealsPage />);
+  expect(await screen.findByText('A sold PC.')).toBeTruthy();
+  expect(await screen.findByText('Made up part')).toBeTruthy();
+  expect(screen.queryByText('Other part')).toBeNull();
+  fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
+  await waitFor(() => expect(sent).toEqual([{ request: `POST /admin/guard/appeals/${id('a')}/confirm`, body: { prepared: id('e') } }]));
+  cleanup();
+  answers['GET /auth/me'] = { user: { id: OTHER, username: 'judge', roles: [], guard_reviewer: true } };
+  open('/staff/bans/appeals', '/staff/bans/appeals', <StaffAppealsPage />);
+  expect(await screen.findByText(/An admin confirms it/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull();
+});

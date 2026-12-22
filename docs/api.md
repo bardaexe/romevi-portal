@@ -655,7 +655,9 @@ answer `503 guard_unavailable`. How a player is judged is not published.
   admins; `POST /names {accounts?, servers?}` → `{accounts: {id: username}, servers: {id: name}}` (at most 500
   ids each; a deleted one is left out) for both; `GET /test-joins` and `/reviewers`, `PUT /reviewers/{id} {reviewer}` for admins;
   `GET /accounts/{id}/standing` for support and reviewers. A reviewer (`user.guard_reviewer`) reads cases,
-  closes them without a ban and answers appeals; only an admin approves a ban from every server. `GET /collecting` → `{pc_check, identifiers,
+  closes them without a ban and turns appeals down; only an admin approves a ban from every server, or
+  answers an appeal in a way that lifts one or frees a PC. A reviewer prepares such an answer
+  (`POST /appeals/{id}/prepare`), an admin carries it out (`POST /appeals/{id}/confirm`). `GET /collecting` → `{pc_check, identifiers,
   privacy_text}` and `POST /collecting {pc_check, identifiers}` for admins only: the two switches for what the
   anti-cheat may read about a PC, both off by default. One goes on only while the live website's
   `/privacy.json` (`{version, covers}`) names it, else `409 privacy_page_first`; `privacy_text` is that version.
