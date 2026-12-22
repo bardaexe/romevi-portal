@@ -35,7 +35,7 @@ it('the published file says the version and what the page covers', () => {
 
 it('what is covered has a section, and no words of it change without a new version', async () => {
   const container = page();
-  const text = PRIVACY_COVERS.map((part) => words(container, SECTIONS[part])).join('\n\n');
+  const text = ['anti-cheat', ...PRIVACY_COVERS.map((part) => SECTIONS[part])].map((id) => words(container, id)).join('\n\n');
   // Changed words? Raise PRIVACY_VERSION and public/privacy.json, then run the tests with -u.
   await expect(`${text}\n`).toMatchFileSnapshot(`./privacy-text/version-${PRIVACY_VERSION}.txt`);
 });

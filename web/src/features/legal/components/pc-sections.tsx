@@ -5,12 +5,40 @@ import { Link } from 'react-router';
 import { Point, Section } from './legal-page';
 
 /*
- * What the anti-cheat reads about a PC, in two parts that are switched on separately. The page names
- * a part before it is switched on: any change here raises PRIVACY_VERSION (lib/privacy.ts). It says
- * what is read, kept and why; how anything is judged is not published.
+ * What the anti-cheat receives, in three parts that go live separately: the service itself, once it
+ * is connected to the portal, then the PC check, then the PC's identifiers. The page names a part
+ * before it goes live: any change here raises PRIVACY_VERSION (lib/privacy.ts). It says what is
+ * read, kept and why; how anything is judged is not published.
  */
 
 const LINK = 'font-medium text-accent-fg hover:underline';
+
+/** Live before the anti-cheat service is connected to the portal at all. */
+export function AntiCheat() {
+  return (
+    <Section id="anti-cheat" title="The anti-cheat">
+      <Point lead="Why.">
+        To keep cheating off the servers. When you start the game to play on servers, ROME VI's anti-cheat runs beside it, and it ends when the game
+        ends. It is part of playing on servers: you cannot turn it off and play on servers that ask for it.
+      </Point>
+      <Point lead="What it receives.">
+        Your ROME VI account id. What it finds about the files and the process of the game: whether they are as ROME VI made them. And with each
+        play session, when it began and ended, the servers you joined, the version of the anti-cheat, and whether you play on Windows or Linux.
+      </Point>
+      <Point lead="Your IP address.">
+        It is kept as a scrambled value only, for 30 days. It is never a reason for a ban.
+      </Point>
+      <Point lead="For how long.">
+        Play sessions and what was found in them are kept for 30 days. What belongs to a case about cheating is kept until a person has decided it,
+        and 24 months after. If you delete your account, it is deleted too, except what a ban in force or a case that is not decided yet needs.
+      </Point>
+      <Point lead="Who sees it.">
+        Only the ROME VI staff who decide such cases, and each look at a case is recorded. A server's owner sees whether your session is in order,
+        not what was found.
+      </Point>
+    </Section>
+  );
+}
 
 /** Covers `pc_check`. */
 export function PcCheck() {

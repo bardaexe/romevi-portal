@@ -4,7 +4,7 @@
 import { Link } from 'react-router';
 import { PRIVACY_VERSION } from '@/lib/privacy';
 import { LegalPage, Point, Section } from '../components/legal-page';
-import { PcCheck, PcIdentifiers } from '../components/pc-sections';
+import { AntiCheat, PcCheck, PcIdentifiers } from '../components/pc-sections';
 
 /*
  * The privacy policy. Public: anyone can read it, signed in or not, so it has its own plain
@@ -54,6 +54,8 @@ export function PrivacyPage() {
 
       <WhatTheProgramsRecord />
 
+      <AntiCheat />
+
       <PcCheck />
 
       <PcIdentifiers />
@@ -65,8 +67,8 @@ export function PrivacyPage() {
         <Point lead="To keep accounts and games safe and fair.">
           The security log and problem reports. These rest on our legitimate interest in protecting your account and stopping cheating, and you
           can object to them (see Your rights). Gameplay telemetry rests on the same interest. It is part of the terms of playing on servers,
-          shown and accepted before the first join (see Gameplay telemetry). The PC check and
-          recognising your PC rest on it too, and are also part of playing on servers.
+          shown and accepted before the first join (see Gameplay telemetry). The anti-cheat,
+          the PC check and recognising your PC rest on it too, and are also part of playing on servers.
         </Point>
         <Point lead="To improve ROME VI.">
           The community benchmark and the website's visit counts, also a legitimate interest. The benchmark can be turned off in the launcher,
@@ -86,7 +88,7 @@ export function PrivacyPage() {
 
       <Section id="services" title="Where your data is kept">
         <p>
-          The portal's database runs on Railway, and so does the anti-cheat service, which holds what the PC check and recognising your PC keep. Files (assets, downloads, pictures) and gameplay telemetry are stored with Cloudflare R2, and
+          The portal's database runs on Railway, and so does the anti-cheat service with a database of its own. Files (assets, downloads, pictures) and gameplay telemetry are stored with Cloudflare R2, and
           emails are sent through Cloudflare. The website is served by Vercel, which also measures page visits and loading speed without cookies
           (Vercel Web Analytics and Speed Insights) and checks the sign-up and sign-in forms for automated requests. Some of these services
           may handle data outside your country, including in the United States, under their own data protection terms.
