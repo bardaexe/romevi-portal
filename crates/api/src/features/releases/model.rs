@@ -55,6 +55,28 @@ pub struct Link {
     pub url: String,
 }
 
+/// The newest program of the anti-cheat, as it is registered.
+#[derive(sqlx::FromRow)]
+pub struct GuardRelease {
+    pub version: String,
+    pub file_name: String,
+    pub storage_key: String,
+    pub size: i64,
+    pub sha256: String,
+}
+
+/// What the launcher is told of it.
+#[derive(Serialize)]
+pub struct GuardProgram {
+    pub version: String,
+    pub file_name: String,
+    pub size: i64,
+    /// 64 hex digits.
+    pub sha256: String,
+    /// A link to storage for ten minutes, or a path of this API.
+    pub url: String,
+}
+
 #[derive(Deserialize)]
 pub struct NewUpload {
     pub product: String,

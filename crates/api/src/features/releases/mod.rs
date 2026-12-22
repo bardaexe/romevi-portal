@@ -16,11 +16,15 @@
 //! release. Registration checks the file is there, and signs its manifest (`manifest`),
 //! for which it reads what the package holds (`contents`).
 //!
+//! The anti-cheat's program is a release too, but no download for people: only the launcher gets it
+//! (`guard_program`), and `/downloads` never names it.
+//!
 //! Each release has a manifest, signed with the release key (`manifest`): what the launcher checks
 //! a build's files against.
 
 mod contents;
 mod downloads;
+mod guard_program;
 mod manifest;
 mod model;
 mod publish;
@@ -38,9 +42,18 @@ pub const CSRF_EXEMPT: &[Exempt] = &[Exempt::Prefix("/api/v1/releases")];
 const CHANNELS: [&str; 2] = ["release", DEV_CHANNEL];
 /// The channel only accounts with the developer role see.
 const DEV_CHANNEL: &str = "dev";
-const PRODUCTS: [&str; 4] = ["launcher", "build", "client", "server"];
+const PRODUCTS: [&str; 5] = ["launcher", "build", "client", "server", GUARD];
+/// The anti-cheat's program: published, and never listed.
+const GUARD: &str = "guard";
 /// The systems a release is published for: macOS is not one (dropped, migration 25).
 const PLATFORMS: [&str; 3] = ["windows", "linux", "any"];
+
+/// `/launcher/guard/program`: the anti-cheat's program, with the launcher's token.
+pub fn launcher_guard_routes() -> Router<AppState> {
+    Router::new()
+        .route("/program", get(guard_program::latest))
+        .route("/program/file", get(guard_program::file))
+}
 
 /// `/downloads` and `/releases`.
 pub fn routes() -> Router<AppState> {
