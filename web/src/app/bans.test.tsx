@@ -207,10 +207,11 @@ it('answered appeals say who answered, and an older service that cannot tell sho
   fireEvent.click(await screen.findByRole('button', { name: 'Answered' }));
   expect(await screen.findByText('No answered appeals here.')).toBeTruthy();
   cleanup();
-  answers['GET /admin/guard/appeals?state=answered'] = [{ ...row, outcome: 'upheld', reply: 'We looked again.', decided_at: AT, decided_by: STAFF }];
+  answers['GET /admin/guard/appeals?state=answered'] = [{ ...row, outcome: 'upheld', reply: 'We looked again.', decided_at: AT, decided_by: STAFF, decided_alone: true }];
   open('/staff/bans/appeals', '/staff/bans/appeals', <StaffAppealsPage />);
   fireEvent.click(await screen.findByRole('button', { name: 'Answered' }));
   expect(await screen.findByText('We looked again.')).toBeTruthy();
+  expect(screen.getByText(/nobody else could answer/)).toBeTruthy();
   expect(await screen.findByText('@chief')).toBeTruthy();
   expect(screen.getByText('The ban stays.')).toBeTruthy();
 });
@@ -276,4 +277,18 @@ it('an admin sees what was prepared and confirms exactly that; the reviewer only
   expect(await screen.findByText(/An admin confirms it/)).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull();
   expect(screen.queryByRole('link', { name: 'What is stored' })).toBeNull();
+});
+
+it('an admin with nobody beside them is asked to name a reviewer', async () => {
+  answers['GET /admin/guard/appeals'] = [];
+  const chief = { id: STAFF, username: 'chief', reviewer: false, admin: true };
+  answers['GET /admin/guard/reviewers'] = [chief];
+  open('/staff/bans/appeals', '/staff/bans/appeals', <StaffAppealsPage />);
+  expect((await screen.findByRole('link', { name: 'Name a reviewer' })).getAttribute('href')).toBe('/staff/bans/reviewers');
+  cleanup();
+  answers['GET /admin/guard/reviewers'] = [chief, { id: OTHER, username: 'judge', reviewer: true, admin: false }];
+  open('/staff/bans/appeals', '/staff/bans/appeals', <StaffAppealsPage />);
+  await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/v1/admin/guard/reviewers', expect.anything()));
+  expect(await screen.findByText('No appeal waits for an answer.')).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'Name a reviewer' })).toBeNull();
 });

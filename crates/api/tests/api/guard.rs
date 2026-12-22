@@ -18,6 +18,8 @@ pub struct Asked {
     method: String,
     path: String,
     staff: Option<(String, String)>,
+    /// Everyone who may review, by account id.
+    reviewers: Option<String>,
     body: Value,
 }
 
@@ -82,6 +84,7 @@ pub async fn fake_guard() -> (FakeGuard, GuardConfig) {
                     method: method.to_string(),
                     path: path.strip_prefix("/v1").unwrap().to_owned(),
                     staff: header("x-guard-role").zip(header("x-guard-only-staff")),
+                    reviewers: header("x-guard-reviewers"),
                     body: serde_json::from_slice(&body).unwrap_or(Value::Null),
                 })
             }
@@ -486,6 +489,13 @@ pub async fn staff_and_the_guard_service(env: &Env, service: &FakeGuard) {
         assert_eq!(passed.status, StatusCode::OK, "{}", passed.body);
         assert_eq!(service.last("/staff/appeals/").staff, only_admin);
     }
+    // The service hears who could answer: the admin and the reviewer, nobody else.
+    let mut could = [id_of(&mut admin).await, reviewer_id.clone()];
+    could.sort();
+    let told = service.last("/staff/appeals/").reviewers.unwrap();
+    let mut told: Vec<&str> = told.split(',').collect();
+    told.sort_unstable();
+    assert_eq!(told, could);
     // The names behind the service's ids are the portal's to give, to staff only.
     let names = "/api/v1/admin/guard/names";
     let made = admin

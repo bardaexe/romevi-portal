@@ -155,11 +155,18 @@ pub async fn staff(state: &AppState, user: &User, needs: Needs) -> ApiResult<Hea
         return Err(ApiError::Forbidden("staff only"));
     };
     // Nobody else who may do this: a reviewer is no second person where an admin is needed.
-    let alone = store::staff_count(&state.db, needs != Needs::Reviewer).await? <= 1;
+    let people = store::reviewers(&state.db).await?;
+    let able = people
+        .iter()
+        .filter(|person| person.admin || needs == Needs::Reviewer);
+    let alone = able.count() <= 1;
+    // So the service knows whether anyone but those who approved a ban could answer an appeal.
+    let everyone: Vec<String> = people.iter().map(|person| person.id.to_string()).collect();
     Ok(vec![
         ("x-guard-staff", user.id.to_string()),
         ("x-guard-role", role.to_owned()),
         ("x-guard-only-staff", u8::from(alone).to_string()),
+        ("x-guard-reviewers", everyone.join(",")),
     ])
 }
 

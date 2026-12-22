@@ -8,7 +8,7 @@ import { Button } from '@/ui/button';
 import { Card, CardBody } from '@/ui/card';
 import { dateTime } from '@/lib/format';
 import { hasRole, useMe } from '@/features/session';
-import { useNames, useStaff, type Names, type QueuedAppeal } from '../api';
+import { useNames, useStaff, type Names, type QueuedAppeal, type Reviewer } from '../api';
 import { AppealAnswer } from '../components/appeal-answer';
 import { Filters, Pages } from '../components/lists';
 import { Person } from '../components/person';
@@ -33,11 +33,28 @@ export function StaffAppealsPage() {
 
 function Appeals() {
   const [state, setState] = useState<(typeof FILTERS)[number][0]>('open');
+  const admin = hasRole(useMe().data, 'admin');
   return (
     <>
       <Filters options={FILTERS} value={state} onChange={setState} />
+      {state === 'open' && admin && <NameReviewer />}
       {state === 'open' ? <ToAnswer /> : <Answered />}
     </>
+  );
+}
+
+/** For an admin with nobody beside them: their own bans deserve someone else's look. */
+function NameReviewer() {
+  const people = useStaff<Reviewer[]>('/reviewers');
+  if (people.data?.length !== 1) return null;
+  return (
+    <p className="mb-4 rounded-md border border-line bg-fill-1 px-4 py-3 text-body text-fg-2">
+      You are the only one who can answer appeals, also those against bans you approved yourself.{' '}
+      <Link to="/staff/bans/reviewers" className="font-medium text-accent-fg hover:underline">
+        Name a reviewer
+      </Link>
+      , so that someone else looks at them.
+    </p>
   );
 }
 
@@ -90,6 +107,7 @@ function Answered() {
                     <p className="text-secondary text-fg-3">
                       Answered by {appeal.decided_by ? <Person id={appeal.decided_by} names={names} /> : 'staff'}, {dateTime(appeal.decided_at!)}
                     </p>
+                    {appeal.decided_alone && <p className="text-secondary text-fg-3">They had approved the ban, and nobody else could answer.</p>}
                     {appeal.outcome && OUTCOMES[appeal.outcome] && <p className="mt-1 font-medium text-fg">{OUTCOMES[appeal.outcome]}</p>}
                     <p className="mt-1 text-body leading-relaxed break-words whitespace-pre-wrap text-fg-2">{appeal.reply}</p>
                   </div>

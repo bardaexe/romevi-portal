@@ -84,6 +84,8 @@ export interface QueuedAppeal extends Appeal {
   account_id: string;
   /** Who answered it. */
   decided_by?: string | null;
+  /** Answered by someone who approved the ban, because nobody else could. */
+  decided_alone?: boolean;
   /** What a reviewer would answer; it waits for an admin. */
   prepared?: PreparedAnswer | null;
 }
