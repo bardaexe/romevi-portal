@@ -19,9 +19,9 @@ use tower_http::trace::TraceLayer;
 
 use super::middleware;
 use crate::features::{
-    accounts, admin, assets, bench, chat, docs, friends, hosted_assets, hosting, launcher, listing,
-    oauth, profile_sharing, profiles, punches, quotas, releases, reports, servers, support,
-    telemetry,
+    accounts, admin, assets, bench, chat, docs, friends, guard, hosted_assets, hosting, launcher,
+    listing, oauth, profile_sharing, profiles, punches, quotas, releases, reports, servers,
+    support, telemetry,
 };
 use crate::platform::error::ApiError;
 use crate::platform::http::api_headers;
@@ -83,7 +83,10 @@ fn api() -> Router<AppState> {
         .nest("/chat", chat::routes())
         .nest("/users", profiles::routes())
         .nest("/reports", reports::routes())
-        .nest("/admin", admin::routes())
+        .nest(
+            "/admin",
+            admin::routes().nest("/guard", guard::admin_routes()),
+        )
         .nest("/telemetry", telemetry::routes())
         .merge(quotas::routes())
         .merge(releases::routes())
@@ -99,7 +102,9 @@ fn mcp(state: &AppState) -> Router<AppState> {
 
 /// `/account`: the signed-in account, and what it shares with game servers.
 fn account_routes() -> Router<AppState> {
-    accounts::account_routes().merge(profile_sharing::account_routes())
+    accounts::account_routes()
+        .merge(profile_sharing::account_routes())
+        .merge(guard::account_routes())
 }
 
 /// `/public`: what anyone may read: the server list and pages, and profile pictures.
@@ -113,6 +118,7 @@ fn game_routes() -> Router<AppState> {
         .merge(hosted_assets::routes())
         .merge(profile_sharing::game_routes())
         .merge(punches::game_routes())
+        .nest("/guard", guard::game_routes())
 }
 
 /// `/launcher`: the launcher's own endpoints, and the features it reaches with its token.
@@ -125,6 +131,7 @@ fn launcher_routes() -> Router<AppState> {
         .merge(telemetry::launcher_routes())
         .merge(profile_sharing::launcher_routes())
         .merge(punches::launcher_routes())
+        .nest("/guard", guard::launcher_routes())
 }
 
 /// For the load balancer: up when the database answers.

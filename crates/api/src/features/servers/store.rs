@@ -11,7 +11,7 @@ use super::model::{Changes, Server};
 /// The owner's servers with their leases. A relayed lease at the unspecified address
 /// (`reachability::UNPLACED`, waiting for its relay) shows no address or port.
 const SELECT: &str = "SELECT s.id, s.name, s.description, s.tags, s.region, s.details, \
-    s.pictures -> 'icon' ->> 'tag' AS icon, s.pictures -> 'banner' ->> 'tag' AS banner, s.listed, s.license_prefix, s.license_rotated_at, \
+    s.pictures -> 'icon' ->> 'tag' AS icon, s.pictures -> 'banner' ->> 'tag' AS banner, s.listed, s.project_test, s.license_prefix, s.license_rotated_at, \
     s.upvotes, s.created_at, coalesce(l.expires_at > now(), false) AS online, coalesce(l.expires_at > now() AND l.relayed, false) AS relayed, \
     CASE WHEN NOT (l.relayed AND l.address = '0.0.0.0'::inet) THEN host(l.address) END AS address, \
     CASE WHEN NOT (l.relayed AND l.address = '0.0.0.0'::inet) THEN l.port END AS port, \
@@ -51,13 +51,14 @@ pub struct NewServer<'a> {
     pub owner: Uuid,
     pub name: &'a str,
     pub listed: bool,
+    pub project_test: bool,
     pub license_hash: &'a [u8],
     pub license_prefix: &'a str,
 }
 
 pub async fn insert(db: &mut PgConnection, server: NewServer<'_>) -> sqlx::Result<()> {
     sqlx::query(
-        "INSERT INTO servers (id, owner_id, name, listed, license_hash, license_prefix) VALUES ($1, $2, $3, $4, $5, $6)",
+        "INSERT INTO servers (id, owner_id, name, listed, license_hash, license_prefix, project_test) VALUES ($1, $2, $3, $4, $5, $6, $7)",
     )
     .bind(server.id)
     .bind(server.owner)
@@ -65,6 +66,7 @@ pub async fn insert(db: &mut PgConnection, server: NewServer<'_>) -> sqlx::Resul
     .bind(server.listed)
     .bind(server.license_hash)
     .bind(server.license_prefix)
+    .bind(server.project_test)
     .execute(db)
     .await?;
     Ok(())
@@ -75,7 +77,7 @@ pub async fn update(db: &PgPool, owner: Uuid, id: Uuid, changes: Changes) -> sql
     let changed = sqlx::query(
         "UPDATE servers SET name = coalesce($3, name), description = coalesce($4, description), \
          tags = coalesce($5, tags), region = coalesce($6, region), details = coalesce($7, details), \
-         listed = coalesce($8, listed), updated_at = now() WHERE id = $1 AND owner_id = $2",
+         listed = coalesce($8, listed) AND NOT project_test, updated_at = now() WHERE id = $1 AND owner_id = $2",
     )
     .bind(id)
     .bind(owner)

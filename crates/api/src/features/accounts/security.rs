@@ -178,6 +178,8 @@ async fn remove_account(state: &AppState, user: &User) -> ApiResult<()> {
         .map(|(id, _)| *id)
         .collect();
     store::delete_direct_conversations(&state.db, &direct).await?;
+    // Before the account goes, so it can't be forgotten; passed on only once it is gone.
+    crate::features::guard::account_deleted(state, user.id).await?;
     store::delete_user(&state.db, user.id).await?;
     forget_avatar(state, user.id, user.avatar.clone());
     crate::features::chat::account_deleted(state, user.id, conversations);
