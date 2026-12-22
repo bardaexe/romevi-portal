@@ -283,7 +283,7 @@ each address the server sends a few small UDP datagrams from its game port (they
 byte QUIC never uses, and the player's game drops them), so its router lets the player's
 connection in.
 
- (only its own files, a `manifest.lua` at the
+ (only its own files, a `manifest.pluto` or `manifest.lua` at the
 top); check it against the `sha256` from `/game/assets` before loading it.
 
 ## Assets — `/assets`
@@ -293,7 +293,7 @@ the developer role (admins hold every role), signed in or not, `404 not_found` a
 route does, and `/game/assets` serves only assets whose owner has the role.
 
 `GET /assets` · `POST /assets {name, description?}` · `GET/PATCH/DELETE /assets/{id}` ·
-`POST /assets/{id}/versions` (multipart: `file`, a zip with `manifest.lua`; optional `version`, the
+`POST /assets/{id}/versions` (multipart: `file`, a zip with `manifest.pluto` (or `manifest.lua`; both in one zip is refused); optional `version`, the
 owner's name for it such as `1.2.0`, unique per asset; optional `notes`, what changed) ·
 `PATCH /assets/{id}/versions/{version_id} {notes?, withdrawn?}` ·
 `PUT /assets/{id}/servers {server_ids}`.

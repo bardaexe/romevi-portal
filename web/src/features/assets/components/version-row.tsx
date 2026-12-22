@@ -15,7 +15,7 @@ import { assetKeys, setWithdrawn, type AssetVersion } from '../api';
 export function VersionRow({ assetId, version, live }: { assetId: string; version: AssetVersion; live: boolean }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(live);
-  const lua = (path: string) => path.toLowerCase().endsWith('.lua');
+  const lua = (path: string) => path.toLowerCase().endsWith('.lua') || path.toLowerCase().endsWith('.pluto');
   const scripts = version.files.filter((file) => lua(file.path)).length;
   const name = version.label ?? `v${version.version}`;
   const withdrawn = version.withdrawn_at !== null;
@@ -36,7 +36,7 @@ export function VersionRow({ assetId, version, live }: { assetId: string; versio
           {live && <Badge tone="ok">Live</Badge>}
           {withdrawn && <Badge tone="warn">Withdrawn</Badge>}
           <span className="tabular-nums min-w-0 basis-full text-secondary text-fg-3 sm:flex-1 sm:basis-auto sm:truncate">
-            {version.files.length} files · {scripts} Lua · {bytes(version.size)} · {ago(version.created_at)}
+            {version.files.length} files · {scripts} scripts · {bytes(version.size)} · {ago(version.created_at)}
           </span>
         </button>
         <Button size="sm" variant="ghost" loading={toggle.isPending} onClick={() => toggle.mutate()} title={withdrawn ? 'Send this version to servers again' : 'Stop sending this version to servers'}>
