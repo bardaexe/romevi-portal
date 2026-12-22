@@ -57,8 +57,9 @@ export function PrivacyPage() {
           Your account, sign-ins, servers, assets, tickets, friends and messages: without them the portal and the launcher cannot work.
         </Point>
         <Point lead="To keep accounts and games safe and fair.">
-          The security log, problem reports and gameplay telemetry. These rest on our legitimate interest in protecting your account and
-          stopping cheating, and you can object to them (see Your rights).
+          The security log and problem reports. These rest on our legitimate interest in protecting your account and stopping cheating, and you
+          can object to them (see Your rights). Gameplay telemetry rests on the same interest. It is part of the terms of playing on servers,
+          shown and accepted before the first join (see Gameplay telemetry).
         </Point>
         <Point lead="To improve ROME VI.">
           The community benchmark and the website's visit counts, also a legitimate interest. The benchmark can be turned off in the launcher,
@@ -95,9 +96,9 @@ export function PrivacyPage() {
 
       <Section id="rights" title="Your rights">
         <p>
-          You can ask for a copy of the data we hold about you, ask us to correct it or delete it, and object to how we use it, including the
-          gameplay telemetry. Ask ROME VI support, below. If you live in the European Union or the United Kingdom, you can also complain to your
-          country's data protection authority.
+          You can ask for a copy of the data we hold about you, ask us to correct it or delete it, and object to how we use it. Ask
+          ROME VI support, below. If you live in the European Union or the United Kingdom, you can also complain to your country's data
+          protection authority.
         </p>
       </Section>
 
@@ -154,9 +155,9 @@ function WhatTheProgramsRecord() {
           you play on, and that server's owner cannot read it, change it or add to it.
         </Point>
         <Point lead="Part of playing on servers.">
-          The launcher shows you what is recorded before you join your first server, and you accept it to play on servers. There is no setting
-          that turns it off. Until you accept, you cannot join a server and nothing is recorded; the rest of the launcher works without it. When
-          what is recorded changes, the launcher asks you again.
+          Gameplay telemetry is part of the terms of playing on ROME VI servers. The launcher shows you what is recorded before you join your
+          first server, and you accept it there. If you do not accept, you cannot play on servers and nothing is recorded; the rest of the
+          launcher works without it. There is no setting that turns it off. When what is recorded changes, the launcher asks you again.
         </Point>
         <Point lead="Where, and for how long.">
           It is stored with Cloudflare R2, Cloudflare's storage service, in the European Union, kept for 90 days and then deleted automatically.
