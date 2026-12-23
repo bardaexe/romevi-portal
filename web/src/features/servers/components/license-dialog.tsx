@@ -6,8 +6,9 @@ import { Button } from '@/ui/button';
 import { CodeLine } from '@/ui/copy';
 import { Dialog } from '@/ui/dialog';
 
-export function serverCfg(key: string) {
-  return `set license_key "${key}"\nset portal_url "${window.location.origin}"`;
+/** The lines of the server's secrets.toml that hold its key. */
+export function secretsToml(key: string) {
+  return `[server]\nlicense_key = "${key}"`;
 }
 
 /** The key, shown the only time the portal has it. */
@@ -33,9 +34,9 @@ export function LicenseDialog({ licenseKey, onClose }: { licenseKey: string | nu
           <CodeLine value={licenseKey} />
           <div>
             <p className="mb-2 text-secondary text-fg-3">
-              Add these lines to your <code className="font-mono text-fg">server.cfg</code>:
+              In your server's <code className="font-mono text-fg">secrets.toml</code>:
             </p>
-            <pre className="overflow-x-auto rounded-lg border border-line bg-page p-3 font-mono text-[12.5px] leading-relaxed text-fg/90">{serverCfg(licenseKey)}</pre>
+            <pre className="overflow-x-auto rounded-lg border border-line bg-page p-3 font-mono text-[12.5px] leading-relaxed text-fg/90">{secretsToml(licenseKey)}</pre>
           </div>
         </div>
       )}

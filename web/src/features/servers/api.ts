@@ -41,7 +41,7 @@ export interface Server {
   port: number | null;
   players: number | null;
   max_players: number | null;
-  /** The name in the running server's server.cfg (sv_hostname): shown to the owner only. */
+  /** The name in the running server's server.toml: shown to the owner only. */
   hostname: string | null;
   game_mode: string | null;
   version: string | null;

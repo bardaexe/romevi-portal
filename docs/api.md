@@ -72,7 +72,7 @@ empty), `details` (up to 12 `{label, value}`, 32 and 200 characters) and the pic
 logo, drawn again as a 192×192 PNG; `banner`, a 1500×300 JPEG; each cropped from its centre).
 Text is checked as anywhere else shown to players: no control or direction-changing characters.
 A server answers with `region`, `details`, `icon_url` and `banner_url`, and `hostname`, the name
-in the running server's server.cfg, which is shown to the owner only.
+in the running server's server.toml, which is shown to the owner only.
 
 It also says whether players can reach it: `reachable` (online, and the portal got through to it
 from the internet in the last three minutes; only then is it in the public list), `reachable_at`

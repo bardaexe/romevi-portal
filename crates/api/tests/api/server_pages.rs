@@ -79,7 +79,7 @@ pub async fn server_pages(env: &Env) {
     let entry = anyone.get("/api/v1/public/servers").await.body["servers"][0].clone();
     assert_eq!(
         entry["name"], "Leonida Free Roam",
-        "the name the owner set, not sv_hostname"
+        "the name the owner set, not the one in server.toml"
     );
     assert!(entry.get("banner_url").is_none());
     assert_eq!(entry["region"], "DE", "the country, upper-case");
@@ -109,7 +109,7 @@ pub async fn server_pages(env: &Env) {
     assert_eq!((status, kind.as_str()), (StatusCode::OK, "image/jpeg"));
     assert_eq!(image::load_from_memory(&jpg).unwrap().height(), 300);
 
-    // A server restart changes nothing of the page, whatever its server.cfg says.
+    // A server restart changes nothing of the page, whatever its server.toml says.
     let restart = json!({ "instance_id": instance, "port": 46060, "hostname": "Other", "max_players": 8, "key": "abababababababababababababababababababababababababababababababab", "page": { "description": "from cfg", "pictures": {} } });
     assert_eq!(
         game.post("/api/v1/game/session", restart).await.status,

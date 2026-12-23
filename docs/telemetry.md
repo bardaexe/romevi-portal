@@ -62,14 +62,12 @@ naming one account and one server, and good for nothing but sending that player'
 
 ### The game (romevi-server repository, `crates/romevi-client`)
 
-1. **Only when the server and the player allow it.** The server's owner turns telemetry off
-   with the server.cfg setting `telemetry` (on by default), which the server tells the game
-   when it joins. The player's choice comes from the launcher: `ROMEVI_TELEMETRY` at start
+1. **Only when the player allows it.** A server's owner has no say in it. The player's choice comes from the launcher: `ROMEVI_TELEMETRY` at start
    (`0` declines; missing, from an older launcher, allows), then `{"op":"telemetry-consent"}`
    asked every 5 seconds and again before each batch is sent (a launcher that does not know it
-   leaves the last answer). Either off: record nothing, drop the records and queued batches,
+   leaves the last answer). Off: record nothing, drop the records and queued batches,
    ask for no token and forget a held one, send nothing. Turned back on, recording resumes in
-   the same session. The portal does not know about either choice; an owner cannot read
+   the same session. The portal does not know about the choice; an owner cannot read
    telemetry, redirect it or add to it.
 2. **A token.** After joining, ask the launcher (`{"op":"telemetry"}`). Ask again when less
    than five minutes of `expires_in` remain, and once after a `401`. On `telemetry_disabled`

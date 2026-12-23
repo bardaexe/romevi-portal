@@ -128,7 +128,7 @@ pub async fn servers_and_licenses(env: &Env) {
     assert_eq!(
         entry["tags"],
         json!([]),
-        "a page an older server sends from server.cfg is ignored"
+        "a page an older server sends is ignored"
     );
     assert!(
         list.headers

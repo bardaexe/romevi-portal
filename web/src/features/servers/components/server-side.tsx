@@ -77,9 +77,10 @@ export function ServerSide({ server, onRotate, onDelete }: { server: Server; onR
         <CardHeader title="Running it" />
         <CardBody className="flex flex-col gap-3 text-secondary text-fg-3">
           <p>
-            In <code className="font-mono text-fg">server.cfg</code>, set the key; the server reports itself and keeps the license while it runs.
+            The key goes in <code className="font-mono text-fg">secrets.toml</code>, under <code className="font-mono text-fg">[server]</code>; the server
+            reports itself and keeps the license while it runs.
           </p>
-          <CodeLine value={`set license_key "${server.license_prefix.replace('…', '...')}"`} />
+          <CodeLine value={`license_key = "${server.license_prefix.replace('…', '...')}"`} />
           <p>Created {dateTime(server.created_at)}.</p>
         </CardBody>
       </Card>

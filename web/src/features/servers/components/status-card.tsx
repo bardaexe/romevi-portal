@@ -35,8 +35,8 @@ function Reachability({ server }: { server: Server }) {
         ) : (
           <p>
             Open UDP port {port} in the server's firewall, in your router (port forwarding, if you host at home) and in your hosting provider's firewall,
-            and listen on <code className="font-mono">0.0.0.0</code>: put <code className="font-mono break-all">endpoint_add_udp "0.0.0.0:{port}"</code> in{' '}
-            <code className="font-mono">server.cfg</code>. Some providers filter UDP unless you allow it.
+            and listen on <code className="font-mono">0.0.0.0</code>: write <code className="font-mono break-all">listen = "0.0.0.0:{port}"</code> under{' '}
+            <code className="font-mono">[network]</code> in <code className="font-mono">server.toml</code>. Some providers filter UDP unless you allow it.
           </p>
         )}
         <p>A VPN on the server's PC usually blocks incoming players: turn it off, or forward the port through the VPN.</p>
@@ -60,7 +60,7 @@ function RelayAdvice({ server }: { server: Server }) {
         {waiting ? (
           <p>
             The server has not linked to a relay yet. Type <code className="font-mono">relays</code> in its console to see why: the secret in{' '}
-            <code className="font-mono">server.cfg</code> and <code className="font-mono">relay.cfg</code> must be the same, and the relay's link port
+            <code className="font-mono">secrets.toml</code> and in the relay's <code className="font-mono">relay.toml</code> must be the same, and the relay's link port
             must be open.
           </p>
         ) : (
