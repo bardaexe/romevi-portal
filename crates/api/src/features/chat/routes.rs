@@ -12,6 +12,8 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::events::chat_users;
+use super::inbox::line;
+use super::live::{Event, tell};
 use super::model::{Conversation, NewDirect, NewGroup, NewMessage, Standing, Started, Token, View};
 use super::store;
 use super::stream::{CHANNEL_TYPE, Chat, MAX_MESSAGE};
@@ -124,6 +126,8 @@ pub async fn direct<Who: Asker>(
     chat.create_channel(id, me.id, &[me.id, them], json!({ "kind": "direct" }))
         .await?;
     tx.commit().await?;
+    let added = Event::of("notification.added_to_channel", id);
+    tell(&state, vec![me.id, them], added).await;
     Ok(Json(Started { id }))
 }
 
@@ -178,6 +182,8 @@ pub async fn new_group<Who: Asker>(
     let custom = json!({ "kind": "group", "name": name, "owner": me.id });
     chat.create_channel(id, me.id, &everyone, custom).await?;
     tx.commit().await?;
+    let added = Event::of("notification.added_to_channel", id);
+    tell(&state, everyone, added).await;
     Ok((StatusCode::CREATED, Json(Started { id })))
 }
 
@@ -246,9 +252,13 @@ pub async fn send<Who: Asker>(
     let chat = chat(&state)?;
     check(&state.limits.messages, &me)?;
     let conversation = member_of(&state, me, id).await?;
+    let members = store::members(&state.db, id).await?;
     if conversation.kind == "direct" {
-        let members = store::members(&state.db, id).await?;
-        let other: Vec<Uuid> = members.into_iter().filter(|member| *member != me).collect();
+        let other: Vec<Uuid> = members
+            .iter()
+            .copied()
+            .filter(|member| *member != me)
+            .collect();
         let found = store::standing(&state.db, me, &other).await?;
         let standing = found
             .first()
@@ -259,6 +269,7 @@ pub async fn send<Who: Asker>(
     }
     let text = validate::text(&body.text, "invalid_message", 1, MAX_MESSAGE)?;
     let message = chat.send_message(id, me, &text).await?;
+    tell(&state, members, Event::message(id, line(&message))).await;
     let id = message.get("id").cloned().unwrap_or(Value::Null);
     Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
 }

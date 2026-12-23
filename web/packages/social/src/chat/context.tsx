@@ -19,11 +19,10 @@ const RECONNECT_MS = 30_000;
 const UNAVAILABLE = 503;
 
 /*
- * Messages and live updates. The portal's API decides who talks to whom and sends every message;
- * Stream Chat holds the open connection the portal's hosting cannot (see the API's chat.rs). This
- * page only reads through Stream: the conversations it is in, and events as they happen. The
- * client is loaded on first use, so pages that never touch messages do not carry it. The
- * shapes it reads are in stream.ts.
+ * Messages and live updates. The portal's API decides who talks to whom and sends every message.
+ * What a page reads (its conversations, and events as they happen) comes over the host's connection
+ * (`SocialHost.chatClient`): Stream's own client on the portal, the portal's API in the launcher,
+ * which may not carry Stream's. The shapes it reads are Stream's, in stream.ts.
  *
  * Events in: `message.new` (a conversation open here), `notification.message_new` (one that is
  * not), membership and channel changes (reload the list), and `ticket_updated` (a support ticket
@@ -53,24 +52,21 @@ interface ChatContextValue {
 
 const ChatContext = createContext<ChatContextValue | null>(null);
 
-/** Stream's own client, loaded the first time it is needed. */
-async function streamClient(apiKey: string): Promise<ChatClient> {
-  const { StreamChat } = await import('stream-chat');
-  return new StreamChat(apiKey);
-}
-
 /**
- * Signs in to Stream with a token from the portal, and asks the portal for a new one whenever
- * Stream wants it. 'off' when the portal has no Stream keys; null when the page went away first.
+ * Makes the host's connection with a token from the portal, and asks the portal for a new one
+ * whenever the connection wants it. 'off' when the host has none, or the portal has messages
+ * turned off; null when the page went away first.
  */
 async function connect(host: () => SocialHost, cancelled: () => boolean, made: (client: ChatClient) => void): Promise<{ client: ChatClient; first: ChatToken } | 'off' | 'error' | null> {
+  const makeClient = host().chatClient;
+  if (!makeClient) return 'off';
   let first: ChatToken;
   try {
     first = await host().api.chatToken();
   } catch (error) {
     return isRequestFailure(error) && error.status === UNAVAILABLE ? 'off' : 'error';
   }
-  const client = await (host().chatClient ?? streamClient)(first.api_key);
+  const client = await makeClient(first.api_key);
   if (cancelled()) return null;
   made(client);
   let initial: string | null = first.token;
@@ -87,6 +83,20 @@ async function connect(host: () => SocialHost, cancelled: () => boolean, made: (
     return 'error';
   }
   return { client, first };
+}
+
+/** Counts tries on while the connection failed. An open one is kept alive by the host's client itself. */
+function useAgain(failed: boolean, count: (next: (tries: number) => number) => void) {
+  useEffect(() => {
+    if (!failed) return;
+    const again = () => count((tries) => tries + 1);
+    const timer = window.setInterval(again, RECONNECT_MS);
+    window.addEventListener('online', again);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('online', again);
+    };
+  }, [failed, count]);
 }
 
 export function ChatProvider({ userId, children }: { userId: string; children: ReactNode }) {
@@ -200,17 +210,7 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
     };
   }, [userId, load, queryClient, attempt]);
 
-  // Stream's client keeps an open connection alive by itself; one that never opened is tried again here.
-  useEffect(() => {
-    if (status !== 'error') return;
-    const again = () => setAttempt((count) => count + 1);
-    const timer = window.setInterval(again, RECONNECT_MS);
-    window.addEventListener('online', again);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('online', again);
-    };
-  }, [status]);
+  useAgain(status === 'error', setAttempt);
 
   const markRead = useCallback((id: string) => {
     setConversations((list) => list.map((entry) => (entry.id === id && entry.unread ? { ...entry, unread: 0 } : entry)));

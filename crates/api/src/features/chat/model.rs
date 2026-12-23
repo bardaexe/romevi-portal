@@ -79,7 +79,7 @@ pub struct NewMessage {
 }
 
 /// Someone as a conversation shows them: Stream's copy of their nickname and picture.
-#[derive(Serialize, Debug, PartialEq)]
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Speaker {
     pub id: String,
     pub name: String,
@@ -87,7 +87,7 @@ pub struct Speaker {
 }
 
 /// One message as the launcher shows it.
-#[derive(Serialize, Debug)]
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Line {
     pub id: String,
     pub text: String,
@@ -118,6 +118,9 @@ pub struct Inbox {
     pub conversations: Vec<Summary>,
     /// The unread messages of all of them together.
     pub unread: u64,
+    /// Where the launcher keeps its open answer (`GET /launcher/chat/events`): the API's own
+    /// address, past the website's proxy, which would run for as long as it is open.
+    pub events_url: String,
 }
 
 /// `GET /launcher/chat/conversations/{id}`: the conversation as `GET /chat/conversations/{id}`

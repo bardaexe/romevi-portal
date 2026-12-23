@@ -21,14 +21,16 @@
 //!   staff get a `ticket_updated` event naming it, with no content, and their pages fetch it again
 //!   through the API ([`ticket_changed`]).
 //! - The launcher shows the same conversations with the portal's own components: it has every
-//!   route above under `/launcher/chat` with its access token ([`launcher_routes`]), the Stream
-//!   token included. While its window shows no messages it counts what waits unread through
-//!   the portal instead (`launcher.rs`), which asks Stream server-side as the player.
+//!   route above under `/launcher/chat` with its access token ([`launcher_routes`]). It carries no
+//!   Stream client: it reads its conversations through the portal (`launcher.rs`), which asks
+//!   Stream server-side as the player, and hears what happens from the portal (`live.rs`, `listen.rs`).
 
 mod events;
 mod groups;
 mod inbox;
 mod launcher;
+mod listen;
+mod live;
 mod model;
 mod routes;
 mod store;
@@ -41,6 +43,7 @@ use crate::identity::{Auth, LauncherAuth};
 use crate::state::AppState;
 
 pub use events::{account_deleted, conversations_of, profile_changed, ticket_changed};
+pub use live::{Live, subscription};
 pub use stream::Chat;
 
 /// `/chat`.
@@ -63,8 +66,8 @@ pub fn routes() -> Router<AppState> {
         .route("/conversations/{id}/read", post(routes::read::<Auth>))
 }
 
-/// `/launcher/chat`: the same conversations with the launcher's token: `/chat`'s own handlers,
-/// and the two reads for a launcher without a Stream connection.
+/// `/launcher/chat`: the same conversations with the launcher's token: `/chat`'s own handlers, the
+/// reads a browser makes at Stream, and what happens as it happens.
 pub fn launcher_routes() -> Router<AppState> {
     Router::new()
         .route("/token", get(routes::token::<LauncherAuth>))
@@ -82,6 +85,7 @@ pub fn launcher_routes() -> Router<AppState> {
             "/groups/{id}/members/{user}",
             delete(groups::remove_member::<LauncherAuth>),
         )
+        .route("/events", get(listen::events))
         .route("/conversations", get(launcher::conversations))
         .route("/conversations/{id}", get(launcher::thread))
         .route(

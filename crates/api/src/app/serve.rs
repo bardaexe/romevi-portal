@@ -28,7 +28,7 @@ pub async fn serve(config: Config) -> anyhow::Result<()> {
         listener,
         app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
-    .with_graceful_shutdown(shutdown())
+    .with_graceful_shutdown(shutdown(state.clone()))
     .await?;
     flush_telemetry(&state).await;
     Ok(())
@@ -46,7 +46,8 @@ async fn flush_telemetry(state: &AppState) {
     }
 }
 
-async fn shutdown() {
+/// Waits for the end, then ends what is held open: the listener waits for every answer.
+async fn shutdown(state: AppState) {
     let ctrl_c = async {
         let _ = tokio::signal::ctrl_c().await;
     };
@@ -62,4 +63,5 @@ async fn shutdown() {
     let term = std::future::pending::<()>();
     tokio::select! { _ = ctrl_c => {}, _ = term => {} }
     tracing::info!("shutting down");
+    state.closing.send_replace(true);
 }

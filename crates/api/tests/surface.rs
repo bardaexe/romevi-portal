@@ -165,6 +165,7 @@ const SURFACE: &[(&str, &str)] = &[
     ("DELETE", "/api/v1/launcher/chat/groups/{id}"),
     ("POST", "/api/v1/launcher/chat/groups/{id}/members"),
     ("DELETE", "/api/v1/launcher/chat/groups/{id}/members/{id}"),
+    ("GET", "/api/v1/launcher/chat/events"),
     ("GET", "/api/v1/launcher/chat/conversations"),
     ("GET", "/api/v1/launcher/chat/conversations/{id}"),
     ("POST", "/api/v1/launcher/chat/conversations/{id}/messages"),

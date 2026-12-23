@@ -30,9 +30,12 @@ License: `LicenseRef-ROMEVI-1.0` (the repository's `LICENSE`). No GPL code goes 
 | `joinFriend(friend)` | Optional: joins the server a friend plays on. Their row then has a Join button |
 | `text(key, values)` | Optional: the package's words in the player's language |
 | `locale` | Optional: the language of dates and times |
-| `chatClient(apiKey)` | Optional: a stand-in for Stream's client, for a browser mock |
+| `chatClient(apiKey)` | The connection messages come over, in the shapes of Stream's client (`ChatClient`, `src/chat/stream.ts`). Without it, messages are off |
 
-The host object may be made anew at any time; the connection to Stream stays.
+The host object may be made anew at any time; the connection stays.
+
+The package holds no client of Stream's: its licence is Stream's own, and the launcher and the overlay
+hold GPL code. The portal's website passes Stream's in; the launcher passes one over the portal's API.
 
 A host without TanStack Query of its own gives `SocialProvider` a `queryClient` made once with
 `createQueryClient(text)`. A host that has one makes it with the same function, so that lists are refetched and
@@ -53,7 +56,7 @@ A name the package uses and a host lacks is added to that host, never renamed he
 
 ### Languages
 
-`src/messages.ts` is the English. Messages are strings with `{name}` places, or plural forms by
+`src/messages.ts` is the English (`@romevi/social/messages`, for a host that wants the words alone). Messages are strings with `{name}` places, or plural forms by
 `count`. A host with language packs puts `english` in its own English messages under a name of its
 choice and passes a `text` that looks there:
 

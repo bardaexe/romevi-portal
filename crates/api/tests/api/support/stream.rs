@@ -19,12 +19,21 @@ pub async fn fake_stream() -> (String, StreamCalls) {
                     uri.query().unwrap_or("").contains("api_key=test-key"),
                     "{uri}"
                 );
+                let (text, writer) = (
+                    body["message"]["text"].clone(),
+                    body["message"]["user_id"].clone(),
+                );
                 record
                     .lock()
                     .unwrap()
                     .push((method.to_string(), uri.path().to_owned(), body));
                 let answer = if uri.path().ends_with("/message") {
-                    json!({ "message": { "id": "m1" } })
+                    // Stream answers with the message as it keeps it, its writer included.
+                    json!({ "message": {
+                        "id": "m1", "type": "regular", "text": text,
+                        "user": { "id": writer, "name": "Writer" },
+                        "created_at": "2026-12-17T09:00:00Z",
+                    } })
                 } else {
                     json!({})
                 };

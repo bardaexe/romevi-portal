@@ -46,7 +46,8 @@ fn written(message: &Value) -> bool {
     message["type"].as_str() != Some("system") && message["deleted_at"].is_null()
 }
 
-fn line(message: &Value) -> Line {
+/// One message as Stream keeps it.
+pub fn line(message: &Value) -> Line {
     Line {
         id: text(&message["id"]).unwrap_or_default(),
         text: text(&message["text"]).unwrap_or_default(),

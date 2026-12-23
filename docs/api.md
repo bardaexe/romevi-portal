@@ -157,16 +157,28 @@ members `read-channel` and `read-channel-members`, nothing else to anyone). With
 | POST | `/chat/conversations/{id}/read` | marks it read for you |
 
 The launcher has every route above but `GET /chat/conversations/{id}` under `/launcher/chat` with
-its token (`401` otherwise, a browser session included): the same checks and the same answers, the
-Stream token included, which its window uses as the portal's pages do. Without a connection to Stream
-it reads through the portal instead, which asks Stream server-side as the player, so both show
-Stream's own unread counts. These reads are limited per player (each asks Stream); an account in no
-conversation is answered without asking Stream.
+its token (`401` otherwise, a browser session included): the same checks and the same answers. It
+carries no Stream client (Stream's licence does not go with the launcher's): it reads through the
+portal, which asks Stream server-side as the player, so both show Stream's own unread counts, and it
+hears of what happens on an answer the portal keeps open. The reads are limited per player (each asks
+Stream); an account in no conversation is answered without asking Stream. `/launcher/chat/token` stays
+for launchers from before.
 
 | Method | Path | |
 | --- | --- | --- |
-| GET | `/launcher/chat/conversations` | `{conversations: [{id, kind, name, owner_id, members: [{id, name, image}], last: {id, text, user, created_at} \| null, at, unread}], unread}`: the 30 most recent, newest first; `unread` adds them up |
-| GET | `/launcher/chat/conversations/{id}` | as `GET /chat/conversations/{id}`, with `messages` (the latest 50, oldest first; Stream's notes and deleted messages left out) and `unread` |
+| GET | `/launcher/chat/conversations` | `{conversations: [{id, kind, name, owner_id, members: [{id, name, image}], last: {id, text, user, created_at} \| null, at, unread}], unread, events_url}`: the 30 most recent, newest first; `unread` adds them up; `events_url` is where to open the events (the API's own address, past the website's proxy) |
+| GET | `/launcher/chat/conversations/{id}` | as `GET /chat/conversations/{id}`, with `messages` (the latest 50, oldest first; Stream's notes and deleted messages left out) and `unread`; `?before={message id}`: the 50 before that one |
+| GET | `/launcher/chat/events?after=` | server-sent events, each `{after, events: [{type, channel_id?, message?}], missed}`; see below |
+
+`/launcher/chat/events` stays open for ten minutes and says what concerns the player as it happens, in
+Stream's names: `message.new` (`message` as in a conversation; left out when it is too long to send,
+so read the conversation), `notification.added_to_channel`, `notification.removed_from_channel`,
+`channel.updated`, `channel.deleted`, `member.added`, `member.removed`, `ticket_updated` (their own
+ticket). The first comes at once, without events or with what came since `after`. Open it again with
+the last `after` when it ends: at once if it ended by itself, else after a random wait that grows
+(when the portal restarts, everyone comes back). `missed: true`: something may have happened that is
+not told, so read the conversations again. One person has four open at most (`429`), an instance 5000
+(`503`); a quiet one gets a comment line every 25 seconds.
 
 Support tickets stay in the portal: when one is opened, answered or closed, its owner and the
 support staff get a Stream event `ticket_updated` `{ticket}` (no content), and their pages fetch it

@@ -9,12 +9,12 @@ use std::time::Duration;
 
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
-use tokio::sync::{Notify, Semaphore};
+use tokio::sync::{Notify, Semaphore, watch};
 use uuid::Uuid;
 
 use crate::features::accounts::{self, NameFilter};
 use crate::features::bench;
-use crate::features::chat::Chat;
+use crate::features::chat::{self, Chat};
 use crate::features::docs::Library;
 use crate::features::guard::{self, Guard};
 use crate::features::hosting;
@@ -60,6 +60,10 @@ pub struct Inner {
     pub signer: Signer,
     /// Messages and live updates; None when Stream is not configured.
     pub chat: Option<Chat>,
+    /// What happened in conversations lately, for the launchers that wait (`features::chat`).
+    pub chat_live: chat::Live,
+    /// True once the API shuts down: what is held open ends (`features::chat::listen`).
+    pub closing: watch::Sender<bool>,
     /// The guard service's client; None when it is not configured.
     pub guard: Option<Guard>,
     /// The documentation in use, for the MCP server and the catalog search.
@@ -108,7 +112,9 @@ impl AppState {
         names.reload(&db).await?;
         let state = Self::new(Inner {
             signer: Signer::load(&db).await?,
-            chat: chat(&config)?,
+            chat: stream(&config)?,
+            chat_live: Default::default(),
+            closing: watch::Sender::new(false),
             guard: config.guard.as_ref().map(Guard::new).transpose()?,
             telemetry: telemetry(&config, &db)?,
             storage: Storage::new(&config.storage)?,
@@ -134,7 +140,7 @@ impl AppState {
     }
 
     /// Stream's setup, the telemetry buffer, the notifications (the name filter's updates, the
-    /// license keys, the server list and punches), the name filter's regular rebuild and the probe loop.
+    /// license keys, the server list, punches and chat events), the name filter's regular rebuild and the probe loop.
     fn start_background(&self, names: Arc<NameFilter>) {
         if let Some(chat) = self.chat.clone() {
             tokio::spawn(async move {
@@ -154,6 +160,7 @@ impl AppState {
             license_cache::subscription(self.clone()),
             listing::subscription(self.clone()),
             punches::subscription(self.clone()),
+            chat::subscription(self.clone()),
         ];
         tokio::spawn(self.notices.clone().run(self.db.clone(), subscriptions));
         tokio::spawn(accounts::rebuild_regularly(names, self.db.clone()));
@@ -180,7 +187,7 @@ fn mailer(config: &Config) -> anyhow::Result<Mailer> {
     })
 }
 
-fn chat(config: &Config) -> anyhow::Result<Option<Chat>> {
+fn stream(config: &Config) -> anyhow::Result<Option<Chat>> {
     config.stream.as_ref().map(Chat::new).transpose()
 }
 

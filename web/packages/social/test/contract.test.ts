@@ -32,6 +32,15 @@ it('fills in values and picks the form a language needs', () => {
 /** For the host's own page header above `Support`. */
 const FOR_HOSTS = ['support.text'];
 
+it('brings only packages whose licence goes with the launcher\'s', () => {
+  const { dependencies, peerDependencies } = JSON.parse(readFileSync(join(import.meta.dirname, '../package.json'), 'utf8'));
+  const declared = Object.keys({ ...dependencies, ...peerDependencies });
+  const imported = [...read(SOURCE).matchAll(/(?:from |import\()'([^'.][^']*)'/g)].map(([, name]) => name!.split('/').slice(0, name!.startsWith('@') ? 2 : 1).join('/'));
+  expect([...new Set(imported)].filter((name) => !declared.includes(name))).toEqual([]);
+  // Stream's client is under Stream's own terms: a host that may carry it passes it in.
+  expect(declared.filter((name) => name.includes('stream'))).toEqual([]);
+});
+
 it('has no message that nothing shows', () => {
   const source = read(SOURCE);
   expect(keys(english).filter((key) => !source.includes(`'${key}'`) && !FOR_HOSTS.includes(key))).toEqual([]);

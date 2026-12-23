@@ -51,7 +51,7 @@ pub struct Limits {
     /// Conversations started and groups changed, per person.
     pub conversations: DefaultKeyedRateLimiter<uuid::Uuid>,
     /// The launcher's conversation reads, per person: each one asks Stream. The launcher reads
-    /// its list every minute and an open conversation every ten seconds.
+    /// its list at start and when it changed, and a conversation when it opens.
     pub inbox: DefaultKeyedRateLimiter<uuid::Uuid>,
     /// OAuth approvals, token exchanges and revocations, by address. Looser than `auth`: codes
     /// and tokens are 256-bit random (nothing to guess), and many launchers behind one address

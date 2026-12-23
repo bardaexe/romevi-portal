@@ -436,8 +436,8 @@ async fn launcher_conversations(
     let inbox = launcher.get("/api/v1/launcher/chat/conversations").await;
     assert_eq!(inbox.status, StatusCode::OK, "{}", inbox.body);
     assert_eq!(
-        inbox.body,
-        json!({ "conversations": [], "unread": 0 }),
+        (&inbox.body["conversations"], &inbox.body["unread"]),
+        (&json!([]), &json!(0)),
         "the fake Stream answers no channels"
     );
     let asked = stream_calls(calls, "POST", "/api/v2/chat/channels");
@@ -465,6 +465,18 @@ async fn launcher_conversations(
         &format!("/api/v2/chat/channels/romevi/{direct}/query"),
     );
     assert_eq!(read.last().unwrap()["user_id"], json!(ana_id));
+    assert_eq!(read.last().unwrap()["messages"], json!({ "limit": 50 }));
+    launcher.get(&format!("{path}?before=m7")).await;
+    let earlier = stream_calls(
+        calls,
+        "POST",
+        &format!("/api/v2/chat/channels/romevi/{direct}/query"),
+    );
+    assert_eq!(
+        earlier.last().unwrap()["messages"],
+        json!({ "limit": 50, "id_lt": "m7" }),
+        "the messages before the oldest the launcher has"
+    );
     assert_eq!(
         launcher
             .post(&format!("{path}/messages"), json!({ "text": "hi again" }))

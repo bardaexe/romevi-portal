@@ -40,7 +40,7 @@ export interface SocialHost {
   text?: Text;
   /** The language dates and times are written in; without it, English and the browser's own. */
   locale?: string;
-  /** Makes the connection to Stream. Only for a stand-in: the real client without it. */
+  /** Makes the connection messages come over, in the shapes of Stream's client. Without it, messages are off. */
   chatClient?: (apiKey: string) => Promise<ChatClient>;
 }
 

@@ -21,6 +21,7 @@ mod housekeeping;
 mod late_migration;
 mod launcher_bench;
 mod licenses;
+mod live_messages;
 mod messages;
 mod probe;
 mod profile_sharing;
@@ -52,6 +53,7 @@ use housekeeping::*;
 use late_migration::*;
 use launcher_bench::*;
 use licenses::*;
+use live_messages::*;
 use messages::*;
 use probe::*;
 use profile_sharing::*;
@@ -168,7 +170,9 @@ async fn api() {
     staff_and_the_guard_service(&guarded, &service).await;
     following_the_guard_service(&guarded, &service).await;
     let (stream, calls) = fake_stream().await;
-    profiles_and_messages(&env_with(&postgres, "messages", Some(stream)).await, &calls).await;
+    let messages = env_with(&postgres, "messages", Some(stream)).await;
+    profiles_and_messages(&messages, &calls).await;
+    live_messages(&messages).await;
 
     postgres.stop().await.unwrap();
 }

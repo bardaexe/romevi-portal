@@ -331,14 +331,20 @@ impl Chat {
         .await
     }
 
-    /// One channel as `user` sees it: its latest `messages`, its members and `user`'s read state.
+    /// One channel as `user` sees it: its latest `messages` (or the latest before the message
+    /// `before`), its members and `user`'s read state.
     /// The channel must exist (the portal checked the membership first).
     pub async fn query_channel(
         &self,
         id: Uuid,
         user: Uuid,
         messages: usize,
+        before: Option<&str>,
     ) -> anyhow::Result<Value> {
+        let mut page = json!({ "limit": messages });
+        if let Some(before) = before {
+            page["id_lt"] = before.into();
+        }
         self.call(
             Method::POST,
             &format!("{}/query", Self::channel(id)),
@@ -347,7 +353,7 @@ impl Chat {
                 "state": true,
                 "watch": false,
                 "presence": false,
-                "messages": { "limit": messages },
+                "messages": page,
                 "user_id": user.to_string(),
             })),
         )

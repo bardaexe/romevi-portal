@@ -6,6 +6,7 @@ import { useMemo, type ReactNode } from 'react';
 import { createPath, useLocation, useNavigate } from 'react-router';
 import { hasRole, type User } from '@/features/session';
 import { socialApi } from './api';
+import { streamClient } from './stream-client';
 
 /** A place's page on the portal. */
 function address(place: Place): string {
@@ -32,6 +33,7 @@ export function PortalSocial({ user, children }: { user: User | null; children: 
     () => ({
       me: id && username ? { id, username, staff } : null,
       api: socialApi,
+      chatClient: streamClient,
       address,
       // As a link does: the page you are on is not put in the history twice.
       open: (place) => void navigate(address(place), { replace: address(place) === here }),

@@ -8,7 +8,7 @@ import type { Text } from '../text';
 // Stream's events and responses, read field by field.
 export type Raw = any;
 
-/** The part of Stream's client that messages use; a host may bring a stand-in (`SocialHost.chatClient`). */
+/** The part of Stream's client that messages use: the host brings it, or something that acts alike (`SocialHost.chatClient`). */
 export interface ChatClient {
   connectUser(user: { id: string }, token: () => Promise<string>): Promise<unknown>;
   disconnectUser(): Promise<unknown>;

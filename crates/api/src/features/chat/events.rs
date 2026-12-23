@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 use serde_json::json;
 use uuid::Uuid;
 
+use super::live::{Event, tell};
 use super::store;
 use super::stream::ChatUser;
 use crate::identity::user;
@@ -47,11 +48,13 @@ pub fn ticket_changed(state: &AppState, ticket: Uuid, owner: Uuid) {
     let Some(chat) = state.chat.clone() else {
         return;
     };
-    let db = state.db.clone();
+    let state = state.clone();
     tokio::spawn(async move {
-        let staff = store::staff(&db).await.unwrap_or_default();
+        let staff = store::staff(&state.db).await.unwrap_or_default();
         let mut people: BTreeSet<Uuid> = staff.into_iter().collect();
         people.insert(owner);
+        // The launcher shows the player's own tickets only.
+        tell(&state, vec![owner], Event::ticket()).await;
         for person in people {
             // Someone who never opened the portal since messages arrived is not in Stream yet;
             // they have no page to update either.

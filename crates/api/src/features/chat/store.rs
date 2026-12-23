@@ -194,3 +194,13 @@ pub async fn in_any(db: &PgPool, me: Uuid) -> sqlx::Result<bool> {
         .fetch_one(db)
         .await
 }
+
+/// Announces `text` on `channel` to every instance (`super::live`); nothing is kept.
+pub async fn announce(db: &PgPool, channel: &str, text: &str) -> sqlx::Result<()> {
+    sqlx::query("SELECT pg_notify($1, $2)")
+        .bind(channel)
+        .bind(text)
+        .execute(db)
+        .await?;
+    Ok(())
+}
