@@ -13,6 +13,8 @@ import { byRecent, chatMessage, conversation, withMessage, type ChatClient, type
 const CONVERSATIONS_LOADED = 30;
 /** How long the list waits for more changes before it loads again. */
 const RELOAD_DELAY_MS = 250;
+/** How long after a failed connection it is tried again; at once when the PC is back online. */
+const RECONNECT_MS = 30_000;
 /** The portal has no Stream keys: messages are turned off. */
 const UNAVAILABLE = 503;
 
@@ -99,6 +101,8 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [shown, setShown] = useState<string | null>(null);
+  /** Counts the tries to connect: a new one starts the connection over. */
+  const [attempt, setAttempt] = useState(0);
   const listeners = useRef(new Set<Listener>());
   const open = useRef<string | null>(null);
   const reloadTimer = useRef<number | undefined>(undefined);
@@ -132,7 +136,8 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
     let cancelled = false;
     let made: ChatClient | null = null;
     let unsubscribe: (() => void) | undefined;
-    setStatus('connecting');
+    // Trying again keeps saying it failed until it works, so that nothing blinks meanwhile.
+    setStatus((before) => (before === 'error' ? before : 'connecting'));
     (async () => {
       const done = await connect(() => host.current, () => cancelled, (chatClient) => (made = chatClient));
       if (done === null) return;
@@ -193,7 +198,19 @@ export function ChatProvider({ userId, children }: { userId: string; children: R
       setConversations([]);
       setLoaded(false);
     };
-  }, [userId, load, queryClient]);
+  }, [userId, load, queryClient, attempt]);
+
+  // Stream's client keeps an open connection alive by itself; one that never opened is tried again here.
+  useEffect(() => {
+    if (status !== 'error') return;
+    const again = () => setAttempt((count) => count + 1);
+    const timer = window.setInterval(again, RECONNECT_MS);
+    window.addEventListener('online', again);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('online', again);
+    };
+  }, [status]);
 
   const markRead = useCallback((id: string) => {
     setConversations((list) => list.map((entry) => (entry.id === id && entry.unread ? { ...entry, unread: 0 } : entry)));

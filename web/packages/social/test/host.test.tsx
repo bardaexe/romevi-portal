@@ -3,21 +3,23 @@
 
 // The package in a host that is not the portal: no addresses, another language, calls and live
 // messages from memory (example/memory.ts), as the launcher and the in-game overlay bring them.
-import { createQueryClient, FriendsRail, SocialProvider, translator, type Place, type SocialHost } from '@romevi/social';
+import { createQueryClient, FriendsButton, FriendsRail, SocialProvider, translator, useChat, type Place, type SocialHost } from '@romevi/social';
 import { Support, Ticket } from '@romevi/social/support';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { bracketed } from '../example/languages';
-import { mara, memoryPortal, you } from '../example/memory';
+import { mara, MemoryFailure, memoryPortal, you } from '../example/memory';
 
 /** The panel's code loads on first use; a busy machine takes a while. */
 const LOADING = { timeout: 20_000 };
 const TEST_TIMEOUT_MS = 30_000;
 
-beforeAll(() => {
+/** A window wide enough for the rail. */
+function stubWideWindow() {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }));
-});
+}
+beforeAll(stubWideWindow);
 afterEach(cleanup);
 
 function start(content: ReactNode, more: Partial<SocialHost> = {}) {
@@ -57,6 +59,51 @@ it(
     act(() => void portal.say('with-mara', mara, 'Still here'));
     expect(await screen.findByText('Still here')).toBeTruthy();
     expect(portal.calls.filter((call) => call === 'chatToken')).toHaveLength(1);
+  },
+  TEST_TIMEOUT_MS,
+);
+
+it(
+  'a conversation opened from elsewhere opens one list, of the button that is on screen',
+  async () => {
+    // As the portal's two bars: both are on the page, one of them hidden by its width.
+    const onScreen = vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(function (this: Element) {
+      return (this.closest('[data-hidden]') ? [] : [{}]) as unknown as DOMRectList;
+    });
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }));
+    const Open = () => {
+      const chat = useChat();
+      return <button onClick={() => chat.show('with-mara')}>Write</button>;
+    };
+    const bar = <FriendsButton railMedia="(min-width: 1280px)" page="/" />;
+    start(
+      <>
+        <div data-hidden>{bar}</div>
+        <div>{bar}</div>
+        <Open />
+      </>,
+    );
+    fireEvent.click(await button('Write'));
+    expect(await screen.findByText('After eight', undefined, LOADING)).toBeTruthy();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    onScreen.mockRestore();
+    stubWideWindow();
+  },
+  TEST_TIMEOUT_MS,
+);
+
+it(
+  'a connection that failed is made again when the PC is back online',
+  async () => {
+    const memory = memoryPortal();
+    let reachable = false;
+    const api = { ...memory.api, chatToken: () => (reachable ? memory.api.chatToken() : Promise.reject(new MemoryFailure(0, 'offline', 'offline'))) };
+    start(rail, { api, chatClient: memory.chatClient });
+    await button('Actions for Mara');
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Message Mara' })).toBeNull());
+    reachable = true;
+    act(() => void window.dispatchEvent(new Event('online')));
+    expect(await button('Message Mara')).toBeTruthy();
   },
   TEST_TIMEOUT_MS,
 );

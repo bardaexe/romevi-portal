@@ -22,7 +22,7 @@ function JoinButton({ friend }: { friend: Friend }) {
   const label = text('friends.join', { server: friend.server.name });
   return (
     <button className={classNames(iconButton, 'text-accent-fg! hover:text-accent-fg!')} aria-label={label} title={label} disabled={join.isPending} onClick={() => join.mutate()}>
-      {join.isPending ? <Spinner className="size-3.5" /> : <Play className="fill-current" />}
+      {join.isPending ? <Spinner className="size-3.5" /> : <Play fill="currentColor" />}
     </button>
   );
 }

@@ -3,7 +3,7 @@
 
 import { Dialog } from '@base-ui/react/dialog';
 import { Users } from 'lucide-react';
-import { lazy, Suspense, useEffect, useState, type ComponentProps } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentProps } from 'react';
 import { Spinner } from '../ui/spinner';
 import { classNames } from '../lib/class-names';
 import { useMedia } from '../lib/use-media';
@@ -78,14 +78,18 @@ export function FriendsButton({ className, touch, railMedia, page }: { className
   const incoming = useIncomingCount();
   const unread = useUnreadMessages();
   const { shown } = useChat();
+  const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => setOpen(false), [page]);
   // A conversation opened from elsewhere (a profile's Message button) shows here when there is no rail.
+  // A page may hold several of these buttons, one per width (the portal's two bars): only the one
+  // that is on screen opens its list.
   useEffect(() => {
-    if (shown && !window.matchMedia(railMedia).matches) setOpen(true);
+    if (shown && !window.matchMedia(railMedia).matches && trigger.current?.getClientRects().length) setOpen(true);
   }, [shown, railMedia]);
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger
+        ref={trigger}
         className={classNames('pressable relative grid cursor-pointer place-items-center rounded-md text-fg-2 hover:bg-fill-2 hover:text-fg', touch ? 'size-11' : 'size-9', className)}
         aria-label={useButtonLabel(incoming, unread)}
       >
