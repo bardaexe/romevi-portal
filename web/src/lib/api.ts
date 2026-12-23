@@ -16,11 +16,6 @@ export class ApiError extends Error {
   }
 }
 
-/** A client error (4xx): the request itself was refused, so asking again gets the same answer. */
-export function isClientError(error: unknown): boolean {
-  return error instanceof ApiError && error.status >= 400 && error.status < 500;
-}
-
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 const BASE = '/api/v1';

@@ -1,12 +1,11 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
+import type { ReportKind } from '@romevi/social';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
-// Reports: players and servers reported to staff, and the staff's list of them.
-
-export type ReportKind = 'player' | 'server';
+// The staff's list of reported players and servers. Sending one is the shared package's.
 
 export interface StaffReport {
   id: string;
@@ -32,10 +31,6 @@ export function useStaffReports(closed: boolean) {
     queryFn: ({ signal }) => api.get<StaffReport[]>(`/reports/staff${closed ? '?closed=true' : ''}`, signal),
     placeholderData: keepPreviousData,
   });
-}
-
-export function sendReport(kind: ReportKind, target: string, reason: string, details: string) {
-  return api.post('/reports', { kind, target, reason, details });
 }
 
 export function closeReport(id: string) {

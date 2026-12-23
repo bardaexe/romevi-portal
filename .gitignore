@@ -5,6 +5,7 @@
 /deploy/.env
 /web/node_modules
 /web/dist
+/web/dist-social-example
 /web/*.tsbuildinfo
 
 .vercel

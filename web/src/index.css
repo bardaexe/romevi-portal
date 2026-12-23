@@ -6,6 +6,10 @@
 @import '@fontsource-variable/schibsted-grotesk';
 @import '@fontsource/yellowtail/400.css';
 
+/* The shared friends, messages and support are styled by these tokens and utilities. */
+@source '../packages/social/src';
+@source not '../packages/social/example';
+
 /*
  * ROME VI design tokens, shared with the launcher (vilauncher/src/styles.css and
  * vilauncher/docs/DESIGN.md): the portal should feel like the same product.

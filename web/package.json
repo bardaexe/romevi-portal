@@ -7,10 +7,12 @@
   "scripts": {
     "dev": "vite",
     "build": "node scripts/third-party-notices.mjs public/THIRD-PARTY-LICENSES.txt && tsc -b && vite build",
-    "typecheck": "tsc -b",
+    "typecheck": "tsc -b && tsc -p packages/social/example",
     "lint:layers": "node scripts/check-layers.mjs",
     "test": "vitest run",
     "preview": "vite preview",
+    "social:example": "vite -c packages/social/example/vite.config.ts",
+    "social:build": "vite build -c packages/social/example/vite.config.ts",
     "notices": "node scripts/third-party-notices.mjs public/THIRD-PARTY-LICENSES.txt"
   },
   "dependencies": {

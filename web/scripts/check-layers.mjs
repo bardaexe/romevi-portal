@@ -6,6 +6,9 @@
 //
 //   shared/        imports nothing of the website (api/forward.ts and the page both read it)
 //   api/           the Vercel Function: imports shared/ only
+//   packages/      code other ROME VI apps build from too, each package by itself: it imports
+//                  its own files, and only the npm packages its package.json names, in the
+//                  ranges the website has. The website uses it by its name, as any npm package.
 //   src/ui/        building blocks without data: other ui/ files, lib/class-names and lib/regions
 //   src/lib/       tools that know no feature: other lib/ files only
 //   src/shell/     the frame around every page: ui/, lib/, shell/, and a few features' facades
@@ -24,11 +27,11 @@ import { dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const web = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const ROOTS = ['src', 'shared', 'api'];
+const ROOTS = ['src', 'shared', 'api', 'packages/social/src'];
 const EXTENSIONS = ['.ts', '.tsx'];
 
 /** Features the shell may reach, through their facade (index.ts) only. */
-const SHELL_FEATURES = ['session', 'friends', 'chat', 'bans'];
+const SHELL_FEATURES = ['session', 'social', 'bans'];
 
 /** Shell files a feature may use. */
 const SHELL_FOR_FEATURES = ['shell/page-header', 'shell/auth-card'];
@@ -87,6 +90,8 @@ function imports(path, text) {
 function layer(file) {
   if (file.startsWith('shared/')) return ['shared'];
   if (file.startsWith('api/')) return ['api'];
+  const inPackage = /^packages\/([^/]+)\/src\//.exec(file);
+  if (inPackage) return ['package', inPackage[1]];
   const match = /^src\/([^/]+)(?:\/([^/]+))?/.exec(file);
   if (!match) return ['outside'];
   if (match[1] === 'features') return ['feature', match[2]];
@@ -102,6 +107,7 @@ const uiFacade = (to, name) => stem(to) === `src/features/${name}/ui`;
 function allowed(file, to) {
   const [from, feature] = layer(file);
   const [into, intoFeature] = layer(to);
+  if (from === 'package') return into === 'package' && intoFeature === feature;
   if (into === 'outside' && !to.startsWith('src/') && !to.startsWith('shared/')) return true; // ../LICENSES and the like
   switch (from) {
     case 'app':
@@ -146,7 +152,29 @@ function components(text) {
   return found;
 }
 
-const problems = [];
+/** The npm packages a shared package's source uses but its package.json does not name. */
+function unnamedPackages(name) {
+  const manifest = JSON.parse(readFileSync(join(web, 'packages', name, 'package.json'), 'utf8'));
+  const named = { ...manifest.dependencies, ...manifest.peerDependencies };
+  const own = JSON.parse(readFileSync(join(web, 'package.json'), 'utf8')).dependencies;
+  const found = [];
+  // The website installs these: a range that moved on here must move there, or the launcher builds
+  // the same source with another version. Peers are the host's choice.
+  for (const [dependency, range] of Object.entries(manifest.dependencies)) {
+    if (own[dependency] !== range) found.push(`packages/${name}/package.json: ${dependency} is ${range}, the website has ${own[dependency]}`);
+  }
+  for (const path of files(join(web, 'packages', name, 'src'))) {
+    for (const match of readFileSync(path, 'utf8').matchAll(IMPORT)) {
+      const specifier = match[1] ?? match[2] ?? match[3];
+      if (specifier.startsWith('.')) continue;
+      const dependency = specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/');
+      if (!(dependency in named)) found.push(`${relativeToWeb(path)}: ${dependency} is not in the package's package.json`);
+    }
+  }
+  return found;
+}
+
+const problems = unnamedPackages('social');
 for (const root of ROOTS) {
   for (const path of files(join(web, root))) {
     const file = relativeToWeb(path);

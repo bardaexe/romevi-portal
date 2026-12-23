@@ -1,6 +1,7 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
+import { UserName } from '@romevi/social';
 import NumberFlow from '@number-flow/react';
 import { Globe, Search, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -16,7 +17,6 @@ import { PageHeader } from '@/shell/page-header';
 import { classNames } from '@/lib/class-names';
 import { countryName } from '@/lib/regions';
 import { useTitle } from '@/lib/use-title';
-import { UserName } from '@/features/profiles';
 import { usePublicServers, type Listing } from '../api';
 
 /** Tags a server's row shows. */

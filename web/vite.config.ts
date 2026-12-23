@@ -7,13 +7,23 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { fileURLToPath } from 'node:url';
 
+const SOCIAL = fileURLToPath(new URL('./packages/social/src', import.meta.url));
+
 // In development the API runs on :8080 and is reached through this proxy, so the browser sees
 // one origin, exactly as behind Caddy in production.
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   // Vercel sets VERCEL=1 while building: the page then loads Vercel's analytics and BotID.
   define: { 'import.meta.env.VITE_ON_VERCEL': JSON.stringify(process.env.VERCEL === '1' ? '1' : '') },
-  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+  resolve: {
+    alias: [
+      { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
+      // The shared package from its source beside us (packages/social/package.json's `exports`).
+      { find: /^@romevi\/social$/, replacement: `${SOCIAL}/index.ts` },
+      { find: /^@romevi\/social\/support$/, replacement: `${SOCIAL}/support/index.ts` },
+      { find: /^@romevi\/social\//, replacement: `${SOCIAL}/` },
+    ],
+  },
   server: {
     port: 5173,
     strictPort: true,

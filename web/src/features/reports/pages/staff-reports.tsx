@@ -1,6 +1,7 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
+import { reasonLabel } from '@romevi/social';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Flag } from 'lucide-react';
 import { useState } from 'react';
@@ -16,7 +17,6 @@ import { classNames } from '@/lib/class-names';
 import { ago, dateTime } from '@/lib/format';
 import { useTitle } from '@/lib/use-title';
 import { closeReport, reportKeys, useStaffReports, type StaffReport } from '../api';
-import { reasonLabel } from '../reasons';
 
 /** Reported players and servers (the router lets only support staff in). */
 export function StaffReportsPage() {

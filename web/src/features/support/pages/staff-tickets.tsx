@@ -1,6 +1,7 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
+import { TicketList } from '@romevi/social/support';
 import { Inbox } from 'lucide-react';
 import { useState } from 'react';
 import { Card } from '@/ui/card';
@@ -10,7 +11,6 @@ import { PageHeader } from '@/shell/page-header';
 import { classNames } from '@/lib/class-names';
 import { useTitle } from '@/lib/use-title';
 import { useStaffTickets } from '../api';
-import { TicketList } from '../components/ticket-list';
 
 const filters = [
   ['open', 'Waiting'],

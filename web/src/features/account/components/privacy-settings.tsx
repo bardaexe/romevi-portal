@@ -1,11 +1,11 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
+import { socialKeys } from '@romevi/social';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { toastError } from '@/lib/feedback';
 import { Group, Row } from '@/ui/group';
-import { profileKeys } from '@/features/profiles';
 import { sessionKeys, usesAssets, type Audience, type Privacy, type User } from '@/features/session';
 import { savePrivacy } from '../api';
 
@@ -23,7 +23,7 @@ export function PrivacySettings({ user }: { user: User }) {
     mutationFn: savePrivacy,
     onSuccess: (updated) => {
       queryClient.setQueryData(sessionKeys.me, updated);
-      void queryClient.invalidateQueries({ queryKey: profileKeys.all });
+      void queryClient.invalidateQueries({ queryKey: socialKeys.profiles });
       toast.success('Privacy saved.');
     },
     onError: (error) => toastError(error, 'That did not work. Try again.'),

@@ -1,0 +1,32 @@
+{
+  "name": "@romevi/social",
+  "version": "0.1.0",
+  "description": "Friends, messages and support for the ROME VI portal, launcher and in-game overlay.",
+  "private": true,
+  "license": "LicenseRef-ROMEVI-1.0",
+  "type": "module",
+  "sideEffects": false,
+  "files": ["src", "styles.json", "README.md"],
+  "exports": {
+    ".": "./src/index.ts",
+    "./support": "./src/support/index.ts",
+    "./errors": "./src/errors.ts",
+    "./queries": "./src/queries.ts",
+    "./lib/*": "./src/lib/*.ts",
+    "./ui/*": "./src/ui/*.tsx",
+    "./styles.json": "./styles.json"
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.9.0",
+    "@tanstack/react-query": "^5.108.7",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "stream-chat": "^10.6.0"
+  },
+  "peerDependencies": {
+    "lucide-react": "^1.81.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sonner": "^2.0.8"
+  }
+}

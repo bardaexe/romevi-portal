@@ -2,11 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 import { classNames } from '@/lib/class-names';
+import { Logo } from '@romevi/social/ui/logo';
 
-/** The ROME VI mark (assets/colorful_no_bg.png, with room for its glow). Size it by height. */
-export function Logo({ className = 'h-8 w-auto' }: { className?: string }) {
-  return <img src="/logo.png" alt="" draggable={false} className={classNames('select-none', className)} />;
-}
+export { Logo };
 
 /** "ROME VI" set as the launcher sets its name: the name heavy, then "Portal" in pink script. */
 export function Wordmark({ size = 'md' }: { size?: 'md' | 'lg' }) {

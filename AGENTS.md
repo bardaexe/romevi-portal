@@ -14,6 +14,7 @@ with a hard rule, the rule wins: stop and say so in your answer.
 |---|---|
 | `crates/api/` | The API (`romevi-portal-api`, binary `portal-api`): Rust, axum, PostgreSQL. Tests in `tests/` run against a real PostgreSQL |
 | `migrations/` | The database schema, applied by the API on start |
+| `web/packages/social/` | Friends, messages and support as one package (`@romevi/social`): the website, the launcher and the in-game overlay build from it. Its [README](web/packages/social/README.md) says what a host brings |
 | `web/` | The website: React, TypeScript, Tailwind, Base UI, a static build. `web/api/` is a Vercel Function, `web/shared/` what both read |
 | `deploy/` | Dockerfiles, `docker-compose.yml`, Caddyfile |
 | `docs/` | API, community benchmark, telemetry, security, deployment |
@@ -29,6 +30,9 @@ in `store.rs` files, `identity/`, `platform/signing.rs` and `app/`.
 The website (`web/src`): `ui/` building blocks without data, `lib/` tools that know no feature,
 `shell/` the frame, `features/<name>/` one folder each (another feature only through its
 `index.ts`; API requests only in the feature's `api.ts`), `app/` start-up and the router.
+`web/packages/social` stands below all of them and knows nothing of the website: a change there also
+reaches the launcher and the in-game overlay, so its words go in `src/messages.ts`, its sides are logical
+(`ps-`, `end-`), and what differs between the apps goes through `SocialHost`.
 `node scripts/check-layers.mjs` in `web/` checks it.
 
 ## Hard rules

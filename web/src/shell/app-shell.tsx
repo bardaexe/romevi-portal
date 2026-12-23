@@ -7,8 +7,8 @@ import { Spinner } from '@/ui/spinner';
 import { classNames } from '@/lib/class-names';
 import { PAGE_COLUMN } from '@/lib/layout';
 import { useGuardStatus } from '@/features/bans';
-import { ChatProvider } from '@/features/chat';
 import { PENDING_AUTHORIZE, reviewsBans, useMe, type User } from '@/features/session';
+import { PortalSocial } from '@/features/social';
 import { FriendsRail } from './friends';
 import { MobileBar } from './mobile-bar';
 import { areas, currentArea } from './nav';
@@ -25,14 +25,11 @@ import { VerifyBanner } from './verify-banner';
 
 export function AppShell() {
   const { data: user, isPending } = useMe();
-  if (user) {
-    return (
-      <ChatProvider userId={user.id}>
-        <Shell user={user} />
-      </ChatProvider>
-    );
-  }
-  return <Shell user={user ?? null} pending={isPending} />;
+  return (
+    <PortalSocial user={user ?? null}>
+      <Shell user={user ?? null} pending={!user && isPending} />
+    </PortalSocial>
+  );
 }
 
 function Shell({ user, pending: isPending = false }: { user: User | null; pending?: boolean }) {

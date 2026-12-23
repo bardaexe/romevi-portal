@@ -1,6 +1,7 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
+import { ReportDialog, UserName } from '@romevi/social';
 import NumberFlow from '@number-flow/react';
 import { ArrowLeft, Flag, Globe } from 'lucide-react';
 import { useState } from 'react';
@@ -16,8 +17,6 @@ import { classNames } from '@/lib/class-names';
 import { ago } from '@/lib/format';
 import { countryName } from '@/lib/regions';
 import { useTitle } from '@/lib/use-title';
-import { UserName } from '@/features/profiles';
-import { ReportDialog } from '@/features/reports';
 import { useServerPage, type ServerPage } from '../api';
 import { ConnectButton, CopyLink } from '../components/connect';
 import { DetailValue, Stat } from '../components/stats';

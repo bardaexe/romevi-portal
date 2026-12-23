@@ -1,6 +1,7 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
+import { socialKeys } from '@romevi/social';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -10,7 +11,6 @@ import { date } from '@/lib/format';
 import { Button } from '@/ui/button';
 import { Group, Row } from '@/ui/group';
 import { Input, Textarea } from '@/ui/input';
-import { profileKeys } from '@/features/profiles';
 import { sessionKeys, type User } from '@/features/session';
 import { saveProfile } from '../api';
 import { Picture } from './picture';
@@ -59,7 +59,7 @@ function About({ user }: { user: User }) {
     mutationFn: () => saveProfile({ about }),
     onSuccess: (updated) => {
       queryClient.setQueryData(sessionKeys.me, updated);
-      void queryClient.invalidateQueries({ queryKey: profileKeys.all });
+      void queryClient.invalidateQueries({ queryKey: socialKeys.profiles });
       toast.success('Saved.');
     },
     onError: (error) => toastError(error, 'That did not work. Try again.'),

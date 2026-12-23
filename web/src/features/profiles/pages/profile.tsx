@@ -1,6 +1,7 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
+import { ProfileButtons, ReportDialog, useProfile, useProfileActions, type Profile } from '@romevi/social';
 import { Box, Ellipsis, EyeOff, Flag, ShieldBan, ShieldCheck, UserMinus, Users } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
@@ -16,10 +17,7 @@ import { ServerIcon } from '@/ui/picture';
 import { Skeleton } from '@/ui/skeleton';
 import { date } from '@/lib/format';
 import { useTitle } from '@/lib/use-title';
-import { ReportDialog } from '@/features/reports';
 import { useMe, usesAssets } from '@/features/session';
-import { useProfile, type Profile } from '../api';
-import { ProfileButtons, useProfileActions } from '../components/profile-actions';
 
 /*
  * Someone's profile: their picture and name across the top with what you can do about them, then
