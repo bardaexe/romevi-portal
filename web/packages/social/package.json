@@ -10,6 +10,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./support": "./src/support/index.ts",
+    "./profile": "./src/people/index.ts",
     "./errors": "./src/errors.ts",
     "./queries": "./src/queries.ts",
     "./lib/*": "./src/lib/*.ts",

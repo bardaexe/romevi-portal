@@ -12,6 +12,7 @@ License: `LicenseRef-ROMEVI-1.0` (the repository's `LICENSE`). No GPL code goes 
 | --- | --- |
 | `@romevi/social` | `SocialProvider`, `FriendsRail` and `FriendsButton` (the friends list, with a conversation in its place when one is open), `UserName`, `ProfileButtons`, `ReportDialog`, and the hooks (`useChat`, `useUnreadMessages`, `useIncomingCount`, `useFriends`, `useTickets`, ...) |
 | `@romevi/social/support` | `Support` (your tickets and the form for a new one), `Ticket`, `TicketList` |
+| `@romevi/social/profile` | `ProfileView`: someone's whole profile, with what you can do about them |
 | `@romevi/social/ui/*` | The building blocks (button, dialog, avatar, ...) |
 
 `useChat().show(id)` opens a conversation in the list from anywhere.

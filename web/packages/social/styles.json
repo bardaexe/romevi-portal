@@ -35,6 +35,8 @@
     "--text-lead--line-height",
     "--text-section",
     "--text-section--line-height",
+    "--text-title",
+    "--text-title--line-height",
     "--font-display",
     "--font-mono",
     "--radius-md",

@@ -119,6 +119,27 @@ export const english = {
     unblocked: '{name} is unblocked.',
   },
 
+  profile: {
+    missing: 'No one here',
+    missingText: 'This player does not exist, or their account is closed.',
+    more: 'More for {name}',
+    cancelRequest: 'Cancel request',
+    about: 'About',
+    aboutPrivate: '{name} keeps what they wrote about themselves private.',
+    aboutEmpty: 'Nothing written yet.',
+    aboutYoursEmpty: 'You have not written anything about yourself yet.',
+    servers: 'Servers',
+    serversPrivate: '{name} keeps their servers private.',
+    serversEmpty: 'No listed servers.',
+    offline: 'Offline',
+    assets: 'Assets',
+    assetsPrivate: '{name} keeps their assets private.',
+    assetsEmpty: 'No assets yet.',
+    updated: 'Updated {date}',
+    removeText: 'You stop seeing where each other plays and can no longer message each other. Either of you can send a new request later.',
+    blockText: 'You stop being friends; neither of you can send the other a request or a message, and they see nothing on your profile. They are not told.',
+  },
+
   reports: {
     title: 'Report {name}',
     titleNone: 'Report',

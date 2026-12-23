@@ -4,6 +4,7 @@
 // The package in a host that is not the portal: no addresses, another language, calls and live
 // messages from memory (example/memory.ts), as the launcher and the in-game overlay bring them.
 import { createQueryClient, FriendsButton, FriendsRail, SocialProvider, translator, useChat, type Place, type SocialHost } from '@romevi/social';
+import { ProfileView } from '@romevi/social/profile';
 import { Support, Ticket } from '@romevi/social/support';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -150,6 +151,22 @@ it(
     expect(await screen.findByText('The newest')).toBeTruthy();
     fireEvent.click(await button('Close ticket'));
     expect(await screen.findByText('Closed')).toBeTruthy();
+  },
+  TEST_TIMEOUT_MS,
+);
+
+it(
+  'a profile shows in the host, its servers open the host\'s own view',
+  async () => {
+    const { portal, opened } = start(<ProfileView user="mara" flag={(region) => <i>{region}</i>} />);
+    expect(await screen.findByText('Racing most nights.')).toBeTruthy();
+    fireEvent.click(await button('More for Mara'));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Block' }));
+    fireEvent.click(await button('Block'));
+    await waitFor(() => expect(portal.calls).toContain('blockPerson'));
+    fireEvent.click(await screen.findByRole('link', { name: /Vice Nights/ }));
+    expect(opened).toEqual([{ kind: 'server', id: 'vice' }]);
+    expect(screen.getByText('US')).toBeTruthy();
   },
   TEST_TIMEOUT_MS,
 );

@@ -21,6 +21,7 @@ export default defineConfig({
       // The shared package from its source beside us (packages/social/package.json's `exports`).
       { find: /^@romevi\/social$/, replacement: `${SOCIAL}/index.ts` },
       { find: /^@romevi\/social\/support$/, replacement: `${SOCIAL}/support/index.ts` },
+      { find: /^@romevi\/social\/profile$/, replacement: `${SOCIAL}/people/index.ts` },
       { find: /^@romevi\/social\//, replacement: `${SOCIAL}/` },
     ],
   },

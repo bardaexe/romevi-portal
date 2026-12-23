@@ -121,7 +121,7 @@ export function memoryPortal() {
       const someone = byName(user);
       if (!someone) throw new MemoryFailure(NOT_FOUND, 'not_found', 'not found');
       const friend = friends.friends.some((candidate) => candidate.id === someone.id) ? 'friends' : 'incoming';
-      return { ...someone, joined: ago(100 * MINUTES_PER_DAY), staff: false, about: 'Racing most nights.', servers: [], assets: null, relation: { me: someone.id === you.id, friend, blocked: false, can_request: friend === 'incoming', can_message: friend === 'friends' } };
+      return { ...someone, joined: ago(100 * MINUTES_PER_DAY), staff: false, about: 'Racing most nights.', servers: [{ id: 'vice', name: 'Vice Nights', description: 'Races every hour.', region: 'US', online: true, players: 7, max_players: 32, icon_url: null }], assets: null, relation: { me: someone.id === you.id, friend, blocked: false, can_request: friend === 'incoming', can_message: friend === 'friends' } };
     },
     report: async () => undefined,
     chatToken: async () => ({ api_key: 'memory', user_id: you.id, token: 'memory', expires: 0, channel_type: 'romevi' }),

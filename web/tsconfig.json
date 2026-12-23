@@ -21,6 +21,7 @@
       "@/*": ["./src/*"],
       "@romevi/social": ["./packages/social/src/index.ts"],
       "@romevi/social/support": ["./packages/social/src/support/index.ts"],
+      "@romevi/social/profile": ["./packages/social/src/people/index.ts"],
       "@romevi/social/ui/*": ["./packages/social/src/ui/*.tsx"],
       "@romevi/social/*": ["./packages/social/src/*.ts"]
     }
