@@ -13,7 +13,7 @@ use super::events::chat_users;
 use super::model::{Conversation, NewMembers, Rename, View};
 use super::routes::{GROUP_NAME_MAX, MAX_GROUP, addable, chat, member_of, others, too_big, view};
 use super::store;
-use crate::identity::Auth;
+use crate::identity::Asker;
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::limits::check;
 use crate::platform::validate;
@@ -40,12 +40,13 @@ async fn current_view(state: &AppState, me: Uuid, id: Uuid) -> ApiResult<Json<Vi
     Ok(Json(view(state, me, conversation).await?))
 }
 
-pub async fn rename(
+pub async fn rename<Who: Asker>(
     State(state): State<AppState>,
-    Auth(me): Auth,
+    who: Who,
     Path(id): Path<Uuid>,
     Json(body): Json<Rename>,
 ) -> ApiResult<Json<View>> {
+    let me = who.user();
     let chat = chat(&state)?;
     check(&state.limits.conversations, &me.id)?;
     owned(&state, me.id, id).await?;
@@ -55,11 +56,12 @@ pub async fn rename(
     current_view(&state, me.id, id).await
 }
 
-pub async fn delete_group(
+pub async fn delete_group<Who: Asker>(
     State(state): State<AppState>,
-    Auth(me): Auth,
+    who: Who,
     Path(id): Path<Uuid>,
 ) -> ApiResult<StatusCode> {
+    let me = who.user();
     let chat = chat(&state)?;
     owned(&state, me.id, id).await?;
     chat.delete_channel(id).await?;
@@ -67,12 +69,13 @@ pub async fn delete_group(
     Ok(StatusCode::NO_CONTENT)
 }
 
-pub async fn add_members(
+pub async fn add_members<Who: Asker>(
     State(state): State<AppState>,
-    Auth(me): Auth,
+    who: Who,
     Path(id): Path<Uuid>,
     Json(body): Json<NewMembers>,
 ) -> ApiResult<Json<View>> {
+    let me = who.user();
     let chat = chat(&state)?;
     check(&state.limits.conversations, &me.id)?;
     owned(&state, me.id, id).await?;
@@ -97,11 +100,12 @@ pub async fn add_members(
 }
 
 /// The owner removes someone, or anyone leaves (their own id).
-pub async fn remove_member(
+pub async fn remove_member<Who: Asker>(
     State(state): State<AppState>,
-    Auth(me): Auth,
+    who: Who,
     Path((id, user)): Path<(Uuid, Uuid)>,
 ) -> ApiResult<StatusCode> {
+    let me = who.user();
     let chat = chat(&state)?;
     let conversation = member_of(&state, me.id, id).await?;
     if conversation.kind != "group" {

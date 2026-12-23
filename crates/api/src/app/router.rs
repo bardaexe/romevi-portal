@@ -129,6 +129,8 @@ fn launcher_routes() -> Router<AppState> {
         .nest("/friends", friends::routes())
         .nest("/chat", chat::launcher_routes())
         .nest("/support", support::launcher_routes())
+        .nest("/users", profiles::launcher_routes())
+        .merge(reports::launcher_routes())
         .merge(telemetry::launcher_routes())
         .merge(profile_sharing::launcher_routes())
         .merge(punches::launcher_routes())

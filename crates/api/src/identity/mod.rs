@@ -6,9 +6,11 @@
 //! - a browser session (cookie): [`Auth`], [`MaybeAuth`];
 //! - the launcher (OAuth access token): [`LauncherAuth`];
 //! - either of the two: [`Viewer`], [`MaybeViewer`];
+//! - a handler mounted twice, once for each: generic over [`Asker`];
 //! - a game server (license key): [`License`];
 //! - release tooling (release token): [`ReleaseTool`].
 
+pub mod asker;
 pub mod audit;
 pub mod launcher_token;
 pub mod license;
@@ -18,6 +20,7 @@ pub mod session;
 pub mod user;
 pub mod viewer;
 
+pub use asker::Asker;
 pub use audit::audit;
 pub use launcher_token::LauncherAuth;
 pub use license::License;

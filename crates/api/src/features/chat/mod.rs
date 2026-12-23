@@ -20,9 +20,10 @@
 //! - Support tickets stay in the portal's database. When one changes, its owner and the support
 //!   staff get a `ticket_updated` event naming it, with no content, and their pages fetch it again
 //!   through the API ([`ticket_changed`]).
-//! - The launcher has no Stream connection: under `/launcher/chat` ([`launcher_routes`], its
-//!   access token) it reads its conversations through the portal, which asks Stream
-//!   server-side as the player, and writes and marks read through the same checks.
+//! - The launcher shows the same conversations with the portal's own components: it has every
+//!   route above under `/launcher/chat` with its access token ([`launcher_routes`]), the Stream
+//!   token included. While its window shows no messages it counts what waits unread through
+//!   the portal instead (`launcher.rs`), which asks Stream server-side as the player.
 
 mod events;
 mod groups;
@@ -36,6 +37,7 @@ mod stream;
 use axum::Router;
 use axum::routing::{delete, get, patch, post};
 
+use crate::identity::{Auth, LauncherAuth};
 use crate::state::AppState;
 
 pub use events::{account_deleted, conversations_of, profile_changed, ticket_changed};
@@ -44,25 +46,50 @@ pub use stream::Chat;
 /// `/chat`.
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route("/token", get(routes::token))
-        .route("/direct", post(routes::direct))
-        .route("/groups", post(routes::new_group))
+        .route("/token", get(routes::token::<Auth>))
+        .route("/direct", post(routes::direct::<Auth>))
+        .route("/groups", post(routes::new_group::<Auth>))
         .route(
             "/groups/{id}",
-            patch(groups::rename).delete(groups::delete_group),
+            patch(groups::rename::<Auth>).delete(groups::delete_group::<Auth>),
         )
-        .route("/groups/{id}/members", post(groups::add_members))
-        .route("/groups/{id}/members/{user}", delete(groups::remove_member))
-        .route("/conversations/{id}", get(routes::one))
-        .route("/conversations/{id}/messages", post(routes::send))
-        .route("/conversations/{id}/read", post(routes::read))
+        .route("/groups/{id}/members", post(groups::add_members::<Auth>))
+        .route(
+            "/groups/{id}/members/{user}",
+            delete(groups::remove_member::<Auth>),
+        )
+        .route("/conversations/{id}", get(routes::one::<Auth>))
+        .route("/conversations/{id}/messages", post(routes::send::<Auth>))
+        .route("/conversations/{id}/read", post(routes::read::<Auth>))
 }
 
-/// `/launcher/chat`: the launcher's conversations, with its token.
+/// `/launcher/chat`: the same conversations with the launcher's token: `/chat`'s own handlers,
+/// and the two reads for a launcher without a Stream connection.
 pub fn launcher_routes() -> Router<AppState> {
     Router::new()
+        .route("/token", get(routes::token::<LauncherAuth>))
+        .route("/direct", post(routes::direct::<LauncherAuth>))
+        .route("/groups", post(routes::new_group::<LauncherAuth>))
+        .route(
+            "/groups/{id}",
+            patch(groups::rename::<LauncherAuth>).delete(groups::delete_group::<LauncherAuth>),
+        )
+        .route(
+            "/groups/{id}/members",
+            post(groups::add_members::<LauncherAuth>),
+        )
+        .route(
+            "/groups/{id}/members/{user}",
+            delete(groups::remove_member::<LauncherAuth>),
+        )
         .route("/conversations", get(launcher::conversations))
         .route("/conversations/{id}", get(launcher::thread))
-        .route("/conversations/{id}/messages", post(launcher::send))
-        .route("/conversations/{id}/read", post(launcher::read))
+        .route(
+            "/conversations/{id}/messages",
+            post(routes::send::<LauncherAuth>),
+        )
+        .route(
+            "/conversations/{id}/read",
+            post(routes::read::<LauncherAuth>),
+        )
 }

@@ -23,8 +23,8 @@
 //! and folders removed there) to support, as a bug ticket they follow on the portal.
 //!
 //! The rest of `/launcher` belongs to other features and is mounted beside these by the router:
-//! friends, conversations (`chat`), the player's support tickets (`support`), telemetry tokens,
-//! profile requests, and the account page's list of launcher sign-ins (`accounts`).
+//! friends, conversations (`chat`), the player's support tickets (`support`), people's profiles
+//! (`profiles`) and reports of them (`reports`), telemetry tokens, profile requests, and the account page's list of launcher sign-ins (`accounts`).
 
 mod model;
 mod routes;

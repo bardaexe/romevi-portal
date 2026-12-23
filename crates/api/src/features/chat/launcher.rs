@@ -1,20 +1,17 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-//! The launcher's conversations, with its access token. The launcher holds no connection to
-//! Stream (its browser token is for the portal's own pages): it asks here, every minute or so,
-//! and the portal reads Stream server-side as the player. Writing and marking read go through
-//! the same checks as the browser's routes.
+//! The launcher's conversations without a connection to Stream, with its access token: it asks
+//! here, every minute or so, and the portal reads Stream server-side as the player. Everything
+//! else the launcher does with messages goes through the browser's own handlers.
 
 use axum::Json;
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
-use serde_json::Value;
 use uuid::Uuid;
 
 use super::inbox::{lines, summaries, unread};
-use super::model::{Inbox, NewMessage, Thread};
-use super::routes::{chat, member_of, read_as, send_as, view};
+use super::model::{Inbox, Thread};
+use super::routes::{chat, member_of, view};
 use super::store;
 use crate::identity::LauncherAuth;
 use crate::platform::error::ApiResult;
@@ -68,23 +65,4 @@ pub async fn thread(
         messages: lines(&answer),
         unread: unread(&answer, me.id),
     }))
-}
-
-/// `POST /launcher/chat/conversations/{id}/messages`: as `POST /chat/conversations/{id}/messages`.
-pub async fn send(
-    State(state): State<AppState>,
-    LauncherAuth(me): LauncherAuth,
-    Path(id): Path<Uuid>,
-    Json(body): Json<NewMessage>,
-) -> ApiResult<(StatusCode, Json<Value>)> {
-    send_as(&state, me.id, id, &body.text).await
-}
-
-/// `POST /launcher/chat/conversations/{id}/read`: as `POST /chat/conversations/{id}/read`.
-pub async fn read(
-    State(state): State<AppState>,
-    LauncherAuth(me): LauncherAuth,
-    Path(id): Path<Uuid>,
-) -> ApiResult<StatusCode> {
-    read_as(&state, me.id, id).await
 }

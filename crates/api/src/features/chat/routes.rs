@@ -15,7 +15,7 @@ use super::events::chat_users;
 use super::model::{Conversation, NewDirect, NewGroup, NewMessage, Standing, Started, Token, View};
 use super::store;
 use super::stream::{CHANNEL_TYPE, Chat, MAX_MESSAGE};
-use crate::identity::Auth;
+use crate::identity::Asker;
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::limits::check;
 use crate::platform::validate;
@@ -33,9 +33,10 @@ pub(super) fn chat(state: &AppState) -> ApiResult<&Chat> {
     state.chat.as_ref().ok_or(ApiError::Unavailable("messages"))
 }
 
-/// The browser's key to Stream: it reads the conversations this person is in, and receives
+/// A page's key to Stream (the portal's, or the launcher's): it reads the conversations this person is in, and receives
 /// their live updates (new messages, `ticket_updated`).
-pub async fn token(State(state): State<AppState>, Auth(me): Auth) -> ApiResult<Json<Token>> {
+pub async fn token<Who: Asker>(State(state): State<AppState>, who: Who) -> ApiResult<Json<Token>> {
+    let me = who.user();
     let chat = chat(&state)?;
     if chat.first_time(me.id) {
         chat.upsert_users(chat_users(&state, &[me.id]).await?)
@@ -89,11 +90,12 @@ pub(super) async fn addable(state: &AppState, me: Uuid, them: &[Uuid]) -> ApiRes
 }
 
 /// The conversation with a friend, started if there is none yet.
-pub async fn direct(
+pub async fn direct<Who: Asker>(
     State(state): State<AppState>,
-    Auth(me): Auth,
+    who: Who,
     Json(body): Json<NewDirect>,
 ) -> ApiResult<Json<Started>> {
+    let me = who.user();
     let chat = chat(&state)?;
     check(&state.limits.conversations, &me.id)?;
     let them = body.user;
@@ -143,11 +145,12 @@ pub(super) fn too_big() -> ApiError {
     )
 }
 
-pub async fn new_group(
+pub async fn new_group<Who: Asker>(
     State(state): State<AppState>,
-    Auth(me): Auth,
+    who: Who,
     Json(body): Json<NewGroup>,
 ) -> ApiResult<(StatusCode, Json<Started>)> {
+    let me = who.user();
     let chat = chat(&state)?;
     check(&state.limits.conversations, &me.id)?;
     let name = validate::shown(&body.name, "invalid_name", 1, GROUP_NAME_MAX)?;
@@ -222,35 +225,27 @@ pub(super) async fn view(
     })
 }
 
-pub async fn one(
+pub async fn one<Who: Asker>(
     State(state): State<AppState>,
-    Auth(me): Auth,
+    who: Who,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<View>> {
+    let me = who.user();
     let conversation = member_of(&state, me.id, id).await?;
     Ok(Json(view(&state, me.id, conversation).await?))
 }
 
-pub async fn send(
+/// Writes `text` in conversation `id`. Answers `201 {id}`.
+pub async fn send<Who: Asker>(
     State(state): State<AppState>,
-    Auth(me): Auth,
+    who: Who,
     Path(id): Path<Uuid>,
     Json(body): Json<NewMessage>,
 ) -> ApiResult<(StatusCode, Json<Value>)> {
-    send_as(&state, me.id, id, &body.text).await
-}
-
-/// `me` writes `text` in conversation `id`, after the same checks wherever it comes from (the
-/// browser or the launcher). Answers `201 {id}`.
-pub(super) async fn send_as(
-    state: &AppState,
-    me: Uuid,
-    id: Uuid,
-    text: &str,
-) -> ApiResult<(StatusCode, Json<Value>)> {
-    let chat = chat(state)?;
+    let me = who.user().id;
+    let chat = chat(&state)?;
     check(&state.limits.messages, &me)?;
-    let conversation = member_of(state, me, id).await?;
+    let conversation = member_of(&state, me, id).await?;
     if conversation.kind == "direct" {
         let members = store::members(&state.db, id).await?;
         let other: Vec<Uuid> = members.into_iter().filter(|member| *member != me).collect();
@@ -262,25 +257,22 @@ pub(super) async fn send_as(
             return Err(no);
         }
     }
-    let text = validate::text(text, "invalid_message", 1, MAX_MESSAGE)?;
+    let text = validate::text(&body.text, "invalid_message", 1, MAX_MESSAGE)?;
     let message = chat.send_message(id, me, &text).await?;
     let id = message.get("id").cloned().unwrap_or(Value::Null);
     Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
 }
 
-pub async fn read(
+/// Marks conversation `id` read (for a member), in Stream: the portal and the launcher show the
+/// same unread counts.
+pub async fn read<Who: Asker>(
     State(state): State<AppState>,
-    Auth(me): Auth,
+    who: Who,
     Path(id): Path<Uuid>,
 ) -> ApiResult<StatusCode> {
-    read_as(&state, me.id, id).await
-}
-
-/// Marks conversation `id` read for `me` (a member), in Stream: the portal and the launcher
-/// show the same unread counts.
-pub(super) async fn read_as(state: &AppState, me: Uuid, id: Uuid) -> ApiResult<StatusCode> {
-    let chat = chat(state)?;
-    member_of(state, me, id).await?;
+    let me = who.user().id;
+    let chat = chat(&state)?;
+    member_of(&state, me, id).await?;
     chat.mark_read(id, me).await?;
     Ok(StatusCode::NO_CONTENT)
 }

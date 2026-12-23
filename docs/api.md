@@ -133,7 +133,8 @@ description, updated_at}`, names only) is null when hidden from you: its owner's
 Someone the owner blocked sees all three hidden. `relation` (null signed out): `{me, friend: none |
 friends | outgoing | incoming, blocked (you blocked them), can_request, can_message}`.
 Privacy defaults: about and servers to everyone, assets to friends, friend requests from everyone
-(`everyone` | `nobody`), messages from friends (`friends` | `nobody`).
+(`everyone` | `nobody`), messages from friends (`friends` | `nobody`). The launcher reads the same
+under `GET /launcher/users/{id or username}` with its token.
 
 ## Messages — `/chat`
 
@@ -155,17 +156,17 @@ members `read-channel` and `read-channel-members`, nothing else to anyone). With
 | POST | `/chat/conversations/{id}/messages` | `{text}` (1 to 2000 characters) → `201 {id}`; direct messages are checked every time (`not_friends`, `cannot_message`) |
 | POST | `/chat/conversations/{id}/read` | marks it read for you |
 
-The launcher has no Stream connection: it reads through the portal with its token (`401`
-otherwise), and the portal asks Stream server-side as the player, so both show Stream's own unread
-counts. Reads are limited per player (each asks Stream); an account in no conversation is answered
-without asking Stream.
+The launcher has every route above but `GET /chat/conversations/{id}` under `/launcher/chat` with
+its token (`401` otherwise, a browser session included): the same checks and the same answers, the
+Stream token included, which its window uses as the portal's pages do. Without a connection to Stream
+it reads through the portal instead, which asks Stream server-side as the player, so both show
+Stream's own unread counts. These reads are limited per player (each asks Stream); an account in no
+conversation is answered without asking Stream.
 
 | Method | Path | |
 | --- | --- | --- |
 | GET | `/launcher/chat/conversations` | `{conversations: [{id, kind, name, owner_id, members: [{id, name, image}], last: {id, text, user, created_at} \| null, at, unread}], unread}`: the 30 most recent, newest first; `unread` adds them up |
 | GET | `/launcher/chat/conversations/{id}` | as `GET /chat/conversations/{id}`, with `messages` (the latest 50, oldest first; Stream's notes and deleted messages left out) and `unread` |
-| POST | `/launcher/chat/conversations/{id}/messages` | as `POST /chat/conversations/{id}/messages` |
-| POST | `/launcher/chat/conversations/{id}/read` | as `POST /chat/conversations/{id}/read` |
 
 Support tickets stay in the portal: when one is opened, answered or closed, its owner and the
 support staff get a Stream event `ticket_updated` `{ticket}` (no content), and their pages fetch it
@@ -355,9 +356,13 @@ ticket in the player's name, with the report they read in the launcher (its log,
 folders removed there). `url` is the ticket's page on the portal, where staff answer. The same
 limits as `POST /support/tickets` apply.
 
-The launcher reads the player's tickets with its token: `GET /launcher/support/tickets` and `GET
-/launcher/support/tickets/{id}` answer as `GET /support/tickets` and `GET /support/tickets/{id}`.
-A ticket whose `status` is `answered` waits for the player; they answer on its page.
+The launcher has the player's own tickets with its token: `GET` and `POST
+/launcher/support/tickets`, `GET /launcher/support/tickets/{id}`, `POST …/{id}/messages` and `POST
+…/{id}/close` answer as the same paths under `/support`. A staff role counts for nothing here: other
+people's tickets are `404`. A ticket whose `status` is `answered` waits for the player.
+
+`POST /launcher/player-reports` (launcher) is `POST /reports`: a player or a server reported to
+staff.
 
 ### Joining a game server
 

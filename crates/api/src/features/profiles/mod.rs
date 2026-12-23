@@ -21,6 +21,11 @@ pub fn routes() -> Router<AppState> {
     Router::new().route("/{key}", get(routes::profile))
 }
 
+/// `/launcher/users`: the same profiles, with the launcher's token.
+pub fn launcher_routes() -> Router<AppState> {
+    Router::new().route("/{key}", get(routes::launcher_profile))
+}
+
 #[cfg(test)]
 mod tests {
     use super::routes::shows;

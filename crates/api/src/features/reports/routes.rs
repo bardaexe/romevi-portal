@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use super::model::{NewReport, StaffQuery, StaffReport, Target};
 use super::store;
-use crate::identity::{Auth, User, audit, role};
+use crate::identity::{Asker, Auth, User, audit, role};
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::http::ClientIp;
 use crate::platform::limits::check;
@@ -21,12 +21,13 @@ use crate::state::AppState;
 /// The most characters in a report's details.
 const DETAILS_MAX: usize = 1000;
 
-pub async fn report(
+pub async fn report<Who: Asker>(
     State(state): State<AppState>,
     ip: ClientIp,
-    Auth(me): Auth,
+    who: Who,
     Json(body): Json<NewReport>,
 ) -> ApiResult<StatusCode> {
+    let me = who.user();
     check(&state.limits.reports, &me.id)?;
     let reasons = body.kind.reasons();
     if !reasons.contains(&body.reason.as_str()) {

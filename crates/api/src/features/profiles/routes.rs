@@ -10,7 +10,7 @@ use uuid::Uuid;
 use super::model::{Profile, Relation, Row, ServerCard, Standing};
 use super::store::{self, Key};
 use crate::features::listing::Kind;
-use crate::identity::{MaybeAuth, User, role};
+use crate::identity::{LauncherAuth, MaybeAuth, User, role};
 use crate::platform::error::{ApiError, ApiResult};
 use crate::state::AppState;
 
@@ -110,7 +110,21 @@ pub async fn profile(
     MaybeAuth(viewer): MaybeAuth,
     Path(text): Path<String>,
 ) -> ApiResult<Json<Profile>> {
-    let row = store::person(&state.db, key(&text))
+    seen_by(&state, viewer, &text).await
+}
+
+/// `GET /launcher/users/{key}`: as `GET /users/{key}`, for the launcher's player.
+pub async fn launcher_profile(
+    State(state): State<AppState>,
+    LauncherAuth(viewer): LauncherAuth,
+    Path(text): Path<String>,
+) -> ApiResult<Json<Profile>> {
+    seen_by(&state, Some(viewer), &text).await
+}
+
+/// The profile of `text` (an id or a username) as `viewer` may see it.
+async fn seen_by(state: &AppState, viewer: Option<User>, text: &str) -> ApiResult<Json<Profile>> {
+    let row = store::person(&state.db, key(text))
         .await?
         .ok_or(ApiError::NotFound)?;
     // The viewer's standing and the lists that could be shown, read together; a list is kept
@@ -123,7 +137,7 @@ pub async fn profile(
         if !could_show(&row.show_servers) {
             return Ok(None);
         }
-        Ok::<_, ApiError>(Some(servers_with_icons(&state, row.id).await?))
+        Ok::<_, ApiError>(Some(servers_with_icons(state, row.id).await?))
     };
     let assets = async {
         if !sees_assets(viewer.as_ref()) || !could_show(&row.show_assets) {
@@ -132,7 +146,7 @@ pub async fn profile(
         Ok::<_, ApiError>(Some(store::assets(&state.db, row.id).await?))
     };
     let (standing, servers, assets) =
-        tokio::try_join!(standing(&state, viewer.as_ref(), row.id), servers, assets)?;
+        tokio::try_join!(standing(state, viewer.as_ref(), row.id), servers, assets)?;
     let show = |audience: &str| {
         shows(
             audience,
@@ -144,7 +158,7 @@ pub async fn profile(
     let about = show(&row.show_about).then(|| row.about.clone());
     let servers = servers.filter(|_| show(&row.show_servers));
     let assets = assets.filter(|_| show(&row.show_assets));
-    let relation = viewer.as_ref().map(|_| relation(&state, &row, &standing));
+    let relation = viewer.as_ref().map(|_| relation(state, &row, &standing));
     let staff = row
         .roles
         .iter()

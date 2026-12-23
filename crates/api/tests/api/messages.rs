@@ -515,6 +515,177 @@ async fn launcher_conversations(
         before
     );
     assert_eq!(dan_launcher.get(&path).await.status, StatusCode::NOT_FOUND);
+
+    launcher_refuses_browsers(ana).await;
+    launcher_groups(launcher, ana, dan, &with_cat).await;
+    launcher_tickets(env, launcher, ana, &mut dan_launcher).await;
+    launcher_people(launcher, ana).await;
+}
+
+/// The routes the launcher has as the browser does take its token only: a browser session gets
+/// 401, whatever it asks for.
+async fn launcher_refuses_browsers(browser: &mut Client<'_>) {
+    let id = uuid::Uuid::new_v4();
+    let routes = [
+        (Method::GET, "chat/token".to_owned()),
+        (Method::POST, "chat/direct".to_owned()),
+        (Method::POST, "chat/groups".to_owned()),
+        (Method::PATCH, format!("chat/groups/{id}")),
+        (Method::DELETE, format!("chat/groups/{id}")),
+        (Method::POST, format!("chat/groups/{id}/members")),
+        (Method::DELETE, format!("chat/groups/{id}/members/{id}")),
+        (Method::POST, "support/tickets".to_owned()),
+        (Method::POST, format!("support/tickets/{id}/messages")),
+        (Method::POST, format!("support/tickets/{id}/close")),
+        (Method::GET, format!("users/{id}")),
+        (Method::POST, "player-reports".to_owned()),
+    ];
+    for (method, path) in routes {
+        let body = (method != Method::GET).then(|| json!({}));
+        let response = browser
+            .call(method.clone(), &format!("/api/v1/launcher/{path}"), body)
+            .await;
+        assert_eq!(
+            response.status,
+            StatusCode::UNAUTHORIZED,
+            "{method} {path}: {}",
+            response.body
+        );
+    }
+}
+
+/// Stream's token, a direct conversation and a group, from the launcher: what the browser gets.
+async fn launcher_groups(
+    launcher: &mut Client<'_>,
+    ana: &mut Client<'_>,
+    dan: &mut Client<'_>,
+    with_cat: &str,
+) {
+    let ana_id = id_of(ana).await;
+    let dan_id = id_of(dan).await;
+    let cat_id = ana.get("/api/v1/friends").await.body["friends"][0]["id"].clone();
+    let mut token = launcher.get("/api/v1/launcher/chat/token").await;
+    let mut browsers = ana.get("/api/v1/chat/token").await;
+    assert_eq!(token.status, StatusCode::OK, "{}", token.body);
+    assert_eq!(token.body["user_id"], json!(ana_id));
+    // The token itself is made anew each time.
+    for answer in [&mut token, &mut browsers] {
+        let fields = answer.body.as_object_mut().unwrap();
+        assert!(fields.remove("token").is_some() && fields.remove("expires").is_some());
+    }
+    assert_eq!(token.body, browsers.body);
+
+    let direct = "/api/v1/launcher/chat/direct";
+    let response = launcher.post(direct, json!({ "user": cat_id })).await;
+    assert_eq!(response.body, json!({ "id": with_cat }), "the same one");
+    let response = launcher.post(direct, json!({ "user": dan_id })).await;
+    assert_eq!(response.code(), "not_friends");
+
+    let response = launcher
+        .post(
+            "/api/v1/launcher/chat/groups",
+            json!({ "name": "Night shift", "members": [cat_id] }),
+        )
+        .await;
+    assert_eq!(response.status, StatusCode::CREATED, "{}", response.body);
+    let id = response.body["id"].as_str().unwrap().to_owned();
+    let group = format!("/api/v1/launcher/chat/groups/{id}");
+    let renamed = launcher
+        .call(Method::PATCH, &group, Some(json!({ "name": "Day shift" })))
+        .await;
+    assert_eq!(renamed.body["name"], "Day shift", "{}", renamed.body);
+    let seen = ana.get(&format!("/api/v1/chat/conversations/{id}")).await;
+    assert_eq!(renamed.body, seen.body, "the browser's answer");
+    let add = format!("{group}/members");
+    let response = launcher.post(&add, json!({ "members": [dan_id] })).await;
+    assert_eq!(response.code(), "cannot_add");
+    let cat = cat_id.as_str().unwrap();
+    let removed = launcher
+        .call(Method::DELETE, &format!("{group}/members/{cat}"), None)
+        .await;
+    assert_eq!(removed.status, StatusCode::NO_CONTENT);
+    let response = launcher.post(&add, json!({ "members": [cat_id] })).await;
+    let members = response.body["members"].as_array().map(Vec::len);
+    assert_eq!(members, Some(2), "{}", response.body);
+    let deleted = launcher.call(Method::DELETE, &group, None).await;
+    assert_eq!(deleted.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        ana.get(&format!("/api/v1/chat/conversations/{id}"))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+}
+
+/// A ticket opened, answered and closed from the launcher. Staff roles do not count there.
+async fn launcher_tickets(
+    env: &Env,
+    launcher: &mut Client<'_>,
+    ana: &mut Client<'_>,
+    dan_launcher: &mut Client<'_>,
+) {
+    let tickets = "/api/v1/launcher/support/tickets";
+    let opened = launcher
+        .post(
+            tickets,
+            json!({ "subject": "From the launcher", "category": "bug", "body": "It stops." }),
+        )
+        .await;
+    assert_eq!(opened.status, StatusCode::CREATED, "{}", opened.body);
+    let id = opened.body["id"].as_str().unwrap().to_owned();
+    let browsers = format!("/api/v1/support/tickets/{id}");
+    assert_eq!(opened.body, ana.get(&browsers).await.body);
+    let replied = launcher
+        .post(
+            &format!("{tickets}/{id}/messages"),
+            json!({ "body": "Still." }),
+        )
+        .await;
+    assert_eq!(
+        (
+            &replied.body["status"],
+            &replied.body["messages"][1]["body"]
+        ),
+        (&json!("open"), &json!("Still.")),
+        "{}",
+        replied.body
+    );
+    assert_eq!(replied.body, ana.get(&browsers).await.body);
+
+    // Dan is staff: on the portal the ticket is his to answer, in his launcher it is not there.
+    sqlx::query("UPDATE users SET roles = '{support}' WHERE username = 'dan'")
+        .execute(&env.state.db)
+        .await
+        .unwrap();
+    let ticket = format!("{tickets}/{id}");
+    assert_eq!(
+        dan_launcher.get(&ticket).await.status,
+        StatusCode::NOT_FOUND
+    );
+    for (path, body) in [("messages", json!({ "body": "Hi" })), ("close", json!({}))] {
+        let response = dan_launcher.post(&format!("{ticket}/{path}"), body).await;
+        assert_eq!(response.status, StatusCode::NOT_FOUND, "{path}");
+    }
+
+    let closed = launcher.post(&format!("{ticket}/close"), json!({})).await;
+    assert_eq!(closed.body["status"], "closed", "{}", closed.body);
+    let response = launcher
+        .post(&format!("{ticket}/messages"), json!({ "body": "Wait" }))
+        .await;
+    assert_eq!(response.code(), "ticket_closed");
+}
+
+/// Someone's profile and a report about them, from the launcher.
+async fn launcher_people(launcher: &mut Client<'_>, ana: &mut Client<'_>) {
+    let profile = launcher.get("/api/v1/launcher/users/cat").await;
+    assert_eq!(profile.status, StatusCode::OK, "{}", profile.body);
+    assert_eq!(profile.body["relation"]["friend"], "friends");
+    assert_eq!(profile.body, ana.get("/api/v1/users/cat").await.body);
+    let report = json!({ "kind": "player", "target": profile.body["id"], "reason": "scam" });
+    let sent = launcher
+        .post("/api/v1/launcher/player-reports", report)
+        .await;
+    assert_eq!(sent.status, StatusCode::ACCEPTED, "{}", sent.body);
 }
 
 // ---- Telemetry ------------------------------------------------------------------------------
