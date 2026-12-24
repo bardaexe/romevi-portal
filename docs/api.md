@@ -633,13 +633,17 @@ are made.
   registered while the portal had no release key. `GET /downloads/keys` → the key that signs them, as a key set
   (RFC 7517), empty while there is none; a program that checks manifests should carry the key itself
   ([security](security.md#signed-releases)).
-- `POST /releases` (release token) `{product: launcher|build|client|server|guard, channel, platform?: windows|linux|any (default any), version, file_name, storage_key, size, sha256, notes?}`
+- `POST /releases` (release token) `{product: launcher|build|client|server|guard|mod, channel, platform?: windows|linux|any (default any), version, file_name, storage_key, size, sha256, notes?}`
   after uploading the file to `storage_key` · `POST /releases/uploads {product, channel, platform, version, file_name}` →
   `{storage_key, url}` (a PUT link to storage for an hour) · `PATCH /releases/{id} {notes}` · `DELETE /releases/{id}` ·
   `POST /releases/notes {note}`: a signed note for the anti-cheat service, unread by the portal.
   All with the release token; `scripts/publish-release.py` does the upload, registration and notes.
   A ZIP with a `SHA256SUMS` at its root (`sha256sum`'s own form) has its files listed in the release's
-  manifest; one without it, or whose list does not read, is published all the same.
+  manifest; one without it, or whose list does not read, is published all the same, but for `mod`.
+- Product `mod` is ROME VI as a mod for other game runtimes: `romevi-mod-windows.zip`, platform
+  `windows`, one version folder of ROME VI's home (romevi-server `docs/design/ROMEVI-MOD.md`). It is
+  loaded into a game, so it is published signed or not at all: `400 unlisted_files` without a readable
+  `SHA256SUMS`, 503 while the portal has no release key.
 - `GET/POST /support/tickets` · `GET /support/tickets/{id}` · `POST /support/tickets/{id}/messages {body}` ·
   `POST /support/tickets/{id}/close` · `GET /support/staff/tickets?status=` (support role)
 - `GET /admin/users?q=` · `PATCH /admin/users/{id} {roles?, disabled?, remove_avatar?}` (admin role)

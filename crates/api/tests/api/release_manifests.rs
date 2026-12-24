@@ -120,6 +120,8 @@ pub async fn release_manifests(env: &Env) {
         assert_eq!(signed["package"]["sha256"], "cd".repeat(32));
     }
 
+    mod_releases(env, &keys.body).await;
+
     // Dev's manifests are for those who see Dev.
     let id = publish(
         env,
@@ -134,8 +136,69 @@ pub async fn release_manifests(env: &Env) {
     );
 }
 
+/// Registers a package of ROME VI as a mod.
+async fn publish_mod(env: &Env, version: &str, bytes: Vec<u8>) -> Answer {
+    const FILE: &str = "romevi-mod-windows.zip";
+    let key = format!("releases/mod/release/windows/{version}/{FILE}");
+    let size = bytes.len();
+    env.state.storage.put(&key, bytes).await.unwrap();
+    let mut tool = Client::new(env, "10.0.8.4");
+    tool.auth = Some(RELEASE_TOKEN.into());
+    tool.post(
+        "/api/v1/releases",
+        json!({ "product": "mod", "channel": "release", "platform": "windows", "version": version,
+            "file_name": FILE, "storage_key": key, "size": size, "sha256": "CD".repeat(32) }),
+    )
+    .await
+}
+
+/// The mod is listed for everyone like the other downloads, and only with its files in its manifest.
+async fn mod_releases(env: &Env, keys: &Value) {
+    for (version, bytes) in [
+        ("0.2.0", zip_of(&[("framework/romevi-client.dll", "x")])),
+        ("0.2.1", zip_of(&[("SHA256SUMS", "not a list")])),
+        ("0.2.2", b"not a zip".to_vec()),
+    ] {
+        let reply = publish_mod(env, version, bytes).await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST, "{version}");
+        assert_eq!(
+            reply.body["error"]["code"], "unlisted_files",
+            "{}",
+            reply.body
+        );
+    }
+    let hash = "ab".repeat(32);
+    let list = format!("{hash}  framework/romevi-client.dll\n");
+    let package = zip_of(&[("SHA256SUMS", list.as_str())]);
+    let reply = publish_mod(env, "0.2.3", package).await;
+    assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.body);
+    let id = reply.body["id"].as_str().unwrap().to_owned();
+    let mut anyone = Client::new(env, "10.0.8.5");
+    let listed = anyone.get("/api/v1/downloads").await;
+    let mods: Vec<&Value> = (listed.body.as_array().unwrap().iter())
+        .filter(|release| release["product"] == "mod")
+        .collect();
+    assert_eq!(mods.len(), 1, "a refused one is not registered");
+    assert_eq!(
+        (&mods[0]["id"], &mods[0]["version"]),
+        (&json!(id), &json!("0.2.3"))
+    );
+    let signed = manifest_of(&mut anyone, &id).await;
+    let signed = opened(signed.body["manifest"].as_str().unwrap(), keys);
+    assert_eq!(signed["product"], "mod");
+    assert_eq!(signed["files"][0]["path"], "framework/romevi-client.dll");
+}
+
 /// Without a release key everything else works, and a release has no manifest.
 pub async fn release_manifests_unsigned(env: &Env) {
+    let list = format!("{}  a.dll\n", "ab".repeat(32));
+    let reply = publish_mod(env, "0.2.4", zip_of(&[("SHA256SUMS", list.as_str())])).await;
+    assert_eq!(
+        reply.status,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "{}",
+        reply.body
+    );
     let mut anyone = Client::new(env, "10.0.8.3");
     let id = publish(
         env,

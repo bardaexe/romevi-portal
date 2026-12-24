@@ -23,9 +23,18 @@ const MANIFEST_TYPE: &str = "romevi-release-manifest+jws";
 /// The form of the manifest's payload; a change old launchers cannot read raises it.
 const MANIFEST_FORMAT: u32 = 1;
 
+/// A release's manifest, signed.
+pub struct Signed {
+    pub text: String,
+    /// It names every file of the package.
+    pub lists_files: bool,
+}
+
 /// The manifest of a release being registered; None while the portal has no release key.
-pub async fn signed(state: &AppState, release: &NewRelease, sha256: &[u8]) -> Option<String> {
+pub async fn signed(state: &AppState, release: &NewRelease, sha256: &[u8]) -> Option<Signed> {
     let key = state.config.release_key.as_ref()?;
+    // None: the package does not list its files.
+    let files = contents::of_release(&state.storage, release).await;
     let payload = json!({
         "format": MANIFEST_FORMAT,
         "product": release.product,
@@ -37,10 +46,12 @@ pub async fn signed(state: &AppState, release: &NewRelease, sha256: &[u8]) -> Op
             "size": release.size,
             "sha256": hex::encode(sha256),
         },
-        // Null: the package does not list its files.
-        "files": contents::of_release(&state.storage, release).await,
+        "files": files,
     });
-    Some(key.sign(MANIFEST_TYPE, &payload))
+    Some(Signed {
+        text: key.sign(MANIFEST_TYPE, &payload),
+        lists_files: files.is_some(),
+    })
 }
 
 /// The manifest of a release the caller may see (`404` for another); null when it was registered

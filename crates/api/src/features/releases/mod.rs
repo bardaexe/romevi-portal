@@ -19,6 +19,9 @@
 //! The anti-cheat's program is a release too, but no download for people: only the launcher gets it
 //! (`guard_program`), and `/downloads` never names it.
 //!
+//! ROME VI as a mod ([`MOD`]) is published signed and with its files listed, or not at all: the
+//! launcher and the mod take nothing else.
+//!
 //! Each release has a manifest, signed with the release key (`manifest`): what the launcher checks
 //! a build's files against.
 
@@ -42,9 +45,12 @@ pub const CSRF_EXEMPT: &[Exempt] = &[Exempt::Prefix("/api/v1/releases")];
 const CHANNELS: [&str; 2] = ["release", DEV_CHANNEL];
 /// The channel only accounts with the developer role see.
 const DEV_CHANNEL: &str = "dev";
-const PRODUCTS: [&str; 5] = ["launcher", "build", "client", "server", GUARD];
+const PRODUCTS: [&str; 6] = ["launcher", "build", "client", "server", GUARD, MOD];
 /// The anti-cheat's program: published, and never listed.
 const GUARD: &str = "guard";
+/// ROME VI as a mod for other game runtimes: the framework with the launcher that runs beside such
+/// a game. It is loaded into a game this launcher did not start, so nothing unsigned is published.
+const MOD: &str = "mod";
 /// The systems a release is published for: macOS is not one (dropped, migration 25).
 const PLATFORMS: [&str; 3] = ["windows", "linux", "any"];
 

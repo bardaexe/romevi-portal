@@ -12,7 +12,7 @@ use axum::http::StatusCode;
 use uuid::Uuid;
 
 use super::model::{Build, BuildsQuery, EditRelease, NewRelease, NewUpload, Release, UploadLink};
-use super::{CHANNELS, PLATFORMS, PRODUCTS, manifest, store};
+use super::{CHANNELS, MOD, PLATFORMS, PRODUCTS, manifest, store};
 use crate::identity::ReleaseTool;
 use crate::platform::error::{ApiError, ApiResult};
 use crate::state::AppState;
@@ -43,7 +43,7 @@ fn check_kind(product: &str, channel: &str, platform: &str) -> ApiResult<()> {
     {
         return Err(ApiError::bad(
             "invalid_release",
-            "product is launcher, build, client, server or guard; channel is release or dev; platform is windows, linux or any",
+            "product is launcher, build, client, server, guard or mod; channel is release or dev; platform is windows, linux or any",
         ));
     }
     Ok(())
@@ -136,6 +136,18 @@ pub async fn register(
     }
     let source = source(body.source.as_deref())?;
     let manifest = manifest::signed(&state, &body, &sha).await;
+    if body.product == MOD {
+        let signed = manifest.as_ref().ok_or(ApiError::Unavailable(
+            "releases of the mod (the portal has no release key)",
+        ))?;
+        if !signed.lists_files {
+            return Err(ApiError::bad(
+                "unlisted_files",
+                "the mod's package is a ZIP with a SHA256SUMS of every file at its root",
+            ));
+        }
+    }
+    let manifest = manifest.map(|signed| signed.text);
     let id = Uuid::now_v7();
     store::insert(&state.db, id, &body, &sha, source, manifest.as_deref()).await?;
     let release = store::one(&state.db, id).await?;
