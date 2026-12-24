@@ -33,7 +33,7 @@
 //!
 //! **Page.** What players see of the server (name, description, tags, country, details, logo
 //! and banner) is set by its owner in the portal (`servers`). A page an older server still sends
-//! from server.cfg is ignored.
+//! with its heartbeat is ignored.
 //!
 //! **Behind a router.** Each heartbeat names the port the server's router gives it outside
 //! (`outside_port`) when players can punch through that router, or none; a new session starts

@@ -87,11 +87,12 @@ portal-api revoke-role <username> <role>
 
 ## How game servers use it
 
-A server owner creates a server in the portal and gets a license key once. In `server.cfg`:
+A server owner creates a server in the portal and gets a license key once. In its
+`secrets.toml`:
 
-```cfg
-set license_key "romevi_sk_..."
-set portal_url "https://portal.romevi.net"
+```toml
+[server]
+license_key = "romevi_sk_..."
 ```
 
 The server starts a lease, renews it every 30 seconds and releases it on shutdown. A key runs one

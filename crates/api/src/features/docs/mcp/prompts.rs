@@ -119,7 +119,7 @@ names (models, weapons, weapon attachments, vehicle parts, clothing, blips, mark
 exist. Cite reference ids.\n\
 - Four spaces, single quotes, `local` for every variable.\n\n\
 Give manifest.lua and the scripts in full, and how to install it: the folder in the server's `resources` folder \
-and `ensure <name>` in server.cfg.\n\n\
+and its name in the list `start` under `[resources]` in server.toml.\n\n\
 Your first resource ({SITE}/developers/first-resource):\n\n{}",
             args.idea,
             self.guide_body("developers/first-resource")
