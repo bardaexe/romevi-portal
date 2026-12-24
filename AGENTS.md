@@ -51,8 +51,10 @@ reaches the launcher and the in-game overlay, so its words go in `src/messages.t
 4. **The wire is a contract.** Paths, fields, error codes and the MCP tools stay as they are; a
    renamed path keeps the old one as an alias. The launcher, game servers and the docs site use
    this API.
-5. **Accounts are for people 18 or older.** Telemetry is recorded only while both the server's
-   owner and the player allow it; either can turn it off, and nothing may require it.
+5. **Accounts are for people 18 or older.** Gameplay telemetry is part of playing on servers:
+   players and servers cannot turn it off (owner's decision, 2026-12-22). It is disclosed in full,
+   the launcher has the player accept it before the first join, and a text that says less than what
+   is recorded is a bug. Change the texts before recording anything new.
 6. **Don't touch `deploy/`, the Vercel or Railway settings, or the release scripts** unless the
    owner asked for exactly that change.
 
