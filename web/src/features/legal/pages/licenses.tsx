@@ -40,7 +40,8 @@ const CREDITS: { part: string; credits: Credit[] }[] = [
       { who: 'gta6-hash-database, by NotHGM, with names from openrage and GTAVI-Native-Database; ragetools/vi-natives, SparkIV and OpenRage by way of VISE', href: 'https://github.com/NotHGM/gta6-hash-database', what: 'more native names', license: 'MIT' },
       { who: 'Servo and mozjs', href: 'https://github.com/servo/servo/tree/v0.9.0', what: 'the in-game pages, unchanged (source: servo/servo v0.9.0)', license: 'MPL-2.0' },
       { who: 'GStreamer', href: 'https://gstreamer.freedesktop.org', what: 'video and sound in in-game pages, as separate libraries', license: 'LGPL-2.1-or-later' },
-      { who: 'Lua 5.4, by Lua.org, PUC-Rio', what: 'the script engine', license: 'MIT' },
+      { who: 'Pluto 0.14, by PlutoLang.org; built on Lua 5.5, by Lua.org, PUC-Rio', href: 'https://pluto-lang.org', what: 'the script engine', license: 'MIT' },
+      { who: 'Soup, by Calamity, Inc.', what: "the script engine's support library", license: 'MIT' },
     ],
   },
   {
