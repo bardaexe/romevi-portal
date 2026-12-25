@@ -22,8 +22,6 @@ export interface Release {
   published_at: string;
 }
 
-/** The first file of the newest mod release, out of its package. */
-export const FIRST_DLL = '/api/v1/downloads/romevi.dll';
 /** How a player installs it. */
 export const MOD_GUIDE = 'https://docs.romevi.net/players/other-launchers';
 
@@ -34,6 +32,9 @@ export const downloadKeys = {
 export function useDownloads() {
   return useQuery({ queryKey: downloadKeys.downloads, queryFn: ({ signal }) => api.get<Release[]>('/downloads', signal), staleTime: DOWNLOADS_STALE_MS });
 }
+
+/** `romevi.dll` of the newest mod on the Release channel. This address stays: mod sites link to it. */
+export const FIRST_DLL = '/api/v1/downloads/romevi.dll';
 
 /** A short-lived address of the release's file. */
 export function downloadLink(id: string) {
