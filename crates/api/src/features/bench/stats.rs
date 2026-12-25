@@ -32,5 +32,5 @@ pub fn median(values: &[f64]) -> Option<f64> {
 
 /// `hits` as a share of `total`; None when `total` is 0.
 pub fn share(hits: usize, total: usize) -> Option<f64> {
-    (total > 0).then(|| hits as f64 / total as f64)
+    (total > 0).then_some(hits as f64 / total as f64)
 }

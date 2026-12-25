@@ -248,12 +248,12 @@ fn tel(payloads: &[&Value]) -> Option<Tel> {
             payload["tel"]["pmade"].as_f64()?,
             payload["tel"]["ploaded"].as_f64()?,
         );
-        (made + loaded > 0.0).then(|| loaded / (made + loaded))
+        (made + loaded > 0.0).then_some(loaded / (made + loaded))
     });
     let refused = numbers(payloads, |payload| payload["tel"]["prefused"].as_f64());
     let dips = numbers(payloads, |payload| {
         let (dips, seconds) = (payload["tel"]["dips"].as_f64()?, seconds_of(payload));
-        (seconds > 0.0).then(|| dips / (seconds / SECONDS_PER_HOUR))
+        (seconds > 0.0).then_some(dips / (seconds / SECONDS_PER_HOUR))
     });
     let tel = Tel {
         ttff_med: median(&numbers(payloads, |payload| {
