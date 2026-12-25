@@ -362,7 +362,7 @@ A ticket whose `status` is `answered` waits for the player; they answer on its p
 
 ### Joining a game server
 
-`POST /launcher/join {audience, server?, guard_session?}` (launcher) → `{ticket, expires_in: 60, key,
+`POST /launcher/join {audience, server?, connection_key?, guard_session?}` (launcher) → `{ticket, expires_in: 60, key,
 guard, project_test, guard_pass_until?}`.
 `audience` is the game server's sign-in key (64 hex), which the server publishes in its `PUBLIC 1`
 answer. `server` (optional) is the server's portal id when the player chose a listed server: the
@@ -374,12 +374,18 @@ servers older than protocol 17. The launcher and the game connect with it pinned
 sends the ticket to that server, encrypted to the same key (the server's `AUTH` request); the
 server checks it and signs the player in. Game servers never receive an access token.
 
+`connection_key` (optional) is the server key (64 hex) the server proved on the launcher's
+connection; anything else is refused (`400 connection_key`). When the portal has no key of its own
+for the server, the ticket carries this one, so a server that passes the ticket on to another gets
+nowhere with it. The portal does not vouch for it: `key` in the answer stays null.
+
 The ticket is a compact JWS (RFC 7515), `alg` `EdDSA` (Ed25519, RFC 8037), `typ`
 `romevi-join+jwt`, `kid` naming the key. Claims: `iss` (the portal's address, as in the OAuth
-metadata), `aud`, `sub` (account id), `iat`, `exp` (one minute later), `jti`, and `key` (the
-server key, as in the answer) when there is one. It says nothing else about the player: a server
-asks the portal who the account is ([Players who joined](#game-server--gameplayers)). A server
-takes a ticket only if the signature checks against
+metadata), `aud`, `sub` (account id), `iat`, `exp` (one minute later), `jti`, and `key` when there
+is one (the server key as in the answer, else the `connection_key` given). It says nothing else
+about the player: a server asks the portal who the account is
+([Players who joined](#game-server--gameplayers)). A server takes a ticket only if the signature
+checks against
 `GET /oauth/jwks` (RFC 7517, `OKP`/`Ed25519` keys, also the metadata's `jwks_uri`), `iss` and
 `aud` are its own, it has not run out, its `jti` is new, and `key`, when present, is its own
 server key. The signing key is made on the

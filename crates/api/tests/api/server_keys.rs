@@ -126,6 +126,35 @@ pub async fn server_keys(env: &Env) {
             .is_none()
     );
 
+    // The key the launcher's connection met goes into the ticket when the portal has none to name;
+    // the answer does not vouch for it. The portal's own key comes first.
+    let met = "9a".repeat(32);
+    let join_met = |server: Option<&str>, key: &str| {
+        let mut body = join(server);
+        body["connection_key"] = json!(key);
+        body
+    };
+    let response = launcher
+        .post("/api/v1/launcher/join", join_met(None, &met.to_uppercase()))
+        .await;
+    assert_eq!(response.status, StatusCode::OK, "{}", response.body);
+    assert_eq!(response.body["key"], Value::Null);
+    let claims = ticket_claims(response.body["ticket"].as_str().unwrap());
+    assert_eq!(claims["key"], met.as_str());
+    let response = launcher
+        .post("/api/v1/launcher/join", join_met(Some(&server_id), &met))
+        .await;
+    assert_eq!(response.body["key"], key.as_str());
+    let claims = ticket_claims(response.body["ticket"].as_str().unwrap());
+    assert_eq!(claims["key"], key.as_str());
+    let response = launcher
+        .post("/api/v1/launcher/join", join_met(None, "nope"))
+        .await;
+    assert_eq!(
+        (response.status, response.code()),
+        (StatusCode::BAD_REQUEST, "connection_key")
+    );
+
     // A new key (the owner lost the server's db folder) replaces the old one at once, and the
     // server is not listed until the portal reached it with the new key.
     let new_key = "ef".repeat(32);
