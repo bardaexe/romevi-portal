@@ -11,7 +11,7 @@ const DOWNLOADS_STALE_MS = 120_000;
 
 export interface Release {
   id: string;
-  product: 'launcher' | 'build' | 'client' | 'server';
+  product: 'launcher' | 'build' | 'client' | 'server' | 'mod';
   channel: 'release' | 'dev';
   platform: 'windows' | 'linux' | 'any';
   version: string;
@@ -21,6 +21,11 @@ export interface Release {
   notes: string;
   published_at: string;
 }
+
+/** The first file of the newest mod release, out of its package. */
+export const FIRST_DLL = '/api/v1/downloads/romevi.dll';
+/** How a player installs it. */
+export const MOD_GUIDE = 'https://docs.romevi.net/players/other-launchers';
 
 export const downloadKeys = {
   downloads: ['downloads'] as const,
