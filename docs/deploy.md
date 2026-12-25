@@ -102,7 +102,9 @@ the start. To set it up:
    seal it (Railway then never shows it again). Deploy the change.
 3. Open `https://api.romevi.net/api/v1/downloads/keys`. The `x` of the one key there is the public
    half; it is no secret.
-4. Add that `x` to the launcher's list of release keys, and publish a launcher.
+4. Add that `x` to the launcher's list of release keys and to the one of `romevi.dll` (romevi-server
+   `crates/romevi-mod`), and publish a launcher, then the mod. Product `mod` cannot be published before
+   step 2 is live.
 
 Releases published from step 2 on are signed. Earlier ones stay unsigned, and install as before.
 
