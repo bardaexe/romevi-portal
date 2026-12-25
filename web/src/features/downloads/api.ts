@@ -11,7 +11,7 @@ const DOWNLOADS_STALE_MS = 120_000;
 
 export interface Release {
   id: string;
-  product: 'launcher' | 'build' | 'client' | 'server';
+  product: 'launcher' | 'build' | 'client' | 'server' | 'mod';
   channel: 'release' | 'dev';
   platform: 'windows' | 'linux' | 'any';
   version: string;
@@ -29,6 +29,9 @@ export const downloadKeys = {
 export function useDownloads() {
   return useQuery({ queryKey: downloadKeys.downloads, queryFn: ({ signal }) => api.get<Release[]>('/downloads', signal), staleTime: DOWNLOADS_STALE_MS });
 }
+
+/** `romevi.dll` of the newest mod on the Release channel. This address stays: mod sites link to it. */
+export const FIRST_DLL = '/api/v1/downloads/romevi.dll';
 
 /** A short-lived address of the release's file. */
 export function downloadLink(id: string) {

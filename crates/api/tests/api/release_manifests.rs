@@ -8,6 +8,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use ed25519_dalek::{Signature, VerifyingKey};
 use rand::RngCore;
 use romevi_portal_api::platform::release_key::ReleaseKey;
+use sha2::{Digest, Sha256};
 
 use crate::assets::zip_of;
 use crate::support::*;
@@ -187,6 +188,33 @@ async fn mod_releases(env: &Env, keys: &Value) {
     let signed = opened(signed.body["manifest"].as_str().unwrap(), keys);
     assert_eq!(signed["product"], "mod");
     assert_eq!(signed["files"][0]["path"], "framework/romevi-client.dll");
+    // A package without the first DLL, then one whose list says something else of it.
+    // JSON, so that the test's client reads it back.
+    const DLL: &str = "\"the DLL\"";
+    let first = "/api/v1/downloads/romevi.dll";
+    assert_eq!(anyone.get(first).await.status, StatusCode::NOT_FOUND);
+    let of = |sha256: &str| {
+        let list = format!("{hash}  framework/romevi-client.dll\n{sha256}  mods/romevi.dll\n");
+        zip_of(&[("SHA256SUMS", list.as_str()), ("mods/romevi.dll", DLL)])
+    };
+    publish_mod(env, "0.2.5", of(&hash)).await;
+    let refused = anyone.get(first).await;
+    assert_eq!(refused.status, StatusCode::INTERNAL_SERVER_ERROR);
+    let right = hex::encode(Sha256::digest(DLL));
+    let id = publish_mod(env, "0.2.6", of(&right)).await.body["id"].clone();
+    let given = anyone.get(first).await;
+    assert_eq!(given.status, StatusCode::OK);
+    assert_eq!(given.body, "the DLL");
+    let kept = &given.headers["content-disposition"];
+    assert_eq!(kept, "attachment; filename=\"romevi.dll\"");
+    // What the DLL in a game reads: the newest one's manifest, and where its package is.
+    let feed = anyone.get("/api/v1/downloads/mod").await;
+    assert_eq!(feed.status, StatusCode::OK, "{}", feed.body);
+    let signed = opened(feed.body["manifest"].as_str().unwrap(), keys);
+    assert_eq!(signed["version"], "0.2.6");
+    let link = format!("/api/v1/downloads/{}/file", id.as_str().unwrap());
+    assert_eq!(feed.body["url"], link);
+    assert_eq!(anyone.get(&link).await.status, StatusCode::OK);
 }
 
 /// Without a release key everything else works, and a release has no manifest.
@@ -200,6 +228,10 @@ pub async fn release_manifests_unsigned(env: &Env) {
         reply.body
     );
     let mut anyone = Client::new(env, "10.0.8.3");
+    for path in ["mod", "romevi.dll"] {
+        let none = anyone.get(&format!("/api/v1/downloads/{path}")).await;
+        assert_eq!(none.status, StatusCode::NOT_FOUND, "{path}");
+    }
     let id = publish(
         env,
         ("launcher", "release", "2.6.0"),

@@ -13,6 +13,7 @@ import { PageHeader } from '@/shell/page-header';
 import { bytes, date } from '@/lib/format';
 import { useTitle } from '@/lib/use-title';
 import { downloadLink, useDownloads, type Release } from '../api';
+import { OtherLaunchers } from '../components/other-launchers';
 
 const order = ['release', 'dev'] as const;
 const tone = { release: 'ok', dev: 'danger' } as const;
@@ -87,6 +88,7 @@ export function DownloadsPage() {
       ) : list.length ? (
         <>
           <Section title="Launcher" icon={MonitorDown} releases={list.filter((release) => release.product === 'launcher')} />
+          {list.some((release) => release.product === 'mod' && release.channel === 'release') && <OtherLaunchers />}
           <Section title="Game builds" icon={Hammer} releases={list.filter((release) => release.product === 'build')} />
           <Section title="Game client" icon={Gamepad2} releases={list.filter((release) => release.product === 'client')} />
           <Section title="Dedicated server" icon={Server} releases={list.filter((release) => release.product === 'server')} />

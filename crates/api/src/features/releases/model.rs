@@ -8,7 +8,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 /// One file of a release, as its manifest lists it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct ReleaseFile {
     /// Relative to the package's root, with `/`.
     pub path: String,
@@ -52,6 +52,23 @@ pub struct HistoryQuery {
 
 #[derive(Serialize)]
 pub struct Link {
+    pub url: String,
+}
+
+/// The newest package of ROME VI as a mod, as it is registered.
+#[derive(sqlx::FromRow)]
+pub struct ModRelease {
+    pub id: Uuid,
+    pub storage_key: String,
+    pub manifest: String,
+}
+
+/// What `romevi.dll` in a game is told of it.
+#[derive(Serialize)]
+pub struct ModFeed {
+    /// The signed manifest, a compact JWS: all the DLL believes.
+    pub manifest: String,
+    /// A link to storage for ten minutes, or a path of this API.
     pub url: String,
 }
 

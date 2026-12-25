@@ -20,7 +20,8 @@
 //! (`guard_program`), and `/downloads` never names it.
 //!
 //! ROME VI as a mod ([`MOD`]) is published signed and with its files listed, or not at all: the
-//! launcher and the mod take nothing else.
+//! launcher and the mod take nothing else. `mod_feed` gives it to a game without a launcher, and
+//! `romevi.dll` to players and mod sites.
 //!
 //! Each release has a manifest, signed with the release key (`manifest`): what the launcher checks
 //! a build's files against.
@@ -29,6 +30,7 @@ mod contents;
 mod downloads;
 mod guard_program;
 mod manifest;
+mod mod_feed;
 mod model;
 mod publish;
 mod store;
@@ -67,6 +69,8 @@ pub fn routes() -> Router<AppState> {
         .route("/downloads", get(downloads::latest))
         .route("/downloads/history", get(downloads::history))
         .route("/downloads/keys", get(manifest::keys))
+        .route("/downloads/mod", get(mod_feed::latest))
+        .route("/downloads/romevi.dll", get(mod_feed::first_dll))
         .route("/downloads/{id}", get(downloads::link))
         .route("/downloads/{id}/manifest", get(manifest::of_release))
         .route("/downloads/{id}/file", get(downloads::file))

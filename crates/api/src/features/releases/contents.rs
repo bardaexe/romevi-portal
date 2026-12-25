@@ -55,16 +55,30 @@ pub async fn of_release(storage: &Storage, release: &NewRelease) -> Option<Vec<R
     None
 }
 
+/// One file of the package at `key`, of at most `most` bytes: only its part of the ZIP is fetched.
+pub async fn entry(
+    storage: &Storage,
+    key: &str,
+    path: &'static str,
+    most: u64,
+) -> anyhow::Result<Vec<u8>> {
+    let package = Remote::open(storage, key).await?;
+    tokio::task::spawn_blocking(move || {
+        let mut archive = zip::ZipArchive::new(package).context("not a ZIP")?;
+        let mut bytes = Vec::new();
+        let entry = archive.by_name(path)?;
+        entry.take(most + 1).read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > most {
+            bail!("{path} is too large");
+        }
+        Ok(bytes)
+    })
+    .await?
+}
+
 /// The package's list; None when it ships none.
 async fn listed(storage: &Storage, key: &str) -> anyhow::Result<Option<Vec<ReleaseFile>>> {
-    let package = Remote {
-        size: storage.size(key).await?,
-        storage: storage.clone(),
-        key: key.to_owned(),
-        runtime: Handle::current(),
-        position: 0,
-        block: None,
-    };
+    let package = Remote::open(storage, key).await?;
     let text = tokio::task::spawn_blocking(move || list_text(package)).await??;
     text.map(|text| parse(&text)).transpose()
 }
@@ -131,6 +145,19 @@ struct Remote {
     position: u64,
     /// The block fetched last, and where it starts.
     block: Option<(u64, bytes::Bytes)>,
+}
+
+impl Remote {
+    async fn open(storage: &Storage, key: &str) -> anyhow::Result<Self> {
+        Ok(Self {
+            size: storage.size(key).await?,
+            storage: storage.clone(),
+            key: key.to_owned(),
+            runtime: Handle::current(),
+            position: 0,
+            block: None,
+        })
+    }
 }
 
 impl Read for Remote {
