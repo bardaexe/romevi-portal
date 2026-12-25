@@ -644,6 +644,13 @@ are made.
   `windows`, one version folder of ROME VI's home (romevi-server `docs/design/ROMEVI-MOD.md`). It is
   loaded into a game, so it is published signed or not at all: `400 unlisted_files` without a readable
   `SHA256SUMS`, 503 while the portal has no release key.
+- `GET /downloads/mod` (no sign-in) → `{manifest, url}`: the newest `mod` on the Release channel, its
+  signed manifest and a link to its package for ten minutes; 404 while there is none. `romevi.dll` in a
+  game installs ROME VI from it and believes only the manifest. The link is on storage's host or a path of
+  this API; the DLL loads from `api.romevi.net`, `*.romevi.net` and `*.r2.cloudflarestorage.com` alone, so
+  storage may move only to one of these.
+- `GET /downloads/romevi.dll` (no sign-in) → the file: `mods/romevi.dll` of that package, checked against its
+  manifest. This address stays, for the Downloads page and for mod sites; 404 while there is none.
 - `GET/POST /support/tickets` · `GET /support/tickets/{id}` · `POST /support/tickets/{id}/messages {body}` ·
   `POST /support/tickets/{id}/close` · `GET /support/staff/tickets?status=` (support role)
 - `GET /admin/users?q=` · `PATCH /admin/users/{id} {roles?, disabled?, remove_avatar?}` (admin role)

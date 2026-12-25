@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 import { useMutation } from '@tanstack/react-query';
-import { Download, Gamepad2, Hammer, MonitorDown, Puzzle, Server } from 'lucide-react';
+import { Download, Gamepad2, Hammer, MonitorDown, Server } from 'lucide-react';
 import { Badge } from '@/ui/badge';
-import { Button, buttonClass } from '@/ui/button';
+import { Button } from '@/ui/button';
 import { Card } from '@/ui/card';
 import { CopyButton } from '@/ui/copy';
 import { Empty } from '@/ui/empty';
@@ -12,7 +12,8 @@ import { SkeletonRows } from '@/ui/skeleton';
 import { PageHeader } from '@/shell/page-header';
 import { bytes, date } from '@/lib/format';
 import { useTitle } from '@/lib/use-title';
-import { downloadLink, FIRST_DLL, MOD_GUIDE, useDownloads, type Release } from '../api';
+import { downloadLink, useDownloads, type Release } from '../api';
+import { OtherLaunchers } from '../components/other-launchers';
 
 const order = ['release', 'dev'] as const;
 const tone = { release: 'ok', dev: 'danger' } as const;
@@ -37,32 +38,6 @@ function Notes({ text }: { text: string }) {
         return heading ? <strong key={at} className="block font-semibold text-fg">{heading[1]}</strong> : <span key={at} className="block min-h-[0.5em] break-words">{line}</span>;
       })}
     </div>
-  );
-}
-
-/** ROME VI as a mod: the one file a player puts in their game runtime's mods folder. */
-function ModSection({ release }: { release: Release | undefined }) {
-  if (!release) return null;
-  return (
-    <section className="mb-10">
-      <h2 className="mb-4 flex items-center gap-2 text-lead font-semibold">
-        <Puzzle className="size-4 text-fg-3" /> For your game runtime
-      </h2>
-      <Card className="flex flex-col items-start gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="font-mono text-lg font-semibold">{release.version}</div>
-          <p className="mt-1 text-secondary text-fg-3">
-            One file for the mods folder of VODKA, VIctory Bogdy, larp-more-better or LarpCity. It downloads the rest and keeps ROME VI up to date.{' '}
-            <a className="underline" href={MOD_GUIDE}>
-              How to install it
-            </a>
-          </p>
-        </div>
-        <a href={FIRST_DLL} download className={buttonClass({ variant: 'primary' })}>
-          <Download className="size-4" /> romevi.dll
-        </a>
-      </Card>
-    </section>
   );
 }
 
@@ -126,7 +101,7 @@ export function DownloadsPage() {
       ) : list.length ? (
         <>
           <Section title="Launcher" icon={MonitorDown} releases={list.filter((release) => release.product === 'launcher')} />
-          <ModSection release={list.find((release) => release.product === 'mod' && release.channel === 'release')} />
+          {list.some((release) => release.product === 'mod' && release.channel === 'release') && <OtherLaunchers />}
           <Section title="Game builds" icon={Hammer} releases={list.filter((release) => release.product === 'build')} />
           <Section title="Game client" icon={Gamepad2} releases={list.filter((release) => release.product === 'client')} />
           <Section title="Dedicated server" icon={Server} releases={list.filter((release) => release.product === 'server')} />

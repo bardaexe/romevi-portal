@@ -6,7 +6,7 @@
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use super::model::{Build, GuardRelease, NewRelease, Release};
+use super::model::{Build, GuardRelease, ModRelease, NewRelease, Release};
 use crate::platform::error::{ApiError, ApiResult, is_unique};
 
 const SELECT: &str = "SELECT id, product, channel, platform, version, file_name, size, encode(sha256, 'hex') AS sha256, notes, published_at FROM releases";
@@ -79,6 +79,17 @@ pub async fn guard_program(db: &PgPool) -> sqlx::Result<Option<GuardRelease>> {
     sqlx::query_as(
         "SELECT version, file_name, storage_key, size, encode(sha256, 'hex') AS sha256 FROM releases \
          WHERE product = 'guard' AND channel = 'release' AND platform = 'windows' ORDER BY published_at DESC LIMIT 1",
+    )
+    .fetch_optional(db)
+    .await
+}
+
+/// The newest package of ROME VI as a mod on the release channel.
+pub async fn mod_release(db: &PgPool) -> sqlx::Result<Option<ModRelease>> {
+    sqlx::query_as(
+        "SELECT id, storage_key, manifest FROM releases \
+         WHERE product = 'mod' AND channel = 'release' AND platform = 'windows' AND manifest IS NOT NULL \
+         ORDER BY published_at DESC LIMIT 1",
     )
     .fetch_optional(db)
     .await

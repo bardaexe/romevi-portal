@@ -83,7 +83,7 @@ const ANSWERS: Record<string, unknown> = {
   'GET /public/stats': { servers: 1, players: 4 },
   'GET /public/servers?limit=500': { total: 1, servers: [listing] },
   'GET /public/servers/s1/page': { ...listing, peak_24h: 9, banner_url: null },
-  'GET /downloads': [{ id: 'r1', product: 'launcher', channel: 'release', platform: 'windows', version: '1.4.0', file_name: 'ROMEVI-Setup.exe', size: 1_048_576, sha256: 'cd'.repeat(32), notes: '', published_at: '2026-01-01T00:00:00Z' }],
+  'GET /downloads': [{ id: 'r1', product: 'launcher', channel: 'release', platform: 'windows', version: '1.4.0', file_name: 'ROMEVI-Setup.exe', size: 1_048_576, sha256: 'cd'.repeat(32), notes: '', published_at: '2026-01-01T00:00:00Z' }, { id: 'r2', product: 'mod', channel: 'release', platform: 'windows', version: '1.0.0', file_name: 'romevi-mod-windows.zip', size: 1_048_576, sha256: 'cd'.repeat(32), notes: '', published_at: '2026-01-01T00:00:00Z' }],
   'GET /support/tickets': [ticket],
   'GET /support/tickets/t1': { ...ticket, messages: [{ id: 'm1', staff: false, author: 'dorb', body: 'It stops at start.', created_at: '2026-01-01T00:00:00Z' }] },
   'GET /support/staff/tickets?status=open': [ticket],
@@ -231,6 +231,14 @@ describe('hosted assets are for developers', () => {
     open('/assets');
     expect(await screen.findByRole('heading', { level: 3, name: 'Nothing here' }, { timeout: 5000 })).toBeTruthy();
     expect(unknown).toEqual([]);
+  });
+});
+
+describe('downloads', () => {
+  it('has romevi.dll for other launchers under an address that stays', async () => {
+    open('/downloads');
+    const link = await screen.findByRole('link', { name: 'romevi.dll' }, { timeout: 5000 });
+    expect(link.getAttribute('href')).toBe('/api/v1/downloads/romevi.dll');
   });
 });
 
