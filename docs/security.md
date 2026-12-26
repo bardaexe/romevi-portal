@@ -149,7 +149,7 @@ The portal introduces a player and a server for hole punching, and is careful wi
   router shows outside, which the server checks with two STUN servers.
 
 Uploads are untrusted: entry count, per-file and total sizes are capped while unpacking (declared
-sizes are ignored), paths must stay inside the resource, links are refused, Lua files must be
+sizes are ignored), paths must stay inside the resource, links are refused, `.pluto` and `.lua` files must be
 UTF-8. The files are stored as uploaded; obfuscation is not part of the portal yet.
 
 A game server downloads an asset only while it holds the live lease of a server the asset is

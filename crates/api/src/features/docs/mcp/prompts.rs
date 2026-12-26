@@ -74,15 +74,15 @@ end)`), and every handler runs as a thread, so `Thread.Wait` and `:Await()` work
 function, `player.Native.<Domain>.<NAME>(...)` from the server (sent, returns nothing), \
 `player.Native.Await.<Domain>.<NAME>(...)` from the server in a thread (waits for the result). There is no other \
 spelling and no call by hash.\n\
-- Its manifest becomes `manifest.lua` with only these keys: `scripts`, `files`, `dependencies`, `ui_page`, \
-`ui_sites`, `description`, `author`, `version`. Any other key stops the resource.\n\
+- Its manifest becomes `manifest.pluto` with only these keys: `scripts`, `files`, `dependencies`, `ui_page`, \
+`ui_sites`, `description`, `author`, `version`. Any other key stops the resource. Scripts are Pluto (a superset of Lua 5.5) in `.pluto` files; a `manifest.lua` or `.lua` script in an existing resource stays unless the user asks for a rename.\n\
 - Game names (models, weapons, weapon attachments, vehicle parts, clothing, blips, markers, animations, coordinates) are GTA VI's: look them up with get_catalog and never \
 translate GTA V's.\n\n\
 Look every name up before you use it: get_reference for a class (`ref:class/Player` gives every member with its \
 example) or a member (`ref:method/Player:SetHealth`), get_native for a native (its domain, its arguments, its call \
 forms). GTA VI's natives are not GTA V's. A name that is not in the reference does not exist: say so and leave that \
 feature out. Cite reference ids.\n\n\
-Give the new manifest.lua and every script in full, then list what moved to the server, what became in-game \
+Give the new manifest.pluto and every script in full, then list what moved to the server, what became in-game \
 functions and pages, what was dropped and why, and what must be tested in the game.\n\n\
 The porting guide ({SITE}/developers/porting):\n\n{}\n\nThe resource:\n\n{}",
             self.guide_body("developers/porting"),
@@ -101,9 +101,9 @@ The porting guide ({SITE}/developers/porting):\n\n{}\n\nThe resource:\n\n{}",
     ) -> Vec<PromptMessage> {
         let text = format!(
             "Write a ROME VI resource that does this: {}\n\n\
-- A resource is a folder with a `manifest.lua` and Lua 5.4 scripts that run on the server. The manifest lists \
-them under `scripts` (`scripts {{ 'server.lua' }}`); its only other keys are `files`, `dependencies`, `ui_page`, \
-`ui_sites`, `description`, `author` and `version`.\n\
+- A resource is a folder with a `manifest.pluto` and Pluto scripts (`.pluto`; Pluto is a superset of Lua 5.5) that run on the server. The manifest lists \
+them under `scripts` (`scripts {{ 'server.pluto' }}`); its only other keys are `files`, `dependencies`, `ui_page`, \
+`ui_sites`, `description`, `author` and `version`. A `manifest.lua` or `.lua` script in an existing resource stays unless the user asks for a rename.\n\
 - The API is classes and groups: a dot on a class or a group (`Player.Get(3)`, `Timer.Every(1000, fn)`), a colon \
 on an object (`player:SetHealth(200)`), properties without a call (`player.Name`), hooks that take a handler \
 (`Player.OnSpawned(function(player) ... end)`). Every handler runs as a thread, so `Thread.Wait` and \
@@ -118,7 +118,7 @@ get_reference of `ref:class/<Name>` gives every member with its example, and GTA
 names (models, weapons, weapon attachments, vehicle parts, clothing, blips, markers) are GTA VI's: look them up with get_catalog. A name that is not in the reference does not \
 exist. Cite reference ids.\n\
 - Four spaces, single quotes, `local` for every variable.\n\n\
-Give manifest.lua and the scripts in full, and how to install it: the folder in the server's `resources` folder \
+Give manifest.pluto and the scripts in full, and how to install it: the folder in the server's `resources` folder \
 and `ensure <name>` in server.cfg.\n\n\
 Your first resource ({SITE}/developers/first-resource):\n\n{}",
             args.idea,

@@ -91,7 +91,7 @@ export function Dropzone({ assetId, maxBytes }: { assetId: string; maxBytes: num
             <span className="hidden pointer-coarse:inline">Choose the resource zip</span>
           </p>
           <p className="mt-1 text-secondary text-fg-3">
-            With its manifest.lua{maxBytes !== undefined && <>, up to {bytes(maxBytes)}</>}. Each upload is a new version.
+            With its manifest.pluto (or manifest.lua){maxBytes !== undefined && <>, up to {bytes(maxBytes)}</>}. Each upload is a new version.
           </p>
           <Button className="mt-4" size="sm" onClick={() => input.current?.click()}>
             Choose file
