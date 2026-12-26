@@ -6,13 +6,11 @@ import { PROFILE_FIELDS, shareSummary } from './sharing';
 
 describe('profile sharing', () => {
   it('says what a server gets and may not ask for again', () => {
-    expect(PROFILE_FIELDS.map(([field]) => field)).toEqual(['avatar', 'username', 'nickname', 'email', 'about']);
-    expect(shareSummary({})).toBe('Gets nothing from your profile.');
-    expect(shareSummary({ nickname: 'shared' })).toBe('Gets your nickname.');
-    expect(shareSummary({ email: 'shared', avatar: 'shared', about: 'refused' })).toBe('Gets your picture and email address.');
-    expect(shareSummary({ nickname: 'shared', avatar: 'never', email: 'never', about: 'never' })).toBe(
-      "Gets your nickname. Won't ask again for your picture, email address and about text.",
-    );
-    expect(shareSummary({ username: 'refused', about: 'never' })).toBe("Gets nothing from your profile. Won't ask again for your about text.");
+    expect(PROFILE_FIELDS.map(([field]) => field)).toEqual(['email', 'about']);
+    expect(shareSummary({})).toBe('Gets neither your email address nor your about text.');
+    expect(shareSummary({ about: 'shared' })).toBe('Gets your about text.');
+    expect(shareSummary({ email: 'shared', about: 'shared' })).toBe('Gets your email address and about text.');
+    expect(shareSummary({ about: 'shared', email: 'never' })).toBe("Gets your about text. Won't ask again for your email address.");
+    expect(shareSummary({ email: 'refused', about: 'never' })).toBe("Gets neither your email address nor your about text. Won't ask again for your about text.");
   });
 });

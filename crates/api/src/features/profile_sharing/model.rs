@@ -13,12 +13,41 @@ use uuid::Uuid;
 /// What the portal holds of a player, for answers.
 #[derive(sqlx::FromRow)]
 pub struct Person {
-    pub username: String,
-    pub nickname: String,
     pub email: Option<String>,
     pub email_verified: bool,
-    pub avatar_path: Option<String>,
     pub about: String,
+}
+
+#[derive(Deserialize)]
+pub struct AskPlayers {
+    pub instance_id: Uuid,
+    /// The players' portal account ids (the `sub` of their join tickets).
+    pub accounts: Vec<Uuid>,
+}
+
+#[derive(sqlx::FromRow)]
+pub struct PlayerRow {
+    pub id: Uuid,
+    pub username: String,
+    pub nickname: String,
+    pub avatar_path: Option<String>,
+}
+
+/// Who a player is, for every server they join.
+#[derive(Serialize)]
+pub struct Player {
+    pub account: Uuid,
+    pub username: String,
+    pub nickname: String,
+    /// The profile picture's full address, when there is one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct Players {
+    /// Those of the accounts asked about that are on the server now.
+    pub players: Vec<Player>,
 }
 
 #[derive(Deserialize)]
@@ -129,6 +158,14 @@ pub struct Shares {
     pub fields: BTreeMap<String, String>,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
+}
+
+/// What the launcher reads before a join.
+#[derive(Serialize)]
+pub struct LauncherShares {
+    /// Only a confirmed address is ever given to a server.
+    pub email_verified: bool,
+    pub servers: Vec<Shares>,
 }
 
 #[derive(Deserialize)]

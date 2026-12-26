@@ -42,6 +42,11 @@ pub struct JoinRequest {
     /// leave it out.
     #[serde(default)]
     pub server: Option<Uuid>,
+    /// The key (64 hex) the server proved on the launcher's connection. The ticket carries it when
+    /// the portal has no key of its own for `server`; the answer never repeats it, as the portal
+    /// does not vouch for it.
+    #[serde(default)]
+    pub connection_key: Option<String>,
     /// The guard session of this launcher, when it has one.
     #[serde(default)]
     pub guard_session: Option<Uuid>,

@@ -52,9 +52,9 @@ export function ServerShares({ user }: { user: User }) {
   return (
     <Group
       title="Servers you share with"
-      description="Game servers that asked for your profile while you played. A field switched on is sent to that server whenever its scripts ask; switching it off stops that. Data a server already received can't be taken back: ask its owner to delete it."
+      description="Every server you join gets your picture, username and nickname. Your email address and about text go only to servers you allow. A field switched on is sent to that server whenever its scripts ask; switching it off stops that. Data a server already received can't be taken back: ask its owner to delete it."
     >
-      {list?.length === 0 && <Row label="None yet" hint="When a server asks for your profile in the game, your answer shows here." />}
+      {list?.length === 0 && <Row label="None yet" hint="When a server asks for your email address or about text, your answer shows here." />}
       {list?.map((server) => {
         const never = PROFILE_FIELDS.some(([field]) => server.fields[field] === 'never');
         return (

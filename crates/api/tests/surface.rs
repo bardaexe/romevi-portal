@@ -112,6 +112,7 @@ const SURFACE: &[(&str, &str)] = &[
     ("POST", "/api/v1/game/release"),
     ("GET", "/api/v1/game/assets"),
     ("GET", "/api/v1/game/assets/{id}/package"),
+    ("POST", "/api/v1/game/players"),
     ("POST", "/api/v1/game/profiles"),
     ("POST", "/api/v1/game/profiles/poll"),
     ("GET", "/api/v1/game/punches"),
