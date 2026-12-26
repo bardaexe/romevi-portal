@@ -234,10 +234,12 @@ pub async fn launcher_and_bench(env: &Env) {
     let parts: Vec<&str> = ticket.split('.').collect();
     let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
     let claims: Value = serde_json::from_slice(&b64.decode(parts[1]).unwrap()).unwrap();
-    assert_eq!(
-        (claims["aud"].as_str(), claims["name"].as_str()),
-        (Some(server_key.as_str()), Some("benchy"))
-    );
+    assert_eq!(claims["aud"], server_key.as_str());
+    // It says which account it is and nothing more about the player.
+    assert!(claims["sub"].is_string());
+    for personal in ["name", "nickname", "roles", "trusted", "picture"] {
+        assert!(claims.get(personal).is_none(), "{personal}");
+    }
     assert_eq!(claims["iss"], "http://localhost:5173");
     assert_eq!(
         claims["exp"].as_i64().unwrap() - claims["iat"].as_i64().unwrap(),

@@ -9,8 +9,8 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use uuid::Uuid;
 
-use super::model::{Answer, Prompt, PromptServer};
-use super::{FIELDS, store};
+use super::model::{Answer, LauncherShares, Prompt, PromptServer, Set};
+use super::{FIELDS, account, store};
 use crate::identity::{LauncherAuth, User};
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::limits::check;
@@ -91,7 +91,7 @@ pub async fn answer(
     {
         return Err(ApiError::bad(
             "invalid_field",
-            "the fields are avatar, username, nickname, email and about",
+            "the fields are email and about",
         ));
     }
     let mut tx = state.db.begin().await?;
@@ -112,5 +112,54 @@ pub async fn answer(
         store::decide(&mut tx, user.id, server, &decided).await?;
     }
     tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Which servers get the player's email address and about text.
+pub async fn shares(
+    State(state): State<AppState>,
+    LauncherAuth(user): LauncherAuth,
+) -> ApiResult<Json<LauncherShares>> {
+    check(&state.limits.profile_answers, &user.id)?;
+    Ok(Json(LauncherShares {
+        email_verified: user.trusted(),
+        servers: account::shares(&state, user.id, None).await?,
+    }))
+}
+
+/// The player's answer about one field for a server, before they join it or later in the launcher.
+pub async fn share(
+    State(state): State<AppState>,
+    LauncherAuth(user): LauncherAuth,
+    Path(server): Path<Uuid>,
+    Json(body): Json<Set>,
+) -> ApiResult<StatusCode> {
+    check(&state.limits.profile_answers, &user.id)?;
+    if !FIELDS.contains(&body.field.as_str()) {
+        return Err(ApiError::bad(
+            "invalid_field",
+            "the fields are email and about",
+        ));
+    }
+    let shared = match body.decision.as_str() {
+        "shared" => true,
+        "refused" => false,
+        _ => {
+            return Err(ApiError::bad(
+                "invalid_decision",
+                "a field is shared or refused",
+            ));
+        }
+    };
+    if shared && body.field == "email" && !user.trusted() {
+        return Err(ApiError::bad(
+            "email_not_confirmed",
+            "confirm your email address first",
+        ));
+    }
+    if !store::server_exists(&state.db, server).await? {
+        return Err(ApiError::NotFound);
+    }
+    store::set(&state.db, user.id, server, &body.field, &body.decision).await?;
     Ok(StatusCode::NO_CONTENT)
 }

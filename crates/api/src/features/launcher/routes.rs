@@ -19,26 +19,43 @@ use crate::platform::limits::check;
 use crate::platform::signing::{TICKET_SECONDS, ticket_id};
 use crate::state::AppState;
 
-/// Hex digits in a server's sign-in key (32 bytes).
+/// Hex digits in a server's sign-in key, and in its server key (32 bytes each).
 const KEY_HEX_DIGITS: usize = 64;
 
 pub async fn me(LauncherAuth(user): LauncherAuth) -> Json<LauncherUser> {
     Json(LauncherUser::from(&user))
 }
 
-/// The server's 64-hex sign-in key, lower-cased.
-fn audience(given: &str) -> ApiResult<String> {
-    let audience = given.trim().to_ascii_lowercase();
-    if audience.len() != KEY_HEX_DIGITS || !audience.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return Err(ApiError::bad(
-            "audience",
-            "audience must be the server's 64-character sign-in key",
-        ));
-    }
-    Ok(audience)
+/// A 64-hex key, lower-cased, if it is one.
+fn hex_key(given: &str) -> Option<String> {
+    let key = given.trim().to_ascii_lowercase();
+    let whole = key.len() == KEY_HEX_DIGITS && key.bytes().all(|byte| byte.is_ascii_hexdigit());
+    whole.then_some(key)
 }
 
-/// What a join ticket says: who the player is, for which server (and its key, when known).
+/// The server's 64-hex sign-in key, lower-cased.
+fn audience(given: &str) -> ApiResult<String> {
+    hex_key(given).ok_or_else(|| {
+        ApiError::bad(
+            "audience",
+            "audience must be the server's 64-character sign-in key",
+        )
+    })
+}
+
+/// The server key the launcher's connection met, lower-cased.
+fn connection_key(given: &str) -> ApiResult<String> {
+    hex_key(given).ok_or_else(|| {
+        ApiError::bad(
+            "connection_key",
+            "connection_key must be the server's 64-character key",
+        )
+    })
+}
+
+/// What a join ticket says: which account the player is and for which server (and its key, when
+/// known), nothing else about them. It goes through the player's PC, so a server asks the portal
+/// itself for what it may know of a player (`POST /game/players`, `/game/profiles`).
 fn ticket_claims(
     state: &AppState,
     user: &User,
@@ -51,10 +68,6 @@ fn ticket_claims(
         "iss": state.config.link(""),
         "aud": audience,
         "sub": user.id,
-        "name": user.username,
-        "nickname": user.nickname,
-        "roles": user.roles,
-        "trusted": user.trusted(),
         "iat": now,
         "exp": now + TICKET_SECONDS,
         "jti": id,
@@ -75,6 +88,8 @@ pub async fn join(
 ) -> ApiResult<Json<JoinTicket>> {
     check(&state.limits.oauth, &ip.0)?;
     let audience = audience(&body.audience)?;
+    let met = body.connection_key.as_deref();
+    let met = met.map(connection_key).transpose()?;
     let id = ticket_id();
     let request = guard::JoinRequest {
         ticket: &id,
@@ -89,7 +104,10 @@ pub async fn join(
         crate::features::profile_sharing::joined(&state, user.id, server).await?;
         key = store::server_key(&state.db, server).await?;
     }
-    let mut claims = ticket_claims(&state, &user, &audience, key.as_deref(), &id);
+    // Without a key to vouch for, the ticket is bound to the key the launcher's connection met: a
+    // server that passes it on to another gets nowhere with it.
+    let bound = key.as_deref().or(met.as_deref());
+    let mut claims = ticket_claims(&state, &user, &audience, bound, &id);
     admission.add_claims(&mut claims);
     let ticket = state.signer.sign(&claims);
     let expires_in = TICKET_SECONDS;

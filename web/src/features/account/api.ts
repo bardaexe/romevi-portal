@@ -36,8 +36,8 @@ export interface BenchSession {
   created_at: string;
 }
 
-/** A profile field a game server may ask for. */
-export type ProfileField = 'avatar' | 'username' | 'nickname' | 'email' | 'about';
+/** A profile field a game server gets only when you share it. Picture, username and nickname go to every server you join. */
+export type ProfileField = 'email' | 'about';
 
 /** Your decision for one field on one server: `never` is "Don't ask again". */
 export type ShareDecision = 'shared' | 'refused' | 'never';

@@ -9,7 +9,8 @@ use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::model::{Person, PromptRow};
+use super::FIELDS;
+use super::model::{Person, PlayerRow, PromptRow};
 use crate::identity::user::AVATAR_URL_SQL;
 
 /// Housekeeping (`app::jobs`): requests a day after they expire, and play sessions after two
@@ -32,12 +33,32 @@ const JOINING_SECONDS: i64 = 180;
 const PRESENCE_SECONDS: i64 = 120;
 
 pub async fn person(db: &PgPool, user: Uuid) -> sqlx::Result<Option<Person>> {
-    sqlx::query_as::<_, Person>(&format!(
-        "SELECT u.username, u.nickname, u.email, u.email_verified_at IS NOT NULL AS email_verified, \
-         {AVATAR_URL_SQL} AS avatar_path, u.about FROM users u WHERE u.id = $1",
-    ))
+    sqlx::query_as::<_, Person>(
+        "SELECT u.email, u.email_verified_at IS NOT NULL AS email_verified, u.about FROM users u \
+         WHERE u.id = $1",
+    )
     .bind(user)
     .fetch_optional(db)
+    .await
+}
+
+/// Which of `accounts` are on this server now, by the rule of [`current_session`], and how they are
+/// called.
+pub async fn players(db: &PgPool, server: Uuid, accounts: &[Uuid]) -> sqlx::Result<Vec<PlayerRow>> {
+    sqlx::query_as::<_, PlayerRow>(&format!(
+        "SELECT u.id, u.username::text AS username, u.nickname, {AVATAR_URL_SQL} AS avatar_path FROM users u \
+         JOIN LATERAL (SELECT server_id, started_at FROM play_sessions WHERE user_id = u.id \
+                       ORDER BY started_at DESC LIMIT 1) p ON true \
+         WHERE u.id = ANY($1) AND p.server_id = $2 \
+         AND (p.started_at > now() - make_interval(secs => $3) \
+              OR EXISTS (SELECT 1 FROM server_presence sp WHERE sp.user_id = u.id AND sp.server_id = $2 \
+                         AND sp.seen_at > now() - make_interval(secs => $4)))",
+    ))
+    .bind(accounts)
+    .bind(server)
+    .bind(JOINING_SECONDS as f64)
+    .bind(PRESENCE_SECONDS as f64)
+    .fetch_all(db)
     .await
 }
 
@@ -230,12 +251,22 @@ pub async fn shares(
     sqlx::query_as::<_, (Uuid, String, String, String, OffsetDateTime)>(
         "SELECT s.id, s.name, ps.field, ps.decision, ps.decided_at FROM profile_shares ps \
          JOIN servers s ON s.id = ps.server_id WHERE ps.user_id = $1 AND ($2::uuid IS NULL OR ps.server_id = $2) \
+         AND ps.field = ANY($3) \
          ORDER BY lower(s.name), s.id",
     )
     .bind(user)
     .bind(server)
+    .bind(FIELDS.as_slice())
     .fetch_all(db)
     .await
+}
+
+/// Whether a server has this id.
+pub async fn server_exists(db: &PgPool, id: Uuid) -> sqlx::Result<bool> {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM servers WHERE id = $1)")
+        .bind(id)
+        .fetch_one(db)
+        .await
 }
 
 /// Whether the player decided anything for the server.
