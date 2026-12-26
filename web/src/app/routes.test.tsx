@@ -108,7 +108,7 @@ const ANSWERS: Record<string, unknown> = {
   'GET /account/sessions': [{ id: 'x1', created_at: '2026-01-01T00:00:00Z', last_seen_at: '2026-01-01T00:00:00Z', ip: '198.51.100.2', user_agent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/140', current: true }],
   'GET /account/launchers': [{ id: 'l1', device: 'DESKTOP-1', created_at: '2026-01-01T00:00:00Z', last_seen_at: '2026-01-01T00:00:00Z' }],
   'GET /bench/mine': [],
-  'GET /account/profile-shares': [{ server_id: 's1', name: 'Vice Nights', fields: { nickname: 'shared', email: 'never' }, updated_at: '2026-01-01T00:00:00Z' }],
+  'GET /account/profile-shares': [{ server_id: 's1', name: 'Vice Nights', fields: { about: 'shared', email: 'never' }, updated_at: '2026-01-01T00:00:00Z' }],
   'GET /users/mara': {
     id: 'u2',
     username: 'mara',

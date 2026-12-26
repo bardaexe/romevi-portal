@@ -190,6 +190,7 @@ All with `Authorization: License <key>`.
 | POST | `/game/release` | `{instance_id}` on shutdown |
 | GET | `/game/assets` | header `X-ROMEVI-Instance`; the newest version of each assigned asset |
 | GET | `/game/assets/{version_id}/package` | header `X-ROMEVI-Instance`; the package zip (or a redirect to a five-minute storage link) |
+| POST | `/game/players` | username, nickname and picture of players who joined ([Players who joined](#game-server--gameplayers)) |
 | POST | `/game/profiles` | a player's profile fields, as they decided ([Profile sharing](#profile-sharing)) |
 | POST | `/game/profiles/poll` | the answers to profile prompts ([Profile sharing](#profile-sharing)) |
 | GET | `/game/punches?wait=` | header `X-ROMEVI-Instance` → `{punches: [{id, address}]}` ([Punching through a router](#punching-through-a-router)) |
@@ -375,9 +376,10 @@ server checks it and signs the player in. Game servers never receive an access t
 
 The ticket is a compact JWS (RFC 7515), `alg` `EdDSA` (Ed25519, RFC 8037), `typ`
 `romevi-join+jwt`, `kid` naming the key. Claims: `iss` (the portal's address, as in the OAuth
-metadata), `aud`, `sub` (account id), `name` (username), `nickname`, `roles`, `trusted`, `iat`,
-`exp` (one minute later) and `jti`, and `key` (the server key, as in the answer) when there is
-one. A server takes a ticket only if the signature checks against
+metadata), `aud`, `sub` (account id), `iat`, `exp` (one minute later), `jti`, and `key` (the
+server key, as in the answer) when there is one. It says nothing else about the player: a server
+asks the portal who the account is ([Players who joined](#game-server--gameplayers)). A server
+takes a ticket only if the signature checks against
 `GET /oauth/jwks` (RFC 7517, `OKP`/`Ed25519` keys, also the metadata's `jwks_uri`), `iss` and
 `aud` are its own, it has not run out, its `jti` is new, and `key`, when present, is its own
 server key. The signing key is made on the
@@ -422,13 +424,13 @@ until the server's knock has opened the server's router, a second or so.
 
 ## Profile sharing
 
-A game server's script asks for some of a player's profile fields (`GetPlayerProfile(src,
-fields, cb)`); the player decides what each server gets. The values always come from the portal,
-never from the player's PC, and they are never logged.
+Every server a player joins gets their username, nickname and picture
+([Players who joined](#game-server--gameplayers)). The rest a server's script asks for
+(`GetPlayerProfile(src, fields, cb)`), and the player decides what each server gets. The values
+always come from the portal, never from the player's PC, and they are never logged.
 
-**Fields**, always in this order: `avatar` (the picture's full address on the portal, `""` when
-the player has none), `username`, `nickname`, `email` (only while it is confirmed), `about` (`""`
-when empty).
+**Fields** the player decides about, always in this order: `email` (only while it is confirmed),
+`about` (`""` when empty).
 
 **Decisions**, per player, server and field: `shared` (the server gets it), `refused` (it does
 not; the server may ask again, once per play session), `never` ("Don't ask again for this
@@ -452,6 +454,29 @@ as refused for that request and stay undecided, so another play session may ask 
 launcher that closes the prompt without an answer *dismisses* it: the request ends at once,
 nothing is stored.
 
+### Game server — `/game/players`
+
+`POST /game/players`, with `Authorization: License <key>` and the live lease's `instance_id` (`409
+lease_lost` otherwise): who the accounts are that joined.
+
+```json
+{ "instance_id": "uuid", "accounts": ["a player's portal account id (the ticket's sub)"] }
+```
+
+1 to 64 accounts (`400 invalid_accounts` otherwise). Answer:
+
+```json
+{ "players": [ { "account": "uuid", "username": "ron", "nickname": "Ron",
+                 "picture": "https://.../api/v1/public/avatars/..." } ] }
+```
+
+One entry, in no set order, for each account that is on this server now (as under "On the server"
+above); the others are left out. `picture` is left out when the player has none. Its own rate limit
+per license: bursts of 120, then 20 a second, so a server of 2048 can ask about everybody at once.
+
+A server without a license reads the same three from the public profile, `GET /users/{account id}`
+([Profiles](#profiles--users)), where the picture is `avatar_url`, a path on the portal.
+
 ### Game server — `/game/profiles`
 
 With `Authorization: License <key>` and the live lease's `instance_id` (`409 lease_lost`
@@ -462,16 +487,16 @@ otherwise). These two have their own rate limit per license (bursts of 120, then
 
 ```json
 { "instance_id": "uuid", "account": "the player's portal account id (the ticket's sub)",
-  "fields": ["nickname", "email"], "prompt": true }
+  "fields": ["email", "about"], "prompt": true }
 ```
 
-`fields`: 1 to 16 entries from the five above; repeats are ignored (`400 invalid_field`
+`fields`: 1 to 16 entries from the two above; repeats are ignored (`400 invalid_field`
 otherwise). `account` must be a UUID (`400 invalid_account`). `prompt` (default `true`): `false`
 when the player's launcher cannot show a prompt; then only the stored decisions answer and
 nothing is put to the player (nor counted as asked). Answer:
 
 ```json
-{ "profile": { "nickname": "Ron" },
+{ "profile": { "about": "I drive slowly." },
   "refused": ["email"],
   "request": { "id": "uuid", "fields": ["email"], "expires_in": 120 } }
 ```
@@ -492,7 +517,7 @@ one of this server's requests (others are left out, in no set order):
 
 ```json
 { "id": "uuid", "status": "pending" }
-{ "id": "uuid", "status": "done", "profile": { "nickname": "Ron" }, "refused": ["avatar", "email"] }
+{ "id": "uuid", "status": "done", "profile": { "about": "I drive slowly." }, "refused": ["email"] }
 ```
 
 `done` once the player answered or dismissed it, or it expired: `profile` and `refused` are the
@@ -509,7 +534,7 @@ With the launcher's token (`401` otherwise). Each player has a rate limit for th
 ```json
 { "id": "uuid",
   "server": { "id": "uuid", "name": "the server's name as the portal lists it" },
-  "fields": ["avatar", "nickname", "email"],
+  "fields": ["email", "about"],
   "email_verified": true,
   "expires_in": 97 }
 ```
@@ -522,7 +547,7 @@ not this player's or does not exist; `409 settled` when it was answered, dismiss
 `POST /launcher/profile-requests/{id}` → `204`:
 
 ```json
-{ "share": ["nickname"], "never_ask": false, "dismiss": false }
+{ "share": ["about"], "never_ask": false, "dismiss": false }
 ```
 
 All optional. `share`: the fields the player ticked; every other field of the prompt is
@@ -530,9 +555,28 @@ All optional. `share`: the fields the player ticked; every other field of the pr
 again for this server"): the prompt's fields not ticked become `never`, and so does every field
 the server was not asking about this time, except those already `shared`. `dismiss`: the prompt
 was closed without an answer; nothing is stored and the request ends now (`share` and
-`never_ask` are ignored). Errors: `400 invalid_field` (a name not among the five), `404
+`never_ask` are ignored). Errors: `400 invalid_field` (a name that is neither field), `404
 not_found`, `409 settled` (the first answer counts; later ones, and answers after expiry, are
 refused).
+
+### Launcher — `/launcher/profile-shares`
+
+What the launcher asks the player before they join a server: their email address and their about
+text, each on its own. With the launcher's token (`401` otherwise), within the rate limit of the requests above.
+
+`GET /launcher/profile-shares` → every server with a decision for one of the two:
+
+```json
+{ "email_verified": true,
+  "servers": [ { "server_id": "uuid", "name": "the server's listed name",
+                 "fields": { "email": "refused", "about": "shared" },
+                 "updated_at": "2026-12-26T20:00:00Z" } ] }
+```
+
+`PUT /launcher/profile-shares/{server}` `{"field": "email" | "about", "decision": "shared" |
+"refused"}` → `204`. It needs no earlier decision for the server. Errors: `400 invalid_field`, `400
+invalid_decision`, `400 email_not_confirmed` (`shared` for an address that is not confirmed), `404
+not_found` (no server has this id).
 
 ### Account — `/account/profile-shares`
 
@@ -542,13 +586,13 @@ With the browser session (the Profile page's "Servers you share with").
 
 ```json
 [ { "server_id": "uuid", "name": "the server's listed name",
-    "fields": { "nickname": "shared", "email": "never", "avatar": "refused" },
+    "fields": { "about": "shared", "email": "never" },
     "updated_at": "2026-12-13T20:00:00Z" } ]
 ```
 
 A field left out of `fields` is undecided. `updated_at`: the latest decision's time.
 
-`PUT /account/profile-shares/{server}` `{"field": "nickname", "decision": "shared" | "refused"}`
+`PUT /account/profile-shares/{server}` `{"field": "email" | "about", "decision": "shared" | "refused"}`
 → that server's entry, as above. Switching a field off stops future answers; what the server
 already received cannot be taken back. Any field may be set, `never` ones included (that ends
 their "Don't ask again"). `404 not_found` for a server with no decisions; `400 invalid_field`,

@@ -61,6 +61,8 @@ pub struct Limits {
     pub telemetry: DefaultKeyedRateLimiter<uuid::Uuid>,
     /// Profile requests and their polls, by license: a busy server asks for many players at once.
     pub profiles: DefaultKeyedRateLimiter<Vec<u8>>,
+    /// Who joined a server, by license: 64 players a request, and a server of 2048 may start full.
+    pub players: DefaultKeyedRateLimiter<Vec<u8>>,
     /// Profile prompts read and answered, by player.
     pub profile_answers: DefaultKeyedRateLimiter<uuid::Uuid>,
     /// The docs' MCP server, by address: an assistant calls tools in quick runs, then reads.
@@ -94,6 +96,7 @@ impl Limits {
             oauth: RateLimiter::keyed(quota(Duration::from_secs(1), 60)),
             telemetry: RateLimiter::keyed(quota(Duration::from_secs(15), 8)),
             profiles: RateLimiter::keyed(quota(Duration::from_millis(50), 120)),
+            players: RateLimiter::keyed(quota(Duration::from_millis(50), 120)),
             profile_answers: RateLimiter::keyed(quota(Duration::from_millis(500), 20)),
             mcp: RateLimiter::keyed(quota(Duration::from_millis(500), 60)),
             catalog: RateLimiter::keyed(quota(Duration::from_millis(50), 60)),
@@ -121,6 +124,7 @@ impl Limits {
         self.oauth.retain_recent();
         self.telemetry.retain_recent();
         self.profiles.retain_recent();
+        self.players.retain_recent();
         self.profile_answers.retain_recent();
         self.mcp.retain_recent();
         self.catalog.retain_recent();

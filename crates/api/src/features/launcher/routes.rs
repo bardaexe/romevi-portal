@@ -38,7 +38,9 @@ fn audience(given: &str) -> ApiResult<String> {
     Ok(audience)
 }
 
-/// What a join ticket says: who the player is, for which server (and its key, when known).
+/// What a join ticket says: which account the player is and for which server (and its key, when
+/// known), nothing else about them. It goes through the player's PC, so a server asks the portal
+/// itself for what it may know of a player (`POST /game/players`, `/game/profiles`).
 fn ticket_claims(
     state: &AppState,
     user: &User,
@@ -51,10 +53,6 @@ fn ticket_claims(
         "iss": state.config.link(""),
         "aud": audience,
         "sub": user.id,
-        "name": user.username,
-        "nickname": user.nickname,
-        "roles": user.roles,
-        "trusted": user.trusted(),
         "iat": now,
         "exp": now + TICKET_SECONDS,
         "jti": id,

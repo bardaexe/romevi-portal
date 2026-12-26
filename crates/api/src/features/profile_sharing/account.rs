@@ -16,7 +16,11 @@ use crate::identity::Auth;
 use crate::platform::error::{ApiError, ApiResult};
 use crate::state::AppState;
 
-async fn shares(state: &AppState, user: Uuid, server: Option<Uuid>) -> ApiResult<Vec<Shares>> {
+pub(super) async fn shares(
+    state: &AppState,
+    user: Uuid,
+    server: Option<Uuid>,
+) -> ApiResult<Vec<Shares>> {
     let rows = store::shares(&state.db, user, server).await?;
     let mut list: Vec<Shares> = Vec::new();
     for (server_id, name, field, decision, at) in rows {
@@ -51,7 +55,7 @@ pub async fn set(
     if !FIELDS.contains(&body.field.as_str()) {
         return Err(ApiError::bad(
             "invalid_field",
-            "the fields are avatar, username, nickname, email and about",
+            "the fields are email and about",
         ));
     }
     if !matches!(body.decision.as_str(), "shared" | "refused") {

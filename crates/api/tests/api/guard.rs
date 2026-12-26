@@ -167,7 +167,8 @@ async fn running<'a>(
     (game, id)
 }
 
-/// A portal without the service works as before: the ticket has the claims it always had.
+/// A portal without the service: the ticket has its usual claims and nothing about the player but
+/// the account.
 pub async fn without_a_guard_service(env: &Env) {
     let mut owner = verified(env, "10.0.30.1", "plain", "plain@example.com").await;
     let (mut game, server) =
@@ -181,7 +182,7 @@ pub async fn without_a_guard_service(env: &Env) {
         .cloned()
         .collect();
     names.sort();
-    let always = "aud exp iat iss jti key name nickname roles sub trusted";
+    let always = "aud exp iat iss jti key sub";
     assert_eq!(names.join(" "), always);
     assert_eq!(joined.body["guard"], "none");
     assert_eq!(joined.body["project_test"], false);

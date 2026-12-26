@@ -141,6 +141,8 @@ async fn api() {
     friends_and_reports(&env(&postgres, "friends").await).await;
     telemetry(&env(&postgres, "telemetry").await).await;
     profile_sharing(&env(&postgres, "profile_sharing").await).await;
+    launcher_shares(&env(&postgres, "launcher_shares").await).await;
+    joined_players(&env(&postgres, "joined_players").await).await;
     telemetry_unreachable(&env(&postgres, "telemetry_down").await).await;
     telemetry_disabled(
         &env_adjusted(&postgres, "telemetry_off", None, |config| {
