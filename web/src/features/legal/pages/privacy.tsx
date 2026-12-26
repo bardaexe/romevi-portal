@@ -66,7 +66,7 @@ export function PrivacyPage() {
           and the visit counts use no cookies and no names.
         </Point>
         <Point lead="Never sold.">
-          We do not sell your data, show you ads, or share it with anyone except the services named on this page, which handle it for us, and the game servers you choose to share profile fields with.
+          We do not sell your data, show you ads, or share it with anyone except the services named on this page, which handle it for us, and the game servers you join.
         </Point>
       </Section>
 
@@ -174,17 +174,15 @@ function WhatTheProgramsRecord() {
           your IP address, and what you do in the game, and its scripts may keep data about you (for example your money, items or bans in their
           own database).
         </Point>
-        <Point lead="Profile fields you choose to share.">
-          A server's scripts may ask for some of your ROME VI profile: your picture, username, nickname, email address or about text. The
-          game and the launcher ask you first, with one checkbox per field, and the server gets only the fields you tick. They are sent to the
-          server by the portal, never from your PC, and only while you play on that server. Your email address is shared only once you have
-          confirmed it. If you do not answer within about two minutes, nothing more is shared.
+        <Point lead="Profile fields.">
+          Every server you join gets your picture, username and nickname. A server may also ask for your email address and your about text.
+          The launcher asks you before you join, each on its own, and the server gets only what you allow. They are sent to the server by the
+          portal, never from your PC, and only while you play on that server. Your email address is shared only once you have confirmed it. We
+          keep your answer for each server until you change it or delete your account; you can change it in the launcher under Settings,
+          General, Privacy, or on the portal. Switching a field off stops future answers, but what the server already received cannot be taken
+          back.
         </Point>
-        <Point lead="Your answers are kept.">
-          We keep your answer for each server and field until you change it or delete your account, so a server does not ask you every time.
-          "Don't ask again for this server" stops it asking. Profile › Servers you share with lists every server you answered,
-          where you can switch each field on or off and let a server ask again. Switching a field off stops future answers, but what the server
-          already received cannot be taken back: from then on it is held by the server's owner, as below.
+        <Point lead="Which server you are on.">
           To know which server you are on, the portal notes the server and the time each time the launcher joins a listed server; those notes
           are deleted after two days, except the latest.
         </Point>
