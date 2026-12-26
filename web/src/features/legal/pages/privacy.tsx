@@ -195,6 +195,16 @@ function WhatTheProgramsRecord() {
           that server or for one visit, as you choose; a server that asks for a screenshot learns whether it gets one. You can take it back in
           the launcher under Settings, General, Privacy. That stops later screenshots, not ones the server already has.
         </Point>
+        <Point lead="Microphone recordings.">
+          A server may ask to record your microphone. The launcher asks you before you join, separately from everything else, and you can join
+          without allowing it. If you allow it, the server can record your microphone while you play there, and your voice can also be in
+          recordings it makes of other players' games. Nothing in the game shows that it records; the launcher does, under Settings, General,
+          Privacy, where you can end it. It does not show when your voice is in a recording of another player's game. The recording goes to
+          that server, not to ROME VI, and its owner is responsible for it and decides how long it is kept. The server can also play it to
+          other players, who are not told that it is a recording. People near you can be heard in it too. Your answer is kept on your PC, for
+          that server or for one visit, as you choose; while you play there, the server is told whether your voice may be recorded. You can
+          take it back in the same place, which also ends a recording under way. It does not delete recordings the server already has.
+        </Point>
         <Point lead="Their responsibility.">
           What a server records and how long it keeps it is up to its owner, and that owner is responsible for it. ROME VI does not control or
           receive it. Ask the server's owner about it, or report a server that misuses it to ROME VI support.
