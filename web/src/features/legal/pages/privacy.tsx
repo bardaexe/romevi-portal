@@ -188,6 +188,13 @@ function WhatTheProgramsRecord() {
           To know which server you are on, the portal notes the server and the time each time the launcher joins a listed server; those notes
           are deleted after two days, except the latest.
         </Point>
+        <Point lead="Screenshots.">
+          A server may ask for screenshots of your game. The launcher asks you before you join, and you can join without allowing it. If you
+          allow the server, it can take more without asking again, and nothing in the game shows it. The launcher says when a server last took
+          one. The pictures go to that server, not to ROME VI, and its owner is responsible for them. Your answer is kept on your PC only, for
+          that server or for one visit, as you choose; a server that asks for a screenshot learns whether it gets one. You can take it back in
+          the launcher under Settings, General, Privacy. That stops later screenshots, not ones the server already has.
+        </Point>
         <Point lead="Their responsibility.">
           What a server records and how long it keeps it is up to its owner, and that owner is responsible for it. ROME VI does not control or
           receive it. Ask the server's owner about it, or report a server that misuses it to ROME VI support.
