@@ -16,10 +16,11 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 pub const MAX_ENTRIES: usize = 2000;
 pub const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
 pub const MAX_TOTAL_BYTES: u64 = 256 * 1024 * 1024;
-/// The manifest's names: new resources write the first, existing ones keep the second.
-const MANIFESTS: [&str; 2] = ["manifest.pluto", "manifest.lua"];
-/// Script extensions: both are read the same way.
-const SCRIPT_EXTENSIONS: [&str; 2] = [".pluto", ".lua"];
+const MANIFEST: &str = "manifest.lua";
+/// The extension of a script.
+const SCRIPT_EXTENSION: &str = ".lua";
+/// An extension servers do not read: Pluto is the language of the `.lua` files.
+const NOT_READ: &str = ".pluto";
 
 #[derive(Debug, thiserror::Error)]
 pub enum PackageError {
@@ -35,12 +36,12 @@ pub enum PackageError {
     UnsafePath(String),
     #[error("{0} is a link; links are not allowed")]
     Link(String),
-    #[error(
-        "the zip needs a manifest.pluto (or manifest.lua) at its top (or in a single top folder)"
-    )]
+    #[error("the zip needs a {MANIFEST} at its top (or in a single top folder)")]
     NoManifest,
-    #[error("the resource has both manifest.pluto and manifest.lua: delete one")]
-    BothManifests,
+    #[error(
+        "`{0}` ends in {NOT_READ}, which is not read: rename the file to `{1}{SCRIPT_EXTENSION}`, and its name in the manifest"
+    )]
+    NotRead(String, String),
     #[error("{0} is not UTF-8 text")]
     NotText(String),
     #[error("the zip could not be read: {0}")]
@@ -67,6 +68,7 @@ fn junk(path: &str) -> bool {
 /// Checks an upload and repacks the resource's own files, sorted, at the top of the zip.
 pub fn package(upload: &[u8]) -> Result<Packaged, PackageError> {
     let mut files = unpack(upload)?;
+    refuse_not_read(&files)?;
     strip_top_folder(&mut files)?;
     repack(files)
 }
@@ -117,24 +119,28 @@ fn unpack(upload: &[u8]) -> Result<Vec<(String, Vec<u8>)>, PackageError> {
     Ok(files)
 }
 
-/// How many of the manifest names are files directly under `prefix` ("" is the top).
-fn manifests_under(files: &[(String, Vec<u8>)], prefix: &str) -> usize {
-    MANIFESTS
+/// Refuses a file with the extension servers do not read, saying what to rename it to.
+fn refuse_not_read(files: &[(String, Vec<u8>)]) -> Result<(), PackageError> {
+    let found = files
         .iter()
-        .filter(|name| {
-            let wanted = format!("{prefix}{name}");
-            files.iter().any(|(path, _)| *path == wanted)
-        })
-        .count()
+        .find_map(|(path, _)| Some((path, path.strip_suffix(NOT_READ)?)));
+    match found {
+        Some((path, stem)) => Err(PackageError::NotRead(path.clone(), stem.to_owned())),
+        None => Ok(()),
+    }
+}
+
+/// Whether the manifest is a file directly under `prefix` ("" is the top).
+fn manifest_under(files: &[(String, Vec<u8>)], prefix: &str) -> bool {
+    let wanted = format!("{prefix}{MANIFEST}");
+    files.iter().any(|(path, _)| *path == wanted)
 }
 
 /// Zipping a folder puts everything under its name: accept that and strip it. Without a
-/// manifest at the top either way, the upload is refused; with both names, too.
+/// manifest at the top either way, the upload is refused.
 fn strip_top_folder(files: &mut [(String, Vec<u8>)]) -> Result<(), PackageError> {
-    match manifests_under(files, "") {
-        0 => {}
-        1 => return Ok(()),
-        _ => return Err(PackageError::BothManifests),
+    if manifest_under(files, "") {
+        return Ok(());
     }
     let top = files
         .first()
@@ -142,26 +148,20 @@ fn strip_top_folder(files: &mut [(String, Vec<u8>)]) -> Result<(), PackageError>
         .map(|(top, _)| format!("{top}/"));
     match top {
         Some(top) if files.iter().all(|(path, _)| path.starts_with(&top)) => {
-            match manifests_under(files, &top) {
-                0 => Err(PackageError::NoManifest),
-                1 => {
-                    for (path, _) in files.iter_mut() {
-                        *path = path[top.len()..].to_owned();
-                    }
-                    Ok(())
-                }
-                _ => Err(PackageError::BothManifests),
+            if !manifest_under(files, &top) {
+                return Err(PackageError::NoManifest);
             }
+            for (path, _) in files.iter_mut() {
+                *path = path[top.len()..].to_owned();
+            }
+            Ok(())
         }
         _ => Err(PackageError::NoManifest),
     }
 }
 
 fn is_script(path: &str) -> bool {
-    let lower = path.to_ascii_lowercase();
-    SCRIPT_EXTENSIONS
-        .iter()
-        .any(|extension| lower.ends_with(extension))
+    path.to_ascii_lowercase().ends_with(SCRIPT_EXTENSION)
 }
 
 /// The files in path order in a new zip, scripts checked to be text, with their listing.
@@ -269,50 +269,28 @@ pub mod tests {
     }
 
     #[test]
-    fn either_manifest_name_is_accepted_at_the_top_or_in_a_folder() {
-        for name in ["manifest.pluto", "manifest.lua"] {
-            let top = package(&zip_of(&[(name, "scripts { 'a' }"), ("ui/x.html", "x")])).unwrap();
-            assert_eq!(top.files[0].path, name);
-            let folder = package(&zip_of(&[
-                (&format!("res/{name}"), "k"),
-                ("res/a.txt", "a"),
-            ]))
-            .unwrap();
-            assert!(folder.files.iter().any(|file| file.path == name));
+    fn the_manifest_is_accepted_at_the_top_or_in_a_folder() {
+        for prefix in ["", "res/"] {
+            let name = format!("{prefix}manifest.lua");
+            let page = format!("{prefix}ui/x.html");
+            let package = package(&zip_of(&[(&name, "scripts { 'a' }"), (&page, "x")])).unwrap();
+            assert_eq!(package.files[0].path, "manifest.lua");
         }
     }
 
     #[test]
-    fn both_manifest_names_are_refused() {
-        let both = zip_of(&[("manifest.pluto", ""), ("manifest.lua", "")]);
-        let error = package(&both).err().unwrap();
-        assert!(matches!(error, PackageError::BothManifests));
-        assert_eq!(
-            error.to_string(),
-            "the resource has both manifest.pluto and manifest.lua: delete one"
-        );
-        let in_folder = zip_of(&[("res/manifest.pluto", ""), ("res/manifest.lua", "")]);
-        assert!(matches!(
-            package(&in_folder),
-            Err(PackageError::BothManifests)
-        ));
-    }
-
-    #[test]
-    fn pluto_scripts_are_checked_as_text_like_lua_scripts() {
-        let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
-        writer
-            .start_file("manifest.pluto", SimpleFileOptions::default())
-            .unwrap();
-        writer
-            .start_file("bad.pluto", SimpleFileOptions::default())
-            .unwrap();
-        writer.write_all(&[0xff, 0xfe, 0x00]).unwrap();
-        assert!(matches!(
-            package(&writer.finish().unwrap().into_inner()),
-            Err(PackageError::NotText(path)) if path == "bad.pluto"
-        ));
-        let good = zip_of(&[("manifest.pluto", ""), ("server.pluto", "class A {}")]);
-        assert!(package(&good).is_ok());
+    fn a_file_with_the_extension_that_is_not_read_is_refused_with_what_to_rename() {
+        for files in [
+            [("manifest.pluto", ""), ("server.lua", "")],
+            [("manifest.lua", ""), ("manifest.pluto", "")],
+        ] {
+            let error = package(&zip_of(&files)).err().unwrap();
+            assert_eq!(
+                error.to_string(),
+                "`manifest.pluto` ends in .pluto, which is not read: rename the file to `manifest.lua`, and its name in the manifest"
+            );
+        }
+        let script = zip_of(&[("manifest.lua", ""), ("server.pluto", "class A {}")]);
+        assert!(matches!(package(&script), Err(PackageError::NotRead(..))));
     }
 }

@@ -15,7 +15,7 @@ import { assetKeys, setWithdrawn, type AssetVersion } from '../api';
 export function VersionRow({ assetId, version, live }: { assetId: string; version: AssetVersion; live: boolean }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(live);
-  const lua = (path: string) => path.toLowerCase().endsWith('.lua') || path.toLowerCase().endsWith('.pluto');
+  const lua = (path: string) => path.toLowerCase().endsWith('.lua');
   const scripts = version.files.filter((file) => lua(file.path)).length;
   const name = version.label ?? `v${version.version}`;
   const withdrawn = version.withdrawn_at !== null;
