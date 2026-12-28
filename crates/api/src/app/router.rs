@@ -109,12 +109,9 @@ fn account_routes() -> Router<AppState> {
         .merge(guard::account_routes())
 }
 
-/// `/public`: what anyone may read: the server list and pages, profile pictures, and the blocked
-/// server mods.
+/// `/public`: what anyone may read: the server list and pages, and profile pictures.
 fn public_routes() -> Router<AppState> {
-    listing::routes()
-        .merge(accounts::public_routes())
-        .merge(mod_blocks::public_routes())
+    listing::routes().merge(accounts::public_routes())
 }
 
 /// `/game`: what a game server calls with its license key.

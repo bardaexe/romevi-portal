@@ -6,7 +6,7 @@ import { api } from '@/lib/api';
 
 // Server mods: what the staff blocked on every server, and what people report.
 
-/** Why a mod is blocked or reported; servers and players are told it. */
+/** What a report says is wrong. */
 export const REASONS = [
   ['harmful', 'It harms PCs or accounts'],
   ['rights', 'It uses work without permission'],
@@ -18,10 +18,20 @@ export type Reason = (typeof REASONS)[number][0];
 
 export const reasonText = (reason: string) => REASONS.find(([code]) => code === reason)?.[1] ?? reason;
 
+/** What an entry blocks, with what the form asks for. */
+export const KINDS = [
+  { kind: 'file', label: 'One file', value: 'SHA-256', hint: 'A package, or a file in one.' },
+  { kind: 'page', label: 'A mod, every version', value: 'Address of its page', hint: 'On github.com, gitlab.com, codeberg.org or vicemods6.com.' },
+  { kind: 'creator', label: 'A creator', value: 'Creator', hint: 'github:name, gitlab:name, codeberg:name or vicemods:name.' },
+  { kind: 'source', label: 'A whole source', value: 'Source', hint: 'github, gitlab, codeberg or vicemods. Nothing new is downloaded from there; what players have keeps working.' },
+] as const;
+
+export type Kind = (typeof KINDS)[number]['kind'];
+
 export interface Block {
   id: string;
-  sha256: string | null;
-  mod: string | null;
+  kind: Kind;
+  value: string;
   name: string;
   why: string;
   reason: string;
@@ -32,20 +42,20 @@ export interface Block {
   lift_reason: string | null;
 }
 
-/** By `sha256` or by `mod`. */
-export interface NewBlock {
-  sha256?: string;
-  mod?: string;
-  name: string;
-  why: Reason;
-  reason: string;
+export type NewBlock = Pick<Block, 'kind' | 'value' | 'name' | 'why' | 'reason'>;
+
+/** How players sign in at Vice Mods: the client id it gave ROME VI, and its addresses. */
+export interface SignIn {
+  client_id: string;
+  authorize_url: string;
+  token_url: string;
 }
 
 export interface ModReport {
   id: string;
   name: string;
   sha256: string | null;
-  mod: string | null;
+  page: string | null;
   server: string;
   reason: string;
   details: string;
@@ -57,7 +67,7 @@ export interface ModReport {
 export interface NewModReport {
   name: string;
   sha256?: string;
-  mod?: string;
+  page?: string;
   server: string;
   reason: Reason;
   details: string;
@@ -66,6 +76,7 @@ export interface NewModReport {
 export const modKeys = {
   blocks: ['mod-blocks'] as const,
   reports: ['mod-reports'] as const,
+  signIn: ['mod-sign-in'] as const,
 };
 
 export function useBlocks() {
@@ -87,3 +98,11 @@ export function useModReports() {
 export const closeModReport = (id: string) => api.post(`/mods/reports/${id}/close`);
 
 export const reportMod = (report: NewModReport) => api.post('/mods/reports', report);
+
+export function useSignIn(enabled: boolean) {
+  return useQuery({ queryKey: modKeys.signIn, queryFn: ({ signal }) => api.get<SignIn | null>('/mods/sign-in', signal), enabled });
+}
+
+export const setSignIn = (signIn: SignIn) => api.put('/mods/sign-in', signIn);
+
+export const clearSignIn = () => api.delete('/mods/sign-in');

@@ -23,7 +23,7 @@ export function ReportList({ reports, onBlock }: { reports: ModReport[]; onBlock
               <span className="truncate font-medium">{report.name}</span>
               <span className="text-secondary text-fg-3">· {reasonText(report.reason)}</span>
             </div>
-            {report.mod && <p className="mt-1 text-caption break-all text-fg-3">{report.mod}</p>}
+            {report.page && <p className="mt-1 text-caption break-all text-fg-3">{report.page}</p>}
             {report.sha256 && <p className="mt-1 text-caption break-all text-fg-3">{report.sha256}</p>}
             {report.details && <p className="mt-1.5 max-w-[65ch] text-body whitespace-pre-line break-words text-fg-2">{report.details}</p>}
             <p className="mt-1.5 text-caption break-words text-fg-4">

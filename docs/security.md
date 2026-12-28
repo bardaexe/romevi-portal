@@ -74,8 +74,9 @@ its own.
 
 Staff can stop a server mod everywhere ([api](api.md#server-mods--mods)). The list is signed with the
 release key, under a `typ` of its own, so neither the database nor a changed answer on the way can add or
-hide an entry unnoticed, and launchers and servers need no further key. It says when it was made and
-holds a day: whoever holds it back keeps programs from loading, not a blocked one running.
+hide an entry unnoticed, and launchers and servers need no further key. Its serial only goes up, and a
+program needs a list signed within the last day: whoever holds the list back keeps programs from loading,
+not a blocked one running.
 
 ## Cross-site requests
 

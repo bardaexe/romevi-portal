@@ -3,10 +3,9 @@
 
 //! The list as launchers, game servers and the mod read it: a compact JWS (RFC 7515) signed with the
 //! release key (`platform::release_key`), whose public half they carry in their own code, under a
-//! `typ` of its own. It says when it was made and until when it holds, so an old copy cannot stand
-//! in for the current one for long.
+//! `typ` of its own. Its serial goes up with every change and it says when it was signed, so an old copy
+//! cannot stand in for the current one for long: a program needs a list of the last day.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -18,22 +17,20 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use tokio::sync::Mutex;
 
-use super::model::Blocked;
+use super::model::{Blocked, SignIn};
 use super::store;
 use crate::platform::crypto::sha256;
 use crate::platform::error::{ApiError, ApiResult};
 use crate::state::AppState;
 
 /// The list's `typ`, so it is never taken for a release's manifest, nor one for it.
-const LIST_TYPE: &str = "romevi-mod-blocks+jws";
-/// The form of the payload; a change old launchers cannot read raises it.
+const LIST_TYPE: &str = "romevi-mod-blocklist+jws";
+/// The form of the payload; a change old readers cannot read raises it.
 const LIST_FORMAT: u32 = 1;
-/// How long a list holds, in seconds: without a newer one no program is loaded after that.
-const HOLDS_SECONDS: i64 = 24 * 60 * 60;
 /// This instance makes the list again after this long: an entry made on another one shows then.
 const FRESH_FOR: Duration = Duration::from_secs(30);
 const CACHED: HeaderValue = HeaderValue::from_static("public, max-age=60");
-/// Bytes of the body's SHA-256 in its ETag.
+/// Bytes of the list's SHA-256 in its ETag.
 const ETAG_BYTES: usize = 12;
 
 /// The list as served.
@@ -45,23 +42,39 @@ struct Served {
     etag: HeaderValue,
 }
 
-/// What the list says at `now` (seconds since 1970).
-fn payload(blocked: Vec<Blocked>, now: i64) -> Value {
-    let mut files = BTreeMap::new();
-    let mut mods = BTreeMap::new();
+/// What the list says, signed at `issued` (seconds since 1970).
+fn payload(blocked: Vec<Blocked>, serial: i64, issued: i64, sign_in: Option<SignIn>) -> Value {
+    let (mut mods, mut pages, mut creators, mut sources) = (vec![], vec![], vec![], vec![]);
     for entry in blocked {
-        if let Some(hash) = entry.sha256 {
-            files.insert(hash, entry.why);
-        } else if let Some(key) = entry.mod_key {
-            mods.insert(key, entry.why);
+        let Blocked {
+            kind,
+            value,
+            name,
+            why,
+        } = entry;
+        match kind.as_str() {
+            "file" => mods.push(json!({ "sha256": value, "name": name, "why": why })),
+            "page" => pages.push(json!({ "page": value, "why": why })),
+            "creator" => {
+                if let Some((source, creator)) = value.split_once(':') {
+                    creators.push(json!({ "source": source, "creator": creator, "why": why }));
+                }
+            }
+            _ => sources.push(json!({ "source": value, "why": why })),
         }
     }
+    // Off unless it is named here: Vice Mods, until it gave ROME VI a client id.
+    let on: Vec<&str> = sign_in.iter().map(|_| "vicemods").collect();
     json!({
         "format": LIST_FORMAT,
-        "issued_at": now,
-        "expires_at": now + HOLDS_SECONDS,
-        "files": files,
+        "serial": serial,
+        "issued": issued,
         "mods": mods,
+        "pages": pages,
+        "creators": creators,
+        "sources_off": sources,
+        "sources_on": on,
+        "vicemods": sign_in,
     })
 }
 
@@ -71,12 +84,20 @@ async fn make(state: &AppState) -> ApiResult<Served> {
         .release_key
         .as_ref()
         .ok_or(ApiError::Unavailable("the signed list"))?;
-    let now = OffsetDateTime::now_utc().unix_timestamp();
-    let list = key.sign(LIST_TYPE, &payload(store::blocked(&state.db).await?, now));
-    let body = Bytes::from(json!({ "list": list }).to_string());
-    let etag = format!("\"{}\"", hex::encode(&sha256(&body)[..ETAG_BYTES]));
+    let issued = OffsetDateTime::now_utc().unix_timestamp();
+    let list = store::list(&state.db).await?;
+    let blocked = store::blocked(&state.db).await?;
+    let serial = list.serial;
+    let text = key.sign(LIST_TYPE, &payload(blocked, serial, issued, list.sign_in()));
+    let etag = format!(
+        "\"{}\"",
+        hex::encode(&sha256(text.as_bytes())[..ETAG_BYTES])
+    );
     let etag = HeaderValue::from_str(&etag).map_err(|error| ApiError::Internal(error.into()))?;
-    Ok(Served { body, etag })
+    Ok(Served {
+        body: Bytes::from(text),
+        etag,
+    })
 }
 
 impl Cache {
@@ -98,7 +119,7 @@ impl Cache {
     }
 }
 
-/// `GET /public/mod-blocks`; 503 while the portal has no release key.
+/// `GET /mods/blocked`; 503 while the portal has no release key.
 pub async fn published(State(state): State<AppState>, headers: HeaderMap) -> ApiResult<Response> {
     let served = state.mod_blocks.get(&state).await?;
     let same = headers
@@ -109,8 +130,8 @@ pub async fn published(State(state): State<AppState>, headers: HeaderMap) -> Api
     if same {
         return Ok((StatusCode::NOT_MODIFIED, [etag, cached]).into_response());
     }
-    let json = HeaderValue::from_static("application/json");
-    let headers = [(header::CONTENT_TYPE, json), etag, cached];
+    let text = HeaderValue::from_static("text/plain; charset=utf-8");
+    let headers = [(header::CONTENT_TYPE, text), etag, cached];
     Ok((headers, served.body.clone()).into_response())
 }
 
@@ -119,20 +140,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_list_names_files_and_mods_and_holds_a_day() {
-        let entry = |sha256: Option<&str>, mod_key: Option<&str>, why: &str| Blocked {
-            sha256: sha256.map(Into::into),
-            mod_key: mod_key.map(Into::into),
-            why: why.into(),
+    fn the_list_says_what_each_entry_blocks() {
+        let entry = |kind: &str, value: &str| Blocked {
+            kind: kind.into(),
+            value: value.into(),
+            name: "Benches".into(),
+            why: "It harms PCs.".into(),
         };
         let blocked = vec![
-            entry(Some("ab"), None, "harmful"),
-            entry(None, Some("github:a/b"), "rights"),
+            entry("file", "ab"),
+            entry("page", "https://github.com/a/b"),
+            entry("creator", "github:a"),
+            entry("source", "vicemods"),
         ];
+        let why = "It harms PCs.";
         assert_eq!(
-            payload(blocked, 1000),
-            json!({ "format": 1, "issued_at": 1000, "expires_at": 1000 + 86_400,
-                "files": { "ab": "harmful" }, "mods": { "github:a/b": "rights" } })
+            payload(blocked, 7, 1000, None),
+            json!({ "format": 1, "serial": 7, "issued": 1000,
+                "mods": [{ "sha256": "ab", "name": "Benches", "why": why }],
+                "pages": [{ "page": "https://github.com/a/b", "why": why }],
+                "creators": [{ "source": "github", "creator": "a", "why": why }],
+                "sources_off": [{ "source": "vicemods", "why": why }],
+                "sources_on": [], "vicemods": null })
         );
     }
 }

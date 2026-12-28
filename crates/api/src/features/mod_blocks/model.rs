@@ -1,22 +1,24 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-//! What blocks and reports are sent as and read back as.
+//! What blocks, reports and the sign-in are sent as and read back as.
 
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-/// Why a mod is blocked, as servers and players are told; a report gives the same ones.
+use super::names::Kind;
+
+/// What a report says is wrong.
 pub const REASONS: &[&str] = &["harmful", "rights", "illegal", "other"];
 
-/// A mod to block: by `sha256` or by `mod`, never both.
 #[derive(Deserialize)]
 pub struct NewBlock {
-    pub sha256: Option<String>,
-    #[serde(rename = "mod")]
-    pub mod_key: Option<String>,
+    pub kind: Kind,
+    /// A SHA-256, a page's address, `source:creator` or a source.
+    pub value: String,
     pub name: String,
+    /// What players and server owners are told.
     pub why: String,
     /// For the staff.
     pub reason: String,
@@ -32,8 +34,8 @@ pub struct NewReport {
     pub name: String,
     #[serde(default)]
     pub sha256: Option<String>,
-    #[serde(default, rename = "mod")]
-    pub mod_key: Option<String>,
+    #[serde(default)]
+    pub page: Option<String>,
     #[serde(default)]
     pub server: String,
     pub reason: String,
@@ -44,9 +46,8 @@ pub struct NewReport {
 #[derive(Serialize, sqlx::FromRow)]
 pub struct Block {
     id: Uuid,
-    sha256: Option<String>,
-    #[serde(rename = "mod")]
-    mod_key: Option<String>,
+    kind: String,
+    value: String,
     name: String,
     why: String,
     reason: String,
@@ -65,8 +66,7 @@ pub struct Report {
     id: Uuid,
     name: String,
     sha256: Option<String>,
-    #[serde(rename = "mod")]
-    mod_key: Option<String>,
+    page: Option<String>,
     server: String,
     reason: String,
     details: String,
@@ -80,9 +80,39 @@ pub struct Report {
 /// One entry of the signed list.
 #[derive(sqlx::FromRow)]
 pub struct Blocked {
-    pub sha256: Option<String>,
-    pub mod_key: Option<String>,
+    /// [`Kind::name`].
+    pub kind: String,
+    pub value: String,
+    pub name: String,
     pub why: String,
+}
+
+/// How players sign in at Vice Mods: the client id it gave ROME VI, and its two addresses. Nothing of
+/// it is secret.
+#[derive(Serialize, Deserialize, sqlx::FromRow)]
+pub struct SignIn {
+    pub client_id: String,
+    pub authorize_url: String,
+    pub token_url: String,
+}
+
+/// The list's one row.
+#[derive(sqlx::FromRow)]
+pub struct ListRow {
+    pub serial: i64,
+    client_id: Option<String>,
+    authorize_url: Option<String>,
+    token_url: Option<String>,
+}
+
+impl ListRow {
+    pub fn sign_in(self) -> Option<SignIn> {
+        Some(SignIn {
+            client_id: self.client_id?,
+            authorize_url: self.authorize_url?,
+            token_url: self.token_url?,
+        })
+    }
 }
 
 #[derive(Deserialize)]

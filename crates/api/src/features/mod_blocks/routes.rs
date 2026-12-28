@@ -9,7 +9,7 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::model::{Block, Lift, NewBlock, NewReport, REASONS, Report, ReportsQuery};
+use super::model::{Block, Lift, NewBlock, NewReport, REASONS, Report, ReportsQuery, SignIn};
 use super::{names, store};
 use crate::identity::{Asker, Auth, User, audit, role};
 use crate::platform::error::{ApiError, ApiResult};
@@ -22,6 +22,10 @@ use crate::state::AppState;
 const NAME_MAX: usize = 100;
 /// The most characters in a reason or a report's details.
 const TEXT_MAX: usize = 1000;
+/// The most characters in what players and server owners are told.
+const WHY_MAX: usize = 200;
+/// The most characters in a client id.
+const CLIENT_ID_MAX: usize = 200;
 /// The most characters in the server a report names.
 const SERVER_MAX: usize = 200;
 
@@ -63,20 +67,18 @@ pub async fn report<Who: Asker>(
     let sha256 = given(body.sha256.as_deref())
         .map(names::sha256)
         .transpose()?;
-    let mod_key = given(body.mod_key.as_deref())
-        .map(names::mod_key)
-        .transpose()?;
+    let page = given(body.page.as_deref()).map(names::page).transpose()?;
     let report = store::NewReport {
         reporter: me.id,
         name: &name,
         sha256: sha256.as_deref(),
-        mod_key: mod_key.as_deref(),
+        page: page.as_deref(),
         server: &server,
         reason: &body.reason,
         details: &details,
     };
     store::report(&state.db, report).await?;
-    let detail = json!({ "name": name, "sha256": sha256, "mod": mod_key, "reason": body.reason });
+    let detail = json!({ "name": name, "sha256": sha256, "page": page, "reason": body.reason });
     audit(&state, Some(me.id), Some(ip), "mod.reported", detail).await;
     Ok(StatusCode::ACCEPTED)
 }
@@ -117,27 +119,15 @@ pub async fn block(
     Json(body): Json<NewBlock>,
 ) -> ApiResult<(StatusCode, Json<Value>)> {
     require_staff(&me)?;
-    known_reason(&body.why)?;
+    let value = body.kind.value(&body.value)?;
     let name = validate::shown(&body.name, "invalid_name", 1, NAME_MAX)?;
+    let why = validate::shown(&body.why, "invalid_why", 1, WHY_MAX)?;
     let reason = validate::text(&body.reason, "invalid_reason", 1, TEXT_MAX)?;
-    let (sha256, mod_key) = match (
-        given(body.sha256.as_deref()),
-        given(body.mod_key.as_deref()),
-    ) {
-        (Some(hash), None) => (Some(names::sha256(hash)?), None),
-        (None, Some(key)) => (None, Some(names::mod_key(key)?)),
-        _ => {
-            return Err(ApiError::bad(
-                "invalid_block",
-                "give either a SHA-256 or a mod",
-            ));
-        }
-    };
     let new = store::NewBlock {
-        sha256: sha256.as_deref(),
-        mod_key: mod_key.as_deref(),
+        kind: body.kind,
+        value: &value,
         name: &name,
-        why: &body.why,
+        why: &why,
         reason: &reason,
         by: me.id,
     };
@@ -145,7 +135,7 @@ pub async fn block(
         .await?
         .ok_or_else(|| ApiError::conflict("blocked", "that is blocked already"))?;
     state.mod_blocks.invalidate().await;
-    let detail = json!({ "block_id": id, "sha256": sha256, "mod": mod_key, "name": name, "why": body.why, "reason": reason });
+    let detail = json!({ "block_id": id, "kind": body.kind, "value": value, "name": name, "why": why, "reason": reason });
     audit(&state, Some(me.id), Some(ip), "mod.blocked", detail).await;
     Ok((StatusCode::CREATED, Json(json!({ "id": id }))))
 }
@@ -165,5 +155,60 @@ pub async fn lift(
     state.mod_blocks.invalidate().await;
     let detail = json!({ "block_id": id, "reason": reason });
     audit(&state, Some(me.id), Some(ip), "mod.unblocked", detail).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// How players sign in at Vice Mods; null while they cannot.
+pub async fn sign_in(
+    State(state): State<AppState>,
+    Auth(me): Auth,
+) -> ApiResult<Json<Option<SignIn>>> {
+    me.require_role(role::ADMIN)?;
+    Ok(Json(store::list(&state.db).await?.sign_in()))
+}
+
+pub async fn set_sign_in(
+    State(state): State<AppState>,
+    ip: ClientIp,
+    Auth(me): Auth,
+    Json(body): Json<SignIn>,
+) -> ApiResult<StatusCode> {
+    me.require_role(role::ADMIN)?;
+    let client_id = body.client_id.trim().to_owned();
+    let plain = |byte: u8| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte);
+    if client_id.is_empty() || client_id.len() > CLIENT_ID_MAX || !client_id.bytes().all(plain) {
+        return Err(ApiError::bad(
+            "invalid_client_id",
+            "a client id is letters, digits, dashes, dots and underscores",
+        ));
+    }
+    let sign_in = SignIn {
+        client_id,
+        authorize_url: names::sign_in_address(&body.authorize_url)?,
+        token_url: names::sign_in_address(&body.token_url)?,
+    };
+    store::set_sign_in(&state.db, Some(&sign_in)).await?;
+    state.mod_blocks.invalidate().await;
+    let detail = json!({ "sign_in": sign_in });
+    audit(&state, Some(me.id), Some(ip), "mod.sign_in_set", detail).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn clear_sign_in(
+    State(state): State<AppState>,
+    ip: ClientIp,
+    Auth(me): Auth,
+) -> ApiResult<StatusCode> {
+    me.require_role(role::ADMIN)?;
+    store::set_sign_in(&state.db, None).await?;
+    state.mod_blocks.invalidate().await;
+    audit(
+        &state,
+        Some(me.id),
+        Some(ip),
+        "mod.sign_in_cleared",
+        json!({}),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }

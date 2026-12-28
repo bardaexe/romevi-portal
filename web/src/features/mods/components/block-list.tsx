@@ -10,7 +10,7 @@ import { Card } from '@/ui/card';
 import { Confirm } from '@/ui/dialog';
 import { Field, Textarea } from '@/ui/input';
 import { dateTime } from '@/lib/format';
-import { liftBlock, modKeys, reasonText, type Block } from '../api';
+import { KINDS, liftBlock, modKeys, type Block } from '../api';
 
 /** The most characters in a reason (the API checks it). */
 const REASON_MAX = 1000;
@@ -64,10 +64,11 @@ function BlockRow({ block, onLift }: { block: Block; onLift: () => void }) {
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone={block.lifted_at ? 'neutral' : 'accent'}>{block.lifted_at ? 'lifted' : 'blocked'}</Badge>
           <span className="truncate font-medium">{block.name}</span>
-          <span className="text-secondary text-fg-3">· {reasonText(block.why)}</span>
+          <span className="text-secondary text-fg-3">· {KINDS.find((one) => one.kind === block.kind)?.label}</span>
         </div>
-        <p className="mt-1 text-caption break-all text-fg-3">{block.mod ?? block.sha256}</p>
-        <p className="mt-1.5 max-w-[65ch] text-body whitespace-pre-line break-words text-fg-2">{block.reason}</p>
+        <p className="mt-1 text-caption break-all text-fg-3">{block.value}</p>
+        <p className="mt-1.5 max-w-[65ch] text-body break-words text-fg-2">Players read: {block.why}</p>
+        <p className="mt-1 max-w-[65ch] text-body whitespace-pre-line break-words text-fg-2">{block.reason}</p>
         <p className="mt-1.5 text-caption text-fg-4">
           {dateTime(block.created_at)} by {block.created_by ? `@${block.created_by}` : 'a deleted account'}
         </p>

@@ -76,7 +76,10 @@ const SURFACE: &[(&str, &str)] = &[
     ("POST", "/api/v1/servers/{id}/pictures/banner"),
     ("DELETE", "/api/v1/servers/{id}/pictures/banner"),
     // Public.
-    ("GET", "/api/v1/public/mod-blocks"),
+    ("GET", "/api/v1/mods/blocked"),
+    ("GET", "/api/v1/mods/sign-in"),
+    ("PUT", "/api/v1/mods/sign-in"),
+    ("DELETE", "/api/v1/mods/sign-in"),
     ("POST", "/api/v1/launcher/mod-reports"),
     ("POST", "/api/v1/mods/reports"),
     ("GET", "/api/v1/mods/reports/staff"),

@@ -12,14 +12,14 @@ import { StaffModsPage } from '@/features/mods/pages/staff-mods';
 
 const HASH = 'ab'.repeat(32);
 const AT = '2026-12-28T10:00:00Z';
-const report = { id: 'r1', name: 'Benches', sha256: HASH, mod: 'github:some/benches', server: 'Vice Nights', reason: 'harmful', details: 'Asks for my password.', reporter: 'mara', created_at: AT, closed_at: null };
-const block = { id: 'b1', sha256: null, mod: 'github:some/cars', name: 'Cars', why: 'rights', reason: 'The creator asked.', created_by: 'chief', created_at: AT, lifted_by: null, lifted_at: null, lift_reason: null };
+const report = { id: 'r1', name: 'Benches', sha256: HASH, page: 'https://github.com/some/benches', server: 'Vice Nights', reason: 'harmful', details: 'Asks for my password.', reporter: 'mara', created_at: AT, closed_at: null };
+const block = { id: 'b1', kind: 'page', value: 'https://github.com/some/cars', name: 'Cars', why: 'The creator asked.', reason: 'The creator asked.', created_by: 'chief', created_at: AT, lifted_by: null, lifted_at: null, lift_reason: null };
 
 let sent: { request: string; body: unknown }[] = [];
 
 beforeEach(() => {
   sent = [];
-  const answers: Record<string, unknown> = { 'GET /mods/reports/staff': [report], 'GET /mods/blocks': [block] };
+  const answers: Record<string, unknown> = { 'GET /mods/reports/staff': [report], 'GET /mods/blocks': [block], 'GET /auth/me': { user: { id: 'u1', username: 'chief', roles: ['support'] } } };
   vi.stubGlobal(
     'fetch',
     vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -46,10 +46,10 @@ it('a report fills the form, and the file is blocked by its hash with a reason',
   fireEvent.click(await screen.findByRole('button', { name: 'Block' }));
   const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Block on every server' });
   expect(button.disabled).toBe(true);
-  fireEvent.click(screen.getByLabelText('It harms PCs or accounts'));
-  fireEvent.change(screen.getByLabelText('Reason for the staff'), { target: { value: 'Steals passwords.' } });
+  fireEvent.change(screen.getByLabelText('What players and server owners read'), { target: { value: 'It steals passwords.' } });
+  fireEvent.change(screen.getByLabelText('Reason for the staff'), { target: { value: 'Seen by two of us.' } });
   fireEvent.click(button);
-  await waitFor(() => expect(sent).toEqual([{ request: 'POST /mods/blocks', body: { sha256: HASH, name: 'Benches', why: 'harmful', reason: 'Steals passwords.' } }]));
+  await waitFor(() => expect(sent).toEqual([{ request: 'POST /mods/blocks', body: { kind: 'file', value: HASH, name: 'Benches', why: 'It steals passwords.', reason: 'Seen by two of us.' } }]));
 });
 
 it('a block is lifted only with a reason', async () => {
