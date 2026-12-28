@@ -91,6 +91,7 @@ const ANSWERS: Record<string, unknown> = {
   'GET /mods/reports/staff': [],
   'GET /mods/blocks': [],
   'GET /mods/sign-in': null,
+  'GET /mods/vicemods': { on: false },
   'GET /admin/guard/lists': [
     { name: 'a-list', title: 'A list', text: 'What it is for.', fields: [{ name: 'one', label: 'One' }], entries: [{ key: 'k', title: 'An entry', text: 'Its text', added_at: '2026-01-01T00:00:00Z' }] },
   ],
