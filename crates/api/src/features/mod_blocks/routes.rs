@@ -9,7 +9,9 @@ use axum::http::StatusCode;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::model::{Block, Lift, NewBlock, NewReport, REASONS, Report, ReportsQuery, SignIn};
+use super::model::{
+    Block, Lift, NewBlock, NewReport, REASONS, Report, ReportsQuery, SignIn, ViceModsSwitch,
+};
 use super::{names, store};
 use crate::identity::{Asker, Auth, User, audit, role};
 use crate::platform::error::{ApiError, ApiResult};
@@ -155,6 +157,37 @@ pub async fn lift(
     state.mod_blocks.invalidate().await;
     let detail = json!({ "block_id": id, "reason": reason });
     audit(&state, Some(me.id), Some(ip), "mod.unblocked", detail).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Whether Vice Mods is on as a source.
+pub async fn vicemods(
+    State(state): State<AppState>,
+    Auth(me): Auth,
+) -> ApiResult<Json<ViceModsSwitch>> {
+    me.require_role(role::ADMIN)?;
+    let on = store::list(&state.db).await?.vicemods_on;
+    Ok(Json(ViceModsSwitch { on }))
+}
+
+pub async fn switch_vicemods(
+    State(state): State<AppState>,
+    ip: ClientIp,
+    Auth(me): Auth,
+    Json(body): Json<ViceModsSwitch>,
+) -> ApiResult<StatusCode> {
+    me.require_role(role::ADMIN)?;
+    store::switch_vicemods(&state.db, body.on).await?;
+    state.mod_blocks.invalidate().await;
+    let detail = json!({ "on": body.on });
+    audit(
+        &state,
+        Some(me.id),
+        Some(ip),
+        "mod.vicemods_switched",
+        detail,
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 

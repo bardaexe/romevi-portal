@@ -18,7 +18,7 @@ pub const CLEANUP: &[(&str, &str)] = &[(
 /// The serial and the sign-in. Read before [`blocked`]: entries may be newer than the serial they go out
 /// under, never older.
 pub async fn list(db: &PgPool) -> sqlx::Result<ListRow> {
-    sqlx::query_as("SELECT serial, client_id, authorize_url, token_url FROM mod_list")
+    sqlx::query_as("SELECT serial, vicemods_on, client_id, authorize_url, token_url FROM mod_list")
         .fetch_one(db)
         .await
 }
@@ -104,10 +104,20 @@ pub async fn lift(db: &PgPool, id: Uuid, by: Uuid, reason: &str) -> sqlx::Result
     Ok(lifted)
 }
 
-/// Sets how players sign in at Vice Mods; None switches it off.
+/// Switches Vice Mods on or off as a source; a sign-in that is set stays.
+pub async fn switch_vicemods(db: &PgPool, on: bool) -> sqlx::Result<()> {
+    sqlx::query("UPDATE mod_list SET vicemods_on = $1, serial = serial + 1")
+        .bind(on)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+/// Sets how players sign in at Vice Mods, and switches it on; None forgets it and switches it off.
 pub async fn set_sign_in(db: &PgPool, sign_in: Option<&SignIn>) -> sqlx::Result<()> {
     sqlx::query(
-        "UPDATE mod_list SET client_id = $1, authorize_url = $2, token_url = $3, serial = serial + 1",
+        "UPDATE mod_list SET client_id = $1, authorize_url = $2, token_url = $3, \
+         vicemods_on = $1 IS NOT NULL, serial = serial + 1",
     )
     .bind(sign_in.map(|one| &one.client_id))
     .bind(sign_in.map(|one| &one.authorize_url))

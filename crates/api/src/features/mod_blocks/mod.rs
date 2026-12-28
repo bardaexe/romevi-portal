@@ -31,6 +31,10 @@ pub fn routes() -> Router<AppState> {
         .route("/blocks", get(routes::blocks).post(routes::block))
         .route("/blocks/{id}/lift", post(routes::lift))
         .route(
+            "/vicemods",
+            get(routes::vicemods).put(routes::switch_vicemods),
+        )
+        .route(
             "/sign-in",
             get(routes::sign_in)
                 .put(routes::set_sign_in)

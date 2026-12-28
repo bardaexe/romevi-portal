@@ -123,6 +123,11 @@ pub async fn blocked_mods(env: &Env) {
     let sign_in = json!({ "client_id": "client_01", "authorize_url": "https://api.workos.com/user_management/authorize", "token_url": "https://api.workos.com/user_management/authenticate" });
     let reply = staff.call(Method::PUT, path, Some(sign_in.clone())).await;
     assert_eq!(reply.status, StatusCode::FORBIDDEN);
+    let switch = "/api/v1/mods/vicemods";
+    let reply = staff
+        .call(Method::PUT, switch, Some(json!({ "on": true })))
+        .await;
+    assert_eq!(reply.status, StatusCode::FORBIDDEN);
     role("admin").execute(&env.state.db).await.unwrap();
     let mut elsewhere = sign_in.clone();
     elsewhere["token_url"] = json!("https://example.com/token");
@@ -134,7 +139,18 @@ pub async fn blocked_mods(env: &Env) {
     assert_eq!(list["vicemods"], sign_in);
     assert_eq!(list["sources_on"], json!(["vicemods"]));
     staff.call(Method::DELETE, path, None).await;
-    assert_eq!(listed(env).await["vicemods"], Value::Null);
+    let list = listed(env).await;
+    assert_eq!(list["vicemods"], Value::Null);
+    assert_eq!(list["sources_on"], json!([]));
+    // The switch alone: players use their own tokens there.
+    let reply = staff
+        .call(Method::PUT, switch, Some(json!({ "on": true })))
+        .await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT, "{}", reply.body);
+    let list = listed(env).await;
+    assert_eq!(list["sources_on"], json!(["vicemods"]));
+    assert_eq!(list["vicemods"], Value::Null);
+    assert_eq!(staff.get(switch).await.body, json!({ "on": true }));
     assert_eq!(
         actions(env).await,
         [
@@ -144,7 +160,8 @@ pub async fn blocked_mods(env: &Env) {
             "mod.blocked",
             "mod.unblocked",
             "mod.sign_in_set",
-            "mod.sign_in_cleared"
+            "mod.sign_in_cleared",
+            "mod.vicemods_switched"
         ]
     );
 }

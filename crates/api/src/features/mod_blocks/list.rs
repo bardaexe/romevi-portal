@@ -43,7 +43,13 @@ struct Served {
 }
 
 /// What the list says, signed at `issued` (seconds since 1970).
-fn payload(blocked: Vec<Blocked>, serial: i64, issued: i64, sign_in: Option<SignIn>) -> Value {
+fn payload(
+    blocked: Vec<Blocked>,
+    serial: i64,
+    issued: i64,
+    vicemods_on: bool,
+    sign_in: Option<SignIn>,
+) -> Value {
     let (mut mods, mut pages, mut creators, mut sources) = (vec![], vec![], vec![], vec![]);
     for entry in blocked {
         let Blocked {
@@ -63,8 +69,9 @@ fn payload(blocked: Vec<Blocked>, serial: i64, issued: i64, sign_in: Option<Sign
             _ => sources.push(json!({ "source": value, "why": why })),
         }
     }
-    // Off unless it is named here: Vice Mods, until it gave ROME VI a client id.
-    let on: Vec<&str> = sign_in.iter().map(|_| "vicemods").collect();
+    // Off unless it is named here. Without a sign-in of ROME VI's own, players use their own token.
+    let on: &[&str] = if vicemods_on { &["vicemods"] } else { &[] };
+    let sign_in = sign_in.filter(|_| vicemods_on);
     json!({
         "format": LIST_FORMAT,
         "serial": serial,
@@ -88,7 +95,11 @@ async fn make(state: &AppState) -> ApiResult<Served> {
     let list = store::list(&state.db).await?;
     let blocked = store::blocked(&state.db).await?;
     let serial = list.serial;
-    let text = key.sign(LIST_TYPE, &payload(blocked, serial, issued, list.sign_in()));
+    let on = list.vicemods_on;
+    let text = key.sign(
+        LIST_TYPE,
+        &payload(blocked, serial, issued, on, list.sign_in()),
+    );
     let etag = format!(
         "\"{}\"",
         hex::encode(&sha256(text.as_bytes())[..ETAG_BYTES])
@@ -155,7 +166,7 @@ mod tests {
         ];
         let why = "It harms PCs.";
         assert_eq!(
-            payload(blocked, 7, 1000, None),
+            payload(blocked, 7, 1000, false, None),
             json!({ "format": 1, "serial": 7, "issued": 1000,
                 "mods": [{ "sha256": "ab", "name": "Benches", "why": why }],
                 "pages": [{ "page": "https://github.com/a/b", "why": why }],
@@ -163,5 +174,8 @@ mod tests {
                 "sources_off": [{ "source": "vicemods", "why": why }],
                 "sources_on": [], "vicemods": null })
         );
+        let on = payload(vec![], 8, 1000, true, None);
+        assert_eq!(on["sources_on"], json!(["vicemods"]));
+        assert_eq!(on["vicemods"], Value::Null, "with the players' own tokens");
     }
 }

@@ -77,6 +77,7 @@ export const modKeys = {
   blocks: ['mod-blocks'] as const,
   reports: ['mod-reports'] as const,
   signIn: ['mod-sign-in'] as const,
+  viceMods: ['mod-vicemods'] as const,
 };
 
 export function useBlocks() {
@@ -102,6 +103,13 @@ export const reportMod = (report: NewModReport) => api.post('/mods/reports', rep
 export function useSignIn(enabled: boolean) {
   return useQuery({ queryKey: modKeys.signIn, queryFn: ({ signal }) => api.get<SignIn | null>('/mods/sign-in', signal), enabled });
 }
+
+/** Whether Vice Mods is on as a source, for an admin. */
+export function useViceMods(enabled: boolean) {
+  return useQuery({ queryKey: modKeys.viceMods, queryFn: ({ signal }) => api.get<{ on: boolean }>('/mods/vicemods', signal), enabled });
+}
+
+export const switchViceMods = (on: boolean) => api.put('/mods/vicemods', { on });
 
 export const setSignIn = (signIn: SignIn) => api.put('/mods/sign-in', signIn);
 
