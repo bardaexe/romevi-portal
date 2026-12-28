@@ -5,12 +5,15 @@ import { Compass } from 'lucide-react';
 import { Link } from 'react-router';
 import { buttonClass } from '@/ui/button';
 import { Empty } from '@/ui/empty';
-import { useTitle } from '@/lib/use-title';
+import { useHead } from '@/lib/use-title';
+import { useMe } from '@/features/session';
 
 export function NotFoundPage() {
-  useTitle('Not found');
+  useHead({ title: 'Not found · ROME VI', hidden: true });
+  const { data: user } = useMe();
+  const [to, label] = user ? ['/', 'Back to the overview'] : ['/browse', 'To the server list'];
   return (
-    <Empty icon={Compass} title="Nothing here" action={<Link to="/" className={buttonClass()}>Back to the overview</Link>}>
+    <Empty icon={Compass} title="Nothing here" action={<Link to={to} className={buttonClass()}>{label}</Link>}>
       That page does not exist.
     </Empty>
   );

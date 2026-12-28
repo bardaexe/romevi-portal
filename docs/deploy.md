@@ -18,7 +18,7 @@ The website (`web/`) can run on Vercel while the API runs on the server above or
 (below):
 
 - Vercel project: Root Directory `web`, framework Vite (build `npm run build`, output `dist`).
-  `web/vercel.json` sends every page address to `index.html` (so reloading any page works),
+  `web/vercel.json` sends each page address to its HTML (so reloading any page works; an address it does not list answers 404),
   `/api/*` to the proxy Function `web/api/forward.ts`, and asset uploads and launcher
   downloads (too big for a Function) straight to `https://api.romevi.net`. Change that host
   in `web/vercel.json` if the API lives elsewhere.

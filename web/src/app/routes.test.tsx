@@ -6,7 +6,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { routes } from './router';
 
 // The animated numbers are a custom element jsdom cannot run: plain numbers stand in.
@@ -285,4 +285,51 @@ describe('the shell', () => {
       ANSWERS['GET /auth/me'] = { user };
     }
   });
+});
+
+describe('without an account', () => {
+  beforeEach(() => {
+    ANSWERS['GET /auth/me'] = { user: null };
+  });
+  afterEach(() => {
+    ANSWERS['GET /auth/me'] = { user };
+  });
+
+  it('shows the server list, and names neither the owner nor an address', async () => {
+    open('/browse');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Server list' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/login?next=%2Fbrowse');
+    expect(screen.queryByRole('link', { name: 'Dor' })).toBeNull();
+    expect(document.body.textContent).not.toContain('203.0.113.5');
+    expect(document.title).toBe('GTA VI multiplayer servers: live list · ROME VI');
+    expect(unknown).toEqual([]);
+  });
+
+  it("shows a server's page without its owner, its address or the report form", async () => {
+    open('/browse/s1');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Vice Nights' }, { timeout: 5000 })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Dor' })).toBeNull();
+    expect(document.body.textContent).not.toContain('203.0.113.5');
+    expect(screen.getByRole('link', { name: 'Report' }).getAttribute('href')).toBe('/login?next=%2Fbrowse%2Fs1');
+    expect(unknown).toEqual([]);
+  });
+
+  it('shows the downloads', async () => {
+    open('/downloads');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Downloads' }, { timeout: 5000 })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /ROMEVI-Setup\.exe/ })).toBeTruthy();
+    expect(unknown).toEqual([]);
+  });
+
+  it('says so when a page does not exist', async () => {
+    open('/nowhere');
+    expect(await screen.findByRole('heading', { level: 3, name: 'Nothing here' }, { timeout: 5000 })).toBeTruthy();
+  });
+
+  for (const path of ['/', '/servers', '/account', '/profile', '/support', '/u/mara', '/assets', '/staff/tickets', '/admin/users']) {
+    it(`asks to sign in for ${path}`, async () => {
+      open(path);
+      expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' }, { timeout: 5000 })).toBeTruthy();
+    });
+  }
 });

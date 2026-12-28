@@ -7,6 +7,7 @@ import { Globe, Search, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Virtuoso } from 'react-virtuoso';
+import { buttonClass } from '@/ui/button';
 import { CopyButton } from '@/ui/copy';
 import { Country } from '@/ui/country';
 import { Empty } from '@/ui/empty';
@@ -16,15 +17,19 @@ import { SkeletonRows } from '@/ui/skeleton';
 import { PageHeader } from '@/shell/page-header';
 import { classNames } from '@/lib/class-names';
 import { countryName } from '@/lib/regions';
-import { useTitle } from '@/lib/use-title';
+import { useHead } from '@/lib/use-title';
+import { useMe } from '@/features/session';
+import { PORTAL, PUBLIC_PAGES } from '../../../../shared/public-pages';
 import { usePublicServers, type Listing } from '../api';
 
+const INSTALL_GUIDE = 'https://docs.romevi.net/owners/install';
 /** Tags a server's row shows. */
 const ROW_TAGS = 3;
 /** The most used tags offered as filters. */
 const TAG_FILTERS = 12;
 
-function Row({ server }: { server: Listing }) {
+/** `visitor`: nobody is signed in, so the row names neither the owner's account nor the address. */
+function Row({ server, visitor }: { server: Listing; visitor: boolean }) {
   const full = server.max_players > 0 ? server.players / server.max_players : 0;
   return (
     // The whole row opens the server's page; the copy button stays its own control above the link.
@@ -40,10 +45,17 @@ function Row({ server }: { server: Listing }) {
           {server.region && <Country code={server.region} nameless className="shrink-0" />}
         </div>
         <div className="mt-0.5 flex min-w-0 items-center gap-2 text-secondary whitespace-nowrap text-fg-3">
-          <span className="relative z-10 min-w-0 truncate">
-            by <UserName user={server.owner_id}>{server.owner}</UserName>
-          </span>
-          {server.game_mode && <span className="hidden min-w-0 truncate sm:inline">· {server.game_mode}</span>}
+          {!visitor && (
+            <span className="relative z-10 min-w-0 truncate">
+              by <UserName user={server.owner_id}>{server.owner}</UserName>
+            </span>
+          )}
+          {server.game_mode && (
+            <span className={classNames('min-w-0 truncate', !visitor && 'hidden sm:inline')}>
+              {!visitor && '· '}
+              {server.game_mode}
+            </span>
+          )}
           {server.tags.slice(0, ROW_TAGS).map((tag) => (
             <span key={tag} className="hidden h-[18px] shrink-0 items-center rounded-[4px] border border-line-2 px-1.5 text-[11px] lg:inline-flex">
               {tag}
@@ -66,20 +78,40 @@ function Row({ server }: { server: Listing }) {
           <div className={classNames('h-full origin-left rounded-full', full >= 0.9 ? 'bg-warn' : 'bg-ok')} style={{ transform: `scaleX(${full})` }} />
         </div>
       </div>
-      <div className="basis-full pl-14 sm:basis-auto sm:shrink-0 sm:pl-0">
-        <div className="relative z-10 inline-flex max-w-full items-center gap-1 rounded-lg border border-line bg-page py-0.5 pr-0.5 pl-2.5 align-top sm:flex">
-          <code className="tabular-nums min-w-0 truncate font-mono text-caption text-fg-3">
-            {server.address}:{server.port}
-          </code>
-          <CopyButton value={`${server.address}:${server.port}`} label="Copy address" />
+      {!visitor && (
+        <div className="basis-full pl-14 sm:basis-auto sm:shrink-0 sm:pl-0">
+          <div className="relative z-10 inline-flex max-w-full items-center gap-1 rounded-lg border border-line bg-page py-0.5 pr-0.5 pl-2.5 align-top sm:flex">
+            <code className="tabular-nums min-w-0 truncate font-mono text-caption text-fg-3">
+              {server.address}:{server.port}
+            </code>
+            <CopyButton value={`${server.address}:${server.port}`} label="Copy address" />
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
 
+/** No server is online: say what the list is and how a server gets on it. */
+function NoServers() {
+  return (
+    <Empty
+      icon={Globe}
+      title="No servers online"
+      action={
+        <a href={INSTALL_GUIDE} className={buttonClass()}>
+          How to host a server
+        </a>
+      }
+    >
+      Community servers for GTA VI appear here while they run. Anyone can host one, on Windows or Linux: make a server on the portal, put its license key into the server and start it.
+    </Empty>
+  );
+}
+
 export function BrowsePage() {
-  useTitle('Server list');
+  useHead({ ...PUBLIC_PAGES.browse, address: PORTAL + PUBLIC_PAGES.browse.path });
+  const visitor = !useMe().data;
   const list = usePublicServers();
   const [query, setQuery] = useState('');
   const [tag, setTag] = useState<string | null>(null);
@@ -95,16 +127,20 @@ export function BrowsePage() {
     return (servers ?? []).filter(
       (server) =>
         (!tag || server.tags.includes(tag)) &&
-        (!needle || server.name.toLowerCase().includes(needle) || server.owner.toLowerCase().includes(needle) || server.description.toLowerCase().includes(needle) || (countryName(server.region) ?? '').toLowerCase().includes(needle)),
+        (!needle || server.name.toLowerCase().includes(needle) || (!visitor && server.owner.toLowerCase().includes(needle)) || server.description.toLowerCase().includes(needle) || (countryName(server.region) ?? '').toLowerCase().includes(needle)),
     );
-  }, [servers, query, tag]);
+  }, [servers, query, tag, visitor]);
   const players = (servers ?? []).reduce((total, server) => total + server.players, 0);
 
   return (
     <>
       <PageHeader
         title="Server list"
-        description="Every listed server that is online now, as the launcher shows it."
+        description={
+          visitor
+            ? 'Community servers for GTA VI that are online now. Anyone can look; to play you need a free account, the ROME VI launcher and your own copy of GTA VI.'
+            : 'Every listed server that is online now, as the launcher shows it.'
+        }
         action={
           <div className="flex gap-6 sm:text-right">
             <div>
@@ -144,11 +180,17 @@ export function BrowsePage() {
           </div>
         ) : shown.length ? (
           // Thousands of rows stay smooth: only the visible ones are rendered.
-          <Virtuoso useWindowScroll data={shown} computeItemKey={(_, server) => server.id} itemContent={(_, server) => <Row server={server} />} />
-        ) : (
-          <Empty icon={Globe} title={servers?.length ? 'No match' : 'No servers online'}>
-            {servers?.length ? 'Try another search or tag.' : 'Servers appear here while they run with a license key.'}
+          <Virtuoso useWindowScroll data={shown} computeItemKey={(_, server) => server.id} itemContent={(_, server) => <Row server={server} visitor={visitor} />} />
+        ) : list.isError ? (
+          <Empty icon={Globe} title="The list could not be loaded">
+            It tries again by itself.
           </Empty>
+        ) : servers?.length ? (
+          <Empty icon={Globe} title="No match">
+            Try another search or tag.
+          </Empty>
+        ) : (
+          <NoServers />
         )}
       </div>
     </>

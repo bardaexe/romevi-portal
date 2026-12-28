@@ -7,7 +7,7 @@ import { ArrowLeft, Flag, Globe } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Badge, LiveDot } from '@/ui/badge';
-import { Button } from '@/ui/button';
+import { Button, buttonClass } from '@/ui/button';
 import { Card } from '@/ui/card';
 import { Country } from '@/ui/country';
 import { Empty } from '@/ui/empty';
@@ -16,7 +16,9 @@ import { Skeleton } from '@/ui/skeleton';
 import { classNames } from '@/lib/class-names';
 import { ago } from '@/lib/format';
 import { countryName } from '@/lib/regions';
-import { useTitle } from '@/lib/use-title';
+import { useHead } from '@/lib/use-title';
+import { useMe } from '@/features/session';
+import { PORTAL } from '../../../../shared/public-pages';
 import { useServerPage, type ServerPage } from '../api';
 import { ConnectButton, CopyLink } from '../components/connect';
 import { DetailValue, Stat } from '../components/stats';
@@ -27,10 +29,20 @@ import { DetailValue, Stat } from '../components/stats';
  * Everything the owner wrote is rendered as text; only http(s) details become links.
  */
 
+/** The longest description search engines show. */
+const DESCRIPTION_MAX = 160;
+
 export function ServerPublicPage() {
   const { id = '' } = useParams();
   const page = useServerPage(id);
-  useTitle(page.data?.name ?? 'Server');
+  const visitor = !useMe().data;
+  useHead({
+    title: `${page.data?.name ?? 'Server'} · ROME VI`,
+    description: page.data?.description.replace(/\s+/g, ' ').trim().slice(0, DESCRIPTION_MAX),
+    address: page.data && `${PORTAL}/browse/${page.data.id}`,
+    // As api/server-page.ts: a page that says nothing stays out of search results.
+    hidden: !page.isPending && !page.data?.description.trim(),
+  });
   if (page.isPending) {
     return (
       <div className="pt-10">
@@ -52,7 +64,7 @@ export function ServerPublicPage() {
       </div>
     );
   }
-  return <View server={page.data} />;
+  return <View server={page.data} visitor={visitor} />;
 }
 
 function Back() {
@@ -63,7 +75,8 @@ function Back() {
   );
 }
 
-function View({ server }: { server: ServerPage }) {
+/** `visitor`: nobody is signed in, so the owner's account is not named. */
+function View({ server, visitor }: { server: ServerPage; visitor: boolean }) {
   const [reporting, setReporting] = useState(false);
   const country = countryName(server.region);
   const full = server.online && server.max_players ? (server.players ?? 0) / server.max_players : 0;
@@ -88,9 +101,11 @@ function View({ server }: { server: ServerPage }) {
             <span className="inline-flex items-center gap-1.5">
               <LiveDot live={server.online} /> {server.online ? 'Online' : 'Offline'}
             </span>
-            <span>
-              by <UserName user={server.owner_id}>{server.owner}</UserName>
-            </span>
+            {!visitor && (
+              <span>
+                by <UserName user={server.owner_id}>{server.owner}</UserName>
+              </span>
+            )}
             {country && <Country code={server.region} />}
             {server.tags.map((tag) => (
               <Badge key={tag}>{tag}</Badge>
@@ -133,10 +148,29 @@ function View({ server }: { server: ServerPage }) {
             <ConnectButton server={server} />
             <div className="grid grid-cols-2 gap-2">
               <CopyLink id={server.id} />
-              <Button variant="ghost" className="text-fg-3 hover:text-bad" onClick={() => setReporting(true)}>
-                <Flag className="size-4" /> Report
-              </Button>
+              {visitor ? (
+                <Link to={`/login?next=${encodeURIComponent(`/browse/${server.id}`)}`} className={buttonClass({ variant: 'ghost', className: 'text-fg-3' })}>
+                  <Flag className="size-4" /> Report
+                </Link>
+              ) : (
+                <Button variant="ghost" className="text-fg-3 hover:text-bad" onClick={() => setReporting(true)}>
+                  <Flag className="size-4" /> Report
+                </Button>
+              )}
             </div>
+            {visitor && (
+              <p className="text-caption text-fg-3">
+                To play you need a{' '}
+                <Link to="/register" className="underline hover:text-fg">
+                  free account
+                </Link>
+                , the{' '}
+                <Link to="/downloads" className="underline hover:text-fg">
+                  ROME VI launcher
+                </Link>{' '}
+                and your own copy of GTA VI.
+              </p>
+            )}
           </Card>
 
           <Card className="px-5 py-4">

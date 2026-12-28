@@ -15,7 +15,7 @@ with a hard rule, the rule wins: stop and say so in your answer.
 | `crates/api/` | The API (`romevi-portal-api`, binary `portal-api`): Rust, axum, PostgreSQL. Tests in `tests/` run against a real PostgreSQL |
 | `migrations/` | The database schema, applied by the API on start |
 | `web/packages/social/` | Friends, messages and support as one package (`@romevi/social`): the website, the launcher and the in-game overlay build from it. Its [README](web/packages/social/README.md) says what a host brings |
-| `web/` | The website: React, TypeScript, Tailwind, Base UI, a static build. `web/api/` is a Vercel Function, `web/shared/` what both read |
+| `web/` | The website: React, TypeScript, Tailwind, Base UI, a static build. `web/api/` holds the Vercel Functions (the proxy to the API, a server's page as HTML), `web/build/` writes the public pages' HTML, `web/shared/` what all of them read. A new page needs its address in `vercel.json` too |
 | `deploy/` | Dockerfiles, `docker-compose.yml`, Caddyfile |
 | `docs/` | API, community benchmark, telemetry, security, deployment |
 | `scripts/` | `check-layers.py`, `check-licenses.py`, release scripts |
