@@ -16,11 +16,11 @@ const FIELDS = [
   ['token_url', 'Address for tokens'],
 ] as const;
 
-/** Switches Vice Mods on as a source, with the client id it gave ROME VI, or off again. */
+/** Sets the client id Vice Mods gave ROME VI, which switches it on too, or forgets it and switches it off. */
 export function SignInForm({ now }: { now: SignIn | null }) {
   const queryClient = useQueryClient();
   const [signIn, setValue] = useState(now ?? EMPTY);
-  const refresh = () => queryClient.invalidateQueries({ queryKey: modKeys.signIn });
+  const refresh = () => Promise.all([modKeys.signIn, modKeys.viceMods].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
   const save = useMutation({
     mutationFn: () => setSignIn(signIn),
     onSuccess: () => {
@@ -44,7 +44,7 @@ export function SignInForm({ now }: { now: SignIn | null }) {
     <Card>
       <form onSubmit={submit} className="flex flex-col gap-4 px-5 py-4">
         <p className="text-secondary text-fg-3">
-          {now ? 'On: players sign in at Vice Mods and download its mods with their own account.' : 'Off: ROME VI downloads nothing from Vice Mods. Use only a client id that Vice Mods gave to ROME VI.'}
+          {now ? 'Players sign in at Vice Mods in their browser and need no token of their own.' : 'Without a client id, each player enters a token of their own. Use only a client id that Vice Mods gave to ROME VI.'}
         </p>
         {FIELDS.map(([field, label]) => (
           <Field key={field} label={label}>
@@ -53,11 +53,11 @@ export function SignInForm({ now }: { now: SignIn | null }) {
         ))}
         <div className="flex gap-2">
           <Button type="submit" disabled={!FIELDS.every(([field]) => signIn[field].trim())} loading={save.isPending}>
-            Switch on
+            Save and switch on
           </Button>
           {now && (
             <Button variant="ghost" loading={clear.isPending} onClick={() => clear.mutate()}>
-              Switch off
+              Forget and switch off
             </Button>
           )}
         </div>

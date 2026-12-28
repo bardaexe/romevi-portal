@@ -6,11 +6,12 @@ import { SkeletonRows } from '@/ui/skeleton';
 import { PageHeader } from '@/shell/page-header';
 import { useTitle } from '@/lib/use-title';
 import { hasRole, useMe } from '@/features/session';
-import { useBlocks, useModReports, useSignIn, type ModReport, type NewBlock } from '../api';
+import { useBlocks, useModReports, useSignIn, useViceMods, type ModReport, type NewBlock } from '../api';
 import { BlockForm, EMPTY } from '../components/block-form';
 import { BlockList } from '../components/block-list';
 import { ReportList } from '../components/report-list';
 import { SignInForm } from '../components/sign-in-form';
+import { ViceModsSwitch } from '../components/vice-mods-switch';
 
 /** The form as a report fills it. */
 const draftOf = (report: ModReport): NewBlock => ({ ...EMPTY, name: report.name, ...(report.sha256 ? { value: report.sha256 } : { kind: 'page', value: report.page ?? '' }) });
@@ -22,6 +23,7 @@ export function StaffModsPage() {
   const reports = useModReports();
   const admin = hasRole(useMe().data ?? null, 'admin');
   const signIn = useSignIn(admin);
+  const viceMods = useViceMods(admin);
   const [draft, setDraft] = useState<{ from: string; values: NewBlock }>({ from: '', values: EMPTY });
   return (
     <>
@@ -32,9 +34,11 @@ export function StaffModsPage() {
       <BlockForm key={draft.from} draft={draft.values} />
       <h2 className="mt-8 mb-3 font-semibold">Blocked mods</h2>
       {blocks.isPending ? <SkeletonRows /> : <BlockList blocks={blocks.data ?? []} />}
-      {admin && signIn.data !== undefined && (
+      {admin && signIn.data !== undefined && viceMods.data && (
         <>
           <h2 className="mt-8 mb-3 font-semibold">Vice Mods</h2>
+          <ViceModsSwitch on={viceMods.data.on} />
+          <h3 className="mt-6 mb-3 font-semibold">Client id of ROME VI</h3>
           <SignInForm now={signIn.data} />
         </>
       )}

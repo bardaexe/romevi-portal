@@ -96,10 +96,17 @@ pub struct SignIn {
     pub token_url: String,
 }
 
+/// Whether servers and launchers may use Vice Mods as a source.
+#[derive(Serialize, Deserialize)]
+pub struct ViceModsSwitch {
+    pub on: bool,
+}
+
 /// The list's one row.
 #[derive(sqlx::FromRow)]
 pub struct ListRow {
     pub serial: i64,
+    pub vicemods_on: bool,
     client_id: Option<String>,
     authorize_url: Option<String>,
     token_url: Option<String>,
