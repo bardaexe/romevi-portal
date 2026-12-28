@@ -13,7 +13,7 @@
     { "source": "/api/:path*", "destination": "/api/forward?__romevi_path=api/:path*" },
     { "source": "/browse/:id", "destination": "/api/server-page?id=:id" },
     { "source": "/:page(browse|downloads|privacy|licenses)", "destination": "/:page.html" },
-    { "source": "/:page(login|register|forgot-password|reset-password|verify-email|account|profile|bans|servers|assets|support|subscription)", "destination": "/index.html" },
+    { "source": "/:page(login|register|forgot-password|reset-password|verify-email|account|profile|bans|servers|assets|support|report-mod|subscription)", "destination": "/index.html" },
     { "source": "/assets/:id([0-9a-f-]{36})", "destination": "/index.html" },
     { "source": "/:area(oauth|servers|support|u|staff|admin)/:path+", "destination": "/index.html" }
   ],
@@ -31,7 +31,7 @@
       ]
     },
     {
-      "source": "/:page(login|register|forgot-password|reset-password|verify-email|account|profile|bans|servers|assets|support|subscription)",
+      "source": "/:page(login|register|forgot-password|reset-password|verify-email|account|profile|bans|servers|assets|support|report-mod|subscription)",
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
     },
     {
