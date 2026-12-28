@@ -26,5 +26,5 @@
       "@romevi/social/*": ["./packages/social/src/*.ts"]
     }
   },
-  "include": ["src", "packages/social", "api", "shared", "vite.config.ts"]
+  "include": ["src", "packages/social", "api", "shared", "build", "vite.config.ts"]
 }

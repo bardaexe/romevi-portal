@@ -5,7 +5,8 @@ import { useEffect, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { Wordmark } from '@/ui/brand';
 import { READABLE } from '@/lib/layout';
-import { useTitle } from '@/lib/use-title';
+import { useHead } from '@/lib/use-title';
+import { PORTAL, PUBLIC_PAGES } from '../../../../shared/public-pages';
 
 /*
  * The public pages' plain layout: the ground colour, the wordmark, one readable column, instead
@@ -13,7 +14,8 @@ import { useTitle } from '@/lib/use-title';
  */
 
 export function LegalPage({ title, updated, intro, children }: { title: string; updated: string; intro: ReactNode; children: ReactNode }) {
-  useTitle(title);
+  const { pathname } = useLocation();
+  useHead({ ...(pathname === PUBLIC_PAGES.licenses.path ? PUBLIC_PAGES.licenses : PUBLIC_PAGES.privacy), address: PORTAL + pathname });
   // A link to one section (the sign-up form links to the privacy page's #age) opens at it.
   const { hash } = useLocation();
   useEffect(() => {
@@ -22,7 +24,7 @@ export function LegalPage({ title, updated, intro, children }: { title: string; 
   return (
     <div className="min-h-dvh bg-ground pt-[calc(3rem+env(safe-area-inset-top))] pr-[max(24px,env(safe-area-inset-right))] pb-[calc(3rem+env(safe-area-inset-bottom))] pl-[max(24px,env(safe-area-inset-left))] sm:pr-[max(48px,env(safe-area-inset-right))] sm:pl-[max(48px,env(safe-area-inset-left))]">
       <div className={`mx-auto ${READABLE}`}>
-        <Link to="/" aria-label="ROME VI portal" className="inline-block">
+        <Link to="/browse" aria-label="ROME VI portal, server list" className="inline-block">
           <Wordmark />
         </Link>
         <h1 className="mt-10 font-display text-title font-semibold tracking-[-0.015em] text-fg">{title}</h1>

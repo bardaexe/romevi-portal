@@ -4,7 +4,7 @@
 import type { ComponentType } from 'react';
 import { createBrowserRouter, redirect, type RouteObject } from 'react-router';
 import type { Role } from '@/features/session';
-import { AppShell } from '@/shell/app-shell';
+import { AppShell, OPEN } from '@/shell/app-shell';
 import { AuthLayout } from '@/shell/auth-layout';
 import { RequireDeveloper, RequireReviewer, RequireRole } from '@/shell/guards';
 
@@ -12,6 +12,9 @@ type Load = () => Promise<{ Component: ComponentType }>;
 
 // Each page is its own chunk, loaded when first visited: the first load only carries the shell.
 const page = (path: string, load: Load): RouteObject => ({ path, lazy: load });
+
+/** A page everyone can open, signed in or not: the shell reads the mark (`OPEN`). */
+const open = (path: string, load: Load): RouteObject => ({ ...page(path, load), handle: OPEN });
 
 /** A staff page: only people with the role (or admins) see it; everyone else is told so. */
 const staff = (path: string, role: Exclude<Role, 'developer'>, load: Load): RouteObject =>
@@ -77,9 +80,9 @@ export const routes: RouteObject[] = [
       page('/servers/:id', () => import('@/features/servers/pages/server').then((routeModule) => ({ Component: routeModule.ServerPage }))),
       developer('/assets', () => import('@/features/assets/pages/assets').then((routeModule) => ({ Component: routeModule.AssetsPage }))),
       developer('/assets/:id', () => import('@/features/assets/pages/asset').then((routeModule) => ({ Component: routeModule.AssetPage }))),
-      page('/browse', () => import('@/features/browse/pages/browse').then((routeModule) => ({ Component: routeModule.BrowsePage }))),
-      page('/browse/:id', () => import('@/features/browse/pages/server-page').then((routeModule) => ({ Component: routeModule.ServerPublicPage }))),
-      page('/downloads', () => import('@/features/downloads/pages/downloads').then((routeModule) => ({ Component: routeModule.DownloadsPage }))),
+      open('/browse', () => import('@/features/browse/pages/browse').then((routeModule) => ({ Component: routeModule.BrowsePage }))),
+      open('/browse/:id', () => import('@/features/browse/pages/server-page').then((routeModule) => ({ Component: routeModule.ServerPublicPage }))),
+      open('/downloads', () => import('@/features/downloads/pages/downloads').then((routeModule) => ({ Component: routeModule.DownloadsPage }))),
       page('/support', () => import('@/features/support/pages/support').then((routeModule) => ({ Component: routeModule.SupportPage }))),
       page('/support/:id', () => import('@/features/support/pages/ticket').then((routeModule) => ({ Component: routeModule.TicketPage }))),
       page('/profile', () => import('@/features/account/pages/profile-settings').then((routeModule) => ({ Component: routeModule.ProfileSettingsPage }))),
@@ -99,7 +102,7 @@ export const routes: RouteObject[] = [
       staff('/staff/bans/record', 'admin', () => import('@/features/bans/pages/staff-record').then((routeModule) => ({ Component: routeModule.StaffRecordPage }))),
       staff('/admin/users/:id/stored', 'admin', () => import('@/features/admin/pages/admin-stored').then((routeModule) => ({ Component: routeModule.AdminStoredPage }))),
       staff('/admin/anti-cheat', 'admin', () => import('@/features/admin/pages/admin-anti-cheat').then((routeModule) => ({ Component: routeModule.AdminAntiCheatPage }))),
-      page('*', () => import('@/shell/not-found').then((routeModule) => ({ Component: routeModule.NotFoundPage }))),
+      open('*', () => import('@/shell/not-found').then((routeModule) => ({ Component: routeModule.NotFoundPage }))),
     ],
   },
 ];

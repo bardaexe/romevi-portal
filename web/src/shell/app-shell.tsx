@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 import { useEffect } from 'react';
-import { Navigate, Outlet, useLocation } from 'react-router';
+import { Navigate, Outlet, useLocation, useMatches } from 'react-router';
 import { Spinner } from '@/ui/spinner';
 import { classNames } from '@/lib/class-names';
 import { PAGE_COLUMN } from '@/lib/layout';
@@ -12,6 +12,7 @@ import { PortalSocial } from '@/features/social';
 import { FriendsRail } from './friends';
 import { MobileBar } from './mobile-bar';
 import { areas, currentArea } from './nav';
+import { PublicFrame } from './public-frame';
 import { Sidebar } from './sidebar';
 import { TopBar } from './top-bar';
 import { VerifyBanner } from './verify-banner';
@@ -22,6 +23,9 @@ import { VerifyBanner } from './verify-banner';
  * does (the accent bar on the current one), and the friends list mirrors it on the right. Both
  * sit on the page colour, set off by a hairline only, so the page stays the focus.
  */
+
+/** A route's `handle` when everyone can open it: without an account it gets the public frame. */
+export const OPEN = { open: true } as const;
 
 export function AppShell() {
   const { data: user, isPending } = useMe();
@@ -34,6 +38,7 @@ export function AppShell() {
 
 function Shell({ user, pending: isPending = false }: { user: User | null; pending?: boolean }) {
   const location = useLocation();
+  const isOpen = useMatches().some((match) => match.handle === OPEN);
   const guard = useGuardStatus(reviewsBans(user));
 
   useEffect(() => {
@@ -48,6 +53,7 @@ function Shell({ user, pending: isPending = false }: { user: User | null; pendin
     );
   }
   if (!user) {
+    if (isOpen) return <PublicFrame />;
     const next = location.pathname === '/' ? '' : `?next=${encodeURIComponent(location.pathname + location.search)}`;
     return <Navigate to={`/login${next}`} replace />;
   }

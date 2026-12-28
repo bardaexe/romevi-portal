@@ -1,17 +1,21 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "trailingSlash": false,
   "redirects": [
     { "source": "/docs", "destination": "https://docs.romevi.net/", "permanent": true },
     { "source": "/docs/:path*", "destination": "https://docs.romevi.net/:path*", "permanent": true },
-    { "source": "/catalog/:path*", "destination": "https://docs.romevi.net/catalog/:path*", "permanent": true },
-    { "source": "/sitemap.xml", "destination": "https://docs.romevi.net/sitemap.xml", "permanent": true }
+    { "source": "/catalog/:path*", "destination": "https://docs.romevi.net/catalog/:path*", "permanent": true }
   ],
   "rewrites": [
     { "source": "/api/v1/assets/:id/versions", "destination": "https://api.romevi.net/api/v1/assets/:id/versions" },
     { "source": "/api/v1/downloads/:id/file", "destination": "https://api.romevi.net/api/v1/downloads/:id/file" },
     { "source": "/.well-known/oauth-authorization-server", "destination": "/api/forward?__romevi_path=.well-known/oauth-authorization-server" },
     { "source": "/api/:path*", "destination": "/api/forward?__romevi_path=api/:path*" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    { "source": "/browse/:id", "destination": "/api/server-page?id=:id" },
+    { "source": "/:page(browse|downloads|privacy|licenses)", "destination": "/:page.html" },
+    { "source": "/:page(login|register|forgot-password|reset-password|verify-email|account|profile|bans|servers|assets|support|subscription)", "destination": "/index.html" },
+    { "source": "/assets/:id([0-9a-f-]{36})", "destination": "/index.html" },
+    { "source": "/:area(oauth|servers|support|u|staff|admin)/:path+", "destination": "/index.html" }
   ],
   "headers": [
     {
@@ -25,6 +29,22 @@
         { "key": "X-Frame-Options", "value": "DENY" },
         { "key": "Content-Security-Policy", "value": "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'" }
       ]
+    },
+    {
+      "source": "/:page(login|register|forgot-password|reset-password|verify-email|account|profile|bans|servers|assets|support|subscription)",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+    },
+    {
+      "source": "/",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+    },
+    {
+      "source": "/:area(api|oauth|servers|support|u|staff|admin)/:path+",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+    },
+    {
+      "source": "/assets/:id([0-9a-f-]{36})",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
     },
     {
       "source": "/assets/(.*)",

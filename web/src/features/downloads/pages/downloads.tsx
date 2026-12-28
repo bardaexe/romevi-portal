@@ -11,13 +11,20 @@ import { Empty } from '@/ui/empty';
 import { SkeletonRows } from '@/ui/skeleton';
 import { PageHeader } from '@/shell/page-header';
 import { bytes, date } from '@/lib/format';
-import { useTitle } from '@/lib/use-title';
-import { downloadLink, useDownloads, type Release } from '../api';
+import { useHead } from '@/lib/use-title';
+import { PORTAL, PUBLIC_PAGES } from '../../../../shared/public-pages';
+import { downloadLink, MOD_GUIDE, useDownloads, type Release } from '../api';
 import { OtherLaunchers } from '../components/other-launchers';
 
 const order = ['release', 'dev'] as const;
 const tone = { release: 'ok', dev: 'danger' } as const;
 const systems = { windows: 'Windows', linux: 'Linux', any: null } as const;
+/** Where each download is explained. */
+const GUIDES = [
+  { href: 'https://docs.romevi.net/players/launcher', label: 'Install the launcher and play' },
+  { href: MOD_GUIDE, label: 'Use ROME VI in another game runtime' },
+  { href: 'https://docs.romevi.net/owners/install', label: 'Install and run a server' },
+];
 const blurb = {
   release: 'Stable. What most players should run.',
   dev: 'Every change, for developers.',
@@ -90,12 +97,24 @@ function Section({ title, icon: Icon, releases }: { title: string; icon: typeof 
 }
 
 export function DownloadsPage() {
-  useTitle('Downloads');
+  useHead({ ...PUBLIC_PAGES.downloads, address: PORTAL + PUBLIC_PAGES.downloads.path });
   const downloads = useDownloads();
   const list = downloads.data ?? [];
   return (
     <>
-      <PageHeader title="Downloads" description="The launcher keeps itself and the game builds up to date; download it once." />
+      <PageHeader
+        title="Downloads"
+        description="The ROME VI launcher for Windows and Linux, the mod for other game runtimes, and the dedicated server. The launcher keeps itself and the game builds up to date; download it once. To play you need an account and your own copy of GTA VI."
+      />
+      <ul className="-mt-3 mb-8 flex flex-wrap gap-x-6 gap-y-2 text-body">
+        {GUIDES.map((guide) => (
+          <li key={guide.href}>
+            <a href={guide.href} className="text-accent-fg hover:underline">
+              {guide.label}
+            </a>
+          </li>
+        ))}
+      </ul>
       {downloads.isPending ? (
         <SkeletonRows />
       ) : list.length ? (

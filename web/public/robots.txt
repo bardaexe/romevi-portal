@@ -1,4 +1,9 @@
 User-agent: *
+# What the public pages are drawn from. Account and staff pages are not listed here: they answer
+# "noindex", which a search engine only sees when it may ask for them.
+Allow: /api/v1/public/
+Allow: /api/v1/downloads$
+Allow: /api/v1/auth/me$
 Disallow: /api/
 
-Sitemap: https://docs.romevi.net/sitemap.xml
+Sitemap: https://portal.romevi.net/sitemap.xml

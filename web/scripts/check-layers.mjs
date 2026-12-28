@@ -4,15 +4,15 @@
 //
 // Checks that the website's code keeps to its layers (npm run lint:layers):
 //
-//   shared/        imports nothing of the website (api/forward.ts and the page both read it)
-//   api/           the Vercel Function: imports shared/ only
+//   shared/        imports nothing of the website (api/, build/ and the page read it)
+//   api/           the Vercel Functions: import shared/ only
 //   packages/      code other ROME VI apps build from too, each package by itself: it imports
 //                  its own files, and only the npm packages its package.json names, in the
 //                  ranges the website has. The website uses it by its name, as any npm package.
 //   src/ui/        building blocks without data: other ui/ files, lib/class-names and lib/regions
 //   src/lib/       tools that know no feature: other lib/ files only
-//   src/shell/     the frame around every page: ui/, lib/, shell/, and a few features' facades
-//   src/features/  one folder per feature: ui/, lib/, shell/page-header, shell/auth-card, its
+//   src/shell/     the frame around every page: shared/, ui/, lib/, shell/, and a few features' facades
+//   src/features/  one folder per feature: shared/, ui/, lib/, shell/page-header, shell/auth-card, its
 //                  own files, and another feature only through its index.ts, or its ui.ts:
 //                  components only code that is itself loaded later uses, kept out of the
 //                  shell's first load
@@ -121,9 +121,9 @@ function allowed(file, to) {
     case 'lib':
       return into === 'lib';
     case 'shell':
-      return ['ui', 'lib', 'shell'].includes(into) || (into === 'feature' && SHELL_FEATURES.includes(intoFeature) && facade(to, intoFeature));
+      return ['shared', 'ui', 'lib', 'shell'].includes(into) || (into === 'feature' && SHELL_FEATURES.includes(intoFeature) && facade(to, intoFeature));
     case 'feature':
-      if (into === 'ui' || into === 'lib') return true;
+      if (into === 'shared' || into === 'ui' || into === 'lib') return true;
       if (into === 'shell') return SHELL_FOR_FEATURES.includes(stem(to).slice('src/'.length));
       if (into === 'feature') return intoFeature === feature || facade(to, intoFeature) || uiFacade(to, intoFeature);
       return false;
