@@ -93,8 +93,8 @@ mod tests {
     #[test]
     fn every_step_is_a_delete_with_a_name() {
         let steps: Vec<_> = steps().collect();
-        // The twelve steps of before the move, and the punches'.
-        assert_eq!(steps.len(), 13);
+        // The twelve steps of before the move, the punches' and the blocked mods'.
+        assert_eq!(steps.len(), 14);
         for (name, sql) in steps {
             assert!(!name.is_empty());
             assert!(sql.starts_with("DELETE FROM "), "{name}: {sql}");
