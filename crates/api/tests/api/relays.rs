@@ -173,11 +173,32 @@ pub async fn relayed_servers(env: &Env) {
     let (mut direct, direct_instance, direct_id) = running_server(env, &mut owner).await;
     let answer = beat(&mut direct, direct_instance, json!({ "relay": RELAY })).await;
     assert_eq!(answer.body["relayed"], false);
-    let (address, port, relayed, _, reached) = lease_row(env, &direct_id).await;
+    let (address, port, relayed, _, is_reached) = lease_row(env, &direct_id).await;
     assert_eq!(
-        (address.as_str(), port, relayed, reached),
+        (address.as_str(), port, relayed, is_reached),
         ("203.0.113.20", 46060, false, true)
     );
     let entry = listed(env, &direct_id).await.expect("still listed");
     assert_eq!(entry["relayed"], false);
+
+    // One that reports to another list: gone from the public list, its page and its lease as ever.
+    let elsewhere = |unlisted: Option<bool>| {
+        let mut session = json!({ "instance_id": direct_instance, "port": 46060, "hostname": "Elsewhere", "version": "25", "max_players": 8, "key": "cd".repeat(32) });
+        if let Some(unlisted) = unlisted {
+            session["unlisted"] = unlisted.into();
+        }
+        session
+    };
+    for (unlisted, shown) in [(Some(true), false), (Some(false), true), (None, true)] {
+        let answer = direct
+            .post("/api/v1/game/session", elsewhere(unlisted))
+            .await;
+        assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+        reached(env, &direct_id, 0).await;
+        assert_eq!(listed(env, &direct_id).await.is_some(), shown);
+        let page = owner
+            .get(&format!("/api/v1/public/servers/{direct_id}/page"))
+            .await;
+        assert_eq!(page.body["online"], true, "{}", page.body);
+    }
 }

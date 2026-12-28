@@ -9,7 +9,7 @@ use uuid::Uuid;
 use super::model::{Listing, ServerPage};
 use crate::features::reachability::{LISTED, PLAYER_PORT, PUNCH, SETTLED_SECONDS};
 
-/// Every listed server players can reach now, busiest first, each with the seconds until its
+/// Every listed server players can reach now that does not report to another list, busiest first, each with the seconds until its
 /// row can change with time alone.
 pub async fn listed(db: &PgPool) -> sqlx::Result<Vec<Listing>> {
     sqlx::query_as::<_, Listing>(&format!(
@@ -17,7 +17,7 @@ pub async fn listed(db: &PgPool) -> sqlx::Result<Vec<Listing>> {
          {PLAYER_PORT} AS port, {PUNCH} AS punch, l.relayed, l.players, l.max_players, l.game_mode, l.version, encode(l.transport_key, 'hex') AS key, s.upvotes, l.started_at AS online_since, s.pictures -> 'icon' ->> 'tag' AS icon, \
          {SETTLED_SECONDS} AS settled_seconds \
          FROM server_leases l JOIN servers s ON s.id = l.server_id JOIN users u ON u.id = s.owner_id \
-         WHERE {LISTED} AND s.listed AND u.disabled_at IS NULL \
+         WHERE {LISTED} AND s.listed AND NOT l.unlisted AND u.disabled_at IS NULL \
          ORDER BY l.players DESC, s.upvotes DESC, l.started_at LIMIT 5000",
     ))
     .fetch_all(db)

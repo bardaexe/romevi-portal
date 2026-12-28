@@ -32,6 +32,10 @@ pub struct StartSession {
     /// While the guard service is down, nobody gets a ticket for a server that asks.
     #[serde(default)]
     pub guard: String,
+    /// The server reports to another list, or to none: the public list leaves it out. Older
+    /// servers say nothing and are listed.
+    #[serde(default)]
+    pub unlisted: bool,
 }
 
 #[derive(Serialize)]

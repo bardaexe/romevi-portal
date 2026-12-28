@@ -111,6 +111,7 @@ fn new_lease(license: &License, ip: ClientIp, body: &StartSession) -> ApiResult<
             _ => "none",
         },
         waiting: reachability::WAITING_FOR_RELAY,
+        unlisted: body.unlisted,
     })
 }
 
