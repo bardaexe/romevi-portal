@@ -19,6 +19,7 @@ use crate::features::docs::Library;
 use crate::features::guard::{self, Guard};
 use crate::features::hosting;
 use crate::features::listing::{self, ListCache};
+use crate::features::mod_blocks;
 use crate::features::punches;
 use crate::features::reachability::{self, Endpoints};
 use crate::features::telemetry::Telemetry;
@@ -56,6 +57,8 @@ pub struct Inner {
     pub quic: Endpoints,
     /// The benchmark aggregate as served.
     pub bench: bench::Cache,
+    /// The signed list of blocked server mods as served.
+    pub mod_blocks: mod_blocks::Cache,
     /// Signs server join tickets.
     pub signer: Signer,
     /// Messages and live updates; None when Stream is not configured.
@@ -126,6 +129,7 @@ impl AppState {
             probes: Semaphore::new(reachability::IN_FLIGHT),
             quic: Default::default(),
             bench: Default::default(),
+            mod_blocks: Default::default(),
             docs: Default::default(),
             licenses: LicenseCache::default(),
             sessions_touched: session::touched(),

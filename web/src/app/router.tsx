@@ -87,8 +87,11 @@ export const routes: RouteObject[] = [
       page('/account', () => import('@/features/account/pages/account').then((routeModule) => ({ Component: routeModule.AccountPage }))),
       // Linked from the message that refuses a banned player, and from the account page while there is something.
       page('/bans', () => import('@/features/bans/pages/bans').then((routeModule) => ({ Component: routeModule.BansPage }))),
+      // Linked from the launcher's window of a server's mods and from the terms.
+      page('/report-mod', () => import('@/features/mods/pages/report-mod').then((routeModule) => ({ Component: routeModule.ReportModPage }))),
       staff('/staff/tickets', 'support', () => import('@/features/support/pages/staff-tickets').then((routeModule) => ({ Component: routeModule.StaffTicketsPage }))),
       staff('/staff/reports', 'support', () => import('@/features/reports/pages/staff-reports').then((routeModule) => ({ Component: routeModule.StaffReportsPage }))),
+      staff('/staff/mods', 'support', () => import('@/features/mods/pages/staff-mods').then((routeModule) => ({ Component: routeModule.StaffModsPage }))),
       staff('/admin/users', 'admin', () => import('@/features/admin/pages/admin-users').then((routeModule) => ({ Component: routeModule.AdminUsersPage }))),
       reviewer('/staff/bans', () => import('@/features/bans/pages/staff-cases').then((routeModule) => ({ Component: routeModule.StaffCasesPage }))),
       reviewer('/staff/bans/cases/:id', () => import('@/features/bans/pages/staff-case').then((routeModule) => ({ Component: routeModule.StaffCasePage }))),

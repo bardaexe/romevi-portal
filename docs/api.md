@@ -192,6 +192,22 @@ and its messages from Stream.
 `inappropriate`, `scam`, `cheats`, `impersonation`, `other`. One open report per reporter and
 target. Staff (support role): `GET /reports/staff?closed=` · `POST /reports/{id}/close`.
 
+## Server mods — `/mods`
+
+Mods that no game server may use. `GET /public/mod-blocks` (no sign-in) → `{list}`: a compact JWS
+(EdDSA, `typ` `romevi-mod-blocks+jws`) signed with the release key ([security](security.md#blocked-mods))
+over `{format: 1, issued_at, expires_at, files: {<sha256>: why}, mods: {<source>:<mod>: why}}`, times in
+seconds since 1970, `why` one of `harmful`, `rights`, `illegal`, `other`. `files` names a package or
+any file in one; `mods` names every version of a mod: `github:owner/repository`, `gitlab:`,
+`codeberg:`, `vicemods:owner/name`, `keystone:id`, in lower case. It holds a day, has an `ETag` and may be
+cached for a minute. `503` `unavailable` while the portal has no release key.
+
+`POST /mods/reports {name, sha256?, mod?, server?, reason, details?}` → `202`, with the same four
+reasons; the launcher sends it as `POST /launcher/mod-reports`. `mod` also takes a repository's address.
+Staff (support role): `GET /mods/reports/staff?closed=` · `POST /mods/reports/{id}/close` ·
+`GET /mods/blocks` · `POST /mods/blocks {sha256 | mod, name, why, reason}` → `201 {id}` (`409`
+`blocked`) · `POST /mods/blocks/{id}/lift {reason}`. `reason` stays with the staff. Each is in the audit log.
+
 ## Game servers — `/game`
 
 All with `Authorization: License <key>`.

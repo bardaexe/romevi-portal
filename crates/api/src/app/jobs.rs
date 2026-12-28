@@ -11,7 +11,7 @@
 
 use std::time::Duration;
 
-use crate::features::{accounts, hosting, oauth, profile_sharing, punches, reports};
+use crate::features::{accounts, hosting, mod_blocks, oauth, profile_sharing, punches, reports};
 use crate::identity::{audit, session};
 use crate::state::AppState;
 
@@ -25,6 +25,7 @@ const STEPS: &[&[(&str, &str)]] = &[
     punches::CLEANUP,
     profile_sharing::CLEANUP,
     reports::CLEANUP,
+    mod_blocks::CLEANUP,
 ];
 
 /// Minutes between two rounds of deletes. Every read leaves expired rows out by itself, so the

@@ -23,6 +23,7 @@ mod launcher_bench;
 mod licenses;
 mod live_messages;
 mod messages;
+mod mod_blocks;
 mod probe;
 mod profile_sharing;
 mod punches;
@@ -55,6 +56,7 @@ use launcher_bench::*;
 use licenses::*;
 use live_messages::*;
 use messages::*;
+use mod_blocks::*;
 use probe::*;
 use profile_sharing::*;
 use punches::*;
@@ -135,6 +137,14 @@ async fn api() {
     )
     .await;
     release_manifests_unsigned(&env(&postgres, "manifests_off").await).await;
+    blocked_mods(
+        &env_adjusted(&postgres, "mod_blocks", None, |config| {
+            config.release_key = Some(throwaway_release_key())
+        })
+        .await,
+    )
+    .await;
+    blocked_mods_unsigned(&env(&postgres, "mod_blocks_off").await).await;
     retired_channels_go(&postgres).await;
     a_late_migration_is_applied(&postgres).await;
     launcher_and_bench(&env(&postgres, "bench").await).await;

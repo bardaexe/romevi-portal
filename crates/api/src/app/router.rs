@@ -20,8 +20,8 @@ use tower_http::trace::TraceLayer;
 use super::middleware;
 use crate::features::{
     accounts, admin, assets, bench, chat, docs, friends, guard, hosted_assets, hosting, launcher,
-    listing, oauth, profile_sharing, profiles, punches, quotas, releases, reports, servers,
-    support, telemetry,
+    listing, mod_blocks, oauth, profile_sharing, profiles, punches, quotas, releases, reports,
+    servers, support, telemetry,
 };
 use crate::platform::error::ApiError;
 use crate::platform::http::api_headers;
@@ -83,6 +83,7 @@ fn api() -> Router<AppState> {
         .nest("/chat", chat::routes())
         .nest("/users", profiles::routes())
         .nest("/reports", reports::routes())
+        .nest("/mods", mod_blocks::routes())
         .nest(
             "/admin",
             admin::routes().nest("/guard", guard::admin_routes()),
@@ -108,9 +109,12 @@ fn account_routes() -> Router<AppState> {
         .merge(guard::account_routes())
 }
 
-/// `/public`: what anyone may read: the server list and pages, and profile pictures.
+/// `/public`: what anyone may read: the server list and pages, profile pictures, and the blocked
+/// server mods.
 fn public_routes() -> Router<AppState> {
-    listing::routes().merge(accounts::public_routes())
+    listing::routes()
+        .merge(accounts::public_routes())
+        .merge(mod_blocks::public_routes())
 }
 
 /// `/game`: what a game server calls with its license key.
@@ -131,6 +135,7 @@ fn launcher_routes() -> Router<AppState> {
         .nest("/support", support::launcher_routes())
         .nest("/users", profiles::launcher_routes())
         .merge(reports::launcher_routes())
+        .merge(mod_blocks::launcher_routes())
         .merge(telemetry::launcher_routes())
         .merge(profile_sharing::launcher_routes())
         .merge(punches::launcher_routes())

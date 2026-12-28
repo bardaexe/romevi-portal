@@ -51,7 +51,7 @@ export function areas(user: User, { bans = false }: { bans?: boolean } = {}): Ar
       sections: [
         { to: '/account', label: 'Account', also: ['/bans'] },
         { to: '/profile', label: 'Profile', also: ['/u/'] },
-        { to: '/support', label: 'Support' },
+        { to: '/support', label: 'Support', also: ['/report-mod'] },
       ],
     },
     {
@@ -66,7 +66,7 @@ export function areas(user: User, { bans = false }: { bans?: boolean } = {}): Ar
     },
   ];
   const staff: Section[] = [];
-  if (hasRole(user, 'support')) staff.push({ to: '/staff/tickets', label: 'Support queue' }, { to: '/staff/reports', label: 'Reports' });
+  if (hasRole(user, 'support')) staff.push({ to: '/staff/tickets', label: 'Support queue' }, { to: '/staff/reports', label: 'Reports' }, { to: '/staff/mods', label: 'Server mods' });
   if (hasRole(user, 'admin')) staff.push({ to: '/admin/users', label: 'Users' }, { to: '/admin/anti-cheat', label: 'Anti-cheat' });
   if (reviewsBans(user) && bans) staff.push({ to: '/staff/bans', label: 'Bans' });
   if (staff.length) list.push({ label: 'Staff', sections: staff });

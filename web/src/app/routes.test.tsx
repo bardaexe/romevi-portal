@@ -88,6 +88,8 @@ const ANSWERS: Record<string, unknown> = {
   'GET /support/tickets/t1': { ...ticket, messages: [{ id: 'm1', staff: false, author: 'dorb', body: 'It stops at start.', created_at: '2026-01-01T00:00:00Z' }] },
   'GET /support/staff/tickets?status=open': [ticket],
   'GET /reports/staff': [{ id: 'p1', reason: 'cheating', details: 'Flies.', reporter: 'kai', kind: 'player', target_id: 'u2', target_name: 'mara', created_at: '2026-01-01T00:00:00Z', closed_at: null }],
+  'GET /mods/reports/staff': [],
+  'GET /mods/blocks': [],
   'GET /admin/guard/lists': [
     { name: 'a-list', title: 'A list', text: 'What it is for.', fields: [{ name: 'one', label: 'One' }], entries: [{ key: 'k', title: 'An entry', text: 'Its text', added_at: '2026-01-01T00:00:00Z' }] },
   ],
@@ -190,6 +192,8 @@ const PAGES: [string, string | RegExp, number?][] = [
   ['/u/mara', /Mara/],
   ['/staff/tickets', 'Support queue'],
   ['/staff/reports', 'Reports'],
+  ['/staff/mods', 'Server mods'],
+  ['/report-mod', 'Report a mod'],
   ['/admin/users', 'Users'],
   ['/bans', 'Bans and appeals'],
   ['/staff/bans', 'Bans'],

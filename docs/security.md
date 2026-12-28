@@ -70,6 +70,13 @@ can publish a build that is then signed: the token is as sensitive as the key. A
 once, when the release is registered, so a release changed in the database afterwards no longer matches
 its own.
 
+## Blocked mods
+
+Staff can stop a server mod everywhere ([api](api.md#server-mods--mods)). The list is signed with the
+release key, under a `typ` of its own, so neither the database nor a changed answer on the way can add or
+hide an entry unnoticed, and launchers and servers need no further key. It says when it was made and
+holds a day: whoever holds it back keeps programs from loading, not a blocked one running.
+
 ## Cross-site requests
 
 Every state-changing browser request needs `X-ROMEVI-CSRF: 1`, which a cross-site page cannot add

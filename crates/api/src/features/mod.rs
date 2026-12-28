@@ -15,6 +15,7 @@ pub mod hosted_assets;
 pub mod hosting;
 pub mod launcher;
 pub mod listing;
+pub mod mod_blocks;
 pub mod oauth;
 pub mod profile_sharing;
 pub mod profiles;
