@@ -151,11 +151,11 @@ pub async fn blocked_mods(env: &Env) {
 
 /// Without a release key there is no list, rather than one nobody can check.
 pub async fn blocked_mods_unsigned(env: &Env) {
-    let mut anyone = Client::new(env, "10.0.9.3");
+    let anyone = Client::new(env, "10.0.9.3");
     let request = anyone
         .request(Method::GET, LIST)
         .body(Body::empty())
         .unwrap();
     let reply = env.app.clone().oneshot(request).await.unwrap();
-    assert_eq!(reply.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(reply.status(), StatusCode::SERVICE_UNAVAILABLE);
 }
