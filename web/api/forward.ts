@@ -14,6 +14,7 @@
 // PORTAL_PROXY_SECRET (the API's PORTAL_PROXY_SECRET).
 import { checkBotId } from 'botid/server';
 import { isProtected } from '../shared/protected-routes.js';
+import { proxiedPath } from '../shared/proxied-path.js';
 
 const PATH_PARAM = '__romevi_path';
 const HOP_BY_HOP = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'host', 'content-length'];
@@ -28,12 +29,9 @@ async function handle(request: Request): Promise<Response> {
   if (!secret) return problem(503, 'unavailable', 'The portal is not configured yet (PORTAL_PROXY_SECRET).');
 
   const url = new URL(request.url);
-  const path = url.searchParams.get(PATH_PARAM) ?? '';
+  const browserPath = proxiedPath(url.searchParams.get(PATH_PARAM) ?? '');
   url.searchParams.delete(PATH_PARAM);
-  if (!/^api\/[A-Za-z0-9._~\-/%]*$/.test(path) && path !== '.well-known/oauth-authorization-server') {
-    return problem(404, 'not_found', 'Not found.');
-  }
-  const browserPath = `/${path}`;
+  if (!browserPath) return problem(404, 'not_found', 'Not found.');
 
   if (isProtected(request.method, browserPath)) {
     const verdict = await checkBotId({ advancedOptions: { headers: Object.fromEntries(request.headers) } });
