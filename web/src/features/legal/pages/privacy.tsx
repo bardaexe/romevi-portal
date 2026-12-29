@@ -245,6 +245,11 @@ function ModsOnServers() {
         Before you join a server with mods, and every five minutes while you play there, the launcher gets our list of blocked mods. The portal
         sees your IP address, as with every request. The request does not say which server or which mods it is for.
       </Point>
+      <Point lead="The check on your PC.">
+        The launcher checks every program, and every mod it downloads from a mod site, and on Windows asks your virus scanner about it. Files
+        that come from the server itself are only compared with the server's list. ROME VI does not get the result. Your virus scanner may send
+        files to its maker, depending on its settings.
+      </Point>
       <Point lead="Reports.">
         When you report a mod, we keep your account, the mod's name, file fingerprint and page, the server you name, your reason and what you
         write, and which staff member closed it. Staff see it; the mod's creator and the server's owner are not told who reported. Your reports
