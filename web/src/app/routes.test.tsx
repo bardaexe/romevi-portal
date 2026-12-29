@@ -240,6 +240,27 @@ describe('hosted assets are for developers', () => {
   });
 });
 
+describe('an uploaded version', () => {
+  const NOTE = /build 14 and older can’t read manifest\.toml/;
+  const { files } = version;
+  afterEach(() => {
+    version.files = files;
+  });
+
+  it('says that older servers cannot read it when it has only manifest.toml', async () => {
+    version.files = [{ path: 'manifest.toml', size: 100 }];
+    open('/assets/a1');
+    expect(await screen.findByText(NOTE, {}, { timeout: 5000 })).toBeTruthy();
+  });
+
+  it('says nothing when manifest.lua is there for them', async () => {
+    version.files = [{ path: 'manifest.lua', size: 100 }, { path: 'manifest.toml', size: 100 }];
+    open('/assets/a1');
+    expect(await screen.findByText('manifest.toml', {}, { timeout: 5000 })).toBeTruthy();
+    expect(screen.queryByText(NOTE)).toBeNull();
+  });
+});
+
 describe('downloads', () => {
   it('has romevi.dll for other launchers under an address that stays', async () => {
     open('/downloads');

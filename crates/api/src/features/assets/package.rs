@@ -13,10 +13,11 @@ use std::io::{Cursor, Read, Write};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
+use super::manifest::{self, MANIFEST};
+
 pub const MAX_ENTRIES: usize = 2000;
 pub const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
 pub const MAX_TOTAL_BYTES: u64 = 256 * 1024 * 1024;
-const MANIFEST: &str = "manifest.lua";
 /// The extension of a script.
 const SCRIPT_EXTENSION: &str = ".lua";
 /// An extension servers do not read: Pluto is the language of the `.lua` files.
@@ -44,6 +45,8 @@ pub enum PackageError {
     NotRead(String, String),
     #[error("{0} is not UTF-8 text")]
     NotText(String),
+    #[error("{MANIFEST}:{0}: this is not valid TOML: {1}")]
+    NotToml(usize, String),
     #[error("the zip could not be read: {0}")]
     Corrupt(String),
 }
@@ -130,10 +133,11 @@ fn refuse_not_read(files: &[(String, Vec<u8>)]) -> Result<(), PackageError> {
     }
 }
 
-/// Whether the manifest is a file directly under `prefix` ("" is the top).
+/// Whether a manifest is a file directly under `prefix` ("" is the top).
 fn manifest_under(files: &[(String, Vec<u8>)], prefix: &str) -> bool {
-    let wanted = format!("{prefix}{MANIFEST}");
-    files.iter().any(|(path, _)| *path == wanted)
+    files
+        .iter()
+        .any(|(path, _)| manifest::is_under(path, prefix))
 }
 
 /// Zipping a folder puts everything under its name: accept that and strip it. Without a
@@ -164,7 +168,8 @@ fn is_script(path: &str) -> bool {
     path.to_ascii_lowercase().ends_with(SCRIPT_EXTENSION)
 }
 
-/// The files in path order in a new zip, scripts checked to be text, with their listing.
+/// The files in path order in a new zip, scripts checked to be text and `manifest.toml` to be
+/// TOML, with their listing.
 fn repack(mut files: Vec<(String, Vec<u8>)>) -> Result<Packaged, PackageError> {
     let mut result = ZipWriter::new(Cursor::new(Vec::new()));
     let options = SimpleFileOptions::default()
@@ -175,6 +180,9 @@ fn repack(mut files: Vec<(String, Vec<u8>)>) -> Result<Packaged, PackageError> {
     for (path, bytes) in files {
         if is_script(&path) {
             std::str::from_utf8(&bytes).map_err(|_| PackageError::NotText(path.clone()))?;
+        }
+        if path == MANIFEST {
+            manifest::check(&bytes)?;
         }
         result.start_file(path.as_str(), options).map_err(corrupt)?;
         result.write_all(&bytes).map_err(corrupt)?;
@@ -271,10 +279,47 @@ pub mod tests {
     #[test]
     fn the_manifest_is_accepted_at_the_top_or_in_a_folder() {
         for prefix in ["", "res/"] {
-            let name = format!("{prefix}manifest.lua");
-            let page = format!("{prefix}ui/x.html");
-            let package = package(&zip_of(&[(&name, "scripts { 'a' }"), (&page, "x")])).unwrap();
-            assert_eq!(package.files[0].path, "manifest.lua");
+            for (manifest, text) in [
+                ("manifest.toml", "scripts = [\"a.lua\"]\n"),
+                ("manifest.lua", "scripts { 'a.lua' }\n"),
+            ] {
+                let name = format!("{prefix}{manifest}");
+                let page = format!("{prefix}ui/x.html");
+                let package = package(&zip_of(&[(&name, text), (&page, "x")])).unwrap();
+                assert_eq!(package.files[0].path, manifest);
+                assert_eq!(read(&package.zip, manifest), text);
+            }
+        }
+    }
+
+    #[test]
+    fn both_manifests_are_kept_and_the_toml_is_checked() {
+        let both = |toml| {
+            zip_of(&[
+                ("res/manifest.lua", "scripts {}"),
+                ("res/manifest.toml", toml),
+            ])
+        };
+        let package_of_both = package(&both("scripts = []")).unwrap();
+        assert_eq!(package_of_both.files.len(), 2);
+        assert!(matches!(
+            package(&both("scripts {}")),
+            Err(PackageError::NotToml(1, _))
+        ));
+    }
+
+    #[test]
+    fn a_zip_without_a_manifest_is_refused_naming_manifest_toml() {
+        for files in [
+            [("server.lua", ""), ("readme.txt", "")],
+            [("res/server.lua", ""), ("res/ui/manifest.toml", "")],
+            [("res/manifest.toml", ""), ("other/server.lua", "")],
+        ] {
+            let error = package(&zip_of(&files)).err().unwrap();
+            assert_eq!(
+                error.to_string(),
+                "the zip needs a manifest.toml at its top (or in a single top folder)"
+            );
         }
     }
 

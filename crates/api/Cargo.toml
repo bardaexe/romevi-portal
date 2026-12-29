@@ -50,6 +50,8 @@ sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio",
 subtle = "2"
 thiserror = "2"
 time = { version = "0.3", features = ["serde", "formatting", "parsing"] }
+# Uploaded manifests (`manifest.toml`): the version and features the server reads them with.
+toml = { version = "1.2.3", default-features = false, features = ["std", "parse"] }
 tokio = { version = "1", features = ["full"] }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.6", features = ["trace", "limit", "timeout", "set-header", "request-id", "catch-panic", "compression-gzip", "compression-br", "sensitive-headers"] }

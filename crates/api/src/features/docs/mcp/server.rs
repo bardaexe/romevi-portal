@@ -25,7 +25,8 @@ use crate::features::docs::Library;
 const BODY_LIMIT: usize = 64 * 1024;
 
 pub const INSTRUCTIONS: &str = "ROME VI is a multiplayer platform for GTA VI. A resource is a folder with a \
-manifest.lua (`scripts { 'server.lua' }` lists its scripts, written in Pluto, a superset of Lua 5.5) whose scripts run on the server. The scripting API \
+manifest.toml (`scripts = [\"server.lua\"]` lists its scripts, written in Pluto, a superset of Lua 5.5; servers of build 14 and \
+older read manifest.lua instead, with `scripts { 'server.lua' }`) whose scripts run on the server. The scripting API \
 is classes and groups: a dot on a class or a group (Player.Get(3), Http.Get(url)), a colon on an object \
 (player:SetHealth(200)), properties read without a call (player.Name), and hooks that take a handler \
 (Player.OnDied(function(player, death) ... end)). Every handler runs as its own thread, so Thread.Wait and \

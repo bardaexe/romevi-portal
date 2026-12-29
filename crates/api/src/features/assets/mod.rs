@@ -9,6 +9,7 @@
 //! (`features::hosted_assets`) and check it against its SHA-256.
 
 mod developer;
+mod manifest;
 mod model;
 pub mod package;
 mod routes;

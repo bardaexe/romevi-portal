@@ -198,6 +198,18 @@ pub async fn assets_reach_only_their_servers(env: &Env) {
         .await;
     assert_eq!(response.code(), "invalid_servers");
 
+    let named = |label: &str, notes: &str, zip: &[u8]| {
+        let mut body = format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"version\"\r\n\r\n{label}\r\n\
+             --{boundary}\r\nContent-Disposition: form-data; name=\"notes\"\r\n\r\n{notes}\r\n\
+             --{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"v.zip\"\r\n\r\n"
+        )
+        .into_bytes();
+        body.extend(zip);
+        body.extend(format!("\r\n--{boundary}--\r\n").as_bytes());
+        body
+    };
+
     // A bad package is refused with the reason.
     let bad = zip_of(&[("manifest.lua", ""), ("../broken.lua", "print(1)")]);
     let mut body = format!(
@@ -222,26 +234,36 @@ pub async fn assets_reach_only_their_servers(env: &Env) {
             .unwrap()
             .contains("broken.lua")
     );
+    // So is one without a manifest, or with one that is not TOML.
+    for (files, reason) in [
+        (
+            [("server.lua", ""), ("readme.txt", "")],
+            "the zip needs a manifest.toml",
+        ),
+        (
+            [("manifest.toml", "scripts {}"), ("server.lua", "")],
+            "manifest.toml:1: this is not valid TOML",
+        ),
+    ] {
+        let request = owner
+            .request(Method::POST, &format!("/api/v1/assets/{asset_id}/versions"))
+            .header(
+                "content-type",
+                format!("multipart/form-data; boundary={boundary}"),
+            )
+            .body(Body::from(named("", "", &zip_of(&files))))
+            .unwrap();
+        let response = owner.send(request).await;
+        assert_eq!(response.code(), "invalid_package");
+        let message = response.body["error"]["message"].as_str().unwrap();
+        assert!(message.starts_with(reason), "{message}");
+    }
 
     // The owner updates the script: a named version with notes becomes what the server gets.
     let second_version = zip_of(&[
-        (
-            "bank-heist/manifest.lua",
-            "fx_version 'cerulean'\nserver_script 'server.lua'\n",
-        ),
+        ("bank-heist/manifest.toml", "scripts = [\"server.lua\"]\n"),
         ("bank-heist/server.lua", "print('v2')"),
     ]);
-    let named = |label: &str, notes: &str, zip: &[u8]| {
-        let mut body = format!(
-            "--{boundary}\r\nContent-Disposition: form-data; name=\"version\"\r\n\r\n{label}\r\n\
-             --{boundary}\r\nContent-Disposition: form-data; name=\"notes\"\r\n\r\n{notes}\r\n\
-             --{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"v.zip\"\r\n\r\n"
-        )
-        .into_bytes();
-        body.extend(zip);
-        body.extend(format!("\r\n--{boundary}--\r\n").as_bytes());
-        body
-    };
     let request = owner
         .request(Method::POST, &format!("/api/v1/assets/{asset_id}/versions"))
         .header(

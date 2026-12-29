@@ -18,6 +18,9 @@ export function VersionRow({ assetId, version, live }: { assetId: string; versio
   const lua = (path: string) => path.toLowerCase().endsWith('.lua');
   const scripts = version.files.filter((file) => lua(file.path)).length;
   const name = version.label ?? `v${version.version}`;
+  const has = (path: string) => version.files.some((file) => file.path === path);
+  // Servers up to build 14 read only manifest.lua.
+  const onlyNewServers = has('manifest.toml') && !has('manifest.lua');
   const withdrawn = version.withdrawn_at !== null;
   const toggle = useMutation({
     mutationFn: () => setWithdrawn(assetId, version.id, !withdrawn),
@@ -44,6 +47,9 @@ export function VersionRow({ assetId, version, live }: { assetId: string; versio
         </Button>
       </div>
       {open && version.notes && <p className="whitespace-pre-line px-5 pb-2 text-secondary text-fg/80">{version.notes}</p>}
+      {open && onlyNewServers && (
+        <p className="px-5 pb-2 text-secondary text-fg-3">Servers of build 14 and older can’t read manifest.toml and won’t start this version. For them, add a manifest.lua beside it.</p>
+      )}
       {open && (
         <ul className="max-h-72 overflow-y-auto px-5 pb-3">
           {version.files.map((file) => (
