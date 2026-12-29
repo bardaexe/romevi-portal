@@ -23,7 +23,7 @@ pub async fn client_ip(
     next: Next,
 ) -> Response {
     let ip = client_ip::resolve(&state.config, &request);
-    if let Err(error) = limits::check(&state.limits.general, &ip) {
+    if let Err(error) = limits::check_address(&state.limits.general, ip) {
         return error.into_response();
     }
     request.extensions_mut().insert(ClientIp(ip));
@@ -33,7 +33,7 @@ pub async fn client_ip(
 /// The docs' MCP server's own limit, by address, on top of the general one.
 pub async fn mcp_limit(State(state): State<AppState>, request: Request, next: Next) -> Response {
     let ip = client_ip::resolve(&state.config, &request);
-    if let Err(error) = limits::check(&state.limits.mcp, &ip) {
+    if let Err(error) = limits::check_address(&state.limits.mcp, ip) {
         return error.into_response();
     }
     next.run(request).await

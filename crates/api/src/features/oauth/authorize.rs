@@ -13,7 +13,7 @@ use crate::identity::Auth;
 use crate::platform::crypto;
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::http::ClientIp;
-use crate::platform::limits::check;
+use crate::platform::limits::check_address;
 use crate::state::AppState;
 
 /// How long a code waits for its exchange.
@@ -235,7 +235,7 @@ pub async fn answer(
     ip: ClientIp,
     Json(body): Json<Answer>,
 ) -> ApiResult<Json<Answered>> {
-    check(&state.limits.oauth, &ip.0)?;
+    check_address(&state.limits.oauth, ip.0)?;
     let valid = match validate(&state, &body.request)? {
         Ok(valid) => valid,
         Err(Refusal::Shown(error, message)) => return Err(ApiError::bad(error, message)),

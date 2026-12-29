@@ -16,7 +16,7 @@ use crate::identity::{Auth, audit, session, user};
 use crate::platform::crypto;
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::http::ClientIp;
-use crate::platform::limits::check;
+use crate::platform::limits::{check, check_address};
 use crate::platform::mail::{self, Mail};
 use crate::platform::validate;
 use crate::state::AppState;
@@ -27,7 +27,7 @@ pub async fn register(
     headers: HeaderMap,
     Json(body): Json<Register>,
 ) -> ApiResult<Response> {
-    check(&state.limits.auth, &ip.0)?;
+    check_address(&state.limits.auth, ip.0)?;
     if !body.adult {
         return Err(ApiError::bad(
             "age_not_confirmed",
@@ -77,7 +77,7 @@ pub async fn availability(
     ip: ClientIp,
     Query(query): Query<AvailabilityQuery>,
 ) -> ApiResult<Json<Availability>> {
-    check(&state.limits.availability, &ip.0)?;
+    check_address(&state.limits.availability, ip.0)?;
     let mut result = Availability::default();
     if let Some(username) = query.username {
         let username = validate::username(&username)?;
@@ -115,7 +115,7 @@ pub async fn verify_email(
     ip: ClientIp,
     Json(body): Json<TokenBody>,
 ) -> ApiResult<StatusCode> {
-    check(&state.limits.auth, &ip.0)?;
+    check_address(&state.limits.auth, ip.0)?;
     let hash = crypto::sha256(body.token.trim().as_bytes());
     let mut tx = state.db.begin().await?;
     let Some((user_id, email)) = store::take_verify_token(&mut tx, &hash).await? else {

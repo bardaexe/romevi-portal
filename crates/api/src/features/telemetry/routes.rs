@@ -24,7 +24,7 @@ use super::{store, wire};
 use crate::identity::LauncherAuth;
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::http::ClientIp;
-use crate::platform::limits::check;
+use crate::platform::limits::{check, check_address};
 use crate::state::AppState;
 
 /// How early a batch's clock may say it was made, and how late.
@@ -56,7 +56,7 @@ pub async fn token(
     Json(body): Json<TokenRequest>,
 ) -> ApiResult<Json<TelemetryToken>> {
     enabled(&state)?;
-    check(&state.limits.oauth, &ip.0)?;
+    check_address(&state.limits.oauth, ip.0)?;
     if !store::server_exists(&state.db, body.server).await? {
         return Err(ApiError::bad("unknown_server", "no server has this id"));
     }

@@ -16,7 +16,7 @@ use crate::identity::{MaybeAuth, audit, session, user};
 use crate::platform::crypto;
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::http::ClientIp;
-use crate::platform::limits::check;
+use crate::platform::limits::{check, check_address};
 use crate::platform::mail::{self, Mail};
 use crate::platform::validate;
 use crate::state::AppState;
@@ -36,7 +36,7 @@ pub async fn login(
     headers: HeaderMap,
     Json(body): Json<Login>,
 ) -> ApiResult<Response> {
-    check(&state.limits.auth, &ip.0)?;
+    check_address(&state.limits.auth, ip.0)?;
     let login = body.login.trim().to_lowercase();
     if login.is_empty() || login.len() > LOGIN_MAX || body.password.len() > PASSWORD_TRIED_MAX {
         return Err(wrong());
@@ -104,7 +104,7 @@ pub async fn forgot_password(
     ip: ClientIp,
     Json(body): Json<Forgot>,
 ) -> ApiResult<StatusCode> {
-    check(&state.limits.auth, &ip.0)?;
+    check_address(&state.limits.auth, ip.0)?;
     let Ok(email) = validate::email(&body.email) else {
         return Ok(StatusCode::NO_CONTENT);
     };
@@ -146,7 +146,7 @@ pub async fn reset_password(
     ip: ClientIp,
     Json(body): Json<Reset>,
 ) -> ApiResult<StatusCode> {
-    check(&state.limits.auth, &ip.0)?;
+    check_address(&state.limits.auth, ip.0)?;
     let hash = crypto::sha256(body.token.trim().as_bytes());
     let mut tx = state.db.begin().await?;
     let Some((user_id, email, username)) = store::take_reset_token(&mut tx, &hash).await? else {

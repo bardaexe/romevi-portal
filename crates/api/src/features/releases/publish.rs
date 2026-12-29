@@ -17,6 +17,8 @@ use crate::identity::ReleaseTool;
 use crate::platform::error::{ApiError, ApiResult};
 use crate::state::AppState;
 
+/// Where the storage keeps the files of releases.
+const RELEASES: &str = "releases/";
 /// The most bytes in one path segment of a storage key.
 const SEGMENT_MAX: usize = 128;
 /// How long an upload link works.
@@ -34,6 +36,12 @@ fn segment(value: &str) -> bool {
         && value
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || b"._-+".contains(&byte))
+}
+
+/// Whether a storage key is a release's: under [`RELEASES`], each segment a plain name.
+fn release_key(key: &str) -> bool {
+    key.strip_prefix(RELEASES)
+        .is_some_and(|name| name.split('/').all(segment))
 }
 
 fn check_kind(product: &str, channel: &str, platform: &str) -> ApiResult<()> {
@@ -66,7 +74,7 @@ pub async fn upload_link(
         ));
     }
     let storage_key = format!(
-        "releases/{}/{}/{}/{version}/{file_name}",
+        "{RELEASES}{}/{}/{}/{version}/{file_name}",
         body.product, body.channel, body.platform
     );
     if store::registered(
@@ -123,6 +131,12 @@ pub async fn register(
             "invalid_release",
             "sha256 must be 64 hex digits",
         ))?;
+    if !release_key(&body.storage_key) {
+        return Err(ApiError::bad(
+            "invalid_release",
+            "storage_key is the one the upload link came with",
+        ));
+    }
     if !state
         .storage
         .exists(&body.storage_key)

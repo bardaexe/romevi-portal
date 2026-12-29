@@ -88,7 +88,8 @@ take no cookie.
 
 ## Rate limits
 
-Per address: every request, sign-in/up/reset, availability checks. Per account: sign-in attempts
+Per address (an IPv6 address counts by its /64 network): every request, sign-in/up/reset,
+availability checks. Per account: sign-in attempts
 (slows distributed guessing). Per email address: emails sent. Per license: game API. Per user:
 uploads, support messages, benchmark sessions, telemetry batches and punches. Per address,
 looser: OAuth approvals, token

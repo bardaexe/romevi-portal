@@ -164,14 +164,15 @@ pub async fn mark_verified(db: &mut PgConnection, user: Uuid, email: &str) -> Ap
     Ok(changed > 0)
 }
 
-/// Uses a live reset link: its account, address and the account's username.
+/// Uses a live reset link, if the account still has the address it was sent to: its account,
+/// address and the account's username.
 pub async fn take_reset_token(
     db: &mut PgConnection,
     hash: &[u8],
 ) -> ApiResult<Option<(Uuid, String, String)>> {
     Ok(sqlx::query_as(
         "UPDATE email_tokens t SET used_at = now() FROM users u WHERE t.token_hash = $1 AND t.purpose = 'reset' \
-         AND t.used_at IS NULL AND t.expires_at > now() AND u.id = t.user_id \
+         AND t.used_at IS NULL AND t.expires_at > now() AND u.id = t.user_id AND u.email = t.email \
          RETURNING t.user_id, t.email::text, u.username::text",
     )
     .bind(hash)
@@ -198,6 +199,11 @@ pub async fn reset_password(
     .execute(&mut *db)
     .await?;
     end_sessions(&mut *db, user, None).await?;
+    end_reset_links(db, user).await
+}
+
+/// The account's reset links stop working.
+async fn end_reset_links(db: &mut PgConnection, user: Uuid) -> ApiResult<()> {
     sqlx::query(
         "UPDATE email_tokens SET used_at = now() WHERE user_id = $1 AND purpose = 'reset' AND used_at IS NULL",
     )
@@ -264,13 +270,14 @@ pub async fn change_email(db: &PgPool, user: Uuid, email: &str) -> ApiResult<()>
     Ok(())
 }
 
+/// The new password of an account page; reset links asked for before it stop working.
 pub async fn set_password(db: &mut PgConnection, user: Uuid, password_hash: &str) -> ApiResult<()> {
     sqlx::query("UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1")
         .bind(user)
         .bind(password_hash)
-        .execute(db)
+        .execute(&mut *db)
         .await?;
-    Ok(())
+    end_reset_links(db, user).await
 }
 
 /// Ends the account's browser sessions but `keep`, and every launcher sign-in.

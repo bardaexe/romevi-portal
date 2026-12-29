@@ -65,6 +65,21 @@ pub async fn downloads(env: &Env) {
         )
         .await;
     assert_eq!(reply.code(), "missing_file");
+    // Only a release's own file can become a download.
+    env.state
+        .storage
+        .put("private/kept.bin", b"kept".to_vec())
+        .await
+        .unwrap();
+    for key in ["private/kept.bin", "releases/../private/kept.bin"] {
+        let reply = tool
+            .post(
+                "/api/v1/releases",
+                release("build", "release", "0.1.0", "x.zip", key),
+            )
+            .await;
+        assert_eq!(reply.code(), "invalid_release", "{key}");
+    }
     // Only Release and Dev are channels: the retired Alpha and Beta are refused.
     for retired in ["alpha", "beta"] {
         let reply = tool

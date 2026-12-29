@@ -15,7 +15,7 @@ use crate::features::guard;
 use crate::identity::{LauncherAuth, User};
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::http::ClientIp;
-use crate::platform::limits::check;
+use crate::platform::limits::check_address;
 use crate::platform::signing::{TICKET_SECONDS, ticket_id};
 use crate::state::AppState;
 
@@ -86,7 +86,7 @@ pub async fn join(
     ip: ClientIp,
     Json(body): Json<JoinRequest>,
 ) -> ApiResult<Json<JoinTicket>> {
-    check(&state.limits.oauth, &ip.0)?;
+    check_address(&state.limits.oauth, ip.0)?;
     let audience = audience(&body.audience)?;
     let met = body.connection_key.as_deref();
     let met = met.map(connection_key).transpose()?;
