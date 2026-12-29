@@ -26,12 +26,12 @@ export function Choose({ id, label, value, options, onChange, className }: { id?
   );
 }
 
-/** One number with its name. `quiet` for one that is not known now. */
-export function Figure({ label, children, quiet }: { label: string; children: ReactNode; quiet?: boolean }) {
+/** One number with its name. */
+export function Figure({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
     <div className="min-w-0">
       <dt className="text-caption text-fg-3">{label}</dt>
-      <dd className={classNames('mt-1 truncate text-section font-semibold tabular-nums', quiet ? 'text-fg-4' : 'text-fg')}>{children}</dd>
+      <dd className="mt-1 truncate text-section font-semibold text-fg tabular-nums">{children}</dd>
     </div>
   );
 }

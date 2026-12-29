@@ -79,6 +79,8 @@ const ANSWERS: Record<string, unknown> = {
   'GET /servers/s1': server,
   'GET /servers/shared': [{ id: 's9', name: 'Harbour Row', owner: 'mara', rights: ['view'], online: true }],
   'GET /servers/s1/panel': { id: 's1', name: 'Vice Nights', owner: true, rights: ['view'], server: null, keeper: null },
+  'GET /servers/s1/panel/figures?days=1': [],
+  'GET /servers/s1/panel/log': [],
   'GET /assets': [asset],
   'GET /assets/a1': { ...asset, versions: [version] },
   'GET /quotas': { limits: { servers: 10, upload_bytes: 67_108_864 }, usage: { servers: 1, assets: 1, asset_bytes: 2048, online_servers: 1 } },

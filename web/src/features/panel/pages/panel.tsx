@@ -65,7 +65,7 @@ function Panel({ overview }: { overview: Overview }) {
   const [query, setQuery] = useSearchParams();
   const parts = PARTS.filter(([, , right]) => (right === 'owner' ? overview.owner : overview.rights.includes(right)));
   const part = parts.find(([name]) => name === query.get('part'))?.[0] ?? 'overview';
-  const open = (name: PartName) => setQuery(name === 'overview' ? {} : { part: name });
+  const open = (name: PartName, view?: string) => setQuery(name === 'overview' ? {} : { part: name, ...(view && { view }) });
   return (
     <>
       <Link to={overview.owner ? `/servers/${overview.id}` : '/servers'} className="mb-6 inline-flex items-center gap-1.5 pt-6 text-body text-fg-3 hover:text-fg lg:pt-0">

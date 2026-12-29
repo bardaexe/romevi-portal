@@ -17,6 +17,7 @@ import type { Bucket } from '../types';
 import { Chart } from './chart';
 import { Segments } from './controls';
 import { Failed } from './gate';
+import { RESPONSE_TIME, SCRIPT_LOAD } from './hint';
 
 const SPANS: [number, string][] = [
   [1, 'Day'],
@@ -71,8 +72,8 @@ function Charts({ buckets, days }: { buckets: Bucket[]; days: number }) {
       <Chart title="Time played, all together" whole={lasted(total((bucket) => bucket.player_seconds))} points={draw((bucket) => bucket.player_seconds)} show={lasted} />
       <Chart title="Joins" whole={`${total((bucket) => bucket.joined)}`} points={draw((bucket) => bucket.joined)} show={(value) => plural(value, 'join')} />
       <Leaving buckets={buckets} />
-      <Chart title="One answer to a game" whole={millis(per(total((bucket) => bucket.answer_micros), total((bucket) => bucket.answers)) / MICROS_PER_MILLI)} points={draw(speed)} show={millis} />
-      <Chart title="Scripts, of one core" whole={percent(per(total((bucket) => bucket.script_millis), seconds * MILLIS_PER_SECOND))} points={draw(scripts)} show={percent} />
+      <Chart {...RESPONSE_TIME} whole={millis(per(total((bucket) => bucket.answer_micros), total((bucket) => bucket.answers)) / MICROS_PER_MILLI)} points={draw(speed)} show={millis} />
+      <Chart {...SCRIPT_LOAD} whole={percent(per(total((bucket) => bucket.script_millis), seconds * MILLIS_PER_SECOND))} points={draw(scripts)} show={percent} />
       <Chart title="Most memory" whole={bytes(most((bucket) => bucket.memory_max))} points={draw((bucket) => bucket.memory_max)} show={bytes} />
       <Chart title="Crashes of the server" whole={`${total((bucket) => bucket.crashes)}`} points={draw((bucket) => bucket.crashes)} show={(value) => plural(value, 'crash', 'crashes')} tone="bad" />
     </div>

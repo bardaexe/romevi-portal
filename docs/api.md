@@ -102,7 +102,7 @@ open here and takes orders with it ([Panel link](#panel-link)); a browser's orde
 
 Rights: `view`, `players`, `resources`, `console`, `settings`, `power`, `backups`, `setup`. The part of `kind`
 before the dot says which one an order needs (`files` and `secrets` need `settings`, `profiler` needs
-`resources`, `server` needs `view`). A server that is not yours and not shared with you is `404`.
+`resources` but `profiler.read`, a recording's file, `settings`, `server` needs `view`). A server that is not yours and not shared with you is `404`.
 
 An order's own errors: `400 unknown_order`, `403 right_missing`, `503 server_away` (not linked), `503
 no_answer` (it may still have been carried out), and `409` with the server's own code: `bad_order`,

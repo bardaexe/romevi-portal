@@ -11,7 +11,7 @@ export type Right = (typeof RIGHTS)[number];
 export type Kind =
   | `players.${'list' | 'known' | 'one' | 'warn' | 'kick' | 'ban' | 'unban' | 'note' | 'forget_note'}`
   | `resources.${'list' | 'run'}`
-  | `profiler.${'start' | 'stop' | 'status'}`
+  | `profiler.${'start' | 'stop' | 'status' | 'read'}`
   | `console.${'lines' | 'search' | 'run'}`
   | `files.${'list' | 'read' | 'check' | 'write' | 'history' | 'old'}`
   | `secrets.${'list' | 'set'}`
@@ -58,6 +58,8 @@ export interface ServerState {
   /** Something runs beside it that starts it again. */
   kept: boolean;
   restart: Planned | null;
+  /** The next of server.toml's restart times, in Unix seconds. */
+  next_restart: number | null;
   /** The parts its build has. */
   has: ('console' | 'backups' | 'figures')[];
 }
@@ -158,6 +160,41 @@ export interface Resource {
   from_portal: boolean;
   category: string | null;
   script_micros_per_second: number | null;
+}
+
+/** What one running resource takes, as the server's profiler has it. */
+export interface Load {
+  name: string;
+  scriptMicrosPerSecond: number;
+  turnAverageMicros: number;
+  turnLongestMicros: number;
+  memoryBytes: number;
+  memoryLimitBytes: number;
+  eventsInPerSecond: number;
+  eventsOutPerSecond: number;
+  sentBytesPerSecond: number;
+  receivedBytesPerSecond: number;
+  databaseCallsPerSecond: number;
+  databaseMicrosPerSecond: number;
+  /** Since the resource started. */
+  total: { scriptMicros: number; eventsIn: number; eventsOut: number; sentBytes: number; receivedBytes: number; databaseCalls: number; databaseMicros: number };
+}
+
+export interface Resources {
+  resources: Resource[];
+  /** Null on a build without the profiler. */
+  figures: { seconds: number; resources: Load[] } | null;
+}
+
+/** The recording under way, or the last one. */
+export interface Recording {
+  running: boolean;
+  /** Null: every resource. */
+  resource: string | null;
+  seconds: number;
+  file: string | null;
+  summary: { resource: string; function: string; file: string; line: number; calls: number; ownMicros: number }[];
+  error: string | null;
 }
 
 export interface Line {

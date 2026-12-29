@@ -1,8 +1,8 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
-import { Archive, Download, RotateCcw, Trash2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Archive, RotateCcw, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { Badge } from '@/ui/badge';
 import { Button } from '@/ui/button';
 import { Card } from '@/ui/card';
@@ -11,12 +11,11 @@ import { Empty } from '@/ui/empty';
 import { Input } from '@/ui/input';
 import { SkeletonRows } from '@/ui/skeleton';
 import { bytes, dateTime } from '@/lib/format';
-import { toastError } from '@/lib/feedback';
 import { useAnswer, useOrder } from '../api';
 import { usePanel } from '../context';
-import { downloadBackup } from '../download';
 import { iso } from '../format';
 import type { Backup, Backups } from '../types';
+import { DownloadButton } from './download-button';
 import { Failed, Gate, NotInThisBuild } from './gate';
 
 const REFRESH_MS = 5_000;
@@ -111,7 +110,7 @@ function BackupRow({ backup, onPick }: { backup: Backup; onPick: (way: 'restore'
         </p>
       </div>
       <div className="flex gap-1">
-        <DownloadButton backup={backup} />
+        <DownloadButton kind="backups.read" name={backup.name} />
         <Button size="icon-sm" variant="ghost" aria-label="Put it back" title="Put it back" onClick={() => onPick('restore')}>
           <RotateCcw />
         </Button>
@@ -120,36 +119,5 @@ function BackupRow({ backup, onPick }: { backup: Backup; onPick: (way: 'restore'
         </Button>
       </div>
     </div>
-  );
-}
-
-/** Downloads the backup through the portal; pressed again, it stops. */
-function DownloadButton({ backup }: { backup: Backup }) {
-  const { id } = usePanel();
-  const [done, setDone] = useState<number | null>(null);
-  const stop = useRef<AbortController | null>(null);
-  useEffect(() => () => stop.current?.abort(), []);
-  const download = async () => {
-    const running = new AbortController();
-    stop.current = running;
-    setDone(0);
-    try {
-      await downloadBackup(id, backup.name, setDone, running.signal);
-    } catch (error) {
-      if (!running.signal.aborted) toastError(error, 'The download did not finish. Try again.');
-    }
-    setDone(null);
-  };
-  if (done !== null) {
-    return (
-      <Button size="sm" variant="ghost" aria-label="Stop the download" className="tabular-nums" onClick={() => stop.current?.abort()}>
-        {Math.round(done * 100)} %
-      </Button>
-    );
-  }
-  return (
-    <Button size="icon-sm" variant="ghost" aria-label="Download" title="Download" onClick={() => void download()}>
-      <Download />
-    </Button>
   );
 }

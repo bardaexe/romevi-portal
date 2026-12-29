@@ -1,6 +1,7 @@
 // Copyright (c) 2026 ROME VI and the ROME VI contributors.
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
+import type { UseQueryResult } from '@tanstack/react-query';
 import { Boxes, Play, RotateCw, Square } from 'lucide-react';
 import { useState } from 'react';
 import { Badge } from '@/ui/badge';
@@ -11,16 +12,25 @@ import { Input } from '@/ui/input';
 import { SkeletonRows } from '@/ui/skeleton';
 import { useAnswer, useOrder } from '../api';
 import { usePanel } from '../context';
+import { isSlow } from '../attention';
 import { millis, plural } from '../format';
-import type { Resource } from '../types';
-import { Failed, Gate } from './gate';
+import type { Resource, Resources as Listed } from '../types';
+import { Segments } from './controls';
+import { Failed, Gate, NotInThisBuild } from './gate';
+import { LoadView } from './load';
+import { RecordingView } from './recording';
 
 const REFRESH_MS = 5_000;
 const MICROS_PER_MILLI = 1000;
-/** Scripts that take more than this of a second, every second, are worth a look. */
-const MUCH_MICROS = 50_000;
 /** With fewer, a search is in the way. */
 const SEARCH_FROM = 8;
+
+type View = 'all' | 'load' | 'recordings';
+const VIEWS: [View, string][] = [
+  ['all', 'All'],
+  ['load', 'Load'],
+  ['recordings', 'Recordings'],
+];
 
 export function ResourcesPart() {
   return (
@@ -31,9 +41,25 @@ export function ResourcesPart() {
 }
 
 function Resources() {
-  const { id } = usePanel();
+  const { id, server } = usePanel();
+  const [view, setView] = useState<View>('all');
+  const answer = useAnswer<Listed>(id, 'resources.list', {}, { every: REFRESH_MS });
+  const hasProfiler = !server?.state || server.state.has.includes('figures');
+  return (
+    <>
+      <div className="mb-4">
+        <Segments label="What to see of the resources" value={view} options={VIEWS} onChange={setView} />
+      </div>
+      {view === 'all' && <List answer={answer} />}
+      {view !== 'all' && !hasProfiler && <NotInThisBuild what="Load, memory, traffic and recordings" />}
+      {view === 'load' && hasProfiler && <LoadView answer={answer} />}
+      {view === 'recordings' && hasProfiler && <RecordingView names={(answer.data?.resources ?? []).filter((one) => one.state === 'running').map((one) => one.name)} />}
+    </>
+  );
+}
+
+function List({ answer }: { answer: UseQueryResult<Listed> }) {
   const [text, setText] = useState('');
-  const answer = useAnswer<{ resources: Resource[] }>(id, 'resources.list', {}, { every: REFRESH_MS });
   if (answer.isPending) return <SkeletonRows />;
   if (answer.isError) return <Failed error={answer.error} />;
   const { resources } = answer.data;
@@ -88,7 +114,7 @@ function ResourceRow({ resource }: { resource: Resource }) {
           resource.category && <p className="mt-0.5 truncate text-secondary text-fg-3">{resource.category}</p>
         )}
       </div>
-      {isRunning && micros !== null && <span className={`text-secondary tabular-nums ${micros > MUCH_MICROS ? 'text-warn' : 'text-fg-3'}`}>{millis(micros / MICROS_PER_MILLI)}</span>}
+      {isRunning && micros !== null && <span className={`text-secondary tabular-nums ${isSlow(micros) ? 'text-warn' : 'text-fg-3'}`}>{millis(micros / MICROS_PER_MILLI)}</span>}
       <div className="flex gap-1">
         {isRunning ? (
           <>

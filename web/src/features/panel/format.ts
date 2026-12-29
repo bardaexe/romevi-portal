@@ -28,4 +28,15 @@ export function percent(share: number): string {
 
 export const millis = (value: number) => `${value < 10 ? value.toFixed(2) : value.toFixed(0)} ms`;
 
+/** Microseconds: `0.42 ms`, `61 ms`, `3.2 s`, `4 min`. */
+export function micros(value: number): string {
+  const seconds = value / 1_000_000;
+  if (seconds < 1) return millis(value / 1000);
+  return seconds < SECONDS_PER_MINUTE ? `${seconds.toFixed(1)} s` : lasted(seconds);
+}
+
+const counts = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+/** A count, short: `950`, `12.4K`. */
+export const count = (value: number) => counts.format(value);
+
 export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;

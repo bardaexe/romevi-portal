@@ -10,24 +10,31 @@ interface Piece {
   size: number;
 }
 
-/** The backup `name`, piece by piece from the server, saved by the browser. */
-export async function downloadBackup(id: string, name: string, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void> {
+/** How each kind of file is saved. */
+const SAVED = {
+  'backups.read': { type: 'application/zip', ending: '.zip' },
+  'profiler.read': { type: 'application/json', ending: '.json' },
+};
+
+/** The file `name`, piece by piece from the server, saved by the browser. */
+export async function download(id: string, kind: keyof typeof SAVED, name: string, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<void> {
   const pieces: BlobPart[] = [];
   let at = 0;
   let size = 1;
   while (at < size) {
-    const piece = await order<Piece>(id, 'backups.read', { name, at }, signal);
+    const piece = await order<Piece>(id, kind, { name, at }, signal);
     if (!piece.bytes) break;
     pieces.push(Uint8Array.from(atob(piece.data), (character) => character.charCodeAt(0)));
     at += piece.bytes;
     size = piece.size;
     onProgress(at / size);
   }
-  if (at !== size) throw new Error('The backup changed while it was read. Try again.');
-  const address = URL.createObjectURL(new Blob(pieces, { type: 'application/zip' }));
+  if (at !== size) throw new Error('The file changed while it was read. Try again.');
+  const { type, ending } = SAVED[kind];
+  const address = URL.createObjectURL(new Blob(pieces, { type }));
   const link = document.createElement('a');
   link.href = address;
-  link.download = name.endsWith('.zip') ? name : `${name}.zip`;
+  link.download = name.endsWith(ending) ? name : `${name}${ending}`;
   link.click();
   URL.revokeObjectURL(address);
 }

@@ -3,6 +3,7 @@
 
 import { ChevronRight, Search } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { Button } from '@/ui/button';
 import { Input } from '@/ui/input';
 import { classNames } from '@/lib/class-names';
@@ -21,7 +22,8 @@ const MOST_COMMANDS = 50;
 const TIME_LENGTH = 8;
 
 export function ConsolePart() {
-  const [view, setView] = useState<'live' | 'search'>('live');
+  const [query] = useSearchParams();
+  const [view, setView] = useState<'live' | 'search'>(query.get('view') === 'search' ? 'search' : 'live');
   return (
     <Gate right="console">
       <div className="mb-4">

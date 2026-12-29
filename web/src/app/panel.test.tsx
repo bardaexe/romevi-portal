@@ -23,6 +23,7 @@ const state = {
   resources: 2,
   kept: true,
   restart: null,
+  next_restart: null,
   has: ['console'],
 };
 const linked = { current: true, allowed: ALL, statistics: true, state };
@@ -34,6 +35,14 @@ const ANSWERS: Record<string, unknown> = {
   'players.list': { players: [{ id: 4, name: 'Kai <b>', profile: '9', account: null, admin: false, seconds: 60, reconnecting: false, loading: false }] },
   'players.one': { profile: '9', name: 'Kai <b>', account: 'a', first_seen: 1, last_seen: 2, playing: true, ban: null, notes: [], actions: [] },
   'players.kick': { said: 'done' },
+  'console.search': { lines: [1, 2].map((second) => ({ at: `2026-12-29 14:00:0${second}`, level: 'error', topic: 'script', message: 'shops: it failed' })), more: false, days: [] },
+  'resources.list': {
+    figures: null,
+    resources: [
+      { name: 'shops', state: 'failed', error: 'line 42', from_portal: false, category: null, script_micros_per_second: null },
+      { name: 'chat', state: 'running', error: null, from_portal: false, category: null, script_micros_per_second: 800 },
+    ],
+  },
 };
 
 beforeEach(() => {
@@ -41,6 +50,7 @@ beforeEach(() => {
   overview = { id: 's1', name: 'Vice Nights', owner: true, rights: ALL, server: linked, keeper: null };
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   vi.stubGlobal('fetch', (input: string, init?: RequestInit) => {
+    if (/\/panel\/(log|figures)/.test(input)) return Promise.resolve(Response.json([]));
     if (!input.endsWith('/orders')) return Promise.resolve(Response.json(input.endsWith('/panel') ? overview : { user: null }));
     const order = JSON.parse(String(init?.body)) as (typeof orders)[number];
     orders.push(order);
@@ -81,6 +91,21 @@ describe('the server panel', () => {
     fireEvent.change(await screen.findByLabelText('Reason'), { target: { value: ' Ramming ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kick' }));
     await waitFor(() => expect(orders).toContainEqual({ kind: 'players.kick', args: { player: 4, reason: 'Ramming' } }));
+  });
+
+  it('shows on the overview what needs a look, and nothing about what does not', async () => {
+    open();
+    expect(await screen.findByText('Did not start')).toBeTruthy();
+    expect(await screen.findByText(/2 times/)).toBeTruthy();
+    for (const quiet of ['chat', 'Last actions', 'Last backup', 'Next restart']) expect(screen.queryByText(quiet)).toBeNull();
+    expect(orders.map(({ kind }) => kind)).not.toContain('backups.list');
+  });
+
+  it('asks for nothing on the overview that the one who looks may not see', async () => {
+    overview = { ...overview, owner: false, rights: ['view'] };
+    open();
+    expect(await screen.findByText('Server response time')).toBeTruthy();
+    expect(orders).toEqual([]);
   });
 
   it('says that a part is missing in this build instead of inventing it', async () => {

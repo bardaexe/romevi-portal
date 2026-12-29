@@ -58,6 +58,8 @@ pub fn needed(kind: &str) -> Option<&'static str> {
     Some(match kind.split_once('.')?.0 {
         "server" => "view",
         "players" => "players",
+        // A recording's file has the scripts' names and paths in it.
+        "profiler" if kind == "profiler.read" => "settings",
         "resources" | "profiler" => "resources",
         "console" => "console",
         "files" | "secrets" => "settings",
@@ -80,7 +82,7 @@ pub fn taker(kind: &str) -> (Part, bool) {
 /// Whether an order is an action the log keeps. A download or an upload in pieces counts once.
 pub fn logged(kind: &str, args: &Value) -> bool {
     match kind {
-        "backups.read" => args["at"].as_u64() == Some(0),
+        "backups.read" | "profiler.read" => args["at"].as_u64() == Some(0),
         "setup.upload" => args["last"].as_bool() == Some(true),
         _ => !READS.contains(&kind),
     }
@@ -101,6 +103,7 @@ pub fn target(kind: &str, args: &Value) -> String {
         "secrets.set" => format!("{}.{}", word("table"), word("key")),
         "setup.apply" | "setup.upload" => word("template"),
         "profiler.start" => word("resource"),
+        "profiler.read" => word("name"),
         _ if kind.starts_with("backups.") => word("name"),
         // The player's number on that server; never a name.
         _ if kind.starts_with("players.") => match args["player"].as_u64() {
@@ -132,6 +135,7 @@ mod tests {
         {
             assert!(RIGHTS.contains(&needed(kind).unwrap()), "{kind}");
         }
+        assert_eq!(needed("profiler.read"), Some("settings"));
         for wrong in ["", "players", "world.end", &"players.x".repeat(10)] {
             assert!(needed(wrong).is_none(), "{wrong}");
         }
@@ -153,6 +157,7 @@ mod tests {
     fn a_download_in_pieces_is_one_line() {
         assert!(logged("backups.read", &json!({ "at": 0 })));
         assert!(!logged("backups.read", &json!({ "at": 524288 })));
+        assert!(!logged("profiler.read", &json!({ "at": 524288 })));
         assert!(!logged("console.lines", &json!({})));
         assert!(logged("players.kick", &json!({})));
         assert!(logged("anything.new", &json!({})));
