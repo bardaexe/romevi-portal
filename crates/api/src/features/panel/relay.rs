@@ -203,6 +203,24 @@ impl Relay {
         }
     }
 
+    /// Drops the orders of `account` that wait for `server`: what it may do there changed.
+    pub fn forget_person(&self, server: Uuid, account: Uuid) {
+        let mut held = self.held();
+        let Some(server) = held.get_mut(&server) else {
+            return;
+        };
+        for link in server.links.values_mut() {
+            link.orders.retain(|order| {
+                let stays = order.by.account != account;
+                if !stays {
+                    // Whoever waits for it hears at once that nothing answers.
+                    server.waiting.remove(&order.id);
+                }
+                stays
+            });
+        }
+    }
+
     /// What `part` of `server` said last, while it is there.
     pub fn told(&self, server: Uuid, part: Part) -> Option<Told> {
         self.held()
@@ -304,6 +322,25 @@ mod tests {
         let _asker = relay.send(server, EITHER, order()).unwrap();
         relay.listen(server, told(Part::Server, Uuid::now_v7()));
         assert!(relay.take(server, Part::Server).is_empty());
+    }
+
+    #[test]
+    fn the_orders_of_someone_who_was_removed_are_dropped() {
+        let (relay, server) = (Relay::default(), Uuid::now_v7());
+        relay.listen(server, told(Part::Server, Uuid::nil()));
+        let mut theirs = order();
+        theirs.by.account = Uuid::now_v7();
+        let account = theirs.by.account;
+        let mut gone = relay.send(server, EITHER, theirs).unwrap();
+        let mine = order();
+        let _asker = relay.send(server, EITHER, mine.clone()).unwrap();
+        relay.forget_person(server, account);
+        assert_eq!(
+            gone.try_recv().unwrap_err(),
+            oneshot::error::TryRecvError::Closed
+        );
+        let left = relay.take(server, Part::Server);
+        assert_eq!((left.len(), left[0].id), (1, mine.id));
     }
 
     #[test]

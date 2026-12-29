@@ -59,6 +59,8 @@ pub async fn add(
             format!("a server has at most {PEOPLE_MAX} people"),
         ));
     }
+    // Someone who was there already may have had other rights.
+    state.panel.forget_person(id, person);
     log(
         &state,
         id,
@@ -81,6 +83,7 @@ pub async fn change(
     if !store::change(&state.db, id, person, &rights).await? {
         return Err(ApiError::NotFound);
     }
+    state.panel.forget_person(id, person);
     let people = store::people(&state.db, id).await?;
     let name = people.iter().find(|one| one.id == person);
     let name = name.map_or("", |one| one.username.as_str());
@@ -110,6 +113,7 @@ pub async fn remove(
     if !store::remove(&state.db, id, person).await? {
         return Err(ApiError::NotFound);
     }
+    state.panel.forget_person(id, person);
     log(&state, id, &user, "people.remove", &name).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -158,7 +162,8 @@ async fn log(
         target,
         outcome: "done",
     };
-    Ok(store::log(&state.db, line).await?)
+    store::log(&state.db, line).await?;
+    Ok(())
 }
 
 #[cfg(test)]
