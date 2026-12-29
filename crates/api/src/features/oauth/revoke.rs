@@ -12,7 +12,7 @@ use super::store;
 use super::token::OAuthError;
 use crate::platform::crypto;
 use crate::platform::http::ClientIp;
-use crate::platform::limits::check;
+use crate::platform::limits::check_address;
 use crate::state::AppState;
 
 #[derive(Deserialize)]
@@ -27,7 +27,7 @@ pub async fn revoke(
     ip: ClientIp,
     Form(form): Form<RevokeForm>,
 ) -> Result<StatusCode, OAuthError> {
-    check(&state.limits.oauth, &ip.0)?;
+    check_address(&state.limits.oauth, ip.0)?;
     let Some(token) = form
         .token
         .filter(|token| token.len() <= super::clients::TOKEN_MAX)

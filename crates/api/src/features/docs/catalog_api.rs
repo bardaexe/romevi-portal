@@ -179,7 +179,7 @@ async fn search(
     RawQuery(query): RawQuery,
     headers: HeaderMap,
 ) -> ApiResult<Response> {
-    limits::check(&state.limits.catalog, &ip)?;
+    limits::check_address(&state.limits.catalog, ip)?;
     let docs = state.docs.current();
     let catalog = docs.catalog.as_ref().ok_or(ApiError::NotFound)?;
     let params = parse(query.as_deref())?;

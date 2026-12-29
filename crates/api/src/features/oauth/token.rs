@@ -21,7 +21,7 @@ use crate::identity::{audit, user};
 use crate::platform::crypto;
 use crate::platform::error::ApiError;
 use crate::platform::http::ClientIp;
-use crate::platform::limits::check;
+use crate::platform::limits::check_address;
 use crate::state::AppState;
 
 /// Refresh tokens start with this (access tokens with [`ACCESS_PREFIX`]), so a leaked one is
@@ -141,7 +141,7 @@ pub async fn token(
     ip: ClientIp,
     Form(form): Form<TokenForm>,
 ) -> Result<Response, OAuthError> {
-    check(&state.limits.oauth, &ip.0)?;
+    check_address(&state.limits.oauth, ip.0)?;
     let Some(client) = form.client_id.as_deref().and_then(client) else {
         return Err(OAuthError {
             status: StatusCode::UNAUTHORIZED,
