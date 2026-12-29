@@ -51,6 +51,7 @@ EDGES: dict[str, set[str]] = {
     "listing": {"reachability"},
     "mod_blocks": set(),
     "oauth": set(),
+    "panel": set(),
     "profile_sharing": {"hosting"},
     "profiles": {"reachability", "friends", "listing"},
     "quotas": set(),

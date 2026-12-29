@@ -20,6 +20,7 @@ use crate::features::guard::{self, Guard};
 use crate::features::hosting;
 use crate::features::listing::{self, ListCache};
 use crate::features::mod_blocks;
+use crate::features::panel;
 use crate::features::punches;
 use crate::features::reachability::{self, Endpoints};
 use crate::features::telemetry::Telemetry;
@@ -85,6 +86,11 @@ pub struct Inner {
     pub leases_seen: Notify,
     /// The servers waiting on this instance for punches (`features::punches`).
     pub punch_waiters: punches::Waiters,
+    /// The game servers linked to this instance for their panels, and the orders on their way
+    /// (`features::panel`).
+    pub panel: panel::Relay,
+    /// The files downloaded in panels lately (`features::panel`).
+    pub panel_downloads: panel::Downloads,
 }
 
 impl Deref for AppState {
@@ -136,6 +142,8 @@ impl AppState {
             leases_known: hosting::leases_known(),
             leases_seen: Notify::new(),
             punch_waiters: Default::default(),
+            panel: Default::default(),
+            panel_downloads: panel::downloads(),
             config,
             db,
         });

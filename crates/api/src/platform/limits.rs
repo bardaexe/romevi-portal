@@ -94,6 +94,11 @@ pub struct Limits {
     pub punches: DefaultKeyedRateLimiter<uuid::Uuid>,
     /// Guard sessions and reports, by player: a report every half minute is normal.
     pub guard: DefaultKeyedRateLimiter<uuid::Uuid>,
+    /// The panel's link, by license: two requests for each order its people give.
+    pub panel_servers: DefaultKeyedRateLimiter<Vec<u8>>,
+    /// Orders given in a server's panel, by person: a page asks a few at once, and a backup
+    /// comes in many pieces.
+    pub panel_orders: DefaultKeyedRateLimiter<uuid::Uuid>,
 }
 
 impl Limits {
@@ -122,6 +127,8 @@ impl Limits {
             catalog: RateLimiter::keyed(quota(Duration::from_millis(50), 60)),
             punches: RateLimiter::keyed(quota(Duration::from_secs(2), 10)),
             guard: RateLimiter::keyed(quota(Duration::from_secs(5), 20)),
+            panel_servers: RateLimiter::keyed(quota(Duration::from_millis(50), 240)),
+            panel_orders: RateLimiter::keyed(quota(Duration::from_millis(100), 120)),
         }
     }
 
@@ -150,6 +157,8 @@ impl Limits {
         self.catalog.retain_recent();
         self.punches.retain_recent();
         self.guard.retain_recent();
+        self.panel_servers.retain_recent();
+        self.panel_orders.retain_recent();
     }
 }
 

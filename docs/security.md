@@ -91,7 +91,7 @@ take no cookie.
 Per address (an IPv6 address counts by its /64 network): every request, sign-in/up/reset,
 availability checks. Per account: sign-in attempts
 (slows distributed guessing). Per email address: emails sent. Per license: game API. Per user:
-uploads, support messages, benchmark sessions, telemetry batches and punches. Per address,
+uploads, support messages, benchmark sessions, telemetry batches, punches and panel orders. Per address,
 looser: OAuth approvals, token
 exchanges and revocations. Limits are kept in memory per instance (GCRA).
 
@@ -139,6 +139,30 @@ seconds to connect and 5 to answer, 4 KB read, 32 in flight per instance, each l
 minute plus once per new session (sessions are rate-limited per license). `ROMEVI_KEYLOGFILE`
 in the API's environment writes the probe's TLS secrets to that file (NSS key log format, for
 Wireshark); it is off unless set, and logs a warning when on.
+
+## The server panel
+
+An order from a browser can do on a server whatever its owner could there, so it is checked twice and kept
+nowhere:
+
+- **Rights.** The owner has all; only the owner adds people and sets their rights. The API checks the right
+  each order needs. The server checks it again, with the rights and accounts its own server.toml allows
+  (`[portal_control]`, which no order can change). An account needs a confirmed email.
+- **Nothing it carries is stored.** Orders and answers (settings, scripts, passwords being set, players, backups)
+  pass through the API's memory for the seconds they take. They are not in the database, and not in its log. The
+  panel's log keeps who, when, the kind, what it was about (a player's number, a resource, a file's path,
+  the *name* of a console command, never its arguments) and the outcome. The line is written before the server
+  is given the order; a download counts wherever it begins.
+- **The link** is outgoing from the server, over https with its license key. A rotated or deleted key ends it at
+  once. An answer reaches only an order given to that same server. At most 32 orders wait for one server.
+  Those of a person whose rights change or end are dropped.
+- **Statistics** are sums of an hour for the whole server, without a player's name or account. The owner can
+  turn them off on the server and delete them here.
+- The log and the statistics are deleted after 400 days, and with the server.
+
+What this cannot protect: someone who takes over the owner's portal account can give orders in their name.
+Owners who do not want that turn `portal_control.enabled` off, or leave out `console`, `settings`,
+`backups` and `setup`.
 
 ## Punches
 

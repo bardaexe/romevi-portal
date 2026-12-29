@@ -11,6 +11,7 @@ import { Empty } from '@/ui/empty';
 import { SkeletonRows } from '@/ui/skeleton';
 import { PageHeader } from '@/shell/page-header';
 import { useTitle } from '@/lib/use-title';
+import { SharedServers } from '@/features/panel';
 import { useMe } from '@/features/session';
 import { quotaKeys } from '@/features/quotas';
 import { createServer, serverKeys, useServers, type Server } from '../api';
@@ -63,6 +64,8 @@ export function ServersPage() {
           </Empty>
         </Card>
       )}
+
+      <SharedServers />
 
       <Dialog
         open={open}

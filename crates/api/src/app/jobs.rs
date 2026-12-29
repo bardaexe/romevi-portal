@@ -11,7 +11,9 @@
 
 use std::time::Duration;
 
-use crate::features::{accounts, hosting, mod_blocks, oauth, profile_sharing, punches, reports};
+use crate::features::{
+    accounts, hosting, mod_blocks, oauth, panel, profile_sharing, punches, reports,
+};
 use crate::identity::{audit, session};
 use crate::state::AppState;
 
@@ -26,6 +28,7 @@ const STEPS: &[&[(&str, &str)]] = &[
     profile_sharing::CLEANUP,
     reports::CLEANUP,
     mod_blocks::CLEANUP,
+    panel::CLEANUP,
 ];
 
 /// Minutes between two rounds of deletes. Every read leaves expired rows out by itself, so the
@@ -75,6 +78,8 @@ pub async fn sweep(state: &AppState, tick: u64) {
     state.limits.shrink();
     state.sessions_touched.shrink();
     state.leases_known.shrink();
+    state.panel.shrink();
+    state.panel_downloads.shrink();
 }
 
 /// Every step's delete alone, each failure a warning of its own.
@@ -93,8 +98,8 @@ mod tests {
     #[test]
     fn every_step_is_a_delete_with_a_name() {
         let steps: Vec<_> = steps().collect();
-        // The twelve steps of before the move, the punches' and the blocked mods'.
-        assert_eq!(steps.len(), 14);
+        // The twelve steps of before the move, the punches', the blocked mods' and the panel's.
+        assert_eq!(steps.len(), 16);
         for (name, sql) in steps {
             assert!(!name.is_empty());
             assert!(sql.starts_with("DELETE FROM "), "{name}: {sql}");

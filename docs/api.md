@@ -85,6 +85,30 @@ the relay's, null while it waits for one ([Behind a relay](#behind-a-relay)). `k
 server's key as it reported it (see [Server keys](#server-keys)); null while offline and for
 servers older than session protocol 17.
 
+## Server panel — `/servers/{id}/panel`
+
+A server's owner, and the people they add, control the server from its page. The server holds a request
+open here and takes orders with it ([Panel link](#panel-link)); a browser's order waits for its answer.
+
+| Method | Path | |
+| --- | --- | --- |
+| GET | `/servers/shared` | servers others shared with you: `[{id, name, owner, rights, online}]` |
+| GET | `/servers/{id}/panel` | `{id, name, owner, rights, server, keeper}`; `server` and `keeper` are null while that part is not linked, else `{current, allowed, statistics, state}`: `current` false for a form of orders this portal does not speak, `allowed` the rights the owner's server.toml gives the portal, `state` what the part says of itself (null without the right `view`) |
+| POST | `/servers/{id}/panel/orders` | `{kind, args}` → `{result}`. At most 1 MB; answered within 30 s |
+| GET / POST | `/servers/{id}/panel/people` | the people (owner only) / `{username, rights}` adds one; both answer the list. At most 50 |
+| PUT / DELETE | `/servers/{id}/panel/people/{user}` | `{rights}` / remove; anyone may remove themselves |
+| GET | `/servers/{id}/panel/log?before=` | 50 actions, newest first, before the line `before`: `[{id, username, action, target, outcome, created_at}]` |
+| GET / DELETE | `/servers/{id}/panel/figures?days=` | the sums by hour (up to 7 days) or by day (up to 400), UTC / delete them all (owner only) |
+
+Rights: `view`, `players`, `resources`, `console`, `settings`, `power`, `backups`, `setup`. The part of `kind`
+before the dot says which one an order needs (`files` and `secrets` need `settings`, `profiler` needs
+`resources` but `profiler.read`, a recording's file, `settings`, `server` needs `view`). A server that is not yours and not shared with you is `404`.
+
+An order's own errors: `400 unknown_order`, `403 right_missing`, `503 server_away` (not linked), `503
+no_answer` (it may still have been carried out), and `409` with the server's own code: `bad_order`,
+`not_allowed`, `unavailable` (that server cannot do it), `missing`, `failed`, `changed` (the file changed
+meanwhile). In the log, `outcome` is `done`, one of these, or `given`: nobody waited for the answer.
+
 ## Public — `/public` (no sign-in)
 
 `GET /public/servers?q=&tag=&offset=&limit=` → `{total, servers: [...]}` (online, reachable
@@ -229,6 +253,7 @@ All with `Authorization: License <key>`.
 | POST | `/game/profiles` | a player's profile fields, as they decided ([Profile sharing](#profile-sharing)) |
 | POST | `/game/profiles/poll` | the answers to profile prompts ([Profile sharing](#profile-sharing)) |
 | GET | `/game/punches?wait=` | header `X-ROMEVI-Instance` → `{punches: [{id, address}]}` ([Punching through a router](#punching-through-a-router)) |
+| POST | `/game/panel/link`, `/game/panel/answers`, `/game/panel/figures` | the panel's orders, their answers and the hourly sums ([Panel link](#panel-link)) |
 
 A `page` that older servers send with their session is ignored: the owner sets the page in the
 portal (see Servers).
@@ -297,6 +322,23 @@ starts its session with `relayed: true`. Then:
 On a lease that is not relayed, `relay` is ignored. The public list and a listed server
 (`/public/servers`, `/public/servers/{id}`) give `relayed` (true for a relayed server), and the
 owner's view of a server gives it too; players join it like any other, at the listed address.
+
+### Panel link
+
+The running server and the small process beside it (`part`: `server`, `keeper`) each keep one request open:
+
+- `POST /game/panel/link` `{form: 1, part, instance_id, rights, statistics, state}` → `{orders: [{id, kind, args,
+  by: {account, name, owner, rights}}]}`: at once when orders wait, else when one comes, or empty after 25 s.
+  Each order is handed out once. `state` is at most 8 KB. A part that has not asked for 40 s is gone.
+- `POST /game/panel/answers` `{id, ok: true, result}` or `{id, ok: false, error: {code, message}}` → 204; at most
+  2 MB.
+- `POST /game/panel/figures` `{run, hours: [{hour, seconds, player_seconds, players_max, joined, left_quit,
+  left_crashed, left_launcher, left_lost, answers, answer_micros, script_millis, memory_max, crashes}]}` → 204:
+  sums of an hour (`hour`: Unix seconds / 3600), 0 when left out. Sent again, they replace those of the same
+  hour and `run`. Hours older than three days are left out.
+
+`power.start` and `power.kill` go to the keeper; everything else to the server, or to the keeper while the
+server is down. A new license key ends both links.
 
 ### Punching through a router
 
