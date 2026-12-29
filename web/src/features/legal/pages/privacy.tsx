@@ -11,7 +11,7 @@ import { LegalPage, Point, Section } from '../components/legal-page';
  * changes, change this page and its date in the same commit.
  */
 
-const UPDATED = '27 December 2026';
+const UPDATED = '29 December 2026';
 
 export function PrivacyPage() {
   return (
@@ -51,6 +51,8 @@ export function PrivacyPage() {
       </Section>
 
       <WhatTheProgramsRecord />
+
+      <ModsOnServers />
 
       <Section id="why" title="Why we may use your data">
         <Point lead="To run the service you signed up for.">
@@ -223,5 +225,35 @@ function WhatTheProgramsRecord() {
         </Point>
       </Section>
     </>
+  );
+}
+
+/** What is recorded where when a server has mods that every player on it needs. */
+function ModsOnServers() {
+  return (
+    <Section id="mods" title="Mods on servers">
+      <Point lead="Where mods come from.">
+        After you allow a server's mods, the launcher downloads them from where they are: GitHub, GitLab, Codeberg, or the server itself.
+        That site or server sees your IP address, the file you ask for and that ROME VI's launcher asks. We do not see it, and their own
+        privacy rules apply.
+      </Point>
+      <Point lead="Your answers.">
+        Which mods you allowed on which server is kept on your PC only. The server learns that you have its mods, and, if the game closed
+        right after it loaded a program and you try again, which one.
+      </Point>
+      <Point lead="The list of blocked mods.">
+        Before you join a server with mods, and every five minutes while you play there, the launcher gets our list of blocked mods. The portal
+        sees your IP address, as with every request. The request does not say which server or which mods it is for.
+      </Point>
+      <Point lead="Reports.">
+        When you report a mod, we keep your account, the mod's name, file fingerprint and page, the server you name, your reason and what you
+        write, and which staff member closed it. Staff see it; the mod's creator and the server's owner are not told who reported. Your reports
+        are deleted with your account.
+      </Point>
+      <Point lead="Blocks.">
+        A block names a file, a mod's page, a creator's name at a site, or a source, with a short public reason. This list is public. Who
+        blocked it and the internal notes are seen by staff only.
+      </Point>
+    </Section>
   );
 }
