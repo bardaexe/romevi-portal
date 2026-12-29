@@ -235,7 +235,7 @@ target. Staff (support role): `GET /reports/staff?closed=` · `POST /reports/{id
 creator, why}], sources_off: [{source, why}], sources_on, vicemods}`. `serial` goes up with every change;
 `issued` is in seconds since 1970; `why` is a sentence for players. `mods` names a package or any file in
 one, `pages` a mod in every version by its page's address, `creators` everything of one, `sources_off` a
-source nothing new is downloaded from. `sources_on` holds `vicemods` while it is switched
+source nothing new is downloaded from (`github`, `gitlab`, `codeberg`, `vipermods`, `vicemods`). `sources_on` holds `vicemods` while it is switched
 on; `vicemods` (`{client_id, authorize_url, token_url}`) says how players sign in there, and is null while
 each uses a token of their own. It has an `ETag` and may be cached
 for a minute; `503` `unavailable` while the portal has no release key.

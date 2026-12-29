@@ -257,7 +257,7 @@ function ModsOnServers() {
   return (
     <Section id="mods" title="Mods on servers">
       <Point lead="Where mods come from.">
-        After you allow a server's mods, the launcher downloads them from where they are: GitHub, GitLab, Codeberg, or the server itself.
+        After you allow a server's mods, the launcher downloads them from where they are: GitHub, GitLab, Codeberg, ViperMods, or the server itself.
         That site or server sees your IP address, the file you ask for and that ROME VI's launcher asks. We do not see it, and their own
         privacy rules apply.
       </Point>

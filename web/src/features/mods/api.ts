@@ -21,9 +21,9 @@ export const reasonText = (reason: string) => REASONS.find(([code]) => code === 
 /** What an entry blocks, with what the form asks for. */
 export const KINDS = [
   { kind: 'file', label: 'One file', value: 'SHA-256', hint: 'A package, or a file in one.' },
-  { kind: 'page', label: 'A mod, every version', value: 'Address of its page', hint: 'On github.com, gitlab.com, codeberg.org or vicemods6.com.' },
-  { kind: 'creator', label: 'A creator', value: 'Creator', hint: 'github:name, gitlab:name, codeberg:name or vicemods:name.' },
-  { kind: 'source', label: 'A whole source', value: 'Source', hint: 'github, gitlab, codeberg or vicemods. Nothing new is downloaded from there; what players have keeps working.' },
+  { kind: 'page', label: 'A mod, every version', value: 'Address of its page', hint: 'On github.com, gitlab.com, codeberg.org, viper-mods.com or vicemods6.com. A mod ViperMods only links to: the page of its project.' },
+  { kind: 'creator', label: 'A creator', value: 'Creator', hint: 'github:name, gitlab:name, codeberg:name, vipermods:name or vicemods:name.' },
+  { kind: 'source', label: 'A whole source', value: 'Source', hint: 'github, gitlab, codeberg, vipermods or vicemods. Nothing new is downloaded from there; what players have keeps working.' },
 ] as const;
 
 export type Kind = (typeof KINDS)[number]['kind'];

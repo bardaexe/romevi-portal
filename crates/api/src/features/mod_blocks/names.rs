@@ -14,13 +14,15 @@ const ADDRESS_MAX: usize = 300;
 /// The most characters in a creator's name.
 const CREATOR_MAX: usize = 64;
 /// The sources a server names (the contract's `source`); `own` is the server itself.
-const SOURCES: &[&str] = &["github", "gitlab", "codeberg", "vicemods"];
+const SOURCES: &[&str] = &["github", "gitlab", "codeberg", "vipermods", "vicemods"];
 /// The sites mods have a page on, and the names between slashes that make one mod's: fewest and most.
 const PAGES: &[(&str, usize, usize)] = &[
     ("github.com", 2, 2),
     // Its groups may hold groups.
     ("gitlab.com", 2, 8),
     ("codeberg.org", 2, 2),
+    // /mods/id
+    ("viper-mods.com", 2, 2),
     // /mods/owner/name
     ("vicemods6.com", 3, 3),
 ];
@@ -86,7 +88,7 @@ pub fn page(text: &str) -> ApiResult<String> {
     let bad = || {
         ApiError::bad(
             "invalid_page",
-            "give the address of the mod's page on github.com, gitlab.com, codeberg.org or vicemods6.com",
+            "give the address of the mod's page on github.com, gitlab.com, codeberg.org, viper-mods.com or vicemods6.com",
         )
     };
     let cleaned = text.trim().to_ascii_lowercase();
@@ -194,6 +196,10 @@ mod tests {
             page("https://vicemods6.com/mods/someone/cars/v/1.2.0").unwrap(),
             "https://vicemods6.com/mods/someone/cars"
         );
+        assert_eq!(
+            page("https://viper-mods.com/mods/Some-Radio/?ref=1").unwrap(),
+            "https://viper-mods.com/mods/some-radio"
+        );
     }
 
     #[test]
@@ -203,6 +209,7 @@ mod tests {
             "benches",
             "https://github.com",
             "https://github.com/one",
+            "https://viper-mods.com/mods",
             "https://github.com/one/..",
             "https://github.com/one/two three",
             "https://example.com/one/two",
@@ -221,6 +228,7 @@ mod tests {
             "github:some-one"
         );
         assert_eq!(Kind::Source.value("ViceMods").unwrap(), "vicemods");
+        assert_eq!(Kind::Source.value("ViperMods").unwrap(), "vipermods");
         for (kind, wrong) in [
             (Kind::File, "ab"),
             (Kind::Creator, "someone"),
