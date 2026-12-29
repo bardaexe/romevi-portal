@@ -203,6 +203,11 @@ checks are outgoing connections to game servers' ports: QUIC over UDP for protoc
 (one UDP socket per address family, from an ephemeral port), TCP for older ones. The API host
 must be allowed to send UDP to any port and receive the answers. Point every instance at the
 same database and bucket.
+**The server panel needs one instance** for now: a game server's link and the browser's order meet in that
+instance's memory (`features::panel`), so what is in an order never touches the database. With several
+instances, send `/api/v1/game/panel/*` and `/api/v1/servers/*/panel*` to one of them; everything else can
+spread. A restart of the API ends the links; the servers link again within seconds.
+
 Migrations take a database lock, so instances can start together. PostgreSQL is the one shared
 dependency: use a managed one with backups (and a connection pooler past a few hundred
 connections) when you outgrow the compose setup.

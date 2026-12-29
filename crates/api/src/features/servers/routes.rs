@@ -150,6 +150,7 @@ pub async fn remove(
     }
     // Its key stops at once here; the other instances hear of it from the database.
     state.licenses.forget_server(id);
+    state.panel.forget(id);
     listing::changed(&state).await;
     audit(
         &state,
@@ -175,6 +176,7 @@ pub async fn rotate(
     }
     // The old key stops at once here; the other instances hear of it from the database.
     state.licenses.forget_server(id);
+    state.panel.forget(id);
     listing::changed(&state).await;
     let detail = json!({ "server_id": id });
     audit(
