@@ -63,6 +63,14 @@ pub async fn server_panel(env: &Env) {
     let away = owner.post(&orders, kick.clone()).await;
     assert_eq!(away.status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(away.code(), "server_away");
+    // A download is an action wherever it begins, and its pieces are one.
+    let piece = json!({ "kind": "backups.read", "args": { "name": "one.zip", "at": 1 } });
+    for _ in 0..2 {
+        assert_eq!(
+            owner.post(&orders, piece.clone()).await.code(),
+            "server_away"
+        );
+    }
 
     linked(&mut game, &mut owner, &panel, instance).await;
     let seen = owner.get(&panel).await.body;
@@ -110,8 +118,9 @@ pub async fn server_panel(env: &Env) {
         (action.to_owned(), target.to_owned(), outcome.to_owned())
     };
     assert_eq!(lines[0], line("players.kick", "player 7", "server_away"));
-    assert_eq!(lines[1], line("players.kick", "player 7", "done"));
-    assert_eq!(lines[2], line("power.stop", "in 60 s", "not_allowed"));
+    assert_eq!(lines[1], line("backups.read", "one.zip", "server_away"));
+    assert_eq!(lines[2], line("players.kick", "player 7", "done"));
+    assert_eq!(lines[3], line("power.stop", "in 60 s", "not_allowed"));
     assert!(!log.to_string().contains("a secret"), "{log}");
 
     // A new key ends the link of the old one at once.

@@ -134,12 +134,14 @@ pub struct Line<'a> {
     pub outcome: &'a str,
 }
 
-pub async fn log(db: &PgPool, line: Line<'_>) -> sqlx::Result<()> {
+/// Adds `line`: its id.
+pub async fn log(db: &PgPool, line: Line<'_>) -> sqlx::Result<Uuid> {
+    let id = Uuid::now_v7();
     sqlx::query(
         "INSERT INTO server_panel_log (id, server_id, user_id, action, target, outcome) \
          VALUES ($1, $2, $3, $4, $5, $6)",
     )
-    .bind(Uuid::now_v7())
+    .bind(id)
     .bind(line.server)
     .bind(line.user)
     .bind(line.action)
@@ -147,6 +149,16 @@ pub async fn log(db: &PgPool, line: Line<'_>) -> sqlx::Result<()> {
     .bind(line.outcome)
     .execute(db)
     .await?;
+    Ok(id)
+}
+
+/// What came of the action of `line`.
+pub async fn came(db: &PgPool, line: Uuid, outcome: &str) -> sqlx::Result<()> {
+    sqlx::query("UPDATE server_panel_log SET outcome = $2 WHERE id = $1")
+        .bind(line)
+        .bind(outcome)
+        .execute(db)
+        .await?;
     Ok(())
 }
 

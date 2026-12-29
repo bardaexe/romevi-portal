@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use super::model::{Figures, Hour, Orders};
 use super::relay::{Answer, Told};
-use super::{HELD, store};
+use super::{HELD, kinds, store};
 use crate::identity::License;
 use crate::platform::error::{ApiError, ApiResult};
 use crate::state::AppState;
@@ -46,11 +46,15 @@ impl FromRequestParts<AppState> for PanelLicense {
 pub async fn link(
     State(state): State<AppState>,
     PanelLicense(license): PanelLicense,
-    Json(told): Json<Told>,
+    Json(mut told): Json<Told>,
 ) -> ApiResult<Json<Orders>> {
     if told.state.to_string().len() > STATE_MAX {
         return Err(ApiError::TooLarge);
     }
+    // Only the rights there are, each once at most.
+    let said = std::mem::take(&mut told.rights);
+    let there = kinds::RIGHTS.iter().map(|right| (*right).to_owned());
+    told.rights = there.filter(|right| said.contains(right)).collect();
     let (server, part) = (license.server_id, told.part);
     let bell = state.panel.listen(server, told);
     let mut closing = state.closing.subscribe();

@@ -107,7 +107,7 @@ before the dot says which one an order needs (`files` and `secrets` need `settin
 An order's own errors: `400 unknown_order`, `403 right_missing`, `503 server_away` (not linked), `503
 no_answer` (it may still have been carried out), and `409` with the server's own code: `bad_order`,
 `not_allowed`, `unavailable` (that server cannot do it), `missing`, `failed`, `changed` (the file changed
-meanwhile).
+meanwhile). In the log, `outcome` is `done`, one of these, or `given`: nobody waited for the answer.
 
 ## Public — `/public` (no sign-in)
 

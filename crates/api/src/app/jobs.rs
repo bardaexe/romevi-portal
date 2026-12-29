@@ -79,6 +79,7 @@ pub async fn sweep(state: &AppState, tick: u64) {
     state.sessions_touched.shrink();
     state.leases_known.shrink();
     state.panel.shrink();
+    state.panel_downloads.shrink();
 }
 
 /// Every step's delete alone, each failure a warning of its own.

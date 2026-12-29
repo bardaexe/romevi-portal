@@ -79,10 +79,12 @@ pub fn taker(kind: &str) -> (Part, bool) {
     }
 }
 
-/// Whether an order is an action the log keeps. A download or an upload in pieces counts once.
-pub fn logged(kind: &str, args: &Value) -> bool {
+/// Whether an order is an action the log keeps. A download or an upload in pieces counts once:
+/// `new_download` is whether the same person did not have a piece of the same file lately. Where a
+/// download begins is not believed to be its first byte.
+pub fn logged(kind: &str, args: &Value, new_download: impl FnOnce() -> bool) -> bool {
     match kind {
-        "backups.read" | "profiler.read" => args["at"].as_u64() == Some(0),
+        "backups.read" | "profiler.read" => new_download() || args["at"].as_u64() == Some(0),
         "setup.upload" => args["last"].as_bool() == Some(true),
         _ => !READS.contains(&kind),
     }
@@ -155,11 +157,17 @@ mod tests {
 
     #[test]
     fn a_download_in_pieces_is_one_line() {
-        assert!(logged("backups.read", &json!({ "at": 0 })));
-        assert!(!logged("backups.read", &json!({ "at": 524288 })));
-        assert!(!logged("profiler.read", &json!({ "at": 524288 })));
-        assert!(!logged("console.lines", &json!({})));
-        assert!(logged("players.kick", &json!({})));
-        assert!(logged("anything.new", &json!({})));
+        let (new, known) = (|| true, || false);
+        for kind in ["backups.read", "profiler.read"] {
+            assert!(logged(kind, &json!({ "at": 0 }), known));
+            assert!(!logged(kind, &json!({ "at": 524288 }), known));
+            // Begun anywhere else than at its first byte, it is one all the same.
+            for args in [json!({ "at": 1 }), json!({ "at": "0" }), json!({})] {
+                assert!(logged(kind, &args, new), "{args}");
+            }
+        }
+        assert!(!logged("console.lines", &json!({}), new));
+        assert!(logged("players.kick", &json!({}), known));
+        assert!(logged("anything.new", &json!({}), known));
     }
 }

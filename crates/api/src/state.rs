@@ -89,6 +89,8 @@ pub struct Inner {
     /// The game servers linked to this instance for their panels, and the orders on their way
     /// (`features::panel`).
     pub panel: panel::Relay,
+    /// The files downloaded in panels lately (`features::panel`).
+    pub panel_downloads: panel::Downloads,
 }
 
 impl Deref for AppState {
@@ -141,6 +143,7 @@ impl AppState {
             leases_seen: Notify::new(),
             punch_waiters: Default::default(),
             panel: Default::default(),
+            panel_downloads: panel::downloads(),
             config,
             db,
         });

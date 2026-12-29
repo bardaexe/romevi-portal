@@ -150,9 +150,11 @@ nowhere:
 - **Nothing it carries is stored.** Orders and answers (settings, scripts, passwords being set, players, backups)
   pass through the API's memory for the seconds they take. They are not in the database, and not in its log. The
   panel's log keeps who, when, the kind, what it was about (a player's number, a resource, a file's path,
-  the *name* of a console command, never its arguments) and the outcome.
+  the *name* of a console command, never its arguments) and the outcome. The line is written before the server
+  is given the order; a download counts wherever it begins.
 - **The link** is outgoing from the server, over https with its license key. A rotated or deleted key ends it at
   once. An answer reaches only an order given to that same server. At most 32 orders wait for one server.
+  Those of a person whose rights change or end are dropped.
 - **Statistics** are sums of an hour for the whole server, without a player's name or account. The owner can
   turn them off on the server and delete them here.
 - The log and the statistics are deleted after 400 days, and with the server.

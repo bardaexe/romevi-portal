@@ -30,7 +30,9 @@ use std::time::Duration;
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use axum::routing::{get, post, put};
+use uuid::Uuid;
 
+use crate::platform::recent::Recent;
 use crate::state::AppState;
 
 pub use relay::Relay;
@@ -44,6 +46,19 @@ pub const ANSWERED_WITHIN: Duration = Duration::from_secs(30);
 const ORDER_MAX: usize = 1024 * 1024;
 /// The largest answer: a piece of a backup, or a large file's text.
 const ANSWER_MAX: usize = 2 * 1024 * 1024;
+
+/// A piece of a file within this long of the last one is the same download.
+const SAME_DOWNLOAD: Duration = Duration::from_secs(10 * 60);
+/// The most downloads remembered.
+const DOWNLOADS_MAX: usize = 10_000;
+
+/// The files downloaded lately, by server, person and file, for `AppState`: one line in the log
+/// for each.
+pub type Downloads = Recent<(Uuid, Uuid, String)>;
+
+pub fn downloads() -> Downloads {
+    Recent::new(SAME_DOWNLOAD, DOWNLOADS_MAX)
+}
 
 /// `/game/panel`, with the server's license.
 pub fn game_routes() -> Router<AppState> {

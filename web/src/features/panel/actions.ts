@@ -41,6 +41,7 @@ const CAME: Record<string, string> = {
   unavailable: 'Not possible there',
   server_away: 'Not connected',
   no_answer: 'No answer',
+  given: 'Given, outcome not known',
 };
 
 /** What was done, and to what. */

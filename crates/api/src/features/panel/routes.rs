@@ -19,6 +19,10 @@ use crate::state::AppState;
 
 /// The form of orders and answers this portal speaks.
 const FORM: u32 = 1;
+/// The outcome of an order the server was given, until it is known.
+const GIVEN: &str = "given";
+/// The longest code of a refusal, in bytes.
+const CODE_MAX: usize = 40;
 /// The lines one page of the log has.
 const LOG_PAGE: i64 = 50;
 /// The days the figures go back, and how many are shown by the hour.
@@ -100,26 +104,44 @@ pub async fn order(
     access.require(right)?;
     // An account nobody confirmed steers no server.
     user.require_trusted()?;
-    let logged = kinds::logged(&give.kind, &give.args)
-        .then(|| (give.kind.clone(), kinds::target(&give.kind, &give.args)));
+    // Before the server hears of it: a browser that goes away ends this function halfway.
+    let line = begin_line(&state, id, &user, &give).await?;
     let outcome = carry(&state, id, &user, access, give).await;
-    if let Some((action, target)) = logged {
+    if let Some(line) = line {
         let came = match &outcome {
             Ok(_) => "done",
             Err(ApiError::Passed(_, code, _, _)) => code.as_str(),
             Err(ApiError::Disabled(code, _)) => *code,
             Err(_) => "failed",
         };
-        let line = store::Line {
-            server: id,
-            user: user.id,
-            action: &action,
-            target: &target,
-            outcome: came,
-        };
-        store::log(&state.db, line).await?;
+        store::came(&state.db, line, came).await?;
     }
     outcome
+}
+
+/// Writes that the order was given, when the log keeps it: the line its outcome goes to.
+async fn begin_line(
+    state: &AppState,
+    server: Uuid,
+    user: &User,
+    give: &Give,
+) -> ApiResult<Option<Uuid>> {
+    let target = kinds::target(&give.kind, &give.args);
+    let new_download = || {
+        let file = (server, user.id, format!("{} {target}", give.kind));
+        state.panel_downloads.due(file, ())
+    };
+    if !kinds::logged(&give.kind, &give.args, new_download) {
+        return Ok(None);
+    }
+    let line = store::Line {
+        server,
+        user: user.id,
+        action: &give.kind,
+        target: &target,
+        outcome: GIVEN,
+    };
+    Ok(Some(store::log(&state.db, line).await?))
 }
 
 async fn carry(
@@ -168,9 +190,19 @@ fn told(answer: Answer) -> ApiResult<Json<Value>> {
     }
     let (code, message) = answer.error.map_or_else(
         || ("failed".to_owned(), "the server refused".to_owned()),
-        |why| (why.code, why.message),
+        |why| (word(why.code), why.message),
     );
     Err(ApiError::Passed(StatusCode::CONFLICT, code, message, None))
+}
+
+/// A code as the log keeps it: one short word, whatever the server sent.
+fn word(code: String) -> String {
+    let plain = !code.is_empty()
+        && code.len() <= CODE_MAX
+        && code
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte == b'_');
+    if plain { code } else { "failed".to_owned() }
 }
 
 pub async fn log(
@@ -216,4 +248,17 @@ pub async fn forget_figures(
     };
     store::log(&state.db, line).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_servers_code_is_one_short_word() {
+        assert_eq!(word("not_allowed".into()), "not_allowed");
+        for wrong in ["", "Done <b>", "a b", &"x".repeat(CODE_MAX + 1)] {
+            assert_eq!(word(wrong.to_owned()), "failed", "{wrong}");
+        }
+    }
 }
