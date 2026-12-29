@@ -87,7 +87,16 @@ export function PowerButtons() {
   );
 }
 
-function CloseDialog({ way, players, onClose }: { way: Way; players: number; onClose: () => void }) {
+interface CloseProps {
+  way: Way;
+  players: number;
+  onClose: () => void;
+  /** What is lost by it, said before everything else. */
+  loss?: string;
+}
+
+/** Asks when the server closes, and why. */
+export function CloseDialog({ way, players, onClose, loss }: CloseProps) {
   const { id } = usePanel();
   const [wait, setWait] = useState(players > 0 ? WAIT_WITH_PLAYERS : '0');
   const [reason, setReason] = useState('');
@@ -98,13 +107,13 @@ function CloseDialog({ way, players, onClose }: { way: Way; players: number; onC
       open
       onOpenChange={onClose}
       title={`${verb} the server?`}
-      description={players > 0 ? `${players} playing now. They are told in the game, and again as it gets near.` : 'Nobody plays now.'}
+      description={`${loss ? `${loss} ` : ''}${players > 0 ? `${players} playing now. They are told in the game, and again as it gets near.` : 'Nobody plays now.'}`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant={way === 'stop' ? 'danger-solid' : 'primary'} type="submit" form="close-server" loading={close.isPending}>
+          <Button variant={way === 'stop' || loss ? 'danger-solid' : 'primary'} type="submit" form="close-server" loading={close.isPending}>
             {verb}
           </Button>
         </>

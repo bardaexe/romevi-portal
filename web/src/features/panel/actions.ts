@@ -25,7 +25,7 @@ const DID: Record<string, string> = {
   'power.kill': 'Ended the server’s process',
   'backups.make': 'Made a backup',
   'backups.remove': 'Deleted the backup',
-  'backups.restore': 'Put back the backup',
+  'backups.restore': 'Asked to put back the backup',
   'backups.cancel': 'Called off putting back a backup',
   'backups.read': 'Downloaded the backup',
   'setup.upload': 'Uploaded a template',

@@ -108,6 +108,28 @@ describe('the server panel', () => {
     expect(orders).toEqual([]);
   });
 
+  it('says what putting a backup back replaces, and asks once more before the restart', async () => {
+    const name = '2026-12-28_04-00-00_scheduled';
+    const backup = { name, made: 1_798_430_400, kind: 'scheduled', note: '', bytes: 2048 };
+    const quiet = { running: null, reading: null, read: null, last: null, next: null, restore: null };
+    const given = () => orders.filter(({ kind }) => kind !== 'backups.list');
+    overview = { ...overview, server: { ...linked, state: { ...state, has: ['console', 'backups'] } } };
+    ANSWERS['backups.restore'] = {};
+    ANSWERS['power.restart'] = {};
+    ANSWERS['backups.list'] = { backups: [backup], state: quiet };
+    open('backups');
+    fireEvent.click(await screen.findByRole('button', { name: 'Put it back' }));
+    expect(await screen.findByText(/has to restart.*What happened since is lost/)).toBeTruthy();
+    expect(given()).toEqual([]);
+    ANSWERS['backups.list'] = { backups: [backup], state: { ...quiet, restore: name } };
+    fireEvent.click(screen.getByRole('button', { name: 'Check it first' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Restart and put it back' }));
+    expect(await screen.findByText(/Everything that happened on the server since is lost.*1 playing now/)).toBeTruthy();
+    expect(given()).toEqual([{ kind: 'backups.restore', args: { name } }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+    await waitFor(() => expect(given()).toContainEqual({ kind: 'power.restart', args: { seconds: 60, reason: '' } }));
+  });
+
   it('says that a part is missing in this build instead of inventing it', async () => {
     open('backups');
     expect(await screen.findByRole('heading', { name: 'Not in this build' })).toBeTruthy();

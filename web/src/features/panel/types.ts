@@ -228,6 +228,10 @@ export interface Backups {
   backups: Backup[];
   state: {
     running: { step: string } | null;
+    /** The backup being read whole; with `restore`, the next start puts it back once it is found whole. */
+    reading: { name: string; restore: boolean } | null;
+    /** How the last reading went. */
+    read: { at: number; name: string | null; error: string | null } | null;
     last: { at: number; name: string | null; error: string | null } | null;
     next: number | null;
     /** The backup the next start puts back. */
