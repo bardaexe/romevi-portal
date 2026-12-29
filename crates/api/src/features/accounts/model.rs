@@ -87,6 +87,11 @@ pub struct ChangePassword {
     pub new_password: Zeroizing<String>,
 }
 
+#[derive(Deserialize)]
+pub struct ConfirmSession {
+    pub password: Zeroizing<String>,
+}
+
 #[derive(Serialize, sqlx::FromRow)]
 pub struct SessionInfo {
     pub id: Uuid,

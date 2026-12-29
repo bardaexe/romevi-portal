@@ -54,6 +54,8 @@ export function PrivacyPage() {
 
       <ModsOnServers />
 
+      <RunningAServer />
+
       <Section id="why" title="Why we may use your data">
         <Point lead="To run the service you signed up for.">
           Your account, sign-ins, servers, assets, tickets, friends and messages: without them the portal and the launcher cannot work.
@@ -225,6 +227,28 @@ function WhatTheProgramsRecord() {
         </Point>
       </Section>
     </>
+  );
+}
+
+/** What the server panel keeps, here and on the server. */
+function RunningAServer() {
+  return (
+    <Section id="your-server" title="If you run a server">
+      <Point lead="Controlling a server from the portal.">
+        If you run a server, you and the people you add can control it from its page here. We keep who you added and their rights until you
+        remove them or delete the server, and a log of every action: who did it, when, what kind, what it was done to (such as a file's name
+        or a player's number or id on that server) and whether it worked. We keep that log for 400 days. What an action carries, such as
+        settings, passwords, console lines, player lists and backups, passes through the portal and is not stored here.
+      </Point>
+      <Point lead="Server statistics.">
+        A server sends us sums by the hour: how many played and for how long, joins and ways of leaving, speed, memory and crashes. They name
+        no player. We keep them for 400 days; the server's owner can turn them off or delete them.
+      </Point>
+      <Point lead="On the server itself.">
+        A server's owner keeps its log for 30 days (with players' names and what they did there), and notes and warnings about players until
+        they delete them. These are on the owner's machine, not with us; ask the owner about them.
+      </Point>
+    </Section>
   );
 }
 

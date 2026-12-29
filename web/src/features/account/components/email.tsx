@@ -52,6 +52,7 @@ export function Email({ user }: { user: User }) {
           <Field label="Email address" error={emailError(email) ?? error}>
             {(props) => <Input {...props} type="email" value={email} onChange={(e) => setEmail(e.target.value)} />}
           </Field>
+          {changed && !user.has_password && <p className="text-secondary text-warn">Set a password first, below.</p>}
           {changed && user.has_password && (
             <Field label="Current password">{(props) => <Input {...props} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
           )}
@@ -61,7 +62,7 @@ export function Email({ user }: { user: User }) {
                 Send the link again
               </Button>
             )}
-            <Button type="submit" loading={change.isPending} disabled={!changed || !!emailError(email) || !email}>
+            <Button type="submit" loading={change.isPending} disabled={!user.has_password || !changed || !!emailError(email) || !email}>
               Change email
             </Button>
           </div>

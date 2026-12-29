@@ -4,6 +4,8 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { api, request } from '@/lib/api';
+import { toastError } from '@/lib/feedback';
+import { isGivenUp, withConfirmation } from './confirmation';
 import type { Bucket, Kind, Logged, Overview, Person, Right, Shared } from './types';
 
 /** How often the server's state refreshes while its panel is shown. */
@@ -42,9 +44,14 @@ export function useOverview(id: string) {
   });
 }
 
-/** Gives the server an order; what it answers. Its refusal is an `ApiError` with its own words. */
+/** Says why an action failed, unless whoever began it gave it up. */
+function onError(error: Error) {
+  if (!isGivenUp(error)) toastError(error, 'That did not work.');
+}
+
+/** Gives the server an order; what it answers. Its refusal is an `ApiError` with its own words. A dangerous one may ask for the password first. */
 export async function order<T>(id: string, kind: Kind, args: object = {}, signal?: AbortSignal): Promise<T> {
-  const answer = await request<{ result: T }>('POST', `/servers/${id}/panel/orders`, { kind, args }, signal);
+  const answer = await withConfirmation(() => request<{ result: T }>('POST', `/servers/${id}/panel/orders`, { kind, args }, signal));
   return answer.result;
 }
 
@@ -75,6 +82,7 @@ export function useOrder<T = unknown>(id: string, kind: Kind, { done, changes = 
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (args: object) => order<T>(id, kind, args),
+    onError,
     onSuccess: () => {
       if (done) toast.success(done);
       for (const changed of changes) queryClient.invalidateQueries({ queryKey: keys.answers(id, changed) });
@@ -93,7 +101,10 @@ export function useSavePerson(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ person, username, rights }: { person?: string; username: string; rights: Right[] }) =>
-      person ? api.put<Person[]>(`/servers/${id}/panel/people/${person}`, { rights }) : api.post<Person[]>(`/servers/${id}/panel/people`, { username, rights }),
+      withConfirmation(() =>
+        person ? api.put<Person[]>(`/servers/${id}/panel/people/${person}`, { rights }) : api.post<Person[]>(`/servers/${id}/panel/people`, { username, rights }),
+      ),
+    onError,
     onSuccess: (people) => {
       queryClient.setQueryData(keys.people(id), people);
       queryClient.invalidateQueries({ queryKey: keys.log(id) });
@@ -105,7 +116,8 @@ export function useSavePerson(id: string) {
 export function useRemovePerson(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (person: string) => api.delete(`/servers/${id}/panel/people/${person}`),
+    mutationFn: (person: string) => withConfirmation(() => api.delete(`/servers/${id}/panel/people/${person}`)),
+    onError,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: keys.people(id) });
       queryClient.invalidateQueries({ queryKey: keys.shared });

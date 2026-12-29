@@ -70,6 +70,16 @@ pub fn needed(kind: &str) -> Option<&'static str> {
     })
 }
 
+/// Whether an order needs the password again: it can change everything about the server, or carries
+/// all of it away. Of those parts only what reads, makes a backup or calls a restore off does not;
+/// a kind nobody described does.
+pub fn dangerous(kind: &str) -> bool {
+    let part = kind.split_once('.').map_or(kind, |(part, _)| part);
+    ["files", "secrets", "setup", "console", "backups"].contains(&part)
+        && !READS.contains(&kind)
+        && !["backups.make", "backups.cancel"].contains(&kind)
+}
+
 /// The part of the server that takes an order of `kind`, first; when it is not there the other one
 /// may, but for an order only the keeper can carry out.
 pub fn taker(kind: &str) -> (Part, bool) {
@@ -140,6 +150,35 @@ mod tests {
         assert_eq!(needed("profiler.read"), Some("settings"));
         for wrong in ["", "players", "world.end", &"players.x".repeat(10)] {
             assert!(needed(wrong).is_none(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn what_changes_or_takes_everything_needs_the_password() {
+        for kind in [
+            "files.write",
+            "secrets.set",
+            "setup.upload",
+            "setup.apply",
+            "console.run",
+            "backups.read",
+            "backups.restore",
+            "backups.remove",
+            "files.new",
+        ] {
+            assert!(dangerous(kind), "{kind}");
+        }
+        for kind in READS.iter().chain(&[
+            "power.start",
+            "power.stop",
+            "power.restart",
+            "players.kick",
+            "players.ban",
+            "resources.run",
+            "backups.make",
+            "backups.cancel",
+        ]) {
+            assert!(!dangerous(kind), "{kind}");
         }
     }
 

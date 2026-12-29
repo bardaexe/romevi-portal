@@ -83,6 +83,11 @@ export function register(registration: Registration) {
   return api.post<{ user: User }>('/auth/register', registration);
 }
 
+/** Confirms this session with the password, for 15 minutes: dangerous actions need it. */
+export function confirmSession(password: string) {
+  return api.post('/account/confirm', { password });
+}
+
 export function signOut() {
   return api.post('/auth/logout');
 }

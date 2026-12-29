@@ -138,6 +138,13 @@ pub async fn register<'a>(env: &'a Env, ip: &str, username: &str, email: &str) -
     client
 }
 
+/// Confirms the session with the password `register` gives.
+pub async fn confirmed(client: &mut Client<'_>) {
+    let body = json!({ "password": "a long enough password" });
+    let answer = client.post("/api/v1/account/confirm", body).await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+}
+
 pub async fn verified<'a>(env: &'a Env, ip: &str, username: &str, email: &str) -> Client<'a> {
     let mut client = register(env, ip, username, email).await;
     let token = last_link(env, email);

@@ -10,10 +10,22 @@ import { Button } from '@/ui/button';
 import { Group, Row } from '@/ui/group';
 import { Field, Input } from '@/ui/input';
 import { sessionKeys, type User } from '@/features/session';
+import { PasswordLink } from '@/features/session/ui';
 import { accountKeys, changePassword } from '../api';
 
-/** Change the password, or set one on an account that has none. */
+/** Change the password. An account that has none sets one with an emailed link. */
 export function Password({ user }: { user: User }) {
+  if (user.has_password) return <ChangePassword user={user} />;
+  return (
+    <Group title="Password">
+      <Row stacked label="Set a password">
+        <PasswordLink email={user.email} />
+      </Row>
+    </Group>
+  );
+}
+
+function ChangePassword({ user }: { user: User }) {
   const queryClient = useQueryClient();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -32,7 +44,7 @@ export function Password({ user }: { user: User }) {
   const local = passwordError(next, user.username);
   return (
     <Group title="Password">
-      <Row stacked label={user.has_password ? 'Change password' : 'Set a password'} hint={user.has_password ? 'Changing it signs you out everywhere else.' : 'Set one to sign in.'}>
+      <Row stacked label="Change password" hint="Changing it signs you out everywhere else.">
         <form
           className="flex w-full max-w-[480px] flex-col gap-4"
           onSubmit={(e) => {
@@ -41,15 +53,13 @@ export function Password({ user }: { user: User }) {
             save.mutate();
           }}
         >
-          {user.has_password && (
-            <Field label="Current password">{(props) => <Input {...props} type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required />}</Field>
-          )}
+          <Field label="Current password">{(props) => <Input {...props} type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required />}</Field>
           <Field label="New password" hint="At least 10 characters." error={local ?? error}>
             {(props) => <Input {...props} type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} required />}
           </Field>
           <div className="flex justify-end">
             <Button type="submit" loading={save.isPending} disabled={!next || !!local}>
-              {user.has_password ? 'Change password' : 'Set password'}
+              Change password
             </Button>
           </div>
         </form>

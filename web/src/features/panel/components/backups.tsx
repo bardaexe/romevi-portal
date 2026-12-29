@@ -15,6 +15,7 @@ import { useAnswer, useOrder } from '../api';
 import { barrier, usePanel } from '../context';
 import { iso } from '../format';
 import type { Backup, Backups } from '../types';
+import { ConfirmIdentity } from './confirm-identity';
 import { DownloadButton } from './download-button';
 import { Failed, Gate, NotInThisBuild } from './gate';
 import { CloseDialog } from './power';
@@ -84,7 +85,9 @@ function List() {
         confirmLabel={picked?.way === 'restore' ? 'Check it first' : 'Delete'}
         loading={chosen.isPending}
         onConfirm={() => picked && chosen.mutate({ name: picked.backup.name }, { onSettled: () => setPicked(null) })}
-      />
+      >
+        <ConfirmIdentity />
+      </Confirm>
     </>
   );
 }

@@ -63,6 +63,8 @@ pub async fn server_panel(env: &Env) {
     let away = owner.post(&orders, kick.clone()).await;
     assert_eq!(away.status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(away.code(), "server_away");
+    // The password comes first, and an order without it is not in the log.
+    confirmed(&mut owner).await;
     // A download is an action wherever it begins, and its pieces are one.
     let piece = json!({ "kind": "backups.read", "args": { "name": "one.zip", "at": 1 } });
     for _ in 0..2 {

@@ -31,6 +31,10 @@ const linked = { current: true, allowed: ALL, statistics: true, state };
 let overview: Record<string, unknown>;
 /** The orders given, in order. */
 let orders: { kind: string; args: Record<string, unknown> }[];
+/** The kinds that need the password, until it was given. */
+let guarded: string[];
+let me: Record<string, unknown> | null;
+const PASSWORD = 'a long enough password';
 const ANSWERS: Record<string, unknown> = {
   'players.list': { players: [{ id: 4, name: 'Kai <b>', profile: '9', account: null, admin: false, seconds: 60, reconnecting: false, loading: false }] },
   'players.one': { profile: '9', name: 'Kai <b>', account: 'a', first_seen: 1, last_seen: 2, playing: true, ban: null, notes: [], actions: [] },
@@ -47,12 +51,21 @@ const ANSWERS: Record<string, unknown> = {
 
 beforeEach(() => {
   orders = [];
+  guarded = [];
+  me = null;
   overview = { id: 's1', name: 'Vice Nights', owner: true, rights: ALL, server: linked, keeper: null };
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   vi.stubGlobal('fetch', (input: string, init?: RequestInit) => {
     if (/\/panel\/(log|figures)/.test(input)) return Promise.resolve(Response.json([]));
-    if (!input.endsWith('/orders')) return Promise.resolve(Response.json(input.endsWith('/panel') ? overview : { user: null }));
+    const refused = (status: number, code: string, message: string) => Promise.resolve(Response.json({ error: { code, message } }, { status }));
+    if (input.endsWith('/account/confirm')) {
+      if (JSON.parse(String(init?.body)).password !== PASSWORD) return refused(401, 'invalid_password', 'the current password is wrong');
+      guarded = [];
+      return Promise.resolve(Response.json({ confirmed_until: '2026-12-29T15:00:00Z' }));
+    }
+    if (!input.endsWith('/orders')) return Promise.resolve(Response.json(input.endsWith('/panel') ? overview : { user: me }));
     const order = JSON.parse(String(init?.body)) as (typeof orders)[number];
+    if (guarded.includes(order.kind)) return me?.has_password === false ? refused(403, 'no_password', 'no password') : refused(403, 'confirmation_needed', 'enter your password');
     orders.push(order);
     const answer = ANSWERS[order.kind];
     return Promise.resolve(answer ? Response.json({ result: answer }) : Response.json({ error: { code: 'unavailable', message: 'Not here.' } }, { status: 409 }));
@@ -128,6 +141,57 @@ describe('the server panel', () => {
     expect(given()).toEqual([{ kind: 'backups.restore', args: { name } }]);
     fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
     await waitFor(() => expect(given()).toContainEqual({ kind: 'power.restart', args: { seconds: 60, reason: '' } }));
+  });
+
+  it('asks for the password first, once, and then does what was asked', async () => {
+    guarded = ['secrets.set'];
+    ANSWERS['secrets.list'] = { secrets: [{ table: 'variables', key: 'shop_key', set: false, locked: false }] };
+    ANSWERS['secrets.set'] = {};
+    ANSWERS['files.list'] = { files: [] };
+    const given = () => orders.filter(({ kind }) => kind === 'secrets.set');
+    open('settings');
+    fireEvent.click(await screen.findByRole('button', { name: 'Passwords and keys' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Set' }));
+    fireEvent.change(await screen.findByLabelText('Value'), { target: { value: 'hunter2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const field = await screen.findByLabelText('Password');
+    fireEvent.change(field, { target: { value: 'wrong' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByText(/the current password is wrong/i)).toBeTruthy();
+    expect(given()).toEqual([]);
+    fireEvent.change(field, { target: { value: PASSWORD } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await waitFor(() => expect(given()).toEqual([{ kind: 'secrets.set', args: { table: 'variables', key: 'shop_key', value: 'hunter2' } }]));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('does nothing when the password is not given, and says so in the console', async () => {
+    guarded = ['console.run'];
+    ANSWERS['console.run'] = { ok: true, lines: ['it ran'] };
+    open('console');
+    const prompt = await screen.findByLabelText('A command');
+    fireEvent.change(prompt, { target: { value: 'status' } });
+    fireEvent.submit(prompt);
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByText(/Nothing was done/)).toBeTruthy();
+    expect(orders.map(({ kind }) => kind)).not.toContain('console.run');
+    // Asked anew the next time.
+    fireEvent.change(prompt, { target: { value: 'status' } });
+    fireEvent.submit(prompt);
+    fireEvent.change(await screen.findByLabelText('Password'), { target: { value: PASSWORD } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByText('it ran')).toBeTruthy();
+  });
+
+  it('offers an account without a password the link that sets one', async () => {
+    guarded = ['console.run'];
+    me = { id: 'a', username: 'old', email: 'old@example.com', has_password: false, roles: [] };
+    open('console');
+    const prompt = await screen.findByLabelText('A command');
+    fireEvent.change(prompt, { target: { value: 'status' } });
+    fireEvent.submit(prompt);
+    expect(await screen.findByRole('button', { name: 'Email me the link' })).toBeTruthy();
+    expect(screen.queryByLabelText('Password')).toBeNull();
   });
 
   it('says that a part is missing in this build instead of inventing it', async () => {

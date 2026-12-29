@@ -10,9 +10,10 @@ import { Confirm } from '@/ui/dialog';
 import { Group, Row } from '@/ui/group';
 import { Field, Input } from '@/ui/input';
 import type { User } from '@/features/session';
+import { PasswordLink } from '@/features/session/ui';
 import { deleteAccount } from '../api';
 
-/** Deletes the account and everything in it, after typing the username (and the password). */
+/** Deletes the account and everything in it, after typing the username and the password. */
 export function DeleteAccount({ user }: { user: User }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -41,12 +42,16 @@ export function DeleteAccount({ user }: { user: User }) {
         description="Every server stops being licensed and every asset is deleted."
         confirmLabel="Delete forever"
         loading={remove.isPending}
-        confirmDisabled={confirm.trim().toLowerCase() !== user.username || (user.has_password && !password)}
+        confirmDisabled={confirm.trim().toLowerCase() !== user.username || !password}
         onConfirm={() => remove.mutate()}
       >
         <div className="flex flex-col gap-3">
           <Field label={`Type ${user.username} to confirm`}>{(props) => <Input {...props} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" />}</Field>
-          {user.has_password && <Field label="Password">{(props) => <Input {...props} type="password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>}
+          {user.has_password ? (
+            <Field label="Password">{(props) => <Input {...props} type="password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
+          ) : (
+            <PasswordLink email={user.email} />
+          )}
         </div>
       </Confirm>
     </Group>

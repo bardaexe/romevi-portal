@@ -55,6 +55,7 @@ pub fn account_routes() -> Router<AppState> {
         )
         .route("/email", post(security::change_email))
         .route("/password", post(security::change_password))
+        .route("/confirm", post(security::confirm))
         .route("/sessions", get(security::sessions))
         .route("/sessions/{id}", delete(security::end_session))
         .route("/sessions/others", delete(security::end_other_sessions))

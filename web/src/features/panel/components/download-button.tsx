@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/ui/button';
 import { toastError } from '@/lib/feedback';
 import { usePanel } from '../context';
+import { isGivenUp } from '../confirmation';
 import { download } from '../download';
 
 /** Downloads a file of the server through the portal; pressed again, it stops. With a `label` it is a whole button. */
@@ -21,7 +22,7 @@ export function DownloadButton({ kind, name, label }: { kind: Parameters<typeof 
     try {
       await download(id, kind, name, setDone, running.signal);
     } catch (error) {
-      if (!running.signal.aborted) toastError(error, 'The download did not finish. Try again.');
+      if (!running.signal.aborted && !isGivenUp(error)) toastError(error, 'The download did not finish. Try again.');
     }
     setDone(null);
   };

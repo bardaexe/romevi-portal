@@ -10,6 +10,7 @@ import { Skeleton } from '@/ui/skeleton';
 import { useAnswer, useOrder } from '../api';
 import { usePanel } from '../context';
 import type { Secret } from '../types';
+import { ConfirmIdentity } from './confirm-identity';
 import { Failed } from './gate';
 
 /** The table of the resources' own secrets: the only one that takes new names. */
@@ -92,6 +93,7 @@ function SecretDialog({ table, known, onClose }: { table: string; known: string 
         {!known && <Field label="Name" hint="The one the resource’s guide gives.">{(props) => <Input {...props} value={key} autoComplete="off" onChange={(e) => setKey(e.target.value)} />}</Field>}
         <Field label="Value">{(props) => <Input {...props} type="password" autoComplete="new-password" maxLength={SECRET_MAX} value={value} onChange={(e) => setValue(e.target.value)} />}</Field>
       </form>
+      <ConfirmIdentity />
     </Dialog>
   );
 }

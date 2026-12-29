@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::model::{AddPerson, Person, Rights, Shared};
 use super::{kinds, routes, store};
-use crate::identity::{Auth, User};
+use crate::identity::{Auth, User, confirmed};
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::limits::check;
 use crate::state::AppState;
@@ -45,6 +45,7 @@ pub async fn add(
     check(&state.limits.friend_requests, &user.id)?;
     owned(&state, id, &user).await?;
     user.require_trusted()?;
+    confirmed::require(&state.db, &user).await?;
     let rights = checked(body.rights)?;
     let username = body.username.trim();
     let person = store::named(&state.db, username)
@@ -79,6 +80,7 @@ pub async fn change(
     Json(body): Json<Rights>,
 ) -> ApiResult<Json<Vec<Person>>> {
     owned(&state, id, &user).await?;
+    confirmed::require(&state.db, &user).await?;
     let rights = checked(body.rights)?;
     if !store::change(&state.db, id, person, &rights).await? {
         return Err(ApiError::NotFound);
@@ -98,7 +100,7 @@ pub async fn change(
     Ok(Json(people))
 }
 
-/// The owner takes someone's rights away, or someone gives up their own.
+/// The owner takes someone's rights away, or someone gives up their own (without the password).
 pub async fn remove(
     State(state): State<AppState>,
     Auth(user): Auth,
@@ -106,6 +108,7 @@ pub async fn remove(
 ) -> ApiResult<StatusCode> {
     if person != user.id {
         owned(&state, id, &user).await?;
+        confirmed::require(&state.db, &user).await?;
     }
     let people = store::people(&state.db, id).await?;
     let name = people.iter().find(|one| one.id == person);

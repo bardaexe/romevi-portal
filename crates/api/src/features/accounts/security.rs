@@ -7,15 +7,18 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use serde_json::json;
+use serde_json::{Value, json};
+use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-use super::model::{ChangeEmail, ChangePassword, DeleteAccount, LauncherSignIn, SessionInfo};
+use super::model::{
+    ChangeEmail, ChangePassword, ConfirmSession, DeleteAccount, LauncherSignIn, SessionInfo,
+};
 use super::profile::forget_avatar;
 use super::signup::send_verification;
 use super::store;
-use crate::identity::{Auth, User, audit, session, user};
+use crate::identity::{Auth, User, audit, confirmed, session, user};
 use crate::platform::crypto;
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::http::ClientIp;
@@ -23,25 +26,54 @@ use crate::platform::limits::check;
 use crate::platform::validate;
 use crate::state::AppState;
 
-/// Checks the current password when the account has one.
+/// Checks the current password; the hash it was checked against. An account without a password is
+/// refused: the session alone proves nothing.
 async fn confirm_password(
     state: &AppState,
     user: &User,
     password: Option<Zeroizing<String>>,
-) -> ApiResult<()> {
+) -> ApiResult<String> {
     if !user.has_password {
-        return Ok(());
+        return Err(confirmed::no_password());
     }
     check(&state.limits.login_account, &user.username)?;
     let hash = store::password_hash(&state.db, user.id).await?;
-    if crypto::verify_password(password.unwrap_or_default(), hash).await? {
-        Ok(())
-    } else {
-        Err(ApiError::denied(
-            "invalid_password",
-            "the current password is wrong",
-        ))
+    match hash {
+        Some(hash)
+            if crypto::verify_password(password.unwrap_or_default(), Some(hash.clone()))
+                .await? =>
+        {
+            Ok(hash)
+        }
+        _ => Err(wrong_password()),
     }
+}
+
+fn wrong_password() -> ApiError {
+    ApiError::denied("invalid_password", "the current password is wrong")
+}
+
+/// Confirms this session with the password, for a while: what dangerous actions ask for.
+pub async fn confirm(
+    State(state): State<AppState>,
+    ip: ClientIp,
+    Auth(user): Auth,
+    Json(body): Json<ConfirmSession>,
+) -> ApiResult<Json<Value>> {
+    let proved = confirm_password(&state, &user, Some(body.password)).await?;
+    let until = confirmed::confirm(&state.db, &user, &proved)
+        .await?
+        .ok_or_else(wrong_password)?;
+    audit(
+        &state,
+        Some(user.id),
+        Some(ip),
+        "session.confirmed",
+        json!({}),
+    )
+    .await;
+    let until = until.format(&Rfc3339).map_err(anyhow::Error::from)?;
+    Ok(Json(json!({ "confirmed_until": until })))
 }
 
 pub async fn change_email(
@@ -62,7 +94,7 @@ pub async fn change_email(
     Ok(Json(user::by_id(&state.db, user.id).await?))
 }
 
-/// Sets or changes the password and ends every other session.
+/// Changes the password and ends every other session, and what was confirmed with the old one.
 pub async fn change_password(
     State(state): State<AppState>,
     ip: ClientIp,
@@ -75,6 +107,7 @@ pub async fn change_password(
     let mut tx = state.db.begin().await?;
     store::set_password(&mut tx, user.id, &hash).await?;
     store::end_sessions(&mut tx, user.id, Some(user.session_id)).await?;
+    confirmed::end(&mut tx, &user).await?;
     tx.commit().await?;
     audit(
         &state,

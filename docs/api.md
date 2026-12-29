@@ -35,9 +35,15 @@ sent to clients); accounts made before the question have none and work as before
 
 ## Your account — `/account`
 
-`PATCH /profile {nickname?, about?}` (about: at most 1000 characters) · `PUT /privacy {show_about, show_servers, show_assets, friend_requests, messages}` (see Profiles) · `POST /email {email, password?}` · `POST /password {current_password?, new_password}` ·
+`PATCH /profile {nickname?, about?}` (about: at most 1000 characters) · `PUT /privacy {show_about, show_servers, show_assets, friend_requests, messages}` (see Profiles) · `POST /email {email, password?}` · `POST /password {current_password, new_password}` · `POST /confirm {password}` ·
 `GET /sessions` · `DELETE /sessions/{id}` ·
 `DELETE /sessions/others` · `DELETE / {confirm: username, password?}` (deletes the account and everything in it).
+
+`POST /confirm` confirms the browser session with the password → `{confirmed_until}`, 15 minutes from now; actions
+that need it answer `403 confirmation_needed` without it (see [Server panel](#server-panel--serversidpanel)). It
+ends with the session and with a changed password. An account without a password (from the time of outside
+sign-ins) gets `403 no_password` here and wherever a password is asked for: the link of `POST /auth/password/forgot`
+sets one.
 
 The launchers signed in to the account: `GET /launchers` → `[{id, device, created_at, last_seen_at}]`
 · `DELETE /launchers/{id}` (signs that launcher out). Also answered at their first paths,
@@ -104,7 +110,12 @@ Rights: `view`, `players`, `resources`, `console`, `settings`, `power`, `backups
 before the dot says which one an order needs (`files` and `secrets` need `settings`, `profiler` needs
 `resources` but `profiler.read`, a recording's file, `settings`, `server` needs `view`). A server that is not yours and not shared with you is `404`.
 
-An order's own errors: `400 unknown_order`, `403 right_missing`, `503 server_away` (not linked), `503
+The session must be confirmed (`POST /account/confirm`) for `files.write`, `secrets.set`, `setup.upload`,
+`setup.apply`, `console.run`, `backups.read`, `backups.restore` and `backups.remove`, and for adding, changing and
+removing people (not for leaving): else `403 confirmation_needed`, and nothing was done. Each piece of a download or
+an upload is asked on its own.
+
+An order's own errors: `400 unknown_order`, `403 right_missing`, `403 confirmation_needed`, `403 no_password`, `503 server_away` (not linked), `503
 no_answer` (it may still have been carried out), and `409` with the server's own code: `bad_order`,
 `not_allowed`, `unavailable` (that server cannot do it), `missing`, `failed`, `changed` (the file changed
 meanwhile). In the log, `outcome` is `done`, one of these, or `given`: nobody waited for the answer.

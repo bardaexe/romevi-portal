@@ -12,7 +12,7 @@ use uuid::Uuid;
 use super::model::{Before, Bucket, Days, Give, Logged, Overview, PartState};
 use super::relay::{Answer, By, NotSent, Order, Part, Told};
 use super::{ANSWERED_WITHIN, kinds, store};
-use crate::identity::{Auth, User};
+use crate::identity::{Auth, User, confirmed};
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::limits::check;
 use crate::state::AppState;
@@ -104,6 +104,9 @@ pub async fn order(
     access.require(right)?;
     // An account nobody confirmed steers no server.
     user.require_trusted()?;
+    if kinds::dangerous(&give.kind) {
+        confirmed::require(&state.db, &user).await?;
+    }
     // Before the server hears of it: a browser that goes away ends this function halfway.
     let line = begin_line(&state, id, &user, &give).await?;
     let outcome = carry(&state, id, &user, access, give).await;

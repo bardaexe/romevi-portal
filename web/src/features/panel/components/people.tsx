@@ -16,6 +16,7 @@ import { usePeople, useRemovePerson, useSavePerson } from '../api';
 import { usePanel } from '../context';
 import { RIGHT_TEXT } from '../rights';
 import { RIGHTS, type Person, type Right } from '../types';
+import { ConfirmIdentity } from './confirm-identity';
 import { Failed } from './gate';
 
 /** Who else may help, and with what. The owner's page only. */
@@ -79,7 +80,9 @@ export function PeoplePart() {
         confirmLabel="Remove"
         loading={remove.isPending}
         onConfirm={() => leaving && remove.mutate(leaving.id, { onSettled: () => setLeaving(null) })}
-      />
+      >
+        <ConfirmIdentity />
+      </Confirm>
     </>
   );
 }
@@ -138,6 +141,7 @@ function PersonDialog({ person, onClose }: { person: Person | null; onClose: () 
         </fieldset>
         <p className="text-secondary text-fg-3">“Full trust” can do anything on your server, by a command, a script or a copy of its data.</p>
       </form>
+      <ConfirmIdentity />
     </Dialog>
   );
 }

@@ -8,6 +8,10 @@
 - Sessions: 32 random bytes in an `HttpOnly; Secure; SameSite=Lax` `__Host-` cookie; only the
   SHA-256 is stored. Sign-out, a password change or reset, and an admin disabling an account end
   sessions at once. Fixed 30-day lifetime.
+- The password again: changing the email or password, deleting the account, and the server panel's dangerous
+  actions need it. For the panel, `POST /account/confirm` marks that one session as confirmed for 15 minutes
+  (`sessions.confirmed_until`; use does not lengthen it). Sign-out, a new session and a changed password end it.
+  Tries count against the account's sign-in limit. An account without a password is refused, never let through.
 - Email and reset links: single use, hashed, 24 hours (confirm) or 1 hour (reset). The page drops
   the token from the address bar and sends no referrer.
 - Username/email availability: per-instance bloom filters, so typing in the sign-up form rarely
@@ -148,6 +152,9 @@ nowhere:
 - **Rights.** The owner has all; only the owner adds people and sets their rights. The API checks the right
   each order needs. The server checks it again, with the rights and accounts its own server.toml allows
   (`[portal_control]`, which no order can change). An account needs a confirmed email.
+- **The password again.** Changing settings, secrets or templates, console commands, downloading, restoring or
+  deleting a backup, and adding, changing or removing people need a session confirmed in the last 15 minutes.
+  The API checks it, not only the page. Starting, stopping, restarting, kicking, banning and reading do not.
 - **Nothing it carries is stored.** Orders and answers (settings, scripts, passwords being set, players, backups)
   pass through the API's memory for the seconds they take. They are not in the database, and not in its log. The
   panel's log keeps who, when, the kind, what it was about (a player's number, a resource, a file's path,
@@ -160,7 +167,8 @@ nowhere:
   turn them off on the server and delete them here.
 - The log and the statistics are deleted after 400 days, and with the server.
 
-What this cannot protect: someone who takes over the owner's portal account can give orders in their name.
+What this cannot protect: someone who has the owner's portal password can give every order in their name;
+someone with only a signed-in browser of theirs can still read, stop and restart the server, kick and ban.
 Owners who do not want that turn `portal_control.enabled` off, or leave out `console`, `settings`,
 `backups` and `setup`.
 

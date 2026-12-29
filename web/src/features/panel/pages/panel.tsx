@@ -13,6 +13,7 @@ import { useTitle } from '@/lib/use-title';
 import { useMe } from '@/features/session';
 import { useOverview, useRemovePerson } from '../api';
 import { BackupsPart } from '../components/backups';
+import { ConfirmIdentity } from '../components/confirm-identity';
 import { ConsolePart } from '../components/console';
 import { LogPart } from '../components/log';
 import { OverviewPart } from '../components/overview';
@@ -89,6 +90,7 @@ function Panel({ overview }: { overview: Overview }) {
       {part === 'setup' && <SetupPart />}
       {part === 'people' && <PeoplePart />}
       {part === 'log' && <LogPart />}
+      <ConfirmIdentity />
     </>
   );
 }

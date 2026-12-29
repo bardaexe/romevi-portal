@@ -9,6 +9,7 @@ import { SkeletonRows } from '@/ui/skeleton';
 import { toastError } from '@/lib/feedback';
 import { useAnswer } from '../api';
 import { usePanel } from '../context';
+import { isGivenUp } from '../confirmation';
 import { uploadTemplate } from '../download';
 import { plural } from '../format';
 import type { Template } from '../types';
@@ -75,7 +76,7 @@ function UploadCard({ onPick }: { onPick: (template: Template) => void }) {
     try {
       onPick((await uploadTemplate<{ template: Template }>(id, file, setDone)).template);
     } catch (error) {
-      toastError(error, 'The template could not be sent. Try again.');
+      if (!isGivenUp(error)) toastError(error, 'The template could not be sent. Try again.');
       setDone(null);
     }
   };

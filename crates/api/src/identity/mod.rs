@@ -12,6 +12,7 @@
 
 pub mod asker;
 pub mod audit;
+pub mod confirmed;
 pub mod launcher_token;
 pub mod license;
 pub mod license_cache;
