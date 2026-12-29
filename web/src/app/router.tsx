@@ -78,6 +78,7 @@ export const routes: RouteObject[] = [
       page('/', () => import('@/features/overview/pages/overview').then((routeModule) => ({ Component: routeModule.OverviewPage }))),
       page('/servers', () => import('@/features/servers/pages/servers').then((routeModule) => ({ Component: routeModule.ServersPage }))),
       page('/servers/:id', () => import('@/features/servers/pages/server').then((routeModule) => ({ Component: routeModule.ServerPage }))),
+      page('/servers/:id/panel', () => import('@/features/panel/pages/panel').then((routeModule) => ({ Component: routeModule.PanelPage }))),
       developer('/assets', () => import('@/features/assets/pages/assets').then((routeModule) => ({ Component: routeModule.AssetsPage }))),
       developer('/assets/:id', () => import('@/features/assets/pages/asset').then((routeModule) => ({ Component: routeModule.AssetPage }))),
       open('/browse', () => import('@/features/browse/pages/browse').then((routeModule) => ({ Component: routeModule.BrowsePage }))),

@@ -1,0 +1,213 @@
+// Copyright (c) 2026 ROME VI and the ROME VI contributors.
+// SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
+
+// What the panel's API and the server answer (docs/api.md, "Server panel").
+
+/** What someone may do, in the order the pages list them. */
+export const RIGHTS = ['view', 'players', 'resources', 'console', 'settings', 'power', 'backups', 'setup'] as const;
+export type Right = (typeof RIGHTS)[number];
+
+/** The orders the pages give. */
+export type Kind =
+  | `players.${'list' | 'known' | 'one' | 'warn' | 'kick' | 'ban' | 'unban' | 'note' | 'forget_note'}`
+  | `resources.${'list' | 'run'}`
+  | `profiler.${'start' | 'stop' | 'status'}`
+  | `console.${'lines' | 'search' | 'run'}`
+  | `files.${'list' | 'read' | 'check' | 'write' | 'history' | 'old'}`
+  | `secrets.${'list' | 'set'}`
+  | `power.${'start' | 'restart' | 'stop' | 'cancel' | 'kill'}`
+  | `backups.${'list' | 'make' | 'remove' | 'restore' | 'cancel' | 'read'}`
+  | `setup.${'look' | 'upload' | 'file' | 'apply'}`;
+
+/** One part of the server, as it says itself. */
+interface Part<State> {
+  /** It speaks the orders this portal does. */
+  current: boolean;
+  /** The rights its owner lets the portal use. */
+  allowed: Right[];
+  statistics: boolean;
+  /** Null without the right to see it. */
+  state: State | null;
+}
+
+/** A restart or a stop on its way. */
+export interface Planned {
+  /** Unix seconds. */
+  at: number;
+  again: boolean;
+  reason: string;
+  /** One of server.toml's times. */
+  planned: boolean;
+}
+
+export interface ServerState {
+  name: string;
+  players: number;
+  max_players: number;
+  uptime_seconds: number;
+  build: number | null;
+  version: string;
+  protocol: number;
+  /** Milliseconds one answer to a game takes; null while nobody plays. */
+  answer_ms: number | null;
+  /** How much of one processor core the resources' scripts take, 0 to 1. */
+  script_share: number | null;
+  memory_bytes: number | null;
+  /** The resources that run. */
+  resources: number;
+  /** Something runs beside it that starts it again. */
+  kept: boolean;
+  restart: Planned | null;
+  /** The parts its build has. */
+  has: ('console' | 'backups' | 'figures')[];
+}
+
+export interface KeeperState {
+  phase: 'running' | 'stopped' | 'pausing' | 'given_up' | 'not_started';
+  /** Unix seconds. */
+  since: number;
+  code: number | null;
+}
+
+export interface Overview {
+  id: string;
+  name: string;
+  owner: boolean;
+  rights: Right[];
+  server: Part<ServerState> | null;
+  keeper: Part<KeeperState> | null;
+}
+
+export interface Shared {
+  id: string;
+  name: string;
+  owner: string;
+  rights: Right[];
+  online: boolean;
+}
+
+export interface Person {
+  id: string;
+  username: string;
+  nickname: string;
+  avatar_url: string | null;
+  rights: Right[];
+  added_at: string;
+}
+
+export interface Logged {
+  id: string;
+  username: string | null;
+  action: string;
+  target: string;
+  outcome: string;
+  created_at: string;
+}
+
+/** The sums of an hour or a day. */
+export interface Bucket {
+  at: string;
+  seconds: number;
+  player_seconds: number;
+  players_max: number;
+  joined: number;
+  left_quit: number;
+  left_crashed: number;
+  left_launcher: number;
+  left_lost: number;
+  answers: number;
+  answer_micros: number;
+  script_millis: number;
+  memory_max: number;
+  crashes: number;
+}
+
+/** Someone on the server now. */
+export interface Playing {
+  id: number;
+  name: string | null;
+  profile: string | null;
+  account: string | null;
+  admin: boolean;
+  seconds: number;
+  reconnecting: boolean;
+  loading: boolean;
+}
+
+/** Someone the server knows. Times are Unix seconds. */
+export interface Known {
+  profile: string;
+  name: string;
+  account: string;
+  first_seen: number;
+  last_seen: number;
+  playing: boolean;
+  banned: boolean;
+}
+
+export interface OnePlayer extends Omit<Known, 'banned'> {
+  ban: { given: number | null; reason: string; until: number | null } | null;
+  notes: { id: number; at: number; by: string; text: string }[];
+  actions: { at: number; by: string; action: string; reason: string }[];
+}
+
+export interface Resource {
+  name: string;
+  state: 'running' | 'stopped' | 'failed';
+  error: string | null;
+  from_portal: boolean;
+  category: string | null;
+  script_micros_per_second: number | null;
+}
+
+export interface Line {
+  at: string;
+  level: string;
+  topic: string;
+  message: string;
+}
+
+export interface ListedFile {
+  path: string;
+  bytes: number;
+}
+
+export interface Secret {
+  table: string;
+  key: string;
+  set: boolean;
+  locked: boolean;
+}
+
+export interface Backup {
+  name: string;
+  made: number;
+  kind: 'scheduled' | 'manual' | 'before-restore';
+  note: string;
+  bytes: number;
+}
+
+export interface Backups {
+  backups: Backup[];
+  state: {
+    running: { step: string } | null;
+    last: { at: number; name: string | null; error: string | null } | null;
+    next: number | null;
+    /** The backup the next start puts back. */
+    restore: string | null;
+  };
+}
+
+export interface Template {
+  id: string;
+  name: string;
+  description: string;
+  author: string;
+  built_in: boolean;
+  files: { path: string; bytes: number; code: boolean }[];
+  checksum: string;
+  /** Resources it brings that are here already: those here stay. */
+  here: string[];
+  /** Resources it needs that are nowhere. */
+  missing: string[];
+}

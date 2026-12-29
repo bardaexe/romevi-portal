@@ -2,16 +2,17 @@
 // SPDX-License-Identifier: LicenseRef-ROMEVI-1.0
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { Badge, LiveDot } from '@/ui/badge';
-import { Button } from '@/ui/button';
+import { Button, buttonClass } from '@/ui/button';
 import { Card, CardBody, CardHeader } from '@/ui/card';
 import { Confirm } from '@/ui/dialog';
 import { Field, Input } from '@/ui/input';
 import { Skeleton } from '@/ui/skeleton';
+import { classNames } from '@/lib/class-names';
 import { useTitle } from '@/lib/use-title';
 import { quotaKeys } from '@/features/quotas';
 import { deleteServer, rotateLicense, saveServer, serverKeys, useServer, type Server } from '../api';
@@ -97,6 +98,9 @@ function ServerView({ server }: { server: Server }) {
         </Badge>
         {reach(server) === 'unreachable' && <Badge tone="warn">Not reachable</Badge>}
         {!server.listed && <Badge>Unlisted</Badge>}
+        <Link to={`/servers/${server.id}/panel`} className={classNames(buttonClass({ variant: 'primary' }), 'sm:ml-auto')}>
+          <SlidersHorizontal /> Open the panel
+        </Link>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
