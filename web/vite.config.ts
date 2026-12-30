@@ -10,6 +10,12 @@ import { publicPages } from './build/public-pages.ts';
 
 const SOCIAL = fileURLToPath(new URL('./packages/social/src', import.meta.url));
 
+/**
+ * Modules up to this size that several pages use go in one file: a file each was some twenty more
+ * requests on a first visit, and each request is billed. Larger ones stay with the pages that use them.
+ */
+const SMALL_MODULE_BYTES = 3_000;
+
 // In development the API runs on :8080 and is reached through this proxy, so the browser sees
 // one origin, exactly as behind Caddy in production.
 export default defineConfig({
@@ -46,6 +52,7 @@ export default defineConfig({
             { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
             { name: 'router', test: /node_modules[\\/]react-router[\\/]/ },
             { name: 'query', test: /node_modules[\\/]@tanstack[\\/]/ },
+            { name: 'shared', minShareCount: 2, maxModuleSize: SMALL_MODULE_BYTES, priority: -1 },
           ],
         },
       },

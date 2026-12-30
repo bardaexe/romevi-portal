@@ -21,11 +21,13 @@ const DEFAULT_LIMIT: usize = 100;
 /// The most servers in one page of the list.
 const MOST_LIMIT: usize = 500;
 
+/// The website's CDN answers for everyone from one copy for 15 seconds, and for 15 more while it
+/// fetches the next: what is shown is at most half a minute old, a server's own heartbeat.
+const CACHED: HeaderValue =
+    HeaderValue::from_static("public, max-age=5, s-maxage=15, stale-while-revalidate=15");
+
 fn cached(mut response: Response) -> Response {
-    response.headers_mut().insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("public, max-age=5"),
-    );
+    response.headers_mut().insert(header::CACHE_CONTROL, CACHED);
     response
 }
 

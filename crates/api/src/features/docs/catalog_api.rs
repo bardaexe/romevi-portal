@@ -10,8 +10,8 @@
 //! new ones: an answer is cached for an hour and carries an `ETag` made from the docs' version,
 //! commit and copy time. Every answer, errors included, may be read by any origin
 //! (`Access-Control-Allow-Origin: *`; nothing is signed in, and a plain GET needs no preflight).
-//! Requests are limited per address by `limits.catalog`, sized for a page and the five pages
-//! the site loads ahead, several times a second.
+//! Requests are limited per address by `limits.catalog`, sized for a page and more than the
+//! one page the site loads ahead, several times a second.
 
 use axum::extract::{Path, RawQuery, State};
 use axum::http::StatusCode;

@@ -124,7 +124,7 @@ meanwhile). In the log, `outcome` is `done`, one of these, or `given`: nobody wa
 
 `GET /public/servers?q=&tag=&offset=&limit=` → `{total, servers: [...]}` (online, reachable
 (by the probe, or by punching through the server's router: `punch: true`) and listed, busiest
-first; cached 5 s) · `GET /public/servers/{id}` · `GET /public/stats` → `{servers, players}` ·
+first; cached 5 s, by the website's CDN up to 30 s) · `GET /public/servers/{id}` · `GET /public/stats` → `{servers, players}` ·
 `GET /public/avatars/{user id}/{tag}` → the profile picture (PNG; 404 once replaced or removed).
 
 Each listing has `icon_url` (or null), the only picture the list carries, `region`: the

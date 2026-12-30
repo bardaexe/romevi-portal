@@ -5,8 +5,8 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import type { Detail } from '@/features/servers';
 
-/** How often the public server list, the network's numbers and a server's page refresh while shown. */
-const REFRESH_MS = 15_000;
+/** How often the public server list, the network's numbers and a server's page refresh while shown: a server's own heartbeat, the most often they change. */
+const REFRESH_MS = 30_000;
 
 // The public server list and each listed server's page, as players see them.
 

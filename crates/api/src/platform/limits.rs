@@ -87,7 +87,7 @@ pub struct Limits {
     pub profile_answers: DefaultKeyedRateLimiter<uuid::Uuid>,
     /// The docs' MCP server, by address: an assistant calls tools in quick runs, then reads.
     pub mcp: DefaultKeyedRateLimiter<Network>,
-    /// The docs' catalog search, by address: a page turn is the page and five loaded ahead, and
+    /// The docs' catalog search, by address: a page turn is the page and one loaded ahead, and
     /// a reader may turn several pages a second.
     pub catalog: DefaultKeyedRateLimiter<Network>,
     /// Punches asked, by player: a join asks one or two.

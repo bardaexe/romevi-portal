@@ -21,7 +21,10 @@ The website (`web/`) can run on Vercel while the API runs on the server above or
   `web/vercel.json` sends each page address to its HTML (so reloading any page works; an address it does not list answers 404),
   `/api/*` to the proxy Function `web/api/forward.ts`, and asset uploads and launcher
   downloads (too big for a Function) straight to `https://api.romevi.net`. Change that host
-  in `web/vercel.json` if the API lives elsewhere.
+  in `web/vercel.json` if the API lives elsewhere. The requests a game server holds open
+  (`/game/punches`, `/game/panel/link`) go straight there too: a Function is billed for its memory
+  for as long as a request waits in it. Vercel adds `PORTAL_PROXY_SECRET` to them itself (`routes`),
+  and the API then takes the visitor's address from `X-Vercel-Forwarded-For`.
 - Vercel environment variables: `PORTAL_API_ORIGIN` (default `https://api.romevi.net`) and
   `PORTAL_PROXY_SECRET` (the same value as in `deploy/.env`).
 - Vercel needs only those two variables: the API's secrets stay with the API.
@@ -38,6 +41,10 @@ The website (`web/`) can run on Vercel while the API runs on the server above or
   Railway has the new API, so a change to those responses' headers can be cached from the old
   API. After such a change, once Railway is live, purge the cache from the repository root:
   `vercel cache purge --type cdn --yes`.
+- Public answers live briefly on that CDN, as the API's `Cache-Control` says: the server list, a
+  server's page and the network's numbers for 15 seconds, and 15 more while the next copy is
+  fetched. An answer without a rule of its own says `no-store` (`platform::http::api_headers`),
+  which no CDN keeps.
 
 ## Documentation (docs.romevi.net)
 

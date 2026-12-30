@@ -6,6 +6,16 @@
     { "source": "/docs/:path*", "destination": "https://docs.romevi.net/:path*", "permanent": true },
     { "source": "/catalog/:path*", "destination": "https://docs.romevi.net/catalog/:path*", "permanent": true }
   ],
+  "routes": [
+    {
+      "src": "^/api/v1/(game/punches|game/panel/link)$",
+      "dest": "https://api.romevi.net/api/v1/$1",
+      "transforms": [
+        { "type": "request.headers", "op": "delete", "target": { "key": "x-romevi-client-ip" } },
+        { "type": "request.headers", "op": "set", "target": { "key": "x-romevi-proxy" }, "args": "$PORTAL_PROXY_SECRET", "env": ["PORTAL_PROXY_SECRET"] }
+      ]
+    }
+  ],
   "rewrites": [
     { "source": "/api/v1/assets/:id/versions", "destination": "https://api.romevi.net/api/v1/assets/:id/versions" },
     { "source": "/api/v1/downloads/:id/file", "destination": "https://api.romevi.net/api/v1/downloads/:id/file" },
@@ -49,6 +59,10 @@
     {
       "source": "/assets/(.*)",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    },
+    {
+      "source": "/:picture(logo.png|og.png|favicon-32.png|favicon-192.png|default-avatar.jpg)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800, stale-while-revalidate=2592000" }]
     }
   ]
 }

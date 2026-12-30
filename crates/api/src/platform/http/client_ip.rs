@@ -30,8 +30,13 @@ impl<S: Send + Sync> FromRequestParts<S> for ClientIp {
     }
 }
 
-/// The visitor's address as the website's proxy reports it, when the request proves it came
-/// through that proxy (`Config::proxy_secret`).
+/// Where the website says the visitor's address is: its proxy Function sets the first; the second is
+/// Vercel's own, on the requests vercel.json hands to the API without the Function (it takes the
+/// first off those, so a visitor cannot name another address).
+const VISITOR_HEADERS: [&str; 2] = ["x-romevi-client-ip", "x-vercel-forwarded-for"];
+
+/// The visitor's address as the website reports it, when the request proves it came through the
+/// website (`Config::proxy_secret`).
 fn proxied(config: &Config, headers: &HeaderMap) -> Option<IpAddr> {
     use subtle::ConstantTimeEq;
     let secret = config.proxy_secret.as_ref()?;
@@ -39,8 +44,9 @@ fn proxied(config: &Config, headers: &HeaderMap) -> Option<IpAddr> {
     if !bool::from(given.ct_eq(secret.as_bytes())) {
         return None;
     }
-    headers
-        .get("x-romevi-client-ip")?
+    VISITOR_HEADERS
+        .iter()
+        .find_map(|name| headers.get(*name))?
         .to_str()
         .ok()?
         .trim()
@@ -73,4 +79,38 @@ pub fn resolve(config: &Config, request: &Request) -> IpAddr {
                 .map(|connect_info| connect_info.0.ip())
         })
         .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_website_is_believed_only_with_the_secret() {
+        let config = Config::for_tests(String::new());
+        let secret = config.proxy_secret.as_ref().unwrap().as_str();
+        // (secret, the Function's header, Vercel's header, believed)
+        for (given, function, vercel, believed) in [
+            (secret, Some("192.0.2.1"), None, Some("192.0.2.1")),
+            (secret, None, Some("192.0.2.2"), Some("192.0.2.2")),
+            (
+                secret,
+                Some("192.0.2.1"),
+                Some("192.0.2.2"),
+                Some("192.0.2.1"),
+            ),
+            (secret, None, None, None),
+            ("another", None, Some("192.0.2.2"), None),
+        ] {
+            let mut headers = HeaderMap::new();
+            headers.insert("x-romevi-proxy", given.parse().unwrap());
+            for (name, address) in VISITOR_HEADERS.into_iter().zip([function, vercel]) {
+                if let Some(address) = address {
+                    headers.insert(name, address.parse().unwrap());
+                }
+            }
+            let expected = believed.map(|address| address.parse().unwrap());
+            assert_eq!(proxied(&config, &headers), expected);
+        }
+    }
 }
