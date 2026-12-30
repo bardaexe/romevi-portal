@@ -11,7 +11,7 @@ import { LegalPage, Point, Section } from '../components/legal-page';
  * changes, change this page and its date in the same commit.
  */
 
-const UPDATED = '29 December 2026';
+const UPDATED = '30 December 2026';
 
 export function PrivacyPage() {
   return (
@@ -177,6 +177,11 @@ function WhatTheProgramsRecord() {
           ROME VI servers are run by their owners, not by the ROME VI team. When you join one, it sees your nickname, your ROME VI account id,
           your IP address, and what you do in the game, and its scripts may keep data about you (for example your money, items or bans in their
           own database).
+        </Point>
+        <Point lead="What the launcher asks you before you join.">
+          One window lists everything a server asks for, each thing with a choice of its own. All of it is set to Allow when the window opens,
+          except your email address. Nothing is allowed before you press the button to join, and you can set any of it to Don&apos;t allow
+          first and still join. If you cancel or close the window, nothing is allowed.
         </Point>
         <Point lead="Profile fields.">
           Every server you join gets your picture, username and nickname. A server may also ask for your email address and your about text.
