@@ -8,7 +8,7 @@
   ],
   "routes": [
     {
-      "src": "^/api/v1/(game/punches|game/panel/link|catalog/[^/]+)$",
+      "src": "^/api/v1/(game/punches|game/panel/link|catalog/[a-z_]+|public/address)$",
       "dest": "https://api.romevi.net/api/v1/$1",
       "transforms": [
         { "type": "request.headers", "op": "delete", "target": { "key": "x-romevi-client-ip" } },

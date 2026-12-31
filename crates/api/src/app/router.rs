@@ -5,11 +5,11 @@
 
 use std::time::Duration;
 
-use axum::Router;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{StatusCode, header};
 use axum::middleware::{from_fn, from_fn_with_state};
 use axum::routing::get;
+use axum::{Json, Router};
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::compression::CompressionLayer;
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
@@ -24,7 +24,7 @@ use crate::features::{
     reports, servers, support, telemetry,
 };
 use crate::platform::error::ApiError;
-use crate::platform::http::api_headers;
+use crate::platform::http::{ClientIp, api_headers};
 use crate::state::AppState;
 
 /// JSON bodies are small; asset uploads raise this on their own route.
@@ -109,9 +109,12 @@ fn account_routes() -> Router<AppState> {
         .merge(guard::account_routes())
 }
 
-/// `/public`: what anyone may read: the server list and pages, and profile pictures.
+/// `/public`: what anyone may read: the server list and pages, profile pictures, and the address
+/// the API sees the caller at.
 fn public_routes() -> Router<AppState> {
-    listing::routes().merge(accounts::public_routes())
+    listing::routes()
+        .merge(accounts::public_routes())
+        .route("/address", get(address))
 }
 
 /// `/game`: what a game server calls with its license key.
@@ -141,6 +144,12 @@ fn launcher_routes() -> Router<AppState> {
             "/guard",
             guard::launcher_routes().merge(releases::launcher_guard_routes()),
         )
+}
+
+/// The caller's own address as the limits by address count it: whether a proxy in front still
+/// passes it on shows only from outside (docs/deploy.md).
+async fn address(ClientIp(address): ClientIp) -> Json<serde_json::Value> {
+    Json(serde_json::json!({ "address": address }))
 }
 
 /// For the load balancer: up when the database answers.

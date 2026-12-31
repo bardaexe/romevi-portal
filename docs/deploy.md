@@ -23,8 +23,10 @@ The website (`web/`) can run on Vercel while the API runs on the server above or
   downloads (too big for a Function) straight to `https://api.romevi.net`. Change that host
   in `web/vercel.json` if the API lives elsewhere. The requests a game server holds open
   (`/game/punches`, `/game/panel/link`) go straight there too: a Function is billed for its memory
-  for as long as a request waits in it. The catalog search goes the same way. Vercel adds `PORTAL_PROXY_SECRET` to them itself (`routes`),
-  and the API then takes the visitor's address from `X-Vercel-Forwarded-For`.
+  for as long as a request waits in it. The catalog search goes the same way. Vercel adds
+  `PORTAL_PROXY_SECRET` to them itself (`routes`), and the API then takes the visitor's address
+  from `X-Vercel-Forwarded-For`. After a change there, `https://portal.romevi.net/api/v1/public/address`
+  must still answer your own address, also when the request brings an address header of its own.
 - Vercel environment variables: `PORTAL_API_ORIGIN` (default `https://api.romevi.net`) and
   `PORTAL_PROXY_SECRET` (the same value as in `deploy/.env`).
 - Vercel needs only those two variables: the API's secrets stay with the API.

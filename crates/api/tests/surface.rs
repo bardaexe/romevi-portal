@@ -109,6 +109,7 @@ const SURFACE: &[(&str, &str)] = &[
         "/api/v1/public/servers/{id}/pictures/icon/0123456789abcdef",
     ),
     ("GET", "/api/v1/public/stats"),
+    ("GET", "/api/v1/public/address"),
     ("GET", "/api/v1/public/avatars/{id}/0123456789abcdef"),
     // Friends, profiles, messages, reports.
     ("GET", "/api/v1/friends"),

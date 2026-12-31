@@ -125,7 +125,8 @@ meanwhile). In the log, `outcome` is `done`, one of these, or `given`: nobody wa
 `GET /public/servers?q=&tag=&offset=&limit=` → `{total, servers: [...]}` (online, reachable
 (by the probe, or by punching through the server's router: `punch: true`) and listed, busiest
 first; cached 5 s, by the website's CDN up to 30 s) · `GET /public/servers/{id}` · `GET /public/stats` → `{servers, players}` ·
-`GET /public/avatars/{user id}/{tag}` → the profile picture (PNG; 404 once replaced or removed).
+`GET /public/avatars/{user id}/{tag}` → the profile picture (PNG; 404 once replaced or removed) ·
+`GET /public/address` → `{address}`, the caller's own as the API sees it.
 
 Each listing has `icon_url` (or null), the only picture the list carries, `region`: the
 server's country as its ISO 3166-1 two-letter code (upper-case, `XK` for Kosovo), or empty, and
