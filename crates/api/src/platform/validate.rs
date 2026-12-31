@@ -116,6 +116,16 @@ pub fn password(value: &str, username: &str) -> ApiResult<()> {
     Ok(())
 }
 
+/// `text` as an ILIKE pattern that matches it anywhere, its wildcards taken literally.
+pub fn like(text: Option<&str>) -> Option<String> {
+    let text = text.map(str::trim).filter(|text| !text.is_empty())?;
+    let escaped = text
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    Some(format!("%{escaped}%"))
+}
+
 pub fn text(value: &str, field: &'static str, min: usize, max: usize) -> ApiResult<String> {
     let cleaned = value.trim().to_owned();
     let count = cleaned.chars().count();

@@ -14,17 +14,8 @@ use crate::features::{accounts, listing};
 use crate::identity::{Auth, User, audit, role};
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::http::ClientIp;
+use crate::platform::validate;
 use crate::state::AppState;
-
-/// `text` as an ILIKE pattern that matches it anywhere, its wildcards taken literally.
-fn like(text: Option<&str>) -> Option<String> {
-    let text = text.map(str::trim).filter(|text| !text.is_empty())?;
-    let escaped = text
-        .replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_");
-    Some(format!("%{escaped}%"))
-}
 
 pub async fn users(
     State(state): State<AppState>,
@@ -32,7 +23,12 @@ pub async fn users(
     Query(query): Query<UserQuery>,
 ) -> ApiResult<Json<Vec<AdminUser>>> {
     admin.require_role(role::ADMIN)?;
-    let found = store::users(&state.db, like(query.q.as_deref()), query.offset.max(0)).await?;
+    let found = store::users(
+        &state.db,
+        validate::like(query.q.as_deref()),
+        query.offset.max(0),
+    )
+    .await?;
     Ok(Json(found))
 }
 

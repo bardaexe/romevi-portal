@@ -106,7 +106,7 @@ open here and takes orders with it ([Panel link](#panel-link)); a browser's orde
 | GET | `/servers/{id}/panel/log?before=` | 50 actions, newest first, before the line `before`: `[{id, username, action, target, outcome, created_at}]` |
 | GET / DELETE | `/servers/{id}/panel/figures?days=` | the sums by hour (up to 7 days) or by day (up to 400), UTC / delete them all (owner only) |
 
-Rights: `view`, `players`, `resources`, `console`, `settings`, `power`, `backups`, `setup`. The part of `kind`
+Rights: `view`, `players`, `whitelist`, `resources`, `console`, `settings`, `power`, `backups`, `setup`. The part of `kind`
 before the dot says which one an order needs (`files` and `secrets` need `settings`, `profiler` needs
 `resources` but `profiler.read`, a recording's file, `settings`, `server` needs `view`). A server that is not yours and not shared with you is `404`.
 
@@ -119,6 +119,21 @@ An order's own errors: `400 unknown_order`, `403 right_missing`, `403 confirmati
 no_answer` (it may still have been carried out), and `409` with the server's own code: `bad_order`,
 `not_allowed`, `unavailable` (that server cannot do it), `missing`, `failed`, `changed` (the file changed
 meanwhile). In the log, `outcome` is `done`, one of these, or `given`: nobody waited for the answer.
+
+## Whitelist — `/servers/{id}/whitelist`
+
+Who may join a server while its whitelist is on. For its owner and the people of its panel with the right
+`whitelist`; it works while the server is down too. The server decides at its door ([Whitelist link](#whitelist-link)).
+
+| Method | Path | |
+| --- | --- | --- |
+| GET | `/servers/{id}/whitelist?q=&offset=` | `{enabled, message, locked, taken, known, total, players: [{id, username, nickname, avatar_url, note, ends_at, added_by, by_console, added_at}]}`: 50 players by name, those whose name or note has `q`. `locked`: server.toml keeps the portal from changing it. `taken`: the server has this very list; `known`: it took one before |
+| PUT | `/servers/{id}/whitelist` | `{enabled?, message?}` → 204. `message`: what a refused player reads, at most 256 bytes; empty for the general words |
+| POST | `/servers/{id}/whitelist/players` | `{names, note?, ends_at?}` → `{added, already, unknown}`: 1 to 500 usernames or account ids; who is on it stays as they are. At most 5000 on a list (`409 whitelist_full`) |
+| PUT / DELETE | `/servers/{id}/whitelist/players/{user}` | `{note, ends_at}` → 204 / remove, with `?kick=true` from the game too → `{kicked}` |
+
+A change is in the panel's log, and the server is told of it before the answer. `403 whitelist_locked`, `400
+invalid_end` (it has passed).
 
 ## Public — `/public` (no sign-in)
 
@@ -133,12 +148,13 @@ server's country as its ISO 3166-1 two-letter code (upper-case, `XK` for Kosovo)
 `key`: the server key (64 lowercase hex) clients connect with, pinned, or null for servers older
 than session protocol 17 ([Server keys](#server-keys)), and `relayed`: true when the server is
 reached through its owner's relay, whose address and port it lists
-([Behind a relay](#behind-a-relay)).
+([Behind a relay](#behind-a-relay)), and `whitelisted`: true while the server has a whitelist on that its
+build knows of.
 
 `GET /public/servers/{id}/page` → a listed server's page, online or not (online here, as in the
 list and on profiles, means players can reach it): `{id, name, owner,
 description, tags, region, details: [{label, value}], upvotes, online, address, port, players,
-max_players, version, key, punch, online_since, peak_24h, icon_url, banner_url}` (cached 5 s; `address`
+max_players, version, key, punch, whitelisted, online_since, peak_24h, icon_url, banner_url}` (cached 5 s; `address`
 to `online_since` are null while it is not online). `GET
 /public/servers/{id}/pictures/{icon|banner}/{tag}` → the picture (icon, the server's logo: PNG
 192×192; banner: JPEG 1500×300), cached for a year, `nosniff` and a sandboxing CSP; 404 once replaced or unlisted.
@@ -256,7 +272,7 @@ All with `Authorization: License <key>`.
 
 | Method | Path | |
 | --- | --- | --- |
-| POST | `/game/session` | `{instance_id, port, hostname, game_mode, version, players, max_players, key, relayed?, guard?, unlisted?}` → `{server_id, lease_seconds, heartbeat_seconds, max_players, owner_id, relayed}` (`owner_id`: the owning account, whom the server makes an admin; `key`: the server key, see [Server keys](#server-keys); `relayed`: see [Behind a relay](#behind-a-relay), false when left out; `guard`: `standard` or `strict` when the server asks for the anti-cheat, `none` when left out; `unlisted`: true when the server reports to another list or to none, so the public list leaves it out while its page, its joins and its licence work as ever; false when left out); `409 license_in_use` while another instance holds the key; `400 invalid_key` for a key that is not 64 hex digits, or none from a protocol 17 server |
+| POST | `/game/session` | `{instance_id, port, hostname, game_mode, version, players, max_players, key, relayed?, guard?, unlisted?, whitelist_locked?}` → `{server_id, lease_seconds, heartbeat_seconds, max_players, owner_id, relayed, whitelist}` (`whitelist`, `whitelist_locked`: see [Whitelist link](#whitelist-link); `owner_id`: the owning account, whom the server makes an admin; `key`: the server key, see [Server keys](#server-keys); `relayed`: see [Behind a relay](#behind-a-relay), false when left out; `guard`: `standard` or `strict` when the server asks for the anti-cheat, `none` when left out; `unlisted`: true when the server reports to another list or to none, so the public list leaves it out while its page, its joins and its licence work as ever; false when left out); `409 license_in_use` while another instance holds the key; `400 invalid_key` for a key that is not 64 hex digits, or none from a protocol 17 server |
 | POST | `/game/heartbeat` | `{instance_id, players, max_players, accounts?, outside_port?, relay?}` every `heartbeat_seconds`, answered like the session; `accounts`: the portal account ids playing now; `outside_port`: see [Punching through a router](#punching-through-a-router) (left out, there is none); `relay`: see [Behind a relay](#behind-a-relay); `409 lease_lost` means start a new session |
 | POST | `/game/release` | `{instance_id}` on shutdown |
 | GET | `/game/assets` | header `X-ROMEVI-Instance`; the newest version of each assigned asset |
@@ -351,6 +367,19 @@ The running server and the small process beside it (`part`: `server`, `keeper`) 
 
 `power.start` and `power.kill` go to the keeper; everything else to the server, or to the keeper while the
 server is down. A new license key ends both links.
+
+### Whitelist link
+
+- Every answer to `/game/session` and `/game/heartbeat` has `whitelist`: `{enabled, revision}`, or null for a server
+  that never had one. A server that has another revision takes the list anew.
+- `POST /game/whitelist` (no body) → `{enabled, revision, message, staff: [account], players: [{account, name, until}]}`:
+  the whole list; `until` in Unix seconds or null. `staff` (the panel's people) always get in, as the owner does.
+- `POST /game/whitelist/change` `{action: "on" | "off"}`, `{action: "add", name, seconds?}` or `{action: "remove", name}`
+  → the new list: a change from the server's own console. `400 no_such_account`, `400 not_on_it`.
+- After a change on the portal the server gets the panel order `whitelist.look` `{kick: account | null}` and takes the list
+  at once; it answers `{kicked}`.
+- `whitelist_locked: true` with the session: the server's server.toml (`[portal_control]`) keeps the portal's pages from
+  changing its whitelist. Its console still can.
 
 ### Punching through a router
 

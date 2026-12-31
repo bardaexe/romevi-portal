@@ -15,7 +15,7 @@ use uuid::Uuid;
 use super::model::{Heartbeat, Lease, Release, StartSession};
 use super::store::{self, NewLease};
 use super::{HEARTBEAT_SECONDS, LEASE_SECONDS, PRESENCE_REWRITE_SECONDS, PRESENCE_SEEN_SECONDS};
-use crate::features::{listing, reachability};
+use crate::features::{listing, reachability, whitelist};
 use crate::identity::License;
 use crate::platform::error::{ApiError, ApiResult};
 use crate::platform::http::ClientIp;
@@ -57,15 +57,21 @@ fn server_key(given: Option<&str>) -> ApiResult<[u8; 32]> {
     }
 }
 
-fn lease(license: &License, max_players: i32, relayed: bool) -> Json<Lease> {
-    Json(Lease {
+async fn lease(
+    state: &AppState,
+    license: &License,
+    max_players: i32,
+    relayed: bool,
+) -> ApiResult<Json<Lease>> {
+    Ok(Json(Lease {
         server_id: license.server_id,
         lease_seconds: LEASE_SECONDS,
         heartbeat_seconds: HEARTBEAT_SECONDS,
         max_players,
         owner_id: license.owner_id,
         relayed,
-    })
+        whitelist: whitelist::told(state, license.server_id).await?,
+    }))
 }
 
 /// 409 `license_in_use`: another instance holds the lease.
@@ -130,10 +136,13 @@ pub async fn start_session(
         .leases_known
         .mark((license.server_id, new.instance_id), ());
     reachability::lease_seen(&state);
+    if let Some(locked) = body.whitelist_locked {
+        whitelist::set_locked(&state, license.server_id, locked).await?;
+    }
     listing::changed(&state).await;
     if new.relayed {
         // Nothing to probe until a heartbeat names the relay.
-        return Ok(lease(&license, new.max_players, true));
+        return lease(&state, &license, new.max_players, true).await;
     }
     // Claimed for a probe above (`probed_at`): check now, so a new server is listed in seconds.
     let due = reachability::Due {
@@ -144,7 +153,7 @@ pub async fn start_session(
         transport_key: Some(Vec::from(new.key)),
     };
     tokio::spawn(reachability::check(state.clone(), due));
-    Ok(lease(&license, new.max_players, false))
+    lease(&state, &license, new.max_players, false).await
 }
 
 /// Where a relayed lease is reached, from a heartbeat's `relay`: the relay's public address and
@@ -246,7 +255,7 @@ pub async fn heartbeat(
     if relayed {
         follow_relay(&state, held, body.relay.as_deref()).await?;
     }
-    Ok(lease(&license, max_players, relayed))
+    lease(&state, &license, max_players, relayed).await
 }
 
 /// A clean shutdown: frees the license at once.

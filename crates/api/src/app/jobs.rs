@@ -12,7 +12,7 @@
 use std::time::Duration;
 
 use crate::features::{
-    accounts, hosting, mod_blocks, oauth, panel, profile_sharing, punches, reports,
+    accounts, hosting, mod_blocks, oauth, panel, profile_sharing, punches, reports, whitelist,
 };
 use crate::identity::{audit, session};
 use crate::state::AppState;
@@ -29,6 +29,7 @@ const STEPS: &[&[(&str, &str)]] = &[
     reports::CLEANUP,
     mod_blocks::CLEANUP,
     panel::CLEANUP,
+    whitelist::CLEANUP,
 ];
 
 /// Minutes between two rounds of deletes. Every read leaves expired rows out by itself, so the
@@ -98,8 +99,9 @@ mod tests {
     #[test]
     fn every_step_is_a_delete_with_a_name() {
         let steps: Vec<_> = steps().collect();
-        // The twelve steps of before the move, the punches', the blocked mods' and the panel's.
-        assert_eq!(steps.len(), 16);
+        // The twelve steps of before the move, the punches', the blocked mods', the panel's and the
+        // whitelists'.
+        assert_eq!(steps.len(), 17);
         for (name, sql) in steps {
             assert!(!name.is_empty());
             assert!(sql.starts_with("DELETE FROM "), "{name}: {sql}");

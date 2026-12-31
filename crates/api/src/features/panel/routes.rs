@@ -139,7 +139,7 @@ async fn begin_line(
     }
     let line = store::Line {
         server,
-        user: user.id,
+        user: Some(user.id),
         action: &give.kind,
         target: &target,
         outcome: GIVEN,
@@ -147,7 +147,8 @@ async fn begin_line(
     Ok(Some(store::log(&state.db, line).await?))
 }
 
-async fn carry(
+/// Hands the order to the server and waits for its answer. Whoever calls this checked the right.
+pub async fn carry(
     state: &AppState,
     server: Uuid,
     user: &User,
@@ -242,15 +243,27 @@ pub async fn forget_figures(
         return Err(ApiError::Forbidden("only the owner deletes the statistics"));
     }
     store::forget_figures(&state.db, id).await?;
+    log_done(&state, id, Some(user.id), "figures.forget", "").await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Writes down something done here, by `user` or by the server's own console.
+pub async fn log_done(
+    state: &AppState,
+    server: Uuid,
+    user: Option<Uuid>,
+    action: &str,
+    target: &str,
+) -> ApiResult<()> {
     let line = store::Line {
-        server: id,
-        user: user.id,
-        action: "figures.forget",
-        target: "",
+        server,
+        user,
+        action,
+        target,
         outcome: "done",
     };
     store::log(&state.db, line).await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(())
 }
 
 #[cfg(test)]

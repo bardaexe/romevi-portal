@@ -24,6 +24,7 @@ import { ResourcesPart } from '../components/resources';
 import { SettingsPart } from '../components/settings';
 import { SetupPart } from '../components/setup';
 import { StatisticsPart } from '../components/statistics';
+import { WhitelistPart } from '../components/whitelist';
 import { barrier, PanelServer } from '../context';
 import type { Overview, Right } from '../types';
 
@@ -31,6 +32,7 @@ import type { Overview, Right } from '../types';
 const PARTS = [
   ['overview', 'Overview', 'view'],
   ['players', 'Players', 'players'],
+  ['whitelist', 'Whitelist', 'whitelist'],
   ['resources', 'Resources', 'resources'],
   ['console', 'Console', 'console'],
   ['settings', 'Settings', 'settings'],
@@ -82,6 +84,7 @@ function Panel({ overview }: { overview: Overview }) {
       <Tabs parts={parts} part={part} onOpen={open} />
       {part === 'overview' && <OverviewPart onOpen={open} />}
       {part === 'players' && <PlayersPart />}
+      {part === 'whitelist' && <WhitelistPart />}
       {part === 'resources' && <ResourcesPart />}
       {part === 'console' && <ConsolePart />}
       {part === 'settings' && <SettingsPart />}

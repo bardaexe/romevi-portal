@@ -8,7 +8,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PanelPage } from '@/features/panel/pages/panel';
 
-const ALL = ['view', 'players', 'resources', 'console', 'settings', 'power', 'backups', 'setup'];
+const ALL = ['view', 'players', 'whitelist', 'resources', 'console', 'settings', 'power', 'backups', 'setup'];
 const state = {
   name: 'Vice Nights',
   players: 1,
@@ -29,6 +29,9 @@ const state = {
 const linked = { current: true, allowed: ALL, statistics: true, state };
 
 let overview: Record<string, unknown>;
+/** The whitelist as the API has it, and what was sent to change it. */
+let whitelist: Record<string, unknown>;
+let sent: { method: string; path: string; body: unknown }[];
 /** The orders given, in order. */
 let orders: { kind: string; args: Record<string, unknown> }[];
 /** The kinds that need the password, until it was given. */
@@ -51,6 +54,9 @@ const ANSWERS: Record<string, unknown> = {
 
 beforeEach(() => {
   orders = [];
+  sent = [];
+  const kai = { id: 'a1', username: 'kai', nickname: 'Kai <b>', avatar_url: null, note: 'Met on the forum', ends_at: null, added_by: null, by_console: true, added_at: '2026-12-29T14:00:00Z' };
+  whitelist = { enabled: true, message: '', locked: false, taken: true, known: true, total: 1, players: [kai] };
   guarded = [];
   me = null;
   overview = { id: 's1', name: 'Vice Nights', owner: true, rights: ALL, server: linked, keeper: null };
@@ -62,6 +68,12 @@ beforeEach(() => {
       if (JSON.parse(String(init?.body)).password !== PASSWORD) return refused(401, 'invalid_password', 'the current password is wrong');
       guarded = [];
       return Promise.resolve(Response.json({ confirmed_until: '2026-12-29T15:00:00Z' }));
+    }
+    if (input.includes('/whitelist')) {
+      const method = init?.method ?? 'GET';
+      if (method === 'GET') return Promise.resolve(Response.json(whitelist));
+      sent.push({ method, path: input.split('/whitelist')[1]!, body: init?.body ? JSON.parse(String(init.body)) : null });
+      return Promise.resolve(Response.json({ added: 2, already: 0, unknown: ['nobody'], kicked: true }));
     }
     if (!input.endsWith('/orders')) return Promise.resolve(Response.json(input.endsWith('/panel') ? overview : { user: me }));
     const order = JSON.parse(String(init?.body)) as (typeof orders)[number];
@@ -104,6 +116,33 @@ describe('the server panel', () => {
     fireEvent.change(await screen.findByLabelText('Reason'), { target: { value: ' Ramming ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kick' }));
     await waitFor(() => expect(orders).toContainEqual({ kind: 'players.kick', args: { player: 4, reason: 'Ramming' } }));
+  });
+
+  it('adds a pasted list to the whitelist, and keeps the names nobody has', async () => {
+    open('whitelist');
+    expect(await screen.findByText('Kai <b>')).toBeTruthy();
+    expect(screen.getByText(/the server’s console/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Add players' }));
+    const field = await screen.findByLabelText('Players');
+    fireEvent.change(field, { target: { value: 'ana, ben;ana\n nobody ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add 3' }));
+    await waitFor(() => expect(sent).toEqual([{ method: 'POST', path: '/players', body: { names: ['ana', 'ben', 'nobody'], note: '', ends_at: null } }]));
+    await waitFor(() => expect((field as HTMLTextAreaElement).value).toBe('nobody'));
+  });
+
+  it('kicks whom it takes off the whitelist only when asked to', async () => {
+    open('whitelist');
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Kick them too' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove and kick' }));
+    await waitFor(() => expect(sent).toEqual([{ method: 'DELETE', path: '/players/a1?kick=true', body: null }]));
+  });
+
+  it('changes no whitelist the server keeps to itself', async () => {
+    whitelist = { ...whitelist, locked: true };
+    open('whitelist');
+    expect(await screen.findByText(/does not let the portal change its whitelist/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add players' }).hasAttribute('disabled')).toBe(true);
   });
 
   it('shows on the overview what needs a look, and nothing about what does not', async () => {

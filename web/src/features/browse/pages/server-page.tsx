@@ -107,6 +107,7 @@ function View({ server, visitor }: { server: ServerPage; visitor: boolean }) {
               </span>
             )}
             {country && <Country code={server.region} />}
+            {server.whitelisted && <Badge tone="warn">Whitelisted</Badge>}
             {server.tags.map((tag) => (
               <Badge key={tag}>{tag}</Badge>
             ))}

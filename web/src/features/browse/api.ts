@@ -26,6 +26,8 @@ export interface Listing {
   /** The server key (64 hex) players connect with; null for older servers. */
   key: string | null;
   upvotes: number;
+  /** Only players on the server's whitelist get in. */
+  whitelisted: boolean;
   online_since: string;
   /** The server's icon, the only picture the list carries. */
   icon_url: string | null;
@@ -50,6 +52,8 @@ export interface ServerPage {
   region: string;
   details: Detail[];
   upvotes: number;
+  /** Only players on the server's whitelist get in. */
+  whitelisted: boolean;
   online: boolean;
   address: string | null;
   port: number | null;

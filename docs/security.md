@@ -163,6 +163,10 @@ nowhere:
 - **The link** is outgoing from the server, over https with its license key. A rotated or deleted key ends it at
   once. An answer reaches only an order given to that same server. At most 32 orders wait for one server.
   Those of a person whose rights change or end are dropped.
+- **The whitelist** is the one thing of the panel that is stored here: accounts, end dates, who added whom, and the
+  staff's notes. The server gets accounts, names and end dates, never a note. It goes with the server, an entry with its
+  account, and 30 days after its end. An owner whose server.toml keeps the portal from changing it is obeyed here,
+  also while the server is down.
 - **Statistics** are sums of an hour for the whole server, without a player's name or account. The owner can
   turn them off on the server and delete them here.
 - The log and the statistics are deleted after 400 days, and with the server.

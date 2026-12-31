@@ -128,7 +128,8 @@ pub async fn shared(db: &PgPool, user: Uuid) -> sqlx::Result<Vec<Shared>> {
 /// One line of the log.
 pub struct Line<'a> {
     pub server: Uuid,
-    pub user: Uuid,
+    /// None: the server's own console.
+    pub user: Option<Uuid>,
     pub action: &'a str,
     pub target: &'a str,
     pub outcome: &'a str,

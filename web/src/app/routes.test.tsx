@@ -56,7 +56,7 @@ const server = {
   probe_error: null,
   key: null,
 };
-const listing = { ...server, owner: 'Dor', owner_id: 'u1', online_since: '2026-01-01T00:00:00Z', key: null };
+const listing = { ...server, owner: 'Dor', owner_id: 'u1', online_since: '2026-01-01T00:00:00Z', key: null, whitelisted: true };
 const asset = { id: 'a1', name: 'bank-heist', description: 'Heists.', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', latest_version: 2, server_ids: ['s1'] };
 const version = { id: 'v2', version: 2, label: '1.2.0', notes: 'Faster.', withdrawn_at: null, size: 2048, sha256: 'ab'.repeat(32), files: [{ path: 'manifest.lua', size: 100 }], created_at: '2026-01-01T00:00:00Z' };
 const ticket = { id: 't1', number: 7, subject: 'Server will not start', category: 'server', status: 'open', username: 'dorb', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' };

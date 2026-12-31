@@ -28,3 +28,4 @@ pub mod reports;
 pub mod servers;
 pub mod support;
 pub mod telemetry;
+pub mod whitelist;

@@ -9,9 +9,10 @@ use serde_json::Value;
 use super::relay::Part;
 
 /// Every right, as the owner gives them.
-pub const RIGHTS: [&str; 8] = [
+pub const RIGHTS: [&str; 9] = [
     "view",
     "players",
+    "whitelist",
     "resources",
     "console",
     "settings",
@@ -58,6 +59,7 @@ pub fn needed(kind: &str) -> Option<&'static str> {
     Some(match kind.split_once('.')?.0 {
         "server" => "view",
         "players" => "players",
+        "whitelist" => "whitelist",
         // A recording's file has the scripts' names and paths in it.
         "profiler" if kind == "profiler.read" => "settings",
         "resources" | "profiler" => "resources",

@@ -21,7 +21,7 @@ use super::middleware;
 use crate::features::{
     accounts, admin, assets, bench, chat, docs, friends, guard, hosted_assets, hosting, launcher,
     listing, mod_blocks, oauth, panel, profile_sharing, profiles, punches, quotas, releases,
-    reports, servers, support, telemetry,
+    reports, servers, support, telemetry, whitelist,
 };
 use crate::platform::error::ApiError;
 use crate::platform::http::{ClientIp, api_headers};
@@ -71,7 +71,12 @@ fn api() -> Router<AppState> {
         .nest("/auth", accounts::auth_routes())
         .nest("/oauth", oauth::routes())
         .nest("/account", account_routes())
-        .nest("/servers", servers::routes().merge(panel::server_routes()))
+        .nest(
+            "/servers",
+            servers::routes()
+                .merge(panel::server_routes())
+                .merge(whitelist::server_routes()),
+        )
         .nest("/assets", assets::routes())
         .nest("/game", game_routes())
         .nest("/launcher", launcher_routes())
@@ -125,6 +130,7 @@ fn game_routes() -> Router<AppState> {
         .merge(punches::game_routes())
         .nest("/guard", guard::game_routes())
         .nest("/panel", panel::game_routes())
+        .nest("/whitelist", whitelist::game_routes())
 }
 
 /// `/launcher`: the launcher's own endpoints, and the features it reaches with its token.

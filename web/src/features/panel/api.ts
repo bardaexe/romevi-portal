@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { api, request } from '@/lib/api';
 import { toastError } from '@/lib/feedback';
 import { isGivenUp, withConfirmation } from './confirmation';
-import type { Bucket, Kind, Logged, Overview, Person, Right, Shared } from './types';
+import type { Bucket, Kind, Logged, Overview, Person, Right, Shared, Whitelist } from './types';
 
 /** How often the server's state refreshes while its panel is shown. */
 const OVERVIEW_REFRESH_MS = 5_000;
@@ -22,6 +22,7 @@ const keys = {
   /** Every answer to orders of `kind`, whatever they were given. */
   answers: (id: string, kind: Kind) => ['panel', id, 'answer', kind] as const,
   people: (id: string) => ['panel', id, 'people'] as const,
+  whitelist: (id: string) => ['panel', id, 'whitelist'] as const,
   log: (id: string) => ['panel', id, 'log'] as const,
   figures: (id: string, days: number) => ['panel', id, 'figures', days] as const,
 };
@@ -124,6 +125,46 @@ export function useRemovePerson(id: string) {
     },
   });
 }
+
+/** The players of the whitelist whose name or note has `q`, from the one numbered `offset` on. */
+export function useWhitelist(id: string, q: string, offset: number) {
+  return useQuery({
+    queryKey: [...keys.whitelist(id), q, offset],
+    queryFn: ({ signal }) => api.get<Whitelist>(`/servers/${id}/whitelist?${new URLSearchParams({ q, offset: String(offset) })}`, signal),
+    refetchInterval: OVERVIEW_REFRESH_MS,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** One change of the whitelist, which is read again after it. */
+function useWhitelistChange<Args, Answer = unknown>(id: string, change: (args: Args) => Promise<Answer>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: change,
+    onError,
+    // Also when it failed: part of it may be done.
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: keys.log(id) });
+      return queryClient.invalidateQueries({ queryKey: keys.whitelist(id) });
+    },
+  });
+}
+
+export interface AboutPlayer {
+  note: string;
+  ends_at: string | null;
+}
+
+export const useSetWhitelist = (id: string) => useWhitelistChange(id, (set: { enabled?: boolean; message?: string }) => api.put(`/servers/${id}/whitelist`, set));
+
+export const useAddToWhitelist = (id: string) =>
+  useWhitelistChange(id, (add: AboutPlayer & { names: string[] }) => api.post<{ added: number; already: number; unknown: string[] }>(`/servers/${id}/whitelist/players`, add));
+
+export const useChangeWhitelisted = (id: string) =>
+  useWhitelistChange(id, ({ player, ...about }: AboutPlayer & { player: string }) => api.put(`/servers/${id}/whitelist/players/${player}`, about));
+
+export const useRemoveFromWhitelist = (id: string) =>
+  useWhitelistChange(id, ({ player, kick }: { player: string; kick: boolean }) => api.delete<{ kicked: boolean }>(`/servers/${id}/whitelist/players/${player}?kick=${kick}`));
 
 export function useLog(id: string) {
   return useInfiniteQuery({

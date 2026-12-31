@@ -27,6 +27,8 @@ pub struct Listing {
     /// The server is reached through a relay its owner hosts: `address` and `port` are the
     /// relay's. Players join it like any other.
     pub relayed: bool,
+    /// Only players on the server's whitelist get in.
+    pub whitelisted: bool,
     pub players: i32,
     pub max_players: i32,
     pub game_mode: String,
@@ -80,6 +82,7 @@ pub struct ServerPage {
     port: Option<i32>,
     /// While online: players punch through the server's router to join.
     punch: Option<bool>,
+    whitelisted: bool,
     players: Option<i32>,
     max_players: Option<i32>,
     version: Option<String>,

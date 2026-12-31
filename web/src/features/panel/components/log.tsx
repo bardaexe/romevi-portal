@@ -8,7 +8,7 @@ import { Card } from '@/ui/card';
 import { Empty } from '@/ui/empty';
 import { SkeletonRows } from '@/ui/skeleton';
 import { ago, dateTime } from '@/lib/format';
-import { cameToNothing, did } from '../actions';
+import { cameToNothing, did, doer } from '../actions';
 import { useLog } from '../api';
 import { usePanel } from '../context';
 import type { Logged } from '../types';
@@ -53,7 +53,7 @@ export function LogRow({ line }: { line: Logged }) {
   return (
     <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-5 py-3">
       <p className="min-w-0 flex-1 basis-60 break-words">
-        <span className="font-medium">{line.username ?? 'A deleted account'}</span>
+        <span className="font-medium">{doer(line)}</span>
         <span className="text-fg-2">
           {' · '}
           {did(line)}

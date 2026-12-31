@@ -7,6 +7,7 @@ import type { Right } from './types';
 export const RIGHT_TEXT: Record<Right, { name: string; allows: string; trust?: boolean }> = {
   view: { name: 'See the server', allows: 'Its state and its statistics. Everyone here has it.' },
   players: { name: 'Players', allows: 'Warn, kick, ban, unban and write notes.' },
+  whitelist: { name: 'Whitelist', allows: 'Switch the whitelist, and choose who is on it.' },
   resources: { name: 'Resources', allows: 'Start, stop, restart and measure them.' },
   console: { name: 'Console', allows: 'Read the log and run every command.', trust: true },
   settings: { name: 'Settings', allows: 'Change the server’s files, scripts and passwords.', trust: true },

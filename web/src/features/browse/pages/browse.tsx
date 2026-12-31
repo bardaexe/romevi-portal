@@ -7,6 +7,7 @@ import { Globe, Search, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { Virtuoso } from 'react-virtuoso';
+import { Badge } from '@/ui/badge';
 import { buttonClass } from '@/ui/button';
 import { CopyButton } from '@/ui/copy';
 import { Country } from '@/ui/country';
@@ -43,6 +44,7 @@ function Row({ server, visitor }: { server: Listing; visitor: boolean }) {
           <span className="truncate font-medium group-hover:text-fg">{server.name}</span>
           {/* The country by its flag alone; its name is in the tooltip and for screen readers. */}
           {server.region && <Country code={server.region} nameless className="shrink-0" />}
+          {server.whitelisted && <Badge className="shrink-0">Whitelisted</Badge>}
         </div>
         <div className="mt-0.5 flex min-w-0 items-center gap-2 text-secondary whitespace-nowrap text-fg-3">
           {!visitor && (

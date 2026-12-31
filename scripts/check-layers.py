@@ -45,7 +45,7 @@ EDGES: dict[str, set[str]] = {
     "friends": {"listing"},
     "guard": set(),
     "hosted_assets": {"hosting"},
-    "hosting": {"reachability", "listing", "servers"},
+    "hosting": {"reachability", "listing", "servers", "whitelist"},
     "punches": {"hosting", "reachability"},
     "launcher": {"oauth", "support", "profile_sharing", "reachability", "guard"},
     "listing": {"reachability"},
@@ -61,6 +61,7 @@ EDGES: dict[str, set[str]] = {
     "servers": {"quotas", "listing"},
     "support": {"chat"},
     "telemetry": set(),
+    "whitelist": {"panel"},
 }
 
 # Top-level modules the rules do not check yet: none since the move.

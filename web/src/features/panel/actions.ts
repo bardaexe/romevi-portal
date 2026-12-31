@@ -11,6 +11,13 @@ const DID: Record<string, string> = {
   'players.unban': 'Unbanned',
   'players.note': 'Wrote a note on',
   'players.forget_note': 'Deleted a note on',
+  'whitelist.on': 'Switched the whitelist on',
+  'whitelist.off': 'Switched the whitelist off',
+  'whitelist.message': 'Changed what the whitelist tells refused players',
+  'whitelist.add': 'Put on the whitelist:',
+  'whitelist.change': 'Changed on the whitelist:',
+  'whitelist.remove': 'Took off the whitelist:',
+  'whitelist.kick': 'Took off the whitelist, to be kicked:',
   'resources.run': 'Resource:',
   'profiler.start': 'Measured',
   'profiler.read': 'Downloaded the recording',
@@ -44,8 +51,17 @@ const CAME: Record<string, string> = {
   given: 'Given, outcome not known',
 };
 
+/** What the API puts before an action of the server's own console. */
+const CONSOLE = 'console:';
+
+/** Who did it. */
+export const doer = (line: Logged) => line.username ?? (line.action.startsWith(CONSOLE) ? 'The server’s console' : 'A deleted account');
+
 /** What was done, and to what. */
-export const did = (line: Logged) => `${DID[line.action] ?? line.action} ${line.target}`.trim();
+export function did(line: Logged) {
+  const action = line.action.replace(CONSOLE, '');
+  return `${DID[action] ?? action} ${line.target}`.trim();
+}
 
 /** Why it did not happen; null when it did. */
 export const cameToNothing = (line: Logged) => (line.outcome === 'done' ? null : (CAME[line.outcome] ?? 'Failed'));

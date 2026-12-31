@@ -62,10 +62,10 @@ pub async fn add(
     }
     // Someone who was there already may have had other rights.
     state.panel.forget_person(id, person);
-    log(
+    routes::log_done(
         &state,
         id,
-        &user,
+        Some(user.id),
         "people.add",
         &described(username, &rights),
     )
@@ -89,10 +89,10 @@ pub async fn change(
     let people = store::people(&state.db, id).await?;
     let name = people.iter().find(|one| one.id == person);
     let name = name.map_or("", |one| one.username.as_str());
-    log(
+    routes::log_done(
         &state,
         id,
-        &user,
+        Some(user.id),
         "people.change",
         &described(name, &rights),
     )
@@ -117,7 +117,7 @@ pub async fn remove(
         return Err(ApiError::NotFound);
     }
     state.panel.forget_person(id, person);
-    log(&state, id, &user, "people.remove", &name).await?;
+    routes::log_done(&state, id, Some(user.id), "people.remove", &name).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -149,24 +149,6 @@ fn checked(rights: Vec<String>) -> ApiResult<Vec<String>> {
 
 fn described(name: &str, rights: &[String]) -> String {
     format!("{name}: {}", rights.join(", "))
-}
-
-async fn log(
-    state: &AppState,
-    server: Uuid,
-    user: &User,
-    action: &str,
-    target: &str,
-) -> ApiResult<()> {
-    let line = store::Line {
-        server,
-        user: user.id,
-        action,
-        target,
-        outcome: "done",
-    };
-    store::log(&state.db, line).await?;
-    Ok(())
 }
 
 #[cfg(test)]

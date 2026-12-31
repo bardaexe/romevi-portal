@@ -16,6 +16,9 @@
 //!
 //! **Rights.** The owner has every right and alone names people. The portal checks a person's right
 //! for each order; the server checks it again, with what its owner allows in server.toml.
+//!
+//! A server's whitelist is a feature of its own (`whitelist`), which uses the panel's rights, its log
+//! and its orders.
 
 mod game;
 mod kinds;
@@ -35,7 +38,9 @@ use uuid::Uuid;
 use crate::platform::recent::Recent;
 use crate::state::AppState;
 
+pub use model::Give;
 pub use relay::Relay;
+pub use routes::{Access, access, carry, log_done};
 pub use store::CLEANUP;
 
 /// How long a server's request for orders is held open.

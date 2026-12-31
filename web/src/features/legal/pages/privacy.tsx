@@ -245,6 +245,11 @@ function RunningAServer() {
         or a player's number or id on that server) and whether it worked. We keep that log for 400 days. What an action carries, such as
         settings, passwords, console lines, player lists and backups, passes through the portal and is not stored here.
       </Point>
+      <Point lead="A server's whitelist.">
+        If you put players on your server's whitelist here, we keep their accounts, your note, the end date, and who added them when. Your server
+        gets the accounts, names and end dates, not the notes, and keeps them. We delete an entry when you remove it, 30 days after its end, and
+        with the account or the server. The people you gave the right see the list and the notes; the player does not.
+      </Point>
       <Point lead="Server statistics.">
         A server sends us sums by the hour: how many played and for how long, joins and ways of leaving, speed, memory and crashes. They name
         no player. We keep them for 400 days; the server's owner can turn them off or delete them.

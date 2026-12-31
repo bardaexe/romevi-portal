@@ -4,7 +4,7 @@
 // What the panel's API and the server answer (docs/api.md, "Server panel").
 
 /** What someone may do, in the order the pages list them. */
-export const RIGHTS = ['view', 'players', 'resources', 'console', 'settings', 'power', 'backups', 'setup'] as const;
+export const RIGHTS = ['view', 'players', 'whitelist', 'resources', 'console', 'settings', 'power', 'backups', 'setup'] as const;
 export type Right = (typeof RIGHTS)[number];
 
 /** The orders the pages give. */
@@ -151,6 +151,33 @@ export interface OnePlayer extends Omit<Known, 'banned'> {
   ban: { given: number | null; reason: string; until: number | null } | null;
   notes: { id: number; at: number; by: string; text: string }[];
   actions: { at: number; by: string; action: string; reason: string }[];
+}
+
+/** The whitelist, with a page of its players. */
+export interface Whitelist {
+  enabled: boolean;
+  /** What a refused player reads; empty for the general words. */
+  message: string;
+  /** The server's server.toml keeps it from being changed here. */
+  locked: boolean;
+  /** The server has this very list. */
+  taken: boolean;
+  /** The server took a list at some time. */
+  known: boolean;
+  total: number;
+  players: Whitelisted[];
+}
+
+export interface Whitelisted {
+  id: string;
+  username: string;
+  nickname: string;
+  avatar_url: string | null;
+  note: string;
+  ends_at: string | null;
+  added_by: string | null;
+  by_console: boolean;
+  added_at: string;
 }
 
 export interface Resource {

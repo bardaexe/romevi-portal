@@ -6,6 +6,8 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::features::whitelist;
+
 #[derive(Deserialize)]
 pub struct StartSession {
     pub instance_id: Uuid,
@@ -36,6 +38,10 @@ pub struct StartSession {
     /// servers say nothing and are listed.
     #[serde(default)]
     pub unlisted: bool,
+    /// The server's server.toml keeps its whitelist from being changed here. Servers without
+    /// whitelists say nothing.
+    #[serde(default)]
+    pub whitelist_locked: Option<bool>,
 }
 
 #[derive(Serialize)]
@@ -51,6 +57,8 @@ pub struct Lease {
     /// The lease is relayed (the session asked for it). A server that asked for a relay and
     /// gets no `relayed: true` back is talking to a portal without relays.
     pub relayed: bool,
+    /// The server's whitelist, for it to see whether it has the newest; null when it has none.
+    pub whitelist: Option<whitelist::Told>,
 }
 
 #[derive(Deserialize)]

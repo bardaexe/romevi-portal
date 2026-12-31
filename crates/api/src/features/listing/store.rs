@@ -9,12 +9,17 @@ use uuid::Uuid;
 use super::model::{Listing, ServerPage};
 use crate::features::reachability::{LISTED, PLAYER_PORT, PUNCH, SETTLED_SECONDS};
 
+/// Whether a server has a whitelist on that its server knows of: a build without whitelists keeps nobody
+/// out, whatever is set here.
+const WHITELISTED: &str = "EXISTS (SELECT 1 FROM server_whitelists w WHERE w.server_id = s.id \
+     AND w.enabled AND w.taken IS NOT NULL)";
+
 /// Every listed server players can reach now that does not report to another list, busiest first, each with the seconds until its
 /// row can change with time alone.
 pub async fn listed(db: &PgPool) -> sqlx::Result<Vec<Listing>> {
     sqlx::query_as::<_, Listing>(&format!(
         "SELECT s.id, s.name AS name, s.description, s.tags, u.nickname AS owner, s.owner_id, s.region, host(l.address) AS address, \
-         {PLAYER_PORT} AS port, {PUNCH} AS punch, l.relayed, l.players, l.max_players, l.game_mode, l.version, encode(l.transport_key, 'hex') AS key, s.upvotes, l.started_at AS online_since, s.pictures -> 'icon' ->> 'tag' AS icon, \
+         {PLAYER_PORT} AS port, {PUNCH} AS punch, l.relayed, {WHITELISTED} AS whitelisted, l.players, l.max_players, l.game_mode, l.version, encode(l.transport_key, 'hex') AS key, s.upvotes, l.started_at AS online_since, s.pictures -> 'icon' ->> 'tag' AS icon, \
          {SETTLED_SECONDS} AS settled_seconds \
          FROM server_leases l JOIN servers s ON s.id = l.server_id JOIN users u ON u.id = s.owner_id \
          WHERE {LISTED} AND s.listed AND NOT l.unlisted AND u.disabled_at IS NULL \
@@ -28,7 +33,7 @@ pub async fn listed(db: &PgPool) -> sqlx::Result<Vec<Listing>> {
 pub async fn page(db: &PgPool, id: Uuid) -> sqlx::Result<Option<ServerPage>> {
     sqlx::query_as::<_, ServerPage>(&format!(
         "SELECT s.id, s.name AS name, u.nickname AS owner, s.owner_id, s.description, s.tags, s.region, \
-         s.details, s.upvotes, s.pictures, coalesce({LISTED}, false) AS online, \
+         s.details, s.upvotes, s.pictures, {WHITELISTED} AS whitelisted, coalesce({LISTED}, false) AS online, \
          CASE WHEN {LISTED} THEN host(l.address) END AS address, \
          CASE WHEN {LISTED} THEN {PLAYER_PORT} END AS port, \
          CASE WHEN {LISTED} THEN {PUNCH} END AS punch, \
