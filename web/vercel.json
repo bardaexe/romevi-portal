@@ -8,7 +8,7 @@
   ],
   "routes": [
     {
-      "src": "^/api/v1/(game/punches|game/panel/link|catalog/[a-z_]+|public/address)$",
+      "src": "^/api/v1/(game/punches|game/panel/link|catalog/[a-z_]+|public/address|assets/[0-9a-f-]+/versions|downloads/[0-9a-f-]+/file)$",
       "dest": "https://api.romevi.net/api/v1/$1",
       "transforms": [
         { "type": "request.headers", "op": "delete", "target": { "key": "x-romevi-client-ip" } },
@@ -17,8 +17,6 @@
     }
   ],
   "rewrites": [
-    { "source": "/api/v1/assets/:id/versions", "destination": "https://api.romevi.net/api/v1/assets/:id/versions" },
-    { "source": "/api/v1/downloads/:id/file", "destination": "https://api.romevi.net/api/v1/downloads/:id/file" },
     { "source": "/.well-known/oauth-authorization-server", "destination": "/api/forward?__romevi_path=.well-known/oauth-authorization-server" },
     { "source": "/api/:path*", "destination": "/api/forward?__romevi_path=api/:path*" },
     { "source": "/browse/:id", "destination": "/api/server-page?id=:id" },
