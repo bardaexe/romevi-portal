@@ -11,7 +11,7 @@ import { LegalPage, Point, Section } from '../components/legal-page';
  * changes, change this page and its date in the same commit.
  */
 
-const UPDATED = '30 December 2026';
+const UPDATED = '2 January 2027';
 
 export function PrivacyPage() {
   return (
