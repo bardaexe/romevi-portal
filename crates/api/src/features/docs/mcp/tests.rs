@@ -223,16 +223,16 @@ fn a_member_comes_with_its_examples() {
     let server = server();
     let entry = server
         .get_reference(Parameters(GetReferenceArgs {
-            id: "ref:method/Player:SetHealth".to_owned(),
+            id: "ref:method/Ped:SetHealth".to_owned(),
         }))
-        .expect("Player:SetHealth");
+        .expect("Ped:SetHealth");
     assert!(
-        entry.starts_with("# Player:SetHealth (method of Player)"),
+        entry.starts_with("# Ped:SetHealth (method of Ped)"),
         "{entry}"
     );
-    assert!(entry.contains("player:SetHealth(health"), "{entry}");
+    assert!(entry.contains("ped:SetHealth(health"), "{entry}");
     assert!(entry.contains("## Example: "), "{entry}");
-    assert!(entry.contains("`ref:class/Player`"), "{entry}");
+    assert!(entry.contains("`ref:class/Ped`"), "{entry}");
     assert!(entry.contains("```json"), "{entry}");
 
     // Bare names, a colon or a dot either way, and an id of the wrong kind.
